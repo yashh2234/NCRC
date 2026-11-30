@@ -63,6 +63,42 @@ class QuotationApproval
         }
     }
 
+    /**
+     * Remarks an approver wrote in this save go to the user who prepared the quotation.
+     *
+     * @param  string[]  $before  the remarks before the save
+     */
+    public function remarksAdded(Quotation $quotation, array $before, User $user): void
+    {
+        if (! $user->canApproveQuotations()) {
+            return;
+        }
+        $lines = [];
+        foreach ((array) ($quotation->remarks ?? []) as $box => $text) {
+            if (! in_array(trim((string) $text), $before, true)) {
+                $lines[] = (Quotation::REMARK_BOX_NAMES[$box] ?? $box).': '.trim((string) $text);
+            }
+        }
+        foreach ($quotation->items->values() as $i => $it) {
+            $text = trim((string) $it->remark);
+            if ($text !== '' && ! in_array($text, $before, true)) {
+                $lines[] = 'Row '.($i + 1).' ('.mb_strimwidth((string) $it->description, 0, 40, '…').'): '.$text;
+            }
+        }
+        if (! $lines) {
+            return;
+        }
+
+        // "Prepared by" is a user's name; a name no longer in the list falls back to whoever made it
+        $preparer = User::query()->get()->first(fn (User $u) => $u->is_active !== false && $quotation->prepared_by && $u->name === $quotation->prepared_by)
+            ?? ($quotation->created_by ? User::query()->find($quotation->created_by) : null);
+        if (! $preparer || $preparer->id === $user->id) {
+            return;
+        }
+        $title = count($lines) === 1 ? 'Remark on quotation' : count($lines).' remarks on quotation';
+        $this->notify($preparer->id, $quotation, $title, $user->name.' · '.implode(' · ', $lines));
+    }
+
     private function markApproved(Quotation $quotation, User $user): void
     {
         $quotation->forceFill([

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { LogIn, LogOut, MapPin, TimerReset } from 'lucide-react'
 import { Modal } from './Modal'
 import { Req } from './ui'
-import { clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
+import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
+import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from './WfhBits'
 
 /** Other parts of the page (My Attendance) reload when this is fired */
 export const PUNCH_EVENT = 'attendance-changed'
@@ -53,6 +54,10 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [mode, setMode] = useState<AwayMode>(null)
+  // Away from the office: a site visit (checked in) or urgent work from home (asked; not checked in)
+  const away = !out && !looking && awayFromOffice(status, place)
+  const waiting = !out && status.wfh?.status === 'pending' ? status.wfh : null
 
   const find = useCallback(() => {
     setLooking(true)
@@ -66,7 +71,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
     setSaving(true)
     setError('')
     try {
-      await hrApi.punch({ action: out ? 'out' : 'in', ...(place ?? {}), ...(note.trim() ? { note: note.trim() } : {}), ...(missed ? { missed_out: leftAt } : {}) })
+      await hrApi.punch({ action: out ? 'out' : 'in', ...(place ?? {}), ...(note.trim() ? { note: note.trim() } : {}), ...(missed ? { missed_out: leftAt } : {}), ...(away ? { mode: 'site' as const } : {}) })
       window.dispatchEvent(new Event(PUNCH_EVENT))
       onClose()
     } catch (e) {
@@ -75,9 +80,19 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
     }
   }
 
+  if (waiting) {
+    return (
+      <Modal title="Work from home" subtitle={dmy(status.date)} size="sm" onClose={onClose} footer={null} locked={locked}>
+        <WfhWaiting request={waiting} />
+      </Modal>
+    )
+  }
+
+  const asking = away && mode === 'wfh'
   return (
     <Modal title={locked ? 'Good morning! Check in for today' : out ? 'Check out' : 'Check in'} subtitle={dmy(status.date)} size="sm" onClose={onClose} onSave={() => void save()} saving={saving}
-      saveDisabled={looking || (!out && !place && !note.trim()) || Boolean(missed && !leftAt)} saveLabel={out ? 'Check Out' : 'Check In'} locked={locked}>
+      footer={asking ? null : undefined}
+      saveDisabled={looking || (!out && !place && !note.trim()) || Boolean(missed && !leftAt) || (away && (mode !== 'site' || !note.trim()))} saveLabel={out ? 'Check Out' : 'Check In'} locked={locked}>
       {missed ? (
         <label className="hr-note hr-note--warn" style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
           <span><TimerReset size={15} style={{ verticalAlign: '-2px' }} /> You did not check out on <strong>{dmy(missed.date)}</strong> (checked in {clock(missed.check_in_at)}). What time did you leave?<Req /></span>
@@ -92,9 +107,12 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
         <span>{looking ? 'Finding your location…' : place ? `Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : problem}</span>
         {!looking && !place ? <button type="button" className="ghost-button" onClick={find}>Try again</button> : null}
       </p>
-      <label style={{ display: 'block', marginTop: 12 }}><span>{!out && !place && !looking ? 'Where are you working today? (needed without location)' : 'Note (optional), e.g. site name'}</span>
-        <input className="input" maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
+      {away ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
+      {asking ? <WfhAsk place={place} /> : away && mode !== 'site' ? null : (
+        <label style={{ display: 'block', marginTop: 12 }}><span>{away ? 'Which site or client? (needed)' : !out && !place && !looking ? 'Where are you working today? (needed without location)' : 'Note (optional), e.g. site name'}</span>
+          <input className="input" maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+      )}
       {error ? <p role="alert" style={{ color: '#b91c1c', margin: '10px 0 0' }}>{error}</p> : null}
     </Modal>
   )

@@ -77,4 +77,4 @@ export const homeDashboardApi = {
 }
 
 /** Pages offered as quick actions, in this order (only those the user can open) */
-export const QUICK_PAGES = ['inquiries', 'quotations', 'billing', 'registrations', 'reports', 'expenses', 'leave', 'my_attendance', 'tenders', 'work_orders', 'holidays', 'mail']
+export const QUICK_PAGES = ['tasks', 'inquiries', 'quotations', 'billing', 'registrations', 'reports', 'expenses', 'leave', 'my_attendance', 'tenders', 'work_orders', 'holidays', 'mail']

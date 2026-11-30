@@ -57,12 +57,34 @@ export function SelfieButton({ spellId, side, at }: { spellId: number; side: 'in
   )
 }
 
-export function SpellLine({ spell }: { spell: Spell }) {
+/** "4h 07m" late, or "25m" */
+const lateText = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`)
+
+/** One check in → check out: the times on top, where and the photo below. `late` is in minutes, for the first check in of the day */
+export function SpellLine({ spell, late }: { spell: Spell; late?: number | null }) {
+  const outMark = spell.auto_closed ? <Pill color="#b45309" background="#fef3c7">no check out</Pill>
+    : spell.out_entered ? <Pill color="#1d4ed8" background="#dbeafe">entered later</Pill> : null
   return (
-    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', padding: '2px 0' }}>
-      <span><strong>{clock(spell.check_in_at)}</strong> <Place place={spell.in} />{spell.in.selfie ? <> <SelfieButton spellId={spell.id} side="in" at={spell.check_in_at} /></> : null}</span>
-      <span>{spell.check_out_at ? <strong>{clock(spell.check_out_at)}</strong> : <em>still in</em>} {spell.auto_closed ? <Pill color="#b45309" background="#fef3c7">no check out</Pill> : spell.out_entered ? <Pill color="#1d4ed8" background="#dbeafe">entered later</Pill> : spell.out && !spell.corrected ? <Place place={spell.out} /> : null}{spell.out?.selfie && spell.check_out_at ? <> <SelfieButton spellId={spell.id} side="out" at={spell.check_out_at} /></> : null}</span>
-      {spell.corrected ? <Pill color="#6d28d9" background="#ede9fe">corrected</Pill> : null}
+    <div className="hr-spell">
+      <div className="hr-spell__side">
+        <span className="hr-spell__label">In</span>
+        <span className="hr-spell__time">
+          <strong>{clock(spell.check_in_at)}</strong>
+          {late ? <Pill color="#b91c1c" background="#fee2e2">Late {lateText(late)}</Pill> : null}
+          {spell.corrected ? <Pill color="#6d28d9" background="#ede9fe">corrected</Pill> : null}
+        </span>
+        <span className="hr-spell__place"><Place place={spell.in} />{spell.in.selfie ? <SelfieButton spellId={spell.id} side="in" at={spell.check_in_at} /> : null}</span>
+      </div>
+      <div className="hr-spell__side">
+        <span className="hr-spell__label">Out</span>
+        <span className="hr-spell__time">
+          {spell.check_out_at ? <strong>{clock(spell.check_out_at)}</strong> : <span className="hr-spell__live">still in</span>}
+          {outMark}
+        </span>
+        {spell.check_out_at && !outMark && spell.out && !spell.corrected ? (
+          <span className="hr-spell__place"><Place place={spell.out} />{spell.out.selfie ? <SelfieButton spellId={spell.id} side="out" at={spell.check_out_at} /> : null}</span>
+        ) : null}
+      </div>
     </div>
   )
 }

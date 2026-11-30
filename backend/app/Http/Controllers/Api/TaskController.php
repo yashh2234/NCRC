@@ -1,0 +1,299 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Notification;
+use App\Models\Task;
+use App\Models\TaskEvent;
+use App\Models\TaskFile;
+use App\Models\User;
+use App\Services\WorkCalendar;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Tasks: any user gives one to any user, with a remark, files, a priority and a date and time to finish by.
+ * Everyone who gave, got or was handed a task keeps seeing it; admins see all.
+ */
+class TaskController extends Controller
+{
+    private const FILE_RULES = ['file', 'max:20480', 'mimes:pdf,jpg,jpeg,png,webp,gif,heic,doc,docx,xls,xlsx,csv,ppt,pptx,txt,zip,dwg'];
+
+    private const STATUS_NAMES = ['open' => 'Open', 'in_progress' => 'In progress', 'done' => 'Done', 'cancelled' => 'Cancelled'];
+
+    /** scope: mine (given to me) · sent (given by me) · all (everything I see; admins: every task) */
+    public function index(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $v = $request->validate(['scope' => ['nullable', Rule::in(['mine', 'sent', 'all'])], 'status' => ['nullable', Rule::in(['open', 'closed', 'any'])]]);
+        $scope = $v['scope'] ?? 'mine';
+        $status = $v['status'] ?? 'open';
+
+        $tasks = Task::query()->with(['creator', 'assignee'])->withCount('files')
+            ->when($scope === 'mine', fn ($q) => $q->where('assigned_to', $user->id))
+            ->when($scope === 'sent', fn ($q) => $q->where('created_by', $user->id))
+            ->when($scope === 'all' && ! $user->isFullAdmin(), fn ($q) => $q->whereJsonContains('involved', $user->id))
+            ->when($status === 'open', fn ($q) => $q->whereIn('status', ['open', 'in_progress']))
+            ->when($status === 'closed', fn ($q) => $q->whereIn('status', ['done', 'cancelled']))
+            ->orderByDesc('updated_at')->limit(500)->get();
+
+        return response()->json(['data' => $tasks->map(fn (Task $t) => $this->present($t, $user))->values()]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $v = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'details' => ['nullable', 'string', 'max:5000'],
+            'priority' => ['required', Rule::in(Task::PRIORITIES)],
+            'due_at' => ['nullable', 'date'],
+            'assigned_to' => ['required', 'integer', 'exists:users,id'],
+            'files' => ['nullable', 'array', 'max:10'],
+            'files.*' => self::FILE_RULES,
+        ], ['title.required' => 'Write what the task is.', 'assigned_to.required' => 'Choose who the task is for.', 'files.*.max' => 'A file can be up to 20 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
+        $to = $this->activeUser((int) $v['assigned_to']);
+
+        $task = DB::transaction(function () use ($v, $user, $to, $request): Task {
+            $task = Task::create([
+                'title' => trim($v['title']), 'details' => $this->text($v['details'] ?? null), 'priority' => $v['priority'],
+                'due_at' => $v['due_at'] ?? null, 'status' => 'open', 'created_by' => $user->id, 'assigned_to' => $to->id,
+                'involved' => array_values(array_unique([$user->id, $to->id])),
+            ]);
+            $event = $this->event($task, $user, 'created', null, ['to' => $to->id, 'to_name' => $to->name]);
+            $this->attach($task, $event, $user, $request->file('files', []));
+
+            return $task;
+        });
+
+        if ($to->id !== $user->id) {
+            $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d-m-Y h:i a') : '';
+            $this->notify([$to->id], $task, ($task->priority === 'urgent' ? 'Urgent task' : 'New task').' from '.$user->name, $task->title.$due);
+        }
+
+        return response()->json(['data' => $this->full($task, $user)], 201);
+    }
+
+    public function show(Request $request, Task $task): JsonResponse
+    {
+        $user = $this->user($request);
+        abort_unless($task->canSee($user), 403, 'This task is not yours to see.');
+
+        return response()->json(['data' => $this->full($task, $user)]);
+    }
+
+    /** The one who gave it (or an admin) changes the title, remark, priority or date */
+    public function update(Request $request, Task $task): JsonResponse
+    {
+        $user = $this->user($request);
+        abort_unless($task->canManage($user), 403, 'Only the one who gave the task can change it.');
+        $v = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'details' => ['nullable', 'string', 'max:5000'],
+            'priority' => ['required', Rule::in(Task::PRIORITIES)],
+            'due_at' => ['nullable', 'date'],
+        ]);
+        $before = ['title' => $task->title, 'priority' => $task->priority, 'due_at' => $task->due_at?->toIso8601String(), 'details' => $task->details];
+        $task->update(['title' => trim($v['title']), 'details' => $this->text($v['details'] ?? null), 'priority' => $v['priority'], 'due_at' => $v['due_at'] ?? null]);
+        $after = ['title' => $task->title, 'priority' => $task->priority, 'due_at' => $task->due_at?->toIso8601String(), 'details' => $task->details];
+        $changed = array_keys(array_diff_assoc(array_map('strval', $after), array_map('strval', $before)));
+        if ($changed) {
+            $this->event($task, $user, 'edited', null, ['changed' => $changed, 'priority' => $task->priority, 'due_at' => $after['due_at']]);
+            $this->notify([$task->assigned_to], $task, 'Task changed by '.$user->name, $task->title, $user->id);
+        }
+
+        return response()->json(['data' => $this->full($task, $user)]);
+    }
+
+    /**
+     * An update on the timeline: a note, files, a new status, and/or handing it over to someone else.
+     * Whoever sees the task writes notes; the one doing it, the one who gave it and admins change the status or hand it over.
+     */
+    public function act(Request $request, Task $task): JsonResponse
+    {
+        $user = $this->user($request);
+        abort_unless($task->canSee($user), 403, 'This task is not yours to see.');
+        $v = $request->validate([
+            'body' => ['nullable', 'string', 'max:5000'],
+            'status' => ['nullable', Rule::in(Task::STATUSES)],
+            'handover_to' => ['nullable', 'integer', 'exists:users,id'],
+            'files' => ['nullable', 'array', 'max:10'],
+            'files.*' => self::FILE_RULES,
+        ], ['files.*.max' => 'A file can be up to 20 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
+        $body = $this->text($v['body'] ?? null);
+        $files = $request->file('files', []);
+        $status = $v['status'] ?? null;
+        $handover = isset($v['handover_to']) ? $this->activeUser((int) $v['handover_to']) : null;
+        $status = $status === $task->status ? null : $status;
+        $handover = $handover && $handover->id === $task->assigned_to ? null : $handover;
+        abort_if($body === null && ! $files && ! $status && ! $handover, 422, 'Write an update, attach a file, change the status or hand it over.');
+        $mayRun = $user->isFullAdmin() || $user->id === $task->assigned_to || $user->id === $task->created_by;
+        abort_if(($status || $handover) && ! $mayRun, 403, 'Only the one doing it, the one who gave it or an admin can change this.');
+        abort_if($status === 'cancelled' && ! $task->canManage($user), 403, 'Only the one who gave the task can cancel it.');
+
+        $previous = $task->assignee;
+        DB::transaction(function () use ($task, $user, $body, $files, $status, $handover): void {
+            $data = [];
+            if ($status) {
+                $data += ['from' => $task->status, 'status' => $status];
+                $task->status = $status;
+                $task->done_at = $status === 'done' ? now() : null;
+            }
+            if ($handover) {
+                $data += ['from_user' => $task->assigned_to, 'from_name' => $task->assignee?->name, 'to' => $handover->id, 'to_name' => $handover->name];
+                $task->assigned_to = $handover->id;
+                $task->involved = array_values(array_unique([...array_map('intval', $task->involved ?? []), $handover->id]));
+                // A task handed over starts again for the new person
+                if (! $status && $task->status === 'in_progress') {
+                    $task->status = 'open';
+                }
+            }
+            $task->touch();
+            $task->save();
+            $type = $handover ? 'handover' : ($status ? 'status' : 'update');
+            $event = $this->event($task, $user, $type, $body, $data ?: null);
+            $this->attach($task, $event, $user, $files);
+        });
+
+        // Who is told: the one who gave it, the one doing it now, and the one it was taken from
+        $title = match (true) {
+            $handover !== null => $user->name.' handed over a task to '.($handover->id === $user->id ? 'themselves' : $handover->name),
+            $status === 'done' => 'Task done by '.$user->name,
+            $status !== null => 'Task '.strtolower(self::STATUS_NAMES[$status]).' · '.$user->name,
+            default => 'Update on task from '.$user->name,
+        };
+        $text = $task->title.($body ? ' · '.$body : '').($files ? ' · '.count($files).' file(s)' : '');
+        $others = array_filter([$task->created_by, $handover ? $previous?->id : $task->assigned_to], fn ($id) => ! $handover || $id !== $handover->id);
+        $this->notify($others, $task, $title, $text, $user->id);
+        if ($handover) {
+            // The new person gets it as a task of their own
+            $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d-m-Y h:i a') : '';
+            $this->notify([$handover->id], $task, 'Task handed over to you by '.$user->name, $task->title.$due.($body ? ' · '.$body : ''), $user->id);
+        }
+
+        return response()->json(['data' => $this->full($task->fresh(), $user)]);
+    }
+
+    public function destroy(Request $request, Task $task): JsonResponse
+    {
+        $user = $this->user($request);
+        abort_unless($task->canManage($user), 403, 'Only the one who gave the task can delete it.');
+        $paths = $task->files()->pluck('path')->all();
+        $task->delete();
+        Storage::disk('local')->delete($paths);
+
+        return response()->json(['message' => 'Task deleted']);
+    }
+
+    public function file(Request $request, TaskFile $file): StreamedResponse
+    {
+        $task = Task::query()->findOrFail($file->task_id);
+        abort_unless($task->canSee($this->user($request)), 403);
+        abort_unless(Storage::disk('local')->exists($file->path), 404, 'The file is missing.');
+
+        return Storage::disk('local')->download($file->path, $file->name, ['Content-Type' => $file->mime ?: 'application/octet-stream']);
+    }
+
+    // ─── Helpers ─────────────────────────────────────────────────────────
+
+    private function present(Task $t, User $user): array
+    {
+        return [
+            'id' => $t->id,
+            'title' => $t->title,
+            'details' => $t->details ?? '',
+            'priority' => $t->priority,
+            'due_at' => $t->due_at?->toIso8601String(),
+            'status' => $t->status,
+            'created_by' => $t->created_by,
+            'created_by_name' => $t->creator?->name,
+            'assigned_to' => $t->assigned_to,
+            'assigned_to_name' => $t->assignee?->name,
+            'files_count' => (int) ($t->files_count ?? $t->files()->count()),
+            'created_at' => $t->created_at?->toIso8601String(),
+            'updated_at' => $t->updated_at?->toIso8601String(),
+            'done_at' => $t->done_at?->toIso8601String(),
+            'can_manage' => $t->canManage($user),
+            'can_run' => $user->isFullAdmin() || $user->id === $t->assigned_to || $user->id === $t->created_by,
+        ];
+    }
+
+    private function full(Task $task, User $user): array
+    {
+        $task->load(['creator', 'assignee', 'events.user', 'files']);
+        $files = $task->files->groupBy('event_id');
+
+        return $this->present($task, $user) + [
+            'events' => $task->events->map(fn (TaskEvent $e) => [
+                'id' => $e->id, 'type' => $e->type, 'body' => $e->body, 'data' => $e->data, 'user_name' => $e->user?->name,
+                'created_at' => $e->created_at?->toIso8601String(),
+                'files' => ($files[$e->id] ?? collect())->map(fn (TaskFile $f) => $this->fileRow($f))->values(),
+            ])->values(),
+            'files' => $task->files->map(fn (TaskFile $f) => $this->fileRow($f))->values(),
+        ];
+    }
+
+    private function fileRow(TaskFile $f): array
+    {
+        return ['id' => $f->id, 'name' => $f->name, 'size' => $f->size, 'mime' => $f->mime];
+    }
+
+    private function event(Task $task, User $user, string $type, ?string $body, ?array $data): TaskEvent
+    {
+        return TaskEvent::create(['task_id' => $task->id, 'user_id' => $user->id, 'type' => $type, 'body' => $body, 'data' => $data, 'created_at' => now()]);
+    }
+
+    /** @param UploadedFile[] $files */
+    private function attach(Task $task, TaskEvent $event, User $user, array $files): void
+    {
+        foreach ($files as $file) {
+            $path = $file->store('tasks/'.$task->id, 'local');
+            TaskFile::create([
+                'task_id' => $task->id, 'event_id' => $event->id, 'name' => mb_substr($file->getClientOriginalName(), 0, 255), 'path' => $path,
+                'mime' => $file->getMimeType(), 'size' => $file->getSize(), 'uploaded_by' => $user->id, 'created_at' => now(),
+            ]);
+        }
+    }
+
+    /** @param int[] $userIds */
+    private function notify(array $userIds, Task $task, string $title, string $message, ?int $except = null): void
+    {
+        foreach (array_unique(array_map('intval', $userIds)) as $id) {
+            if ($id && $id !== $except) {
+                Notification::create([
+                    'user_id' => $id, 'type' => 'task', 'title' => mb_strimwidth($title, 0, 250, '…'),
+                    'message' => mb_strimwidth($message, 0, 400, '…'), 'data' => ['task_id' => $task->id], 'created_at' => now(),
+                ]);
+            }
+        }
+    }
+
+    private function activeUser(int $id): User
+    {
+        $user = User::query()->findOrFail($id);
+        abort_if($user->is_active === false, 422, 'This user is not active.');
+
+        return $user;
+    }
+
+    private function text(?string $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
+    }
+
+    private function user(Request $request): User
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 401);
+
+        return $user;
+    }
+}

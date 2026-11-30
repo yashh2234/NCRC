@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Download, LogOut, MapPin, Printer, X } from 'lucide-react'
+import { Check, Download, House, LogOut, MapPin, Printer, X } from 'lucide-react'
 import { DateInput } from '../components/DateInput'
 import { Pill, RequestPill, SpellLine } from '../components/HrBits'
 import { Modal } from '../components/Modal'
 import { useTracking } from '../lib/useTracking'
 import {
   DAY_STATUS, addDays, clock, dayCode, dmy, downloadCsv, duration, hrApi, locate, moduleName, monthName, stamp, thisMonth, todayIso, weekday,
-  type AttendanceDay, type Correction, type FailedLoginRow, type HrSettings, type LoginRow, type RegisterUser, type TeamUserDay, type UsageUser, type UserDetail,
+  type AttendanceDay, type Correction, type FailedLoginRow, type HrSettings, type LoginRow, type RegisterUser, type TeamUserDay, type UsageUser, type UserDetail, type WfhRequest,
 } from '../lib/hr'
 import { showSaved } from '../lib/toast'
 
@@ -70,6 +70,7 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
   const [date, setDate] = useState(todayIso)
   const [users, setUsers] = useState<TeamUserDay[]>([])
   const [error, setError] = useState('')
+  const [reload, setReload] = useState(0)
   const isToday = date === todayIso()
 
   useEffect(() => {
@@ -78,7 +79,7 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
     void load()
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, 60000)
     return () => { current = false; window.clearInterval(timer) }
-  }, [date, onWaiting])
+  }, [date, onWaiting, reload])
 
   const count = (...s: AttendanceDay['status'][]) => users.filter((u) => s.includes(u.day.status)).length
   return (
@@ -88,10 +89,12 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
         <strong>{weekday(date)}{users[0]?.day.off_name ? ` · ${users[0].day.off_name}` : ''}</strong>
       </div>
       {error ? <p className="hr-error">{error}</p> : null}
+      <WfhPanel date={date} onDecided={() => setReload((n) => n + 1)} />
       <div className="hr-tiles">
         <div className="hr-tile"><span>Present</span><strong style={{ color: '#15803d' }}>{count('present')}</strong></div>
         <div className="hr-tile"><span>On leave</span><strong style={{ color: '#1d4ed8' }}>{count('leave', 'half_leave')}</strong></div>
         <div className="hr-tile"><span>On duty</span><strong style={{ color: '#0e7490' }}>{count('on_duty')}</strong></div>
+        {count('wfh') ? <div className="hr-tile"><span>WFH (urgent)</span><strong style={{ color: '#6d28d9' }}>{count('wfh')}</strong></div> : null}
         <div className="hr-tile"><span>{isToday ? 'Not checked in' : 'Absent'}</span><strong style={{ color: '#b91c1c' }}>{count('not_in', 'absent')}</strong></div>
         {isToday ? <div className="hr-tile"><span>Online now</span><strong>{users.filter((u) => u.online).length}</strong></div> : null}
       </div>
@@ -105,8 +108,8 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
                 return (
                   <tr key={u.user_id}>
                     <td style={{ whiteSpace: 'nowrap' }}><span title={u.online ? 'Online' : 'Offline'} style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 9, marginRight: 8, background: isToday && u.online ? '#16a34a' : '#cbd5e1' }} /><NameButton id={u.user_id} name={u.name} onUser={onUser} /></td>
-                    <td><Pill color={s.color} background={s.background}>{s.label || '-'}</Pill>{u.day.leave ? <span className="hr-muted" style={{ display: 'block' }}>{u.day.leave.name}{u.day.leave.half ? ` (${u.day.leave.half} half)` : ''}</span> : null}</td>
-                    <td>{u.spells.length ? u.spells.map((x) => <SpellLine key={x.id} spell={x} />) : '-'}</td>
+                    <td><Pill color={s.color} background={s.background}>{s.label || '-'}</Pill>{u.day.wfh ? <span className="hr-muted" style={{ display: 'block' }}>WFH approved{u.day.wfh.by ? ` by ${u.day.wfh.by}` : ''}: {u.day.wfh.reason}</span> : null}{u.day.leave ? <span className="hr-muted" style={{ display: 'block' }}>{u.day.leave.name}{u.day.leave.half ? ` (${u.day.leave.half} half)` : ''}</span> : null}</td>
+                    <td>{u.spells.length ? u.spells.map((x, i) => <SpellLine key={x.id} spell={x} late={i === 0 ? u.day.late : null} />) : <span className="hr-muted">-</span>}</td>
                     <td style={{ fontWeight: 700 }}>{u.day.seconds ? duration(u.day.seconds) : '-'}</td>
                     <td>{u.day.active ? duration(u.day.active) : '-'}</td>
                     <td>{u.day.idle ? duration(u.day.idle) : '-'}</td>
@@ -119,6 +122,52 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
         </div>
       </section>
     </>
+  )
+}
+
+/** Urgent work from home asked at check in: a full admin approves or rejects it */
+function WfhPanel({ date, onDecided }: { date: string; onDecided: () => void }) {
+  const [rows, setRows] = useState<WfhRequest[]>([])
+  const [busy, setBusy] = useState(0)
+  const [error, setError] = useState('')
+  const load = useCallback(() => { hrApi.wfhRequests(date).then(setRows).catch(() => setRows([])) }, [date])
+  useEffect(() => {
+    load()
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') load() }, 30000)
+    return () => window.clearInterval(t)
+  }, [load])
+  const decide = async (r: WfhRequest, approve: boolean) => {
+    const remark = approve ? '' : window.prompt(`Why is work from home not approved for ${r.name}?`)?.trim() ?? ''
+    if (!approve && !remark) return
+    setBusy(r.id)
+    setError('')
+    try { await hrApi.decideWfh(r.id, approve, remark); showSaved(approve ? `${r.name} can work from home today` : 'Not approved'); load(); onDecided() } catch (e) { setError((e as Error).message) } finally { setBusy(0) }
+  }
+  if (!rows.length) return null
+  const waiting = rows.filter((r) => r.status === 'pending')
+  return (
+    <section className="wfh-panel" aria-label="Work from home requests">
+      <h3><House size={17} /> Work from home{waiting.length ? ` · ${waiting.length} waiting` : ''}</h3>
+      {error ? <p className="hr-error">{error}</p> : null}
+      {rows.map((r) => (
+        <div key={r.id} className="wfh-row">
+          <div className="wfh-row__main">
+            <strong>{r.name}</strong> <span className="hr-muted" style={{ display: 'inline' }}>asked {r.created_at ? clock(r.created_at) : ''}{r.lat !== null && r.lng !== null ? <> · <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noreferrer">location</a></> : ' · no location'}</span>
+            <span>{r.reason}</span>
+          </div>
+          {r.status === 'pending' ? (
+            <>
+              <button type="button" className="btn btn-primary" disabled={busy === r.id} onClick={() => void decide(r, true)}>Approve</button>
+              <button type="button" className="btn btn-outline" disabled={busy === r.id} onClick={() => void decide(r, false)}>Reject</button>
+            </>
+          ) : (
+            <Pill color={r.status === 'approved' ? '#6d28d9' : '#b91c1c'} background={r.status === 'approved' ? '#ede9fe' : '#fee2e2'}>
+              {r.status === 'approved' ? 'Approved' : 'Rejected'}{r.decided_by ? ` · ${r.decided_by}` : ''}{r.remark ? `: ${r.remark}` : ''}
+            </Pill>
+          )}
+        </div>
+      ))}
+    </section>
   )
 }
 
@@ -467,7 +516,7 @@ function UserModal({ id, onClose }: { id: number; onClose: () => void }) {
                 <tr key={d.date}>
                   <td style={{ whiteSpace: 'nowrap' }}><strong>{dmy(d.date)}</strong> <span className="hr-muted">{weekday(d.date)}</span></td>
                   <td><Pill color={s.color} background={s.background}>{s.label}</Pill>{d.leave || d.off_name ? <span className="hr-muted" style={{ display: 'block' }}>{d.leave?.name ?? d.off_name}</span> : null}</td>
-                  <td>{data.spells.filter((x) => x.date === d.date).map((x) => <SpellLine key={x.id} spell={x} />)}</td>
+                  <td>{data.spells.filter((x) => x.date === d.date).map((x, i) => <SpellLine key={x.id} spell={x} late={i === 0 ? d.late : null} />)}</td>
                   <td style={{ fontWeight: 700 }}>{d.seconds ? duration(d.seconds) : '-'}</td>
                   <td>{d.active ? duration(d.active) : '-'}</td>
                   <td>{d.idle ? duration(d.idle) : '-'}</td>

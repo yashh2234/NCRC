@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 import { keepInside, usePopup } from '../lib/usePopup'
 
-const OTHER = 'Other (type)'
+const OTHER = 'Other'
 
 interface Props {
   value: string
@@ -14,13 +14,15 @@ interface Props {
   required?: boolean
   /** The list ends with "Other (type)", which empties the box */
   other?: boolean
+  /** A second, smaller line under an option (e.g. the client of an enquiry No.); typing finds it too */
+  hints?: Record<string, string>
   onBlur?: () => void
   style?: CSSProperties
   inputStyle?: CSSProperties
 }
 
 /** A box you can type into or pick from; the list looks like the one of Dropdown. */
-export function ComboInput({ value, options, onChange, ariaLabel, placeholder = 'Type here', required, other = true, onBlur, style, inputStyle }: Props) {
+export function ComboInput({ value, options, onChange, ariaLabel, placeholder = 'Type here', required, other = true, hints, onBlur, style, inputStyle }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -30,7 +32,7 @@ export function ComboInput({ value, options, onChange, ariaLabel, placeholder = 
   const [at, setAt] = useState(-1)
 
   const q = value.trim().toLowerCase()
-  const found = typed && q ? options.filter((o) => o.toLowerCase().includes(q)) : options
+  const found = typed && q ? options.filter((o) => `${o} ${hints?.[o] ?? ''}`.toLowerCase().includes(q)) : options
   // While typing a value of your own the list stays away; otherwise "Other" ends it
   const match = typed || !other ? found : [...found, OTHER]
   const visible = open && match.length > 0
@@ -82,7 +84,7 @@ export function ComboInput({ value, options, onChange, ariaLabel, placeholder = 
               <li key={o} role="option" aria-selected={o === value} className={k === at ? 'on' : undefined}
                 // Before the box loses the focus
                 onMouseDown={(e) => { e.preventDefault(); choose(o) }} onMouseMove={() => { if (k !== at) setAt(k) }}>
-                <span>{o}</span>{o === value ? <Check size={15} /> : null}
+                <span>{o}{hints?.[o] ? <small style={{ display: 'block', color: '#64748b', fontSize: '0.75rem' }}>{hints[o]}</small> : null}</span>{o === value ? <Check size={15} /> : null}
               </li>
             ))}
           </ul>

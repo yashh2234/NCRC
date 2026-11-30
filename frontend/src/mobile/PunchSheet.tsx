@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, MapPin, RefreshCw, TimerReset, X } from 'lucide-react'
-import { clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
+import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
+import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from '../components/WfhBits'
 import { PUNCH_EVENT } from '../components/PunchButton'
 
 /** Smaller photo: enough to see the face, small enough for a weak signal */
@@ -22,6 +23,11 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [mode, setMode] = useState<AwayMode>(null)
+  // Away from the office: a site visit (checked in) or urgent work from home (asked; not checked in)
+  const away = !out && !looking && awayFromOffice(status, place)
+  const asking = away && mode === 'wfh'
+  const waiting = !out && status.wfh?.status === 'pending' ? status.wfh : null
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -86,7 +92,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
   // A photo is needed; without a working camera a note says why
   const needsNote = camera === 'failed' && !photo
-  const canSave = !saving && !looking && (photo !== null || (needsNote && note.trim() !== '')) && (out || place !== null || note.trim() !== '') && (!missed || leftAt !== '')
+  const canSave = !saving && !looking && (photo !== null || (needsNote && note.trim() !== '')) && (out || place !== null || note.trim() !== '') && (!missed || leftAt !== '') && (!away || (mode === 'site' && note.trim() !== ''))
 
   const save = async () => {
     setSaving(true)
@@ -98,6 +104,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(photo ? { selfie: photo } : {}),
         ...(missed ? { missed_out: leftAt } : {}),
+        ...(away ? { mode: 'site' as const } : {}),
       })
       window.dispatchEvent(new Event(PUNCH_EVENT))
       if ('vibrate' in navigator) navigator.vibrate(40)
@@ -106,6 +113,20 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
       setError((e as Error).message)
       setSaving(false)
     }
+  }
+
+  if (waiting) {
+    return (
+      <div className="m-sheet-backdrop" role="dialog" aria-modal="true" aria-label="Work from home">
+        <div className="m-sheet">
+          <div className="m-sheet__head">
+            <div><h2>Work from home</h2><p>{dmy(status.date)}</p></div>
+            {locked ? null : <button type="button" className="m-icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button>}
+          </div>
+          <div className="m-sheet__body"><WfhWaiting request={waiting} /></div>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -151,18 +172,20 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
             {!looking && !place ? <button type="button" className="m-link" onClick={findPlace}>Try again</button> : null}
           </p>
 
-          <label className="m-field">
-            <span>{needsNote ? 'Why no photo? (needed)' : !out && !place && !looking ? 'Where are you working today? (needed without location)' : 'Note (optional), e.g. site name'}</span>
+          {away ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
+          {asking ? <WfhAsk place={place} /> : null}
+          {asking || (away && mode !== 'site') ? null : <label className="m-field">
+            <span>{away && !needsNote ? 'Which site or client? (needed)' : needsNote ? 'Why no photo? (needed)' : !out && !place && !looking ? 'Where are you working today? (needed without location)' : 'Note (optional), e.g. site name'}</span>
             <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
+          </label>}
           {error ? <p className="m-error" role="alert">{error}</p> : null}
         </div>
 
-        <div className="m-sheet__foot">
+        {asking ? null : <div className="m-sheet__foot">
           <button type="button" className={`m-btn m-btn--block ${out ? 'm-btn--danger' : 'm-btn--primary'}`} disabled={!canSave} onClick={() => void save()}>
             {saving ? 'Saving…' : out ? 'Check Out' : 'Check In'}
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   )

@@ -3,7 +3,7 @@ import { request } from './api'
 
 const ZONE = 'Asia/Kolkata'
 
-export type DayStatus = 'present' | 'leave' | 'half_leave' | 'on_duty' | 'holiday' | 'weekly_off' | 'absent' | 'not_in' | 'future' | 'none'
+export type DayStatus = 'present' | 'wfh' | 'leave' | 'half_leave' | 'on_duty' | 'holiday' | 'weekly_off' | 'absent' | 'not_in' | 'future' | 'none'
 
 export interface LeaveOnDay { code: string; name: string; color: string; half: string | null; counts_present: boolean }
 
@@ -16,6 +16,8 @@ export interface AttendanceDay {
   in: string | null
   out: string | null
   seconds: number
+  /** Minutes after the office start of the first check in; null when on time */
+  late?: number | null
   auto_closed: boolean
   /** The check out time was typed by the user the next day */
   out_entered?: boolean
@@ -23,6 +25,8 @@ export interface AttendanceDay {
   no_location: boolean
   active: number
   idle: number
+  /** Urgent work from home approved for the day (no check in) */
+  wfh?: { by: string | null; reason: string } | null
 }
 
 export interface PunchPlace { lat: number | null; lng: number | null; accuracy: number | null; note: string | null; ip: string | null; meters: number | null; at_office: boolean | null; /** A photo was taken with the punch (phone app) */ selfie?: boolean }
@@ -52,6 +56,36 @@ export interface AttendanceStatus {
   must_check_in?: boolean
   /** An earlier day without a check out: its time is typed before checking in */
   missed_out?: { id: number; date: string; check_in_at: string } | null
+  /** Urgent work from home asked today (the latest) */
+  wfh?: WfhRequest | null
+  /** The office: away from it a check in is a site visit, or work from home is asked for */
+  office?: { lat: number; lng: number; radius: number } | null
+}
+
+export interface WfhRequest {
+  id: number
+  user_id: number
+  name: string | null
+  date: string
+  reason: string
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'
+  remark: string | null
+  decided_by: string | null
+  decided_at: string | null
+  created_at: string | null
+  lat: number | null
+  lng: number | null
+}
+
+/** Checking in here needs "site visit" or "work from home": away from the office, or no location at all */
+export function awayFromOffice(status: Pick<AttendanceStatus, 'office'>, place: DevicePlace | null): boolean {
+  const o = status.office
+  if (!o) return false
+  if (!place) return true
+  const r = (x: number) => (x * Math.PI) / 180
+  const h = Math.sin(r(place.lat - o.lat) / 2) ** 2 + Math.cos(r(o.lat)) * Math.cos(r(place.lat)) * Math.sin(r(place.lng - o.lng) / 2) ** 2
+  const meters = 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)))
+  return meters > o.radius + Math.min(place.accuracy, o.radius)
 }
 
 export interface Correction {
@@ -163,7 +197,7 @@ const data = <T>(promise: Promise<{ data: T }>) => promise.then((r) => r.data)
 
 export const hrApi = {
   status: () => data(request<{ data: AttendanceStatus }>('/attendance/status')),
-  punch: (body: { action: 'in' | 'out'; lat?: number; lng?: number; accuracy?: number; note?: string; /** data URL from the phone camera */ selfie?: string; /** HH:MM left on the day without a check out */ missed_out?: string }) => data(request<{ data: Spell }>('/attendance/punch', json('POST', body))),
+  punch: (body: { action: 'in' | 'out'; lat?: number; lng?: number; accuracy?: number; note?: string; /** data URL from the phone camera */ selfie?: string; /** HH:MM left on the day without a check out */ missed_out?: string; /** away from the office: a site visit */ mode?: 'site' }) => data(request<{ data: Spell }>('/attendance/punch', json('POST', body))),
   month: (month: string) => data(request<{ data: { days: AttendanceDay[]; spells: Spell[]; corrections: Correction[] } }>(`/attendance/month?month=${month}`)),
   requestCorrection: (body: { date: string; check_in: string; check_out: string; reason: string }) => data(request<{ data: Correction }>('/attendance/corrections', json('POST', body))),
   withdrawCorrection: (id: number) => request<{ message: string }>(`/attendance/corrections/${id}`, json('DELETE')),
@@ -192,6 +226,10 @@ export const hrApi = {
   signOutSession: (id: number) => request<{ message: string }>(`/team/sessions/${id}/sign-out`, json('POST')),
   signOutUser: (id: number) => request<{ message: string }>(`/team/users/${id}/sign-out`, json('POST')),
   corrections: () => data(request<{ data: Correction[] }>('/team/corrections')),
+  askWfh: (body: { reason: string; lat?: number; lng?: number; accuracy?: number }) => data(request<{ data: WfhRequest }>('/attendance/wfh', json('POST', body))),
+  cancelWfh: (id: number) => data(request<{ data: WfhRequest }>(`/attendance/wfh/${id}`, { method: 'DELETE' })),
+  wfhRequests: (date: string) => data(request<{ data: WfhRequest[] }>(`/team/wfh${date ? `?date=${date}` : ''}`)),
+  decideWfh: (id: number, approve: boolean, remark: string) => data(request<{ data: WfhRequest }>(`/team/wfh/${id}`, json('POST', { approve, remark: remark || null }))),
   decideCorrection: (id: number, approve: boolean, remark: string) => request<{ message: string }>(`/team/corrections/${id}`, json('POST', { approve, remark: remark || null })),
   settings: () => request<{ data: HrSettings; users: Array<{ id: number; name: string }> }>('/team/settings'),
   saveSettings: (body: HrSettings) => data(request<{ data: HrSettings }>('/team/settings', json('PUT', body))),
@@ -246,6 +284,7 @@ export const num = (n: number) => String(Math.round(n * 10) / 10)
 
 export const DAY_STATUS: Record<DayStatus, { label: string; code: string; color: string; background: string }> = {
   present: { label: 'Present', code: 'P', color: '#15803d', background: '#dcfce7' },
+  wfh: { label: 'WFH (urgent)', code: 'WFH', color: '#6d28d9', background: '#ede9fe' },
   leave: { label: 'On leave', code: 'L', color: '#1d4ed8', background: '#dbeafe' },
   half_leave: { label: 'Half day leave', code: '½L', color: '#1d4ed8', background: '#eff6ff' },
   on_duty: { label: 'On duty', code: 'OD', color: '#0e7490', background: '#cffafe' },
@@ -277,7 +316,7 @@ const MODULE_NAMES: Record<string, string> = {
   dashboard: 'Dashboard', inquiries: 'Enquiries', proposals: 'Proposals', tenders: 'Tenders', registrations: 'Client Registrations', quotations: 'Quotations',
   work_orders: 'Work Orders', outsource: 'Outsource', ulr_add: 'Add ULR', ulr_register: 'ULR Register', reports: 'Lab Reports', final_reports: 'Final Reports',
   billing: 'Invoice', performa: 'Performa Invoice', credit_notes: 'Credit Note', due_reports: 'UID w/o Report', expenses: 'Daily Expenses', purchase_orders: 'Purchase Order',
-  admin: 'Administration', mail: 'Mail', my_attendance: 'My Attendance', leave: 'Leave', holidays: 'Holiday Calendar', team: 'Team Attendance',
+  admin: 'Administration', mail: 'Mail', tasks: 'Tasks', my_attendance: 'My Attendance', leave: 'Leave', holidays: 'Holiday Calendar', team: 'Team Attendance',
 }
 export const moduleName = (key: string) => MODULE_NAMES[key] ?? key.replace(/_/g, ' ')
 

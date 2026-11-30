@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bell, Mail, LogOut, LayoutDashboard, FileText, Check, ChevronDown, ChevronRight, PanelLeft, PhoneCall, FileSignature, FolderOpen, Smartphone } from 'lucide-react'
+import { Bell, Mail, LogOut, LayoutDashboard, FileText, Check, ChevronDown, ChevronRight, ListTodo, PanelLeft, PhoneCall, FileSignature, FolderOpen, Smartphone } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
@@ -218,6 +218,14 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
             <LayoutDashboard size={17} />
             Dashboard
           </button>
+          <button
+            className={activeModule === 'tasks' ? 'active' : ''}
+            onClick={() => navigate('tasks')}
+            type="button"
+          >
+            <ListTodo size={17} />
+            Tasks
+          </button>
           {showInquiries ? (
             <button
               className={activeModule === 'inquiries' ? 'active' : ''}
@@ -430,7 +438,7 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
                       <div
                         key={n.id}
                         className={`notif-item${n.read ? '' : ' unread'}`}
-                        onClick={() => { if (!n.read) void handleMarkRead(n.id); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) } }}
+                        onClick={() => { if (!n.read) void handleMarkRead(n.id); if (n.type === 'task' && Number(n.data?.task_id)) sessionStorage.setItem('open_task', String(n.data?.task_id)); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries', task: 'tasks' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) } }}
                       >
                         <div className="notif-item__row">
                           <strong>{n.title}</strong>

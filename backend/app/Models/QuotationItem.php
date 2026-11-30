@@ -10,7 +10,7 @@ class QuotationItem extends Model
     protected $table = 'quotation_items';
 
     protected $fillable = [
-        'quotation_id', 'kind', 'description', 'details', 'extra', 'quantity', 'unit', 'rate', 'amount', 'included', 'sort_order',
+        'quotation_id', 'kind', 'description', 'details', 'extra', 'quantity', 'unit', 'rate', 'amount', 'included', 'sort_order', 'remark',
     ];
 
     /** heading / subheading: a row over the items, without quantity and rate */

@@ -40,6 +40,8 @@ use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\QuotationController;
+use App\Http\Controllers\Api\TaskController;
+use App\Http\Controllers\Api\WfhController;
 use App\Http\Controllers\Api\ProposalController;
 use App\Http\Controllers\Api\BillController;
 use App\Http\Controllers\Api\WorkOrderController;
@@ -187,6 +189,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
     // Attendance, leave and holidays: everyone's own; what is for admins / approvers is checked in the controllers
     Route::get('attendance/status', [AttendanceController::class, 'status']);
     Route::post('attendance/punch', [AttendanceController::class, 'punch']);
+    Route::post('attendance/wfh', [WfhController::class, 'ask']);
+    Route::delete('attendance/wfh/{wfh}', [WfhController::class, 'cancel']);
+    Route::get('team/wfh', [WfhController::class, 'index']);
+    Route::post('team/wfh/{wfh}', [WfhController::class, 'decide']);
     Route::get('attendance/{attendance}/selfie/{side}', [AttendanceController::class, 'selfie'])->whereNumber('attendance');
     Route::get('attendance/month', [AttendanceController::class, 'month']);
     Route::post('attendance/corrections', [AttendanceController::class, 'requestCorrection']);
@@ -479,6 +485,16 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('performa-invoices/next-number', [PerformaInvoiceController::class, 'nextNumber']);
     Route::post('performa-invoices/{performa}/approval', [PerformaInvoiceController::class, 'decide']);
     Route::apiResource('performa-invoices', PerformaInvoiceController::class)->parameters(['performa-invoices' => 'performa']);
+
+    Route::prefix('tasks')->group(function (): void {
+        Route::get('/', [TaskController::class, 'index']);
+        Route::post('/', [TaskController::class, 'store']);
+        Route::get('files/{file}', [TaskController::class, 'file']);
+        Route::get('{task}', [TaskController::class, 'show']);
+        Route::put('{task}', [TaskController::class, 'update']);
+        Route::post('{task}/act', [TaskController::class, 'act']);
+        Route::delete('{task}', [TaskController::class, 'destroy']);
+    });
 
     Route::prefix('quotations')->group(function (): void {
         Route::get('/', [QuotationController::class, 'index']);

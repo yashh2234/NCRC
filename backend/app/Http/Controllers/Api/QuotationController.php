@@ -48,6 +48,7 @@ class QuotationController extends Controller
             ]);
             $quotation->items()->createMany($items);
             $approval->saved($quotation->fresh('items'), null, $this->user($request));
+            $approval->remarksAdded($quotation->fresh('items'), [], $this->user($request));
 
             return $quotation;
         });
@@ -67,10 +68,12 @@ class QuotationController extends Controller
         DB::transaction(function () use ($quotation, $data, $items, $request, $approval): void {
             $quotation = Quotation::query()->lockForUpdate()->findOrFail($quotation->id);
             $before = $quotation->content();
+            $remarksBefore = self::remarkTexts($quotation);
             $quotation->update($data + ['updated_by' => $request->user()?->id]);
             $quotation->items()->delete();
             $quotation->items()->createMany($items);
             $approval->saved($quotation->fresh('items'), $before, $this->user($request));
+            $approval->remarksAdded($quotation->fresh('items'), $remarksBefore, $this->user($request));
         });
 
         return response()->json(['data' => $quotation->fresh('items')->toApi()]);
@@ -103,6 +106,15 @@ class QuotationController extends Controller
         });
 
         return response()->json(['data' => $quotation->fresh(['items', 'approver', 'approvalRequester'])->toApi()]);
+    }
+
+    /** @return string[] every remark on a quotation, to see which are new after a save */
+    private static function remarkTexts(Quotation $quotation): array
+    {
+        return array_values(array_filter(array_map(fn ($t) => trim((string) $t), [
+            ...array_values((array) ($quotation->remarks ?? [])),
+            ...$quotation->items()->pluck('remark')->all(),
+        ])));
     }
 
     private function user(Request $request): User
@@ -172,7 +184,9 @@ class QuotationController extends Controller
             'signatory_name' => ['nullable', 'string', 'max:222'],
             'signatory_designation' => ['nullable', 'string', 'max:222'],
             'notes' => ['nullable', 'string', 'max:3000'],
-            'admin_remark' => ['nullable', 'string', 'max:3000'],
+            'remarks' => ['nullable', 'array'],
+            'remarks.*' => ['nullable', 'string', 'max:3000'],
+            'items.*.remark' => ['nullable', 'string', 'max:3000'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.kind' => ['nullable', Rule::in(QuotationItem::KINDS)],
             'items.*.description' => ['nullable', 'string', 'max:2000'],
@@ -191,6 +205,16 @@ class QuotationController extends Controller
             'email.email' => 'Enter a valid email address.',
         ]);
 
+        // Remarks: an approver writes them; the others only see them and clear them when done
+        $user = $request->user();
+        $writer = $user instanceof User && $user->canApproveQuotations();
+        $oldRowRemarks = $quotation ? $quotation->items->pluck('remark')->filter()->map(fn ($t) => trim((string) $t))->all() : [];
+        $rowRemark = function (array $it) use ($writer, $oldRowRemarks): ?string {
+            $text = trim((string) ($it['remark'] ?? ''));
+
+            return $text === '' || (! $writer && ! in_array($text, $oldRowRemarks, true)) ? null : $text;
+        };
+
         // Items: amount = qty × rate; an "Included" item carries no amount, nor does a heading
         $items = [];
         foreach ($v['items'] as $it) {
@@ -202,6 +226,7 @@ class QuotationController extends Controller
                     $items[] = [
                         'kind' => $kind, 'description' => $description, 'details' => null, 'extra' => null,
                         'quantity' => 0, 'unit' => '', 'rate' => 0, 'amount' => 0, 'included' => false, 'sort_order' => count($items),
+                        'remark' => $rowRemark($it),
                     ];
                 }
                 continue;
@@ -233,6 +258,7 @@ class QuotationController extends Controller
                 'amount' => round($quantity * $rate, 2),
                 'included' => $included,
                 'sort_order' => count($items),
+                'remark' => $rowRemark($it),
             ];
         }
         if (! in_array('item', array_column($items, 'kind'), true)) {
@@ -277,13 +303,23 @@ class QuotationController extends Controller
             $data[$key] = $v[$key] ?? null;
         }
         // Prepared by: picked from the users; it starts as whoever made the quotation and stays so unless changed
-        $user = $request->user();
         $data['prepared_by'] = $data['prepared_by'] ?? $quotation?->prepared_by
             ?? $quotation?->creator?->name ?? ($user?->name ?: null);
-        // Only an approver writes the remark for the users
-        if ($user instanceof User && $user->canApproveQuotations() && array_key_exists('admin_remark', $v)) {
-            $remark = trim((string) $v['admin_remark']);
-            $data['admin_remark'] = $remark === '' ? null : $remark;
+        if (array_key_exists('remarks', $v)) {
+            $sent = (array) $v['remarks'];
+            $old = (array) ($quotation?->remarks ?? []);
+            $remarks = [];
+            foreach (Quotation::REMARK_BOXES as $box) {
+                $text = trim((string) ($sent[$box] ?? ''));
+                // Not an approver: a remark stays as it was, or is cleared as done
+                if (! $writer && $text !== '') {
+                    $text = trim((string) ($old[$box] ?? ''));
+                }
+                if ($text !== '') {
+                    $remarks[$box] = $text;
+                }
+            }
+            $data['remarks'] = $remarks ?: null;
         }
         if (array_key_exists('inquiry_id', $v)) {
             $data['inquiry_id'] = $v['inquiry_id'];

@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Mail, Plus, Printer, Save, Stamp, Trash2, X } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Mail, MessageSquare, MessageSquarePlus, Plus, Printer, Save, Stamp, Trash2, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { COMPANIES, money2 } from '../lib/bills'
 import { openMailWindow, quotationMailUrl } from '../lib/mailTab'
 import { openPrintWindow, printQuotation } from '../lib/quotationPrint'
 import {
-  SECTION_TITLES, UNITS, calcQuotation, companyGst, emptyQuotationItem, emptySection, itemNumbers, itemUsed, quotationItemAmount, quotationLines, quotationToInput, quotationsApi,
-  type ItemPart, type Quotation, type QuotationApproval, type QuotationInput, type QuotationItem, type QuotationSection, type SectionStyle,
+  UNITS, calcQuotation, companyGst, emptyQuotationItem, itemNumbers, itemUsed, quotationItemAmount, quotationLines, quotationToInput, quotationsApi,
+  type ItemPart, type Quotation, type QuotationApproval, type QuotationInput, type QuotationItem, type RemarkBox,
 } from '../lib/quotations'
 import { canUserAccess } from '../lib/roleConfig'
 import { showSaved } from '../lib/toast'
@@ -15,16 +15,10 @@ import { Req } from './ui'
 import { Select } from './Select'
 import { ComboInput } from './ComboInput'
 
-const card: React.CSSProperties = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 14 }
+const card: React.CSSProperties = { position: 'relative', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 14 }
 const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }
 const lbl: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.8rem', fontWeight: 600, color: '#334155' }
 const area: React.CSSProperties = { width: '100%', resize: 'vertical', fontFamily: 'inherit' }
-
-const SECTION_STYLES: { key: SectionStyle; label: string }[] = [
-  { key: 'numbers', label: 'Numbered points' },
-  { key: 'bullets', label: 'Bullet points' },
-  { key: 'text', label: 'Paragraph' },
-]
 
 const OTHER = '__other'
 /** A unit that is not in the list is typed */
@@ -37,7 +31,45 @@ function moved<T>(rows: T[], i: number, by: -1 | 1): T[] {
   return next
 }
 
-type TextKey = 'client_name' | 'client_gstin' | 'contact_person' | 'mobile_no' | 'email' | 'location' | 'ref_no' | 'signatory_name' | 'signatory_designation'
+/** The yellow remark button of a box or a row (approvers); filled amber once a remark is written */
+function RemarkButton({ has, onClick, label }: { has: boolean; onClick: () => void; label: string }) {
+  return (
+    <button type="button" className={`icon-button q-remark${has ? ' q-remark--has' : ''}`} title={has ? `Remark on ${label}` : `Add a remark on ${label}`} aria-label={has ? `Remark on ${label}` : `Add a remark on ${label}`} onClick={onClick}>
+      {has ? <MessageSquare size={14} /> : <MessageSquarePlus size={14} />}
+    </button>
+  )
+}
+
+/** A remark: an approver writes it here; the user who prepared the quotation reads it and marks it done */
+function RemarkNote({ text, canEdit, preparer, onChange, onClose, inRow = false }: { text: string; canEdit: boolean; preparer: string; onChange: (text: string) => void; onClose: () => void; /** Under a row of items: no gap of its own */ inRow?: boolean }) {
+  const box: React.CSSProperties = { margin: inRow ? 0 : '0 0 12px', padding: '8px 10px 8px 12px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', borderLeft: '4px solid #f59e0b', color: '#78350f', fontSize: '0.86rem' }
+  const head: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#92400e' }
+  if (canEdit) {
+    return (
+      <div style={box}>
+        <div style={{ ...head, marginBottom: 6 }}>
+          <MessageSquare size={13} /> <span style={{ flex: 1 }}>Remark{preparer ? ` for ${preparer}` : ''}</span>
+          <button type="button" className="icon-button" title="Remove remark" aria-label="Remove remark" onClick={() => { onChange(''); onClose() }} style={{ width: 26, height: 26, minWidth: 0, minHeight: 0, padding: 0, display: 'inline-grid', placeItems: 'center' }}><Trash2 size={13} /></button>
+        </div>
+        <textarea className="input" rows={2} autoFocus={!text} value={text} placeholder="e.g. Check the rates with the site team before sending" onChange={(e) => onChange(e.target.value)} style={{ ...area, background: '#fff' }} />
+        <span style={{ display: 'block', marginTop: 4, fontSize: '0.74rem', color: '#a16207' }}>Not printed. {preparer || 'The user who prepared it'} is told when you save.</span>
+      </div>
+    )
+  }
+  return (
+    <div role="note" style={{ ...box, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={head}><MessageSquare size={13} /> Remark from admin</div>
+        <span style={{ display: 'block', marginTop: 2, whiteSpace: 'pre-wrap' }}>{text}</span>
+      </div>
+      <button type="button" className="ghost-button" title="Done: the remark goes away when you save" onClick={() => onChange('')} style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.78rem' }}><Check size={14} /> Done</button>
+    </div>
+  )
+}
+
+const REF_NA = 'NA'
+
+type TextKey ='client_name' | 'client_gstin' | 'contact_person' | 'mobile_no' | 'email' | 'location' | 'ref_no' | 'signatory_name' | 'signatory_designation'
 
 interface QuotationEditorProps {
   id: number | null
@@ -52,7 +84,7 @@ interface QuotationEditorProps {
   onClose: (changed: boolean) => void
 }
 
-export function QuotationEditor({ id, initial, approval: initialApproval, approvalRemark, createdByName, others, onClose }: QuotationEditorProps) {
+export function QuotationEditor({ id, initial, approval: initialApproval, approvalRemark, createdByName, onClose }: QuotationEditorProps) {
   const { user } = useAuth()
   // Prepared by: picked from the users; it starts as whoever made the quotation
   const [form, setForm] = useState<QuotationInput>(() => ({ ...initial, gst_mode: companyGst(initial.company), prepared_by: initial.prepared_by || (id ? createdByName ?? '' : user?.name ?? '') }))
@@ -86,8 +118,35 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
   const setPart = (i: number, p: number, changes: Partial<ItemPart>) => setItem(i, { extra: form.items[i].extra.map((part, idx) => (idx === p ? { ...part, ...changes } : part)) })
   const addRow = (row: QuotationItem) => patch({ items: [...form.items, row] })
   const numbers = itemNumbers(form.items)
-  const setSection = (i: number, changes: Partial<QuotationSection>) => patch({ sections: form.sections.map((s, idx) => (idx === i ? { ...s, ...changes } : s)) })
   const numVal = (v: string): number | '' => (v === '' ? '' : Number(v))
+
+  // Client Ref.: an enquiry No. picked from the list (searched by No. or client), NA, or typed
+  const [enquiries, setEnquiries] = useState<{ no: string; client: string }[]>([])
+  useEffect(() => { api.inquiries().then(({ data }) => setEnquiries(data.map((q) => ({ no: q.inquiry_no, client: q.client_name })))).catch(() => setEnquiries([])) }, [])
+  const refOptions = [REF_NA, ...enquiries.map((q) => q.no)]
+  const refHints = Object.fromEntries(enquiries.map((q) => [q.no, q.client]))
+
+  // Remarks of the admins: on each box, and on each row of items
+  const [openRemarks, setOpenRemarks] = useState<Set<string>>(() => new Set())
+  const toggleRemark = (key: string, open: boolean) => setOpenRemarks((s) => { const n = new Set(s); if (open) n.add(key); else n.delete(key); return n })
+  const setRemark = (box: RemarkBox, text: string) => patch({ remarks: { ...form.remarks, [box]: text } })
+  const remarkShown = (box: RemarkBox) => Boolean(form.remarks[box]) || (canApprove && openRemarks.has(box))
+  /** The box's heading; the remark button sits outside the box, at its right edge */
+  const boxHead = (box: RemarkBox | null, title: string, extra?: React.ReactNode) => (
+    <>
+      {canApprove && box ? <span className="q-remark-slot"><RemarkButton has={Boolean(form.remarks[box]?.trim())} label={title} onClick={() => toggleRemark(box, !remarkShown(box))} /></span> : null}
+      {extra ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+          <p className="section-label" style={{ margin: 0 }}>{title}</p>
+          {extra}
+        </div>
+      ) : <p className="section-label" style={{ marginTop: 0 }}>{title}</p>}
+    </>
+  )
+  const boxRemark = (box: RemarkBox) => (remarkShown(box) ? (
+    <RemarkNote text={form.remarks[box] ?? ''} canEdit={canApprove} preparer={form.prepared_by} onChange={(text) => setRemark(box, text)} onClose={() => toggleRemark(box, false)} />
+  ) : null)
+  const rowRemarkShown = (it: QuotationItem, i: number) => Boolean(it.remark) || (canApprove && openRemarks.has(`row:${i}`))
 
   // Suggest the next number; its year follows the quotation date
   useEffect(() => {
@@ -179,10 +238,6 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
     if (saved && canApprove) done()
   }
 
-  const copySections = (fromId: string) => {
-    const from = others.find((q) => String(q.id) === fromId)
-    if (from) patch({ sections: [...form.sections, ...from.sections.map((s) => ({ ...s }))] })
-  }
 
   const close = () => {
     if (dirty && !window.confirm('Leave without saving the changes?')) return
@@ -195,6 +250,7 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
 
   const rowButtons = (i: number, removeTitle: string) => (
     <>
+      {canApprove ? <RemarkButton has={Boolean(form.items[i].remark?.trim())} label={`row ${numbers[i] || i + 1}`} onClick={() => toggleRemark(`row:${i}`, !rowRemarkShown(form.items[i], i))} /> : null}
       <button className="icon-button" type="button" title="Move up" disabled={i === 0} onClick={() => patch({ items: moved(form.items, i, -1) })}><ArrowUp size={14} /></button>
       <button className="icon-button" type="button" title="Move down" disabled={i === form.items.length - 1} onClick={() => patch({ items: moved(form.items, i, 1) })}><ArrowDown size={14} /></button>
       {form.items.length > 1 ? <button className="icon-button" type="button" title={removeTitle} onClick={() => patch({ items: form.items.filter((_, idx) => idx !== i) })}><Trash2 size={14} /></button> : null}
@@ -205,10 +261,9 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
   const summaryRows: [string, string][] = [['Sub Total', money2(t.subtotal)], ...quotationLines(form, money2).map(([k, v]): [string, string] => [k, v])]
   /** What an approver saves is approved; the others print and mail only what is approved and saved */
   const locked = !canApprove && (approval !== 'approved' || dirty || gstChanged)
-  const withSections = others.filter((q) => q.sections.length && q.id !== savedId)
 
   return (
-    <div style={{ maxWidth: 1150, margin: '0 auto' }}>
+    <div className={canApprove ? 'q-editor q-editor--remarks' : 'q-editor'} style={{ maxWidth: canApprove ? 1200 : 1150, margin: '0 auto' }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 10, padding: '6px 0 24px' }}>
         <button type="button" onClick={close} style={{ justifySelf: 'start', display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'none', padding: 0, color: '#475569', fontWeight: 600, cursor: 'pointer' }}><ArrowLeft size={16} /> Back</button>
         <h2 style={{ margin: 0, fontSize: '1.1rem', textAlign: 'center' }}>
@@ -218,16 +273,10 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
         </h2>
         <span />
       </div>
-      {canApprove ? (
-        <label style={{ ...lbl, margin: '0 0 12px', padding: '10px 12px', borderRadius: 8, background: '#fefce8', border: '1px solid #fde047', color: '#854d0e' }}>
-          Admin remark
-          <textarea className="input" rows={2} value={form.admin_remark} placeholder="e.g. Check the rates with the site team before sending" onChange={(e) => patch({ admin_remark: e.target.value })} style={{ ...area, background: '#fff' }} />
-        </label>
-      ) : form.admin_remark.trim() ? (
-        <div role="note" style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: 8, background: '#fefce8', border: '1px solid #facc15', borderLeft: '5px solid #eab308', color: '#713f12', fontSize: '0.9rem' }}>
-          <strong style={{ display: 'block', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 2 }}>Remark from admin</strong>
-          <span style={{ whiteSpace: 'pre-wrap' }}>{form.admin_remark}</span>
-        </div>
+      {!canApprove && (Object.values(form.remarks).some(Boolean) || form.items.some((it) => it.remark)) ? (
+        <p style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, background: '#fffbeb', color: '#92400e', fontSize: '0.85rem' }}>
+          The admin left remarks below, in yellow. Correct what they say, press <strong>Done</strong> on each, and save.
+        </p>
       ) : null}
       {notice ? <p style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, background: '#f0fdf4', color: '#166534', fontSize: '0.85rem' }}>{notice}</p> : null}
       {error ? <p role="alert" style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#b91c1c', fontSize: '0.85rem' }}>{error}</p> : null}
@@ -239,7 +288,8 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
 
 
       <div style={card}>
-        <p className="section-label" style={{ marginTop: 0 }}>Quotation</p>
+        {boxHead('quotation', 'Quotation')}
+        {boxRemark('quotation')}
         <div style={grid}>
           <label style={lbl}>Quotation No.
             <input className="input" value={form.quotation_no} placeholder={isNcs ? 'NCS/2026/1058' : 'NCRC/2026/0001'} onChange={(e) => { manualNo.current = true; patch({ quotation_no: e.target.value }) }} />
@@ -248,7 +298,10 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
             <input className="input" type="date" value={form.date} onChange={(e) => patch({ date: e.target.value })} />
           </label>
           {text('Site / Location', 'location', 'Chauhtan, Barmer (Rajasthan)')}
-          {text('Client Ref. / Enquiry No.', 'ref_no')}
+          <label style={lbl}><span>Client Ref. / Enquiry No.</span>
+            <ComboInput value={form.ref_no} options={refOptions} hints={refHints} ariaLabel="Client Ref. / Enquiry No." placeholder="Search enquiry No. or client, NA, or Other"
+              onChange={(ref_no) => patch({ ref_no })} />
+          </label>
           <label style={lbl}>Ref. Dated<input className="input" type="date" value={form.ref_date} onChange={(e) => patch({ ref_date: e.target.value })} /></label>
           <label style={lbl}>Prepared By
             <Select className="input" value={form.prepared_by} aria-label="Prepared by" onChange={(e) => patch({ prepared_by: e.target.value })}>
@@ -259,7 +312,8 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
       </div>
 
       <div style={card}>
-        <p className="section-label" style={{ marginTop: 0 }}>Quotation to</p>
+        {boxHead('client', 'Quotation to')}
+        {boxRemark('client')}
         <div style={grid}>
           {text(<>Client Name<Req /></>, 'client_name')}
           {text('Contact Person', 'contact_person')}
@@ -273,6 +327,8 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
       </div>
 
       <div style={card}>
+        {boxHead('subject', 'Subject and introduction')}
+        {boxRemark('subject')}
         <label style={lbl}>Subject
           <input className="input" value={form.subject} placeholder="Soil Investigation" onChange={(e) => patch({ subject: e.target.value })} />
         </label>
@@ -282,18 +338,18 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
       </div>
 
       <div style={card}>
-        <p className="section-label" style={{ marginTop: 0 }}>Description of work</p>
+        {boxHead(null, 'Description of work')}
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 1060 }}>
             <thead>
               <tr>
                 <th style={{ width: 40 }}>Sr.</th><th>Description<Req /></th><th style={{ width: 125 }}>UOM</th><th style={{ width: 125 }}>Qty</th>
-                <th style={{ width: 150 }}>Rate</th><th style={{ width: 85 }}>Included</th><th style={{ width: 120, textAlign: 'right' }}>Amount</th><th style={{ width: 110 }}></th>
+                <th style={{ width: 150 }}>Rate</th><th style={{ width: 85 }}>Included</th><th style={{ width: 120, textAlign: 'right' }}>Amount</th><th style={{ width: canApprove ? 146 : 110 }}></th>
               </tr>
             </thead>
             <tbody>
-              {form.items.map((it, i) => it.kind !== 'item' ? (
-                <tr key={i} style={{ background: it.kind === 'heading' ? '#eef2ff' : '#f8fafc' }}>
+              {form.items.map((it, i) => <Fragment key={i}>{it.kind !== 'item' ? (
+                <tr key={i} className={rowRemarkShown(it, i) ? 'q-row--remark' : undefined} style={{ background: it.kind === 'heading' ? '#eef2ff' : '#f8fafc' }}>
                   <td style={{ fontWeight: 700, color: '#1d4ed8' }}>{numbers[i]}</td>
                   <td colSpan={6}>
                     <input className="input" value={it.description} aria-label={it.kind === 'heading' ? 'Heading' : 'Sub-heading'} placeholder={it.kind === 'heading' ? 'Heading, e.g. FIELD WORK' : 'Sub-heading, e.g. Survey'}
@@ -302,7 +358,7 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
                   <td style={{ whiteSpace: 'nowrap' }}>{rowButtons(i, it.kind === 'heading' ? 'Remove heading' : 'Remove sub-heading')}</td>
                 </tr>
               ) : (
-                <tr key={i} style={{ verticalAlign: 'top' }}>
+                <tr key={i} className={rowRemarkShown(it, i) ? 'q-row--remark' : undefined} style={{ verticalAlign: 'top' }}>
                   <td>{numbers[i]}</td>
                   <td style={{ minWidth: 260 }}>
                     <input className="input" value={it.description} aria-label={`Item ${i + 1} title`} placeholder="Title (bold)" onChange={(e) => setItem(i, { description: e.target.value })} style={{ width: '100%', fontWeight: 600, marginBottom: 6 }} />
@@ -334,7 +390,17 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
                     {rowButtons(i, 'Remove item')}
                   </td>
                 </tr>
-              ))}
+              )}
+              {rowRemarkShown(it, i) ? (
+                <tr className="q-row-remark" style={{ background: it.kind === 'heading' ? '#eef2ff' : it.kind === 'subheading' ? '#f8fafc' : undefined }}>
+                  <td />
+                  <td colSpan={6}>
+                    <RemarkNote inRow text={it.remark ?? ''} canEdit={canApprove} preparer={form.prepared_by} onChange={(remark) => setItem(i, { remark })} onClose={() => toggleRemark(`row:${i}`, false)} />
+                  </td>
+                  <td />
+                </tr>
+              ) : null}
+              </Fragment>)}
             </tbody>
           </table>
         </div>
@@ -346,7 +412,7 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
         <div style={card}>
-          <p className="section-label" style={{ marginTop: 0 }}>Amounts</p>
+          {boxHead(null, 'Amounts')}
           <div style={grid}>
             <label style={lbl}>Discount (₹)<input className="input" type="number" min={0} step="any" value={form.discount} onChange={(e) => patch({ discount: numVal(e.target.value) })} /></label>
             <label style={lbl}>Transportation incl. Toll<input className="input" type="number" min={0} step="any" value={form.transport} onChange={(e) => patch({ transport: numVal(e.target.value) })} /></label>
@@ -374,7 +440,8 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
         </div>
 
         <div style={card}>
-          <p className="section-label" style={{ marginTop: 0 }}>Payment terms and signature</p>
+          {boxHead('payment', 'Payment terms and signature')}
+          {boxRemark('payment')}
           <label style={lbl}>Payment Terms
             <textarea className="input" rows={3} value={form.payment_terms} onChange={(e) => patch({ payment_terms: e.target.value })} style={area} />
           </label>
@@ -390,37 +457,6 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
         </div>
       </div>
 
-      <div style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-          <p className="section-label" style={{ margin: 0 }}>Scope, deliverables, exclusions, terms (optional)</p>
-          {withSections.length ? (
-            <Select className="input" style={{ width: 'auto', maxWidth: 340 }} aria-label="Copy sections from an old quotation" value="" onChange={(e) => copySections(e.target.value)}>
-              <option value="">Copy sections from an old quotation…</option>
-              {withSections.map((q) => <option key={q.id} value={q.id}>{q.quotation_no} · {q.client_name}</option>)}
-            </Select>
-          ) : null}
-        </div>
-        {form.sections.map((s, i) => (
-          <div key={i} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 10 }}>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
-              <ComboInput other={false} options={SECTION_TITLES} style={{ flex: '1 1 220px', width: 'auto' }} inputStyle={{ fontWeight: 600 }} placeholder="Heading, e.g. Deliverables" ariaLabel={`Section ${i + 1} heading`} value={s.title} onChange={(title) => setSection(i, { title })} />
-              <Select className="input" style={{ width: 170 }} aria-label={`Section ${i + 1} style`} value={s.style} onChange={(e) => setSection(i, { style: e.target.value as SectionStyle })}>
-                {SECTION_STYLES.map((st) => <option key={st.key} value={st.key}>{st.label}</option>)}
-              </Select>
-              <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: '0.82rem', color: '#334155' }} title="Two half-width sections one after the other print side by side">
-                <input type="checkbox" checked={s.half} onChange={(e) => setSection(i, { half: e.target.checked })} /> Half width
-              </label>
-              <span style={{ whiteSpace: 'nowrap' }}>
-                <button className="icon-button" type="button" title="Move up" disabled={i === 0} onClick={() => patch({ sections: moved(form.sections, i, -1) })}><ArrowUp size={14} /></button>
-                <button className="icon-button" type="button" title="Move down" disabled={i === form.sections.length - 1} onClick={() => patch({ sections: moved(form.sections, i, 1) })}><ArrowDown size={14} /></button>
-                <button className="icon-button" type="button" title="Remove section" onClick={() => patch({ sections: form.sections.filter((_, idx) => idx !== i) })}><Trash2 size={14} /></button>
-              </span>
-            </div>
-            <textarea className="input" rows={4} aria-label={`Section ${i + 1} text`} placeholder={s.style === 'text' ? 'Text' : 'One point per line'} value={s.body} onChange={(e) => setSection(i, { body: e.target.value })} style={area} />
-          </div>
-        ))}
-        <button type="button" className="ghost-button" onClick={() => patch({ sections: [...form.sections, emptySection()] })}><Plus size={14} /> Add section</button>
-      </div>
 
       <div style={{ ...card, display: 'grid', gap: 12, borderColor: '#c7d2fe', background: '#fafbff' }}>
         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void saveAndClose()} style={{ justifyContent: 'center', width: '100%' }}>

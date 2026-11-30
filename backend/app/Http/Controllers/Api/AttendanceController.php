@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\AttendanceCorrection;
 use App\Models\HrSetting;
 use App\Models\User;
+use App\Models\WfhRequest;
 use App\Services\AdminAlert;
 use App\Services\AttendanceBook;
 use App\Services\WorkCalendar;
@@ -39,6 +40,9 @@ class AttendanceController extends Controller
             'kept' => $this->book->people()->contains('id', $user->id),
             // The app shows the check in popup and does not let it be closed
             'must_check_in' => $this->book->mustCheckIn($user),
+            // Urgent work from home asked today (the latest), and whether the app must ask "site or WFH" away from the office
+            'wfh' => WfhRequest::query()->with('decider')->where('user_id', $user->id)->where('date', $today)->where('status', '!=', 'cancelled')->latest('id')->first()?->toApi(),
+            'office' => $this->officeForApp(),
             // No check out on an earlier day: its time is typed before checking in
             'missed_out' => ($missed = $this->book->missedCheckOut($user->id)) ? [
                 'id' => $missed->id, 'date' => $missed->date->toDateString(), 'check_in_at' => $missed->check_in_at->toIso8601String(),
@@ -54,6 +58,8 @@ class AttendanceController extends Controller
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
             'accuracy' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
             'note' => ['nullable', 'string', 'max:250'],
+            // Away from the office or without location: "site" (a site / client visit, with the place in the note)
+            'mode' => ['nullable', 'in:office,site'],
             // From the phone app: a photo taken with the front camera, as a data URL
             'selfie' => ['nullable', 'string', 'max:3000000'],
             // The time the user left on a day they forgot to check out, typed before checking in
@@ -64,6 +70,10 @@ class AttendanceController extends Controller
         $selfie = isset($values['selfie']) ? $this->selfieImage($values['selfie']) : null;
         $located = isset($values['lat'], $values['lng']);
         abort_if($values['action'] === 'in' && ! $located && blank($values['note'] ?? null), 422, 'Allow the location, or write where you are working today.');
+        // Away from the office (or no location) a check in is a site visit; working from home is asked for instead
+        $away = $located ? $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false : $this->book->hasOffice();
+        abort_if($values['action'] === 'in' && $away && (($values['mode'] ?? null) !== 'site' || blank($values['note'] ?? null)), 422,
+            'You are away from the office. Choose "At site / client visit" and write the place, or ask to work from home.');
 
         $row = $this->book->punch($request->user(), $values['action'], [
             'lat' => $located ? (float) $values['lat'] : null,
@@ -92,6 +102,15 @@ class AttendanceController extends Controller
         }
 
         return response()->json(['data' => $this->book->present($row)]);
+    }
+
+    /** The office location, so the app knows when to ask "site visit or work from home"; null when not set */
+    private function officeForApp(): ?array
+    {
+        $s = HrSetting::values();
+
+        return isset($s['office_lat'], $s['office_lng']) && $s['office_lat'] !== null
+            ? ['lat' => (float) $s['office_lat'], 'lng' => (float) $s['office_lng'], 'radius' => (int) ($s['office_radius'] ?? 100)] : null;
     }
 
     /** Before checking in: the check out time of the last day that had none, typed by the user */

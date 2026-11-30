@@ -1,0 +1,332 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, ArrowRightLeft, CalendarClock, CheckCircle2, Download, FileText, Paperclip, Pencil, Plus, RotateCcw, Send, Trash2, X } from 'lucide-react'
+import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { Modal } from '../components/Modal'
+import { Select } from '../components/Select'
+import { Req } from '../components/ui'
+import { Pill } from '../components/HrBits'
+import { DateInput } from '../components/DateInput'
+import { TimeWheel } from '../components/TimeWheel'
+import { showSaved } from '../lib/toast'
+import { useTracking } from '../lib/useTracking'
+import { stamp } from '../lib/hr'
+import {
+  OPEN_TASK_KEY, PRIORITIES, TASK_STATUS, byUrgency, dueText, fileSize, isOpenTask, isOverdue, tasksApi,
+  type Task, type TaskEvent, type TaskFile, type TaskInput, type TaskPriority, type TaskStatus,
+} from '../lib/tasks'
+
+type Scope = 'mine' | 'sent' | 'all'
+type UserOption = { id: number; name: string }
+
+/** ISO → the value of a datetime-local box, in the computer's own time */
+const toLocalInput = (iso: string | null) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : '')
+const todayLocal = () => toLocalInput(new Date().toISOString()).slice(0, 10)
+
+export function PriorityPill({ priority }: { priority: TaskPriority }) {
+  const p = PRIORITIES[priority]
+  return <Pill color={p.color} background={p.background}>{p.label}</Pill>
+}
+
+export function DueText({ task }: { task: Pick<Task, 'due_at' | 'status'> }) {
+  const late = isOverdue(task)
+  return (
+    <span className={`task-due${late ? ' task-due--late' : ''}`}>
+      {late ? <AlertTriangle size={13} /> : <CalendarClock size={13} />} {dueText(task.due_at)}{late ? ' · overdue' : ''}
+    </span>
+  )
+}
+
+export function TasksPage() {
+  useTracking('tasks')
+  const { user } = useAuth()
+  const isAdmin = Boolean(user?.is_admin)
+  const [scope, setScope] = useState<Scope>('all')
+  const [status, setStatus] = useState<'open' | 'closed' | 'any'>('any')
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [openId, setOpenId] = useState<number | null>(() => {
+    const id = Number(sessionStorage.getItem(OPEN_TASK_KEY))
+    sessionStorage.removeItem(OPEN_TASK_KEY)
+    return id || null
+  })
+  const [users, setUsers] = useState<UserOption[]>([])
+  useEffect(() => { api.assignableUsers().then(({ data }) => setUsers(data.map((u) => ({ id: u.id, name: u.name })))).catch(() => setUsers([])) }, [])
+
+  const load = useCallback(() => {
+    setLoading(true)
+    tasksApi.list(scope, status).then(({ data }) => { setTasks(data); setError('') }).catch((e: Error) => setError(e.message)).finally(() => setLoading(false))
+  }, [scope, status])
+  useEffect(() => { load() }, [load])
+
+  const sorted = useMemo(() => [...tasks].sort((a, b) => (isOpenTask(a) === isOpenTask(b) ? byUrgency(a, b) : isOpenTask(a) ? -1 : 1)), [tasks])
+  const open = tasks.filter(isOpenTask)
+  const counts = {
+    open: open.length,
+    overdue: open.filter(isOverdue).length,
+    urgent: open.filter((t) => t.priority === 'urgent' || t.priority === 'high').length,
+    progress: open.filter((t) => t.status === 'in_progress').length,
+  }
+  const scopes: [Scope, string][] = [['all', isAdmin ? 'All tasks' : 'All'], ['mine', 'For me'], ['sent', 'Given by me']]
+
+  return (
+    <div className="tasks">
+      <div className="hr-bar">
+        <div className="task-tabs" role="tablist">
+          {scopes.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={scope === key} className={scope === key ? 'on' : ''} onClick={() => setScope(key)}>{label}</button>)}
+        </div>
+        <Select className="input" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} style={{ width: 150 }}>
+          <option value="any">All</option>
+          <option value="open">Open</option>
+          <option value="closed">Done / cancelled</option>
+        </Select>
+        <span className="hr-bar__grow" />
+        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New task</button>
+      </div>
+
+      {status !== 'closed' ? (
+        <div className="hr-tiles">
+          <div className="hr-tile"><span>Open</span><strong>{counts.open}</strong></div>
+          <div className="hr-tile"><span>Overdue</span><strong style={{ color: counts.overdue ? '#b91c1c' : undefined }}>{counts.overdue}</strong></div>
+          <div className="hr-tile"><span>Urgent / high</span><strong style={{ color: counts.urgent ? '#c2410c' : undefined }}>{counts.urgent}</strong></div>
+          <div className="hr-tile"><span>In progress</span><strong style={{ color: '#a16207' }}>{counts.progress}</strong></div>
+        </div>
+      ) : null}
+      {error ? <p className="hr-error">{error}</p> : null}
+
+      <section className="surface">
+        <div className="hr-scroll">
+          <table className="data-table" style={{ minWidth: 880 }}>
+            <thead><tr><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'From' : 'From → To'}</th><th>Finish by</th><th>Status</th><th>Updated</th></tr></thead>
+            <tbody>
+              {sorted.length === 0 ? (
+                <tr><td colSpan={6} className="empty-state">{loading ? 'Loading…' : scope === 'mine' ? 'No tasks for you here.' : 'No tasks here.'}</td></tr>
+              ) : sorted.map((t) => (
+                <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}`} onClick={() => setOpenId(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(t.id) }}>
+                  <td><PriorityPill priority={t.priority} /></td>
+                  <td style={{ maxWidth: 380 }}>
+                    <strong className="task-title">{t.title}</strong>
+                    {t.details ? <span className="task-snippet">{t.details}</span> : null}
+                    {t.files_count ? <span className="task-files"><Paperclip size={12} /> {t.files_count}</span> : null}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{scope === 'mine' ? t.created_by_name : <>{t.created_by_name} <span className="hr-muted">→</span> <strong>{t.assigned_to_name}</strong></>}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}><DueText task={t} /></td>
+                  <td><Pill color={TASK_STATUS[t.status].color} background={TASK_STATUS[t.status].background}>{TASK_STATUS[t.status].label}</Pill></td>
+                  <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{stamp(t.updated_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {creating ? <TaskForm users={users} myId={user?.id ?? 0} onClose={() => setCreating(false)} onSaved={(t) => { setCreating(false); showSaved(`Task sent to ${t.assigned_to_name}`); load() }} /> : null}
+      {openId ? <TaskDetail id={openId} users={users} onClose={() => setOpenId(null)} onChanged={load} /> : null}
+    </div>
+  )
+}
+
+/** Files picked to attach, with a way to take one off again */
+function FilePicker({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div className="task-picker">
+      <input ref={input} type="file" multiple hidden onChange={(e) => { onChange([...files, ...Array.from(e.target.files ?? [])].slice(0, 10)); e.target.value = '' }} />
+      <button type="button" className="ghost-button" onClick={() => input.current?.click()}><Paperclip size={14} /> Attach files</button>
+      {files.map((f, i) => (
+        <span key={i} className="task-chip"><FileText size={13} /> {f.name} <small>{fileSize(f.size)}</small>
+          <button type="button" aria-label={`Remove ${f.name}`} onClick={() => onChange(files.filter((_, k) => k !== i))}><X size={12} /></button>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** A new task, or changing one (then without who it is for and without files) */
+function TaskForm({ users, myId, task, onClose, onSaved }: { users: UserOption[]; myId: number; task?: Task; onClose: () => void; onSaved: (t: Task) => void }) {
+  const [form, setForm] = useState<TaskInput>(() => task
+    ? { title: task.title, details: task.details, priority: task.priority, due_at: toLocalInput(task.due_at), assigned_to: task.assigned_to }
+    : { title: '', details: '', priority: 'normal', due_at: '', assigned_to: '' })
+  const [files, setFiles] = useState<File[]>([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const set = (patch: Partial<TaskInput>) => setForm((f) => ({ ...f, ...patch }))
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!form.title.trim()) { setError('Write what the task is.'); return }
+    if (!task && !form.assigned_to) { setError('Choose who the task is for.'); return }
+    setSaving(true)
+    setError('')
+    try {
+      const input = { ...form, due_at: fromLocalInput(form.due_at) }
+      const { data } = task ? await tasksApi.update(task.id, input) : await tasksApi.create(input, files)
+      onSaved(data)
+    } catch (err) {
+      setError((err as Error).message)
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal title={task ? 'Change task' : 'New task'} size="md" onClose={onClose} onSubmit={save} saving={saving} saveLabel={task ? 'Save' : 'Send task'}>
+      <div className="task-form">
+        {error ? <p className="hr-error">{error}</p> : null}
+        <label><span>Title<Req /></span><input className="input" autoFocus value={form.title} maxLength={255} placeholder="e.g. Send the soil report to the client" onChange={(e) => set({ title: e.target.value })} /></label>
+        <label><span>Remark</span><textarea className="input" rows={4} value={form.details} placeholder="What to do, anything they should know" onChange={(e) => set({ details: e.target.value })} /></label>
+        {!task ? (
+          <label><span>Hand over to<Req /></span>
+            <Select className="input" value={String(form.assigned_to)} onChange={(e) => set({ assigned_to: e.target.value ? Number(e.target.value) : '' })}>
+              <option value="">Choose a user…</option>
+              {users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.id === myId ? ' (me)' : ''}</option>)}
+            </Select>
+          </label>
+        ) : null}
+        <div className="task-form__row">
+          <div className="task-form__prio">
+            <span>Finish by</span>
+            <div className="task-form__due">
+              <DateInput value={form.due_at.slice(0, 10)} ariaLabel="Finish by date"
+                onChange={(d) => set({ due_at: d ? `${d}T${form.due_at.slice(11, 16) || '18:00'}` : '' })} />
+              <TimeWheel value={form.due_at.slice(11, 16)} ariaLabel="Finish by time"
+                onChange={(t) => set({ due_at: t ? `${form.due_at.slice(0, 10) || todayLocal()}T${t}` : form.due_at.slice(0, 10) ? `${form.due_at.slice(0, 10)}T18:00` : '' })} />
+            </div>
+          </div>
+          <div className="task-form__prio">
+            <span>Priority</span>
+            <div role="radiogroup" aria-label="Priority">
+              {(Object.keys(PRIORITIES) as TaskPriority[]).reverse().map((p) => (
+                <button key={p} type="button" role="radio" aria-checked={form.priority === p} className={form.priority === p ? 'on' : ''}
+                  style={form.priority === p ? { color: PRIORITIES[p].color, background: PRIORITIES[p].background, borderColor: PRIORITIES[p].color } : undefined}
+                  onClick={() => set({ priority: p })}>{PRIORITIES[p].label}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+        {!task ? <FilePicker files={files} onChange={setFiles} /> : null}
+      </div>
+    </Modal>
+  )
+}
+
+function FileLink({ file }: { file: TaskFile }) {
+  const [error, setError] = useState('')
+  return (
+    <span className="task-chip task-chip--file">
+      <button type="button" onClick={() => tasksApi.download(file).catch((e: Error) => setError(e.message))} title="Download"><Download size={13} /> {file.name}</button>
+      <small>{fileSize(file.size)}</small>
+      {error ? <small style={{ color: '#b91c1c' }}>{error}</small> : null}
+    </span>
+  )
+}
+
+function eventText(e: TaskEvent): React.ReactNode {
+  const d = e.data ?? {}
+  switch (e.type) {
+    case 'created': return <>gave the task to <strong>{d.to_name}</strong></>
+    case 'handover': return <>handed it over from <strong>{d.from_name}</strong> to <strong>{d.to_name}</strong>{d.status ? <> and set it to <strong>{TASK_STATUS[d.status].label}</strong></> : null}</>
+    case 'status': return <>set it to <strong>{d.status ? TASK_STATUS[d.status].label : ''}</strong></>
+    case 'edited': return <>changed the {(d.changed ?? []).map((c) => ({ title: 'title', details: 'remark', priority: 'priority', due_at: 'date' } as Record<string, string>)[c] ?? c).join(', ')}</>
+    default: return 'wrote an update'
+  }
+}
+
+function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: UserOption[]; onClose: () => void; onChanged: () => void }) {
+  const [task, setTask] = useState<Task | null>(null)
+  const [error, setError] = useState('')
+  const [body, setBody] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [handover, setHandover] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
+
+  useEffect(() => { tasksApi.get(id).then(({ data }) => setTask(data)).catch((e: Error) => setError(e.message)) }, [id])
+
+  const send = async (status?: TaskStatus) => {
+    if (!task) return
+    setBusy(true)
+    setError('')
+    try {
+      const { data } = await tasksApi.act(task.id, { body: body.trim(), status, handover_to: handover ? Number(handover) : undefined }, files)
+      setTask(data)
+      setBody('')
+      setFiles([])
+      setHandover('')
+      showSaved(handover ? `Handed over to ${data.assigned_to_name}` : status ? TASK_STATUS[status].label : 'Update sent')
+      onChanged()
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+
+  const remove = async () => {
+    if (!task || !window.confirm('Delete this task and its files?')) return
+    try { await tasksApi.remove(task.id); showSaved('Task deleted'); onChanged(); onClose() } catch (e) { setError((e as Error).message) }
+  }
+
+  if (editing && task) {
+    return <TaskForm users={users} myId={0} task={task} onClose={() => setEditing(false)} onSaved={(t) => { setTask({ ...task, ...t }); setEditing(false); showSaved('Task changed'); onChanged() }} />
+  }
+
+  const canWrite = Boolean(body.trim() || files.length || handover)
+  return (
+    <Modal title={task ? task.title : 'Task'} subtitle={task ? <>{task.created_by_name} → <strong>{task.assigned_to_name}</strong></> : null} size="lg" onClose={onClose} footer={null}>
+      {!task ? <p className="hr-muted">{error || 'Loading…'}</p> : (
+        <div className="task-detail">
+          <div className="task-meta">
+            <PriorityPill priority={task.priority} />
+            <Pill color={TASK_STATUS[task.status].color} background={TASK_STATUS[task.status].background}>{TASK_STATUS[task.status].label}</Pill>
+            <DueText task={task} />
+            <span className="hr-bar__grow" />
+            {task.can_manage ? <>
+              <button type="button" className="ghost-button" onClick={() => setEditing(true)}><Pencil size={14} /> Change</button>
+              <button type="button" className="ghost-button" onClick={() => void remove()} style={{ color: '#b91c1c' }}><Trash2 size={14} /> Delete</button>
+            </> : null}
+          </div>
+          {task.details ? <div className="task-remark">{task.details}</div> : null}
+
+          <ol className="task-timeline">
+            {(task.events ?? []).map((e) => (
+              <li key={e.id} className={`task-ev task-ev--${e.type}`}>
+                <span className="task-ev__dot" />
+                <div>
+                  <div className="task-ev__head"><strong>{e.user_name ?? 'Someone'}</strong> {eventText(e)} <time>{stamp(e.created_at)}</time></div>
+                  {e.body ? <div className="task-ev__body">{e.body}</div> : null}
+                  {e.files.length ? <div className="task-ev__files">{e.files.map((f) => <FileLink key={f.id} file={f} />)}</div> : null}
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <div className="task-reply">
+            {error ? <p className="hr-error">{error}</p> : null}
+            <textarea className="input" rows={3} value={body} placeholder={isOpenTask(task) ? 'Write an update…' : 'Write a note…'} onChange={(e) => setBody(e.target.value)} />
+            <FilePicker files={files} onChange={setFiles} />
+            {task.can_run && isOpenTask(task) ? (
+              <label className="task-handover"><ArrowRightLeft size={14} /> Hand over to
+                <Select className="input" value={handover} onChange={(e) => setHandover(e.target.value)} style={{ width: 'auto', minWidth: 180 }}>
+                  <option value="">Nobody else</option>
+                  {users.filter((u) => u.id !== task.assigned_to).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </Select>
+              </label>
+            ) : null}
+            <div className="task-actions">
+              <button type="button" className="btn btn-outline" disabled={busy || !canWrite} onClick={() => void send()}><Send size={15} /> {handover ? 'Hand over' : 'Send update'}</button>
+              <span className="hr-bar__grow" />
+              {task.can_run && task.status === 'open' ? <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void send('in_progress')}>Start working</button> : null}
+              {task.can_run && isOpenTask(task) ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void send('done')}><CheckCircle2 size={15} /> Mark done</button> : null}
+              {task.can_manage && isOpenTask(task) ? <button type="button" className="ghost-button" disabled={busy} onClick={() => { if (window.confirm('Cancel this task?')) void send('cancelled') }}>Cancel task</button> : null}
+              {task.can_run && !isOpenTask(task) ? <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void send('open')}><RotateCcw size={15} /> Open again</button> : null}
+            </div>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}

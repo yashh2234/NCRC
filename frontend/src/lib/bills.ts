@@ -106,6 +106,8 @@ export interface CompanyProfile {
   pan: string
   orderLabel: string
   bank: { accountName: string; name: string; account: string; ifsc: string; swift?: string; branch: string }
+  /** UPI of the bank account: a QR to pay the invoice prints under Payment Details */
+  upi?: { id: string; name: string }
   /** Files in public/letterhead; without a seal there is only plain Print (no With / Without Sign) */
   logo: string
   seal: string
@@ -148,6 +150,7 @@ export const COMPANIES: Record<BillCompany, CompanyProfile> = {
     pan: 'AALFN6352M',
     orderLabel: 'Letter No',
     bank: { accountName: 'Namotech Consultancy Services LLP', name: 'ICICI Bank', account: '675205601861', ifsc: 'ICIC0006752', branch: 'Gopalpura Circle, Pooja Tower, Jaipur' },
+    upi: { id: 'eazypay.fma31qtrvoyrm2i@icici', name: 'NAMOTECH CONSULTANCY SERVICES' },
     logo: 'logo-ncs.svg',
     seal: 'seal-ncs.png',
     theme: 'llp',

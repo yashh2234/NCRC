@@ -1241,3 +1241,19 @@
 
 /* Tenders: the extra "Analyse tender" above the box is for phones only */
 .tender-analyse-top { display: none !important; }
+
+/* Quotation form: the yellow remark buttons of an approver, outside each box at its right edge */
+.q-editor--remarks { padding-right: 50px; }
+.q-remark-slot { position: absolute; top: 0; left: calc(100% + 10px); }
+.q-remark.icon-button { color: #a16207; background: #fef9c3; border-color: #fde047; }
+.q-remark.icon-button:hover { background: #fef08a; border-color: #facc15; }
+.q-remark--has.icon-button, .q-remark--has.icon-button:hover { color: #fff; background: #f59e0b; border-color: #f59e0b; }
+@media (max-width: 760px) {
+  .q-editor--remarks { padding-right: 0; }
+  .q-remark-slot { left: auto; right: 10px; top: 10px; }
+}
+
+/* A row of items with its remark right under it: one block, no line or gap between */
+.data-table tr.q-row--remark > td { border-bottom: 0; padding-bottom: 8px; }
+.data-table tr.q-row-remark > td { padding-top: 0; padding-bottom: 14px; }
+.data-table tr.q-row-remark:hover > td { background: inherit; }

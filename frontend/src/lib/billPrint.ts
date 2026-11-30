@@ -11,6 +11,7 @@
  */
 import { COMPANIES, DEFAULT_HSN, DEFAULT_SAC, SERVICES, amountWords, calcBill, dotDate, itemAmount, money2, type BillInput } from './bills'
 import { addPrintBackBar } from './printBack'
+import { qrSvg, upiLink } from './qrSvg'
 
 /** Credit note against a cancelled invoice */
 export interface CreditNote { no: string; date: string }
@@ -100,6 +101,11 @@ table.items .desc-sub { color: #5B6878; font-size: 8.8pt; margin-top: .8mm; whit
 .bank td { padding: .7mm 0; vertical-align: top; }
 .bank td.k { color: #6A7889; width: 30mm; }
 .bank td.v { font-weight: 600; }
+.upi { display: flex; align-items: center; gap: 3.5mm; margin-top: 2.5mm; padding-top: 2.5mm; border-top: 1px dashed var(--line); }
+.upi svg { flex: none; display: block; }
+.upi .t { font-size: 8.6pt; color: #3F4B5A; line-height: 1.45; }
+.upi .t b { display: block; color: var(--brand); font-size: 9.4pt; }
+.upi .id { font-weight: 600; color: #1F2937; word-break: break-all; }
 .totals { width: 100%; border-collapse: collapse; font-size: 9.8pt; font-variant-numeric: tabular-nums; }
 .totals td { padding: 1.7mm 2.5mm; }
 .totals td.v { text-align: right; white-space: nowrap; }
@@ -244,6 +250,17 @@ function billHtml(b: BillInput, cn?: CreditNote, performa = false): string {
       `<tr class="net"><td>Net Amount Due</td><td class="v">₹ ${money2(net)}</td></tr>`)
   }
   const bank = co.bank
+  // Scan to pay: tax and performa invoices of a company with UPI, with the amount due filled in
+  const due = performa ? grand : net
+  const upiBlock = co.upi && !cn ? `
+          <div class="upi">
+            ${qrSvg(upiLink(co.upi, due, `${performa ? 'Performa' : 'Invoice'} ${b.invoice_no}`), 24)}
+            <div class="t">
+              <b>Scan &amp; pay with any UPI app</b>
+              ${due > 0 ? `Amount ₹ ${money2(due)} is filled in.<br>` : ''}
+              UPI ID: <span class="id">${esc(co.upi.id)}</span>
+            </div>
+          </div>` : ''
   const summary = `
     <div class="summary">
       <div>
@@ -261,6 +278,7 @@ function billHtml(b: BillInput, cn?: CreditNote, performa = false): string {
             ${bank.swift ? `<tr><td class="k">SWIFT</td><td class="v">${esc(bank.swift)}</td></tr>` : ''}
             <tr><td class="k">Branch</td><td class="v">${esc(bank.branch)}</td></tr>
           </table>
+          ${upiBlock}
         </div>
       </div>
       <table class="totals">${totals.join('')}</table>

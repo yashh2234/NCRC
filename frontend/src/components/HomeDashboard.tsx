@@ -7,6 +7,7 @@ import { PeriodPicker } from './PeriodPicker'
 import { showToast } from '../lib/toast'
 import { iconMap } from './navIcons'
 import { Modal } from './Modal'
+import { MyTasksStrip } from './MyTasksStrip'
 
 interface Props {
   /** Open a page of the app */
@@ -52,9 +53,12 @@ export function HomeDashboard({ onOpen, modules, phone = false, onApprovals }: P
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(false)
-  // The period and what it is compared with: remembered on this device
+  // Always opens on Today; what it is compared with is remembered on this device
   const [range, setRange] = useState<DashRange>(() => {
-    try { return { period: 'month', compare: 'previous', ...JSON.parse(localStorage.getItem('dash_range') ?? '{}') } } catch { return { period: 'month', compare: 'previous' } }
+    try {
+      const saved = JSON.parse(localStorage.getItem('dash_range') ?? '{}') as Partial<DashRange>
+      return { period: 'today', compare: saved.compare ?? 'previous' }
+    } catch { return { period: 'today', compare: 'previous' } }
   })
   /** No refresh while the user is changing the cards */
   const editingRef = useRef(false)
@@ -82,6 +86,7 @@ export function HomeDashboard({ onOpen, modules, phone = false, onApprovals }: P
 
   return (
     <div className={`hd${phone ? ' hd--phone' : ''}`}>
+      <MyTasksStrip onOpen={onOpen} />
       <div className="hd-head">
         <PeriodPicker value={range} range={dash?.range} compareText={dash?.compare} onChange={chooseRange} />
         <div className="hd-head__actions">

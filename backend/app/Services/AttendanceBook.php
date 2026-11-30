@@ -7,6 +7,7 @@ use App\Models\AttendanceCorrection;
 use App\Models\Notification;
 use App\Models\UsageDay;
 use App\Models\User;
+use App\Models\WfhRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -93,6 +94,10 @@ class AttendanceBook
         $holidays = $this->calendar->holidays($from, $to);
         $picks = $this->calendar->optionalPicks($from, $to);
         $leaves = $this->leaves->approvedByDay($from, $to);
+        $officeStart = $this->calendar->settings()['office_start'] ?? '09:30';
+        // Urgent work from home approved by an admin: no check in that day
+        $homes = WfhRequest::query()->with('decider')->whereIn('user_id', $userIds)->whereBetween('date', [$from, $to])->where('status', 'approved')->get()
+            ->keyBy(fn (WfhRequest $w) => $w->user_id.'|'.$w->date->toDateString());
 
         $result = [];
         foreach ($userIds as $id) {
@@ -118,6 +123,28 @@ class AttendanceBook
                     default => 'absent',
                 };
 
+                $home = $rows->isEmpty() ? $homes->get("{$id}|{$date}") : null;
+                // Neither present nor absent; a leave or a holiday stays as it is, with the WFH noted
+                if ($home && in_array($status, ['not_in', 'absent'], true)) {
+                    $status = 'wfh';
+                }
+
+                $worked = $this->worked($rows);
+                // Days kept before the checked-in time was counted: the whole day, capped at the hours
+                $active = $used ? ($used->in_active_seconds ?? min($used->active_seconds, $worked)) : 0;
+                $idle = $used ? ($used->in_idle_seconds ?? min($used->idle_seconds, max(0, $worked - $active))) : 0;
+                if ($home) {
+                    // Not checked in: all the time in the software that day is the work done from home
+                    $active = $used?->active_seconds ?? 0;
+                    $idle = $used?->idle_seconds ?? 0;
+                }
+                $firstIn = $rows->first()?->check_in_at;
+                $late = null;
+                if ($firstIn && $off === null && $officeStart) {
+                    $minutes = (int) floor(Carbon::parse($date.' '.$officeStart, WorkCalendar::ZONE)->diffInMinutes($firstIn, false));
+                    $late = $minutes > 0 ? $minutes : null;
+                }
+
                 $result[$id][$date] = [
                     'date' => $date,
                     'status' => $status,
@@ -126,13 +153,15 @@ class AttendanceBook
                     'leave' => $leave,
                     'in' => $rows->first()?->check_in_at->toIso8601String(),
                     'out' => $rows->isNotEmpty() && $rows->every(fn (Attendance $a) => $a->check_out_at !== null) ? $rows->max('check_out_at')->toIso8601String() : null,
-                    'seconds' => $this->worked($rows),
+                    'seconds' => $worked,
+                    'late' => $late,
                     'auto_closed' => $rows->contains(fn (Attendance $r) => $r->auto_closed && ! $r->out_entered),
                     'out_entered' => $rows->contains('out_entered', true),
                     'corrected' => $rows->contains(fn (Attendance $a) => $a->correction_id !== null),
                     'no_location' => $rows->contains(fn (Attendance $a) => $a->in_lat === null && $a->correction_id === null),
-                    'active' => $used?->active_seconds ?? 0,
-                    'idle' => $used?->idle_seconds ?? 0,
+                    'active' => $active,
+                    'idle' => $idle,
+                    'wfh' => $home ? ['by' => $home->decider?->name, 'reason' => $home->reason] : null,
                 ];
             }
         }
@@ -176,6 +205,24 @@ class AttendanceBook
             // The phone's own error counts in the user's favour, up to the office radius once more
             'at_office' => $meters === null ? null : $meters <= (int) $s['office_radius'] + min((int) $a->{"{$side}_accuracy"}, (int) $s['office_radius']),
         ];
+    }
+
+    /** Whether a place is at the office (the phone's error counts in the user's favour); null without an office location */
+    public function atOffice(float $lat, float $lng, ?int $accuracy): ?bool
+    {
+        $s = $this->calendar->settings();
+        if ($s['office_lat'] === null || $s['office_lng'] === null) {
+            return null;
+        }
+
+        return $this->distance((float) $s['office_lat'], (float) $s['office_lng'], $lat, $lng) <= (int) $s['office_radius'] + min((int) $accuracy, (int) $s['office_radius']);
+    }
+
+    public function hasOffice(): bool
+    {
+        $s = $this->calendar->settings();
+
+        return $s['office_lat'] !== null && $s['office_lng'] !== null;
     }
 
     private function distance(float $lat1, float $lng1, float $lat2, float $lng2): int
@@ -260,7 +307,8 @@ class AttendanceBook
     {
         $today = WorkCalendar::today();
         if ($user->isSuperAdmin() || ! $this->people()->contains('id', $user->id)
-            || Attendance::query()->where('user_id', $user->id)->where('date', $today)->exists()) {
+            || Attendance::query()->where('user_id', $user->id)->where('date', $today)->exists()
+            || WfhRequest::query()->where('user_id', $user->id)->where('date', $today)->where('status', 'approved')->exists()) {
             return false;
         }
         $day = $this->days([$user->id], $today, $today)[$user->id][$today] ?? null;

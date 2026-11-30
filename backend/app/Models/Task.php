@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** Work one user gives another: with a remark, files, a priority and a date to finish by */
+class Task extends Model
+{
+    public const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
+
+    public const STATUSES = ['open', 'in_progress', 'done', 'cancelled'];
+
+    protected $fillable = ['title', 'details', 'priority', 'due_at', 'status', 'created_by', 'assigned_to', 'involved', 'done_at'];
+
+    protected $casts = ['due_at' => 'datetime', 'done_at' => 'datetime', 'involved' => 'array', 'created_by' => 'integer', 'assigned_to' => 'integer'];
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function assignee(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(TaskEvent::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    public function files(): HasMany
+    {
+        return $this->hasMany(TaskFile::class)->orderBy('id');
+    }
+
+    public function canSee(User $user): bool
+    {
+        return $user->isFullAdmin() || in_array($user->id, array_map('intval', $this->involved ?? []), true);
+    }
+
+    /** The one who gave it, and admins, change its title, remark, priority and date, or delete it */
+    public function canManage(User $user): bool
+    {
+        return $user->isFullAdmin() || $this->created_by === $user->id;
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, ['open', 'in_progress'], true);
+    }
+}

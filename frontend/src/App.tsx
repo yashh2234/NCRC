@@ -23,6 +23,7 @@ import { PerformaPage } from './pages/PerformaPage'
 import { TenderPage } from './pages/TenderPage'
 import { InquiriesPage } from './pages/InquiriesPage'
 import { MyAttendancePage } from './pages/MyAttendancePage'
+import { TasksPage } from './pages/TasksPage'
 import { LeavePage } from './pages/LeavePage'
 import { HolidaysPage } from './pages/HolidaysPage'
 import { TeamPage } from './pages/TeamPage'
@@ -195,6 +196,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
 
   // Pages for the dashboard's quick actions: the menu, plus the pages that sit outside the menu groups
   const dashModules = useMemo(() => [
+    { key: 'tasks', label: 'Tasks' },
     ...groups.flatMap((g) => g.items),
     ...([['inquiries', 'Enquiries'], ['proposals', 'Proposals'], ['tenders', 'Tenders']] as const)
       .filter(([key]) => canUserAccess(user, key)).map(([key, label]) => ({ key, label })),
@@ -232,6 +234,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'proposals': return <ProposalsPage />
       case 'work_orders': return <WorkOrdersPage />
       case 'inquiries': return <InquiriesPage />
+      case 'tasks': return <TasksPage />
       case 'my_attendance': return <MyAttendancePage />
       case 'leave': return <LeavePage />
       case 'holidays': return <HolidaysPage />
@@ -256,6 +259,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
 
   if (mobile) {
     const extras = [
+      { key: 'tasks', label: 'Tasks' },
       canUserAccess(user, 'inquiries') ? { key: 'inquiries', label: 'Enquiries' } : null,
       canUserAccess(user, 'proposals') ? { key: 'proposals', label: 'Proposals' } : null,
       canUserAccess(user, 'tenders') ? { key: 'tenders', label: 'Tenders' } : null,

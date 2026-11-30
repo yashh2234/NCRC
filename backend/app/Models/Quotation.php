@@ -28,7 +28,7 @@ class Quotation extends Model
         'total_amount', 'discount', 'gst_mode', 'tax_amount', 'transport', 'transport_gst', 'net_amount',
         'payment_terms', 'sections', 'signatory_name', 'signatory_designation',
         'terms_and_conditions', 'status', 'sent_via', 'sent_at',
-        'accepted_at', 'notes', 'admin_remark', 'created_by', 'updated_by',
+        'accepted_at', 'notes', 'remarks', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
@@ -36,6 +36,7 @@ class Quotation extends Model
         'valid_until' => 'date:Y-m-d',
         'ref_date' => 'date:Y-m-d',
         'sections' => 'array',
+        'remarks' => 'array',
         'total_amount' => 'float',
         'discount' => 'float',
         'tax_amount' => 'float',
@@ -49,6 +50,14 @@ class Quotation extends Model
         'approval_requested_by' => 'integer',
         'approval_requested_at' => 'datetime',
         'approved_content' => 'array',
+    ];
+
+    /** The boxes of the form an admin can write a remark on (each row of items has its own) */
+    public const REMARK_BOXES = ['quotation', 'client', 'subject', 'items', 'amounts', 'payment', 'sections'];
+
+    public const REMARK_BOX_NAMES = [
+        'quotation' => 'Quotation', 'client' => 'Quotation to', 'subject' => 'Subject', 'items' => 'Description of work',
+        'amounts' => 'Amounts', 'payment' => 'Payment terms and signature', 'sections' => 'Scope, deliverables, terms',
     ];
 
     public function inquiry(): BelongsTo
@@ -84,8 +93,12 @@ class Quotation extends Model
             'location', 'ref_no', 'ref_date', 'prepared_by', 'subject', 'intro', 'discount', 'gst_mode', 'transport', 'transport_gst', 'payment_terms',
             'signatory_name', 'signatory_designation', 'net_amount', 'sections', 'items'];
 
+        $content = array_intersect_key($data, array_flip($keys));
+        // The remarks of the admins do not print
+        $content['items'] = array_map(fn (array $it) => array_diff_key($it, ['remark' => true]), $content['items']);
+
         // The same form as it has when read back from the database
-        return json_decode((string) json_encode(array_intersect_key($data, array_flip($keys))), true);
+        return json_decode((string) json_encode($content), true);
     }
 
     public function workOrders(): HasMany
@@ -157,7 +170,9 @@ class Quotation extends Model
             'rate' => $it->rate,
             'amount' => $it->amount,
             'included' => $it->included,
+            'remark' => $it->remark ?? '',
         ])->values()->all();
+        $data['remarks'] = (object) array_filter((array) ($this->remarks ?? []), fn ($t) => is_string($t) && trim($t) !== '');
 
         return $data;
     }

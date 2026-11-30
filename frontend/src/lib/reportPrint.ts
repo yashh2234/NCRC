@@ -7,7 +7,7 @@ import { EXCEL_TEMPLATE_OPTIONS, getTemplate, resolveExcelTemplateKey } from '..
 import { LAB_FORMATS, effectiveValues, fullUlr, headerRows, type Block, type Cell, type Line, type Values } from './labFormats'
 import { layoutBlocks, rowIds } from './labRows'
 import { chartSvg } from './labCharts'
-import qrcode from 'qrcode-generator'
+import { qrSvg } from './qrSvg'
 import { DEFAULT_BEND, DEFAULT_REBEND, STEEL_DIAS, STEEL_GRADES, STEEL_MAX_SAMPLES, STEEL_STANDARD, steelKey, utsRequirementText } from './steel'
 import { addPrintBackBar } from './printBack'
 
@@ -95,17 +95,6 @@ function generalTable(type: string, material: string, key: string, details: Rec[
 
 /** Where the QR on an approved report points: the public view on its own domain, not the software */
 export const PUBLIC_REPORT_BASE = 'https://reports.namotech.in/r/'
-
-/** QR code as crisp inline SVG (one path), sized in mm for print */
-function qrSvg(textValue: string, sizeMm: number): string {
-  const qr = qrcode(0, 'M')
-  qr.addData(textValue)
-  qr.make()
-  const n = qr.getModuleCount(), m = 2, total = n + m * 2
-  let d = ''
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${sizeMm}mm" height="${sizeMm}mm" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`
-}
 
 /** QR block for approved reports that have a public link; empty otherwise */
 function qrBlock(report: Rec): string {

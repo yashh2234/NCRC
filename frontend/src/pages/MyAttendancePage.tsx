@@ -84,7 +84,7 @@ export function MyAttendancePage() {
                       <Pill color={s.color} background={s.background}>{d.status === 'present' || d.status === 'none' || d.status === 'future' ? s.label || 'Coming' : d.status === 'not_in' ? s.label : `${dayCode(d)} · ${s.label}`}</Pill>
                       {d.off_name || d.leave ? <span className="hr-muted" style={{ display: 'block' }}>{d.leave ? `${d.leave.name}${d.leave.half ? ` (${d.leave.half} half)` : ''}` : d.off_name}</span> : null}
                     </td>
-                    <td>{spells.filter((x) => x.date === d.date).map((x) => <SpellLine key={x.id} spell={x} />)}</td>
+                    <td>{spells.filter((x) => x.date === d.date).map((x, i) => <SpellLine key={x.id} spell={x} late={i === 0 ? d.late : null} />)}</td>
                     <td style={{ fontWeight: 700 }}>{d.seconds ? duration(d.seconds) : '-'}</td>
                     <td>{d.active ? duration(d.active) : '-'}</td>
                     <td>{d.idle ? duration(d.idle) : '-'}</td>
