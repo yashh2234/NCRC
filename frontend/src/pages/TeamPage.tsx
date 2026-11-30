@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, Download, House, LogOut, MapPin, Printer, X } from 'lucide-react'
 import { DateInput } from '../components/DateInput'
-import { Pill, RequestPill, SpellLine } from '../components/HrBits'
+import { Pill, Place, RequestPill, SelfieThumb, SpellLine } from '../components/HrBits'
 import { Modal } from '../components/Modal'
 import { useTracking } from '../lib/useTracking'
 import {
@@ -64,6 +64,9 @@ function RangeBar({ range, onChange, children }: { range: Range; onChange: (r: R
   )
 }
 
+/** 4h 07m late, or 25m */
+const lateText = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`)
+
 // ─── Today ───────────────────────────────────────────────────────────────
 
 function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting: (n: number) => void }) {
@@ -100,8 +103,8 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
       </div>
       <section className="surface">
         <div className="hr-scroll">
-          <table className="data-table" style={{ minWidth: 960 }}>
-            <thead><tr><th>Name</th><th>Status</th><th>Check in / out and place</th><th>Hours</th><th>Active</th><th>Idle</th><th>Last seen</th></tr></thead>
+          <table className="data-table hr-today" style={{ minWidth: 1080 }}>
+            <thead><tr><th>Name</th><th>Status</th><th>Check in</th><th>Check out</th><th>Photo</th><th>Location</th><th>Hours</th><th>Active</th><th>Idle</th><th>Last seen</th></tr></thead>
             <tbody>
               {users.map((u) => {
                 const s = DAY_STATUS[u.day.status]
@@ -109,7 +112,30 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
                   <tr key={u.user_id}>
                     <td style={{ whiteSpace: 'nowrap' }}><span title={u.online ? 'Online' : 'Offline'} style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 9, marginRight: 8, background: isToday && u.online ? '#16a34a' : '#cbd5e1' }} /><NameButton id={u.user_id} name={u.name} onUser={onUser} /></td>
                     <td><Pill color={s.color} background={s.background}>{s.label || '-'}</Pill>{u.day.wfh ? <span className="hr-muted" style={{ display: 'block' }}>WFH approved{u.day.wfh.by ? ` by ${u.day.wfh.by}` : ''}: {u.day.wfh.reason}</span> : null}{u.day.leave ? <span className="hr-muted" style={{ display: 'block' }}>{u.day.leave.name}{u.day.leave.half ? ` (${u.day.leave.half} half)` : ''}</span> : null}</td>
-                    <td>{u.spells.length ? u.spells.map((x, i) => <SpellLine key={x.id} spell={x} late={i === 0 ? u.day.late : null} />) : <span className="hr-muted">-</span>}</td>
+                    <td>{u.spells.length ? u.spells.map((x, i) => (
+                      <div key={x.id} className="hr-cell-line">
+                        <strong>{clock(x.check_in_at)}</strong>
+                        {i === 0 && u.day.late ? <Pill color="#b91c1c" background="#fee2e2">Late {lateText(u.day.late)}</Pill> : null}
+                        {x.corrected ? <Pill color="#6d28d9" background="#ede9fe">corrected</Pill> : null}
+                      </div>
+                    )) : <span className="hr-muted">-</span>}</td>
+                    <td>{u.spells.length ? u.spells.map((x) => (
+                      <div key={x.id} className="hr-cell-line">
+                        {x.check_out_at ? <strong>{clock(x.check_out_at)}</strong> : <span className="hr-muted">-</span>}
+                        {x.auto_closed ? <Pill color="#b45309" background="#fef3c7">no check out</Pill> : x.out_entered ? <Pill color="#1d4ed8" background="#dbeafe">entered later</Pill> : null}
+                      </div>
+                    )) : <span className="hr-muted">-</span>}</td>
+                    <td>{u.spells.some((x) => x.in.selfie || x.out?.selfie) ? u.spells.map((x) => (
+                      <div key={x.id} className="hr-cell-line">
+                        {x.in.selfie ? <SelfieThumb spellId={x.id} side="in" at={x.check_in_at} /> : null}
+                        {x.out?.selfie && x.check_out_at ? <SelfieThumb spellId={x.id} side="out" at={x.check_out_at} /> : null}
+                      </div>
+                    )) : <span className="hr-muted">-</span>}</td>
+                    <td>{u.spells.length ? u.spells.map((x) => (
+                      <div key={x.id} className="hr-cell-line hr-cell-line--place">
+                        {x.corrected ? <span className="hr-muted">-</span> : <Place place={x.check_out_at && x.out && !x.auto_closed && !x.out_entered ? x.out : x.in} />}
+                      </div>
+                    )) : <span className="hr-muted">-</span>}</td>
                     <td style={{ fontWeight: 700 }}>{u.day.seconds ? duration(u.day.seconds) : '-'}</td>
                     <td>{u.day.active ? duration(u.day.active) : '-'}</td>
                     <td>{u.day.idle ? duration(u.day.idle) : '-'}</td>

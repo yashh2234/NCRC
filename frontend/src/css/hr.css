@@ -134,3 +134,14 @@
 .wfh-row:first-of-type { border-top: 0; }
 .wfh-row__main { flex: 1; min-width: 220px; }
 .wfh-row__main span { display: block; color: #475569; font-size: 0.84rem; white-space: pre-wrap; }
+
+/* Team today: one line per check in, in each column */
+.hr-today td { vertical-align: middle; }
+.hr-cell-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 42px; white-space: nowrap; }
+.hr-cell-line + .hr-cell-line { border-top: 1px dashed #e2e8f0; }
+.hr-cell-line strong { font-variant-numeric: tabular-nums; }
+.hr-cell-line--place { white-space: normal; max-width: 220px; }
+.hr-thumb { display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 9px; background: #f1f5f9; color: #94a3b8; cursor: zoom-in; }
+.hr-thumb:disabled { cursor: default; }
+.hr-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.hr-thumb:hover:not(:disabled) { border-color: #93c5fd; box-shadow: 0 0 0 2px #dbeafe; }

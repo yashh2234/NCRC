@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Camera, MapPin } from 'lucide-react'
 import { BASE_URL, getToken } from '../lib/api'
 import { Modal } from './Modal'
@@ -61,6 +61,35 @@ export function SelfieButton({ spellId, side, at }: { spellId: number; side: 'in
 const lateText = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`)
 
 /** One check in → check out: the times on top, where and the photo below. `late` is in minutes, for the first check in of the day */
+/** The punch photo as a small picture; a click shows it large (private: loaded with the login) */
+export function SelfieThumb({ spellId, side, at }: { spellId: number; side: 'in' | 'out'; at: string }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [big, setBig] = useState(false)
+  useEffect(() => {
+    let gone = false
+    let made: string | null = null
+    fetch(`${BASE_URL}/attendance/${spellId}/selfie/${side}`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } })
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error('no photo'))))
+      .then((blob) => { if (!gone) { made = URL.createObjectURL(blob); setUrl(made) } })
+      .catch(() => { if (!gone) setFailed(true) })
+    return () => { gone = true; if (made) URL.revokeObjectURL(made) }
+  }, [spellId, side])
+  const label = side === 'in' ? 'Check in photo' : 'Check out photo'
+  return (
+    <>
+      <button type="button" className="hr-thumb" title={`${label}, ${clock(at)}`} aria-label={label} disabled={!url} onClick={() => setBig(true)}>
+        {url ? <img src={url} alt="" /> : failed ? <Camera size={15} /> : null}
+      </button>
+      {big && url ? (
+        <Modal title={label} subtitle={`${dmy(at)} ${clock(at)}`} size="sm" onClose={() => setBig(false)}>
+          <img src={url} alt={label} style={{ display: 'block', width: '100%', maxWidth: 360, margin: '0 auto', borderRadius: 12 }} />
+        </Modal>
+      ) : null}
+    </>
+  )
+}
+
 export function SpellLine({ spell, late }: { spell: Spell; late?: number | null }) {
   const outMark = spell.auto_closed ? <Pill color="#b45309" background="#fef3c7">no check out</Pill>
     : spell.out_entered ? <Pill color="#1d4ed8" background="#dbeafe">entered later</Pill> : null
@@ -75,16 +104,16 @@ export function SpellLine({ spell, late }: { spell: Spell; late?: number | null 
         </span>
         <span className="hr-spell__place"><Place place={spell.in} />{spell.in.selfie ? <SelfieButton spellId={spell.id} side="in" at={spell.check_in_at} /> : null}</span>
       </div>
-      <div className="hr-spell__side">
+      {spell.check_out_at || outMark ? <div className="hr-spell__side">
         <span className="hr-spell__label">Out</span>
         <span className="hr-spell__time">
-          {spell.check_out_at ? <strong>{clock(spell.check_out_at)}</strong> : <span className="hr-spell__live">still in</span>}
+          {spell.check_out_at ? <strong>{clock(spell.check_out_at)}</strong> : null}
           {outMark}
         </span>
         {spell.check_out_at && !outMark && spell.out && !spell.corrected ? (
           <span className="hr-spell__place"><Place place={spell.out} />{spell.out.selfie ? <SelfieButton spellId={spell.id} side="out" at={spell.check_out_at} /> : null}</span>
         ) : null}
-      </div>
+      </div> : null}
     </div>
   )
 }

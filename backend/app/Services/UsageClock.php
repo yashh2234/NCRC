@@ -18,6 +18,11 @@ class UsageClock
     {
         $date = WorkCalendar::today();
         $now = now();
+        // Online / last seen first: it must not depend on the time counting below
+        $user->forceFill(['last_activity_at' => $now])->saveQuietly();
+        if ($tokenId) {
+            LoginSession::query()->where('personal_access_token_id', $tokenId)->update(['last_seen_at' => $now]);
+        }
         UsageDay::query()->insertOrIgnore(['user_id' => $user->id, 'date' => $date, 'first_at' => $now, 'in_active_seconds' => 0, 'in_idle_seconds' => 0]);
         // Attendance shows only the time used while checked in
         $checkedIn = Attendance::query()->where('user_id', $user->id)->whereNull('check_out_at')->exists();
@@ -49,10 +54,5 @@ class UsageClock
                 );
             }
         });
-
-        $user->forceFill(['last_activity_at' => $now])->saveQuietly();
-        if ($tokenId) {
-            LoginSession::query()->where('personal_access_token_id', $tokenId)->update(['last_seen_at' => $now]);
-        }
     }
 }
