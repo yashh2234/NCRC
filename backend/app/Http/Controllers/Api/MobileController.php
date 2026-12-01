@@ -37,8 +37,8 @@ class MobileController extends Controller
             }
         }
 
-        if ($user->isFullAdmin()) {
-            foreach (AttendanceCorrection::query()->with('user')->where('status', 'pending')->orderBy('date')->limit(self::LIMIT)->get() as $c) {
+        if ($user->canEditAttendance()) {
+            foreach (AttendanceCorrection::query()->with('user')->where('status', 'pending')->where('user_id', '!=', $user->id)->orderBy('date')->limit(self::LIMIT)->get() as $c) {
                 $times = collect([$c->check_in_at?->timezone('Asia/Kolkata')->format('H:i'), $c->check_out_at?->timezone('Asia/Kolkata')->format('H:i')])->filter()->implode(' – ');
                 $items[] = $this->item('attendance', $c->id, 'team', ($c->user?->name ?? 'Someone').' · Attendance correction',
                     $c->date->format('d M').($times ? ' · '.$times : '').($c->reason ? ' · '.$c->reason : ''), $c->created_at, true);
@@ -72,6 +72,16 @@ class MobileController extends Controller
                 $items[] = $this->item('report', (int) $r->iReportId, 'reports', 'Report '.$r->uid_no,
                     trim(($r->report_type ? $r->report_type.' · ' : '').mb_strimwidth((string) ($r->agency_name ?: strtok((string) $r->customer_details, "\n")), 0, 80, '…'), ' ·'),
                     $r->report_generated_at ? Carbon::parse($r->report_generated_at) : null);
+            }
+        }
+
+        // Salary: the last month that is over, worked out here and not approved yet
+        if ($user->canApproveSalary()) {
+            $last = Carbon::parse(\App\Services\WorkCalendar::today())->startOfMonth()->subMonth()->format('Y-m');
+            $row = \App\Models\SalaryApproval::query()->where('month', $last)->first();
+            if ($last >= \App\Services\Payroll::START && $row?->status !== 'approved') {
+                $items[] = $this->item('salary', (int) str_replace('-', '', $last), 'salary', 'Salary · '.Carbon::parse($last.'-01')->format('F Y'),
+                    $row?->status === 'changes' ? 'Sent back: '.$row->note : 'The month is over. Check and approve the sheet.', $row?->decided_at ?? Carbon::parse($last.'-01')->addMonth());
             }
         }
 

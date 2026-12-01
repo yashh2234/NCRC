@@ -36,6 +36,7 @@ class PushSender
         'team_out' => ['Check outs', 'Attendance', true],
         'team_missed' => ['Missed check outs typed later', 'Attendance', true],
         'team_late' => ['Late check ins', 'Attendance', true],
+        'team_early' => ['Early check outs', 'Attendance', true],
         'team_not_in' => ['Not checked in by 11:00', 'Attendance', true],
         'activity_inquiries' => ['New enquiries', 'New work', true],
         'activity_quotations' => ['Quotation sent / accepted / rejected', 'New work', true],

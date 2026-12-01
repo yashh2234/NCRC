@@ -31,6 +31,7 @@ class AttendanceEditor
         abort_if($user->isSuperAdmin(), 422, 'Attendance is not kept for the super admin.');
         $month = substr(WorkCalendar::today(), 0, 7);
         abort_if(substr($from, 0, 7) < $month && ! $by->isSuperAdmin(), 403, 'This month is over. Only the super admin can change it now.');
+        \App\Models\SalaryApproval::ensureOpen(substr($from, 0, 7), substr($to ?? $from, 0, 7));
     }
 
     /** Sets the salary code of a day; null puts it back to what the app works out */

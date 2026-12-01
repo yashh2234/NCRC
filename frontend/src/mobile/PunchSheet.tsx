@@ -10,6 +10,7 @@ const MAX_SIDE = 640
 /** Check in / out from the phone: location and a front-camera photo */
 export function PunchSheet({ status, seconds, locked = false, onClose }: { status: AttendanceStatus; seconds: number; /** The daily check in: cannot be closed */ locked?: boolean; onClose: () => void }) {
   const out = status.checked_in
+  const gpsOnly = Boolean(status.gps_only)
   const missed = out ? null : status.missed_out ?? null
   const [leftAt, setLeftAt] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -63,10 +64,10 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void startCamera()
+    if (!gpsOnly) void startCamera()
     findPlace()
     return stopCamera
-  }, [startCamera, findPlace, stopCamera])
+  }, [startCamera, findPlace, stopCamera, gpsOnly])
 
   const take = () => {
     const video = videoRef.current
@@ -92,7 +93,9 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
   // A photo is needed; without a working camera a note says why
   const needsNote = camera === 'failed' && !photo
-  const canSave = !saving && !looking && (photo !== null || (needsNote && note.trim() !== '')) && (out || place !== null || note.trim() !== '') && (!missed || leftAt !== '') && (!away || (mode === 'site' && note.trim() !== ''))
+  const canSave = gpsOnly
+    ? !saving && !looking && place !== null && (!missed || leftAt !== '') && !away
+    : !saving && !looking && (photo !== null || (needsNote && note.trim() !== '')) && (out || place !== null || note.trim() !== '') && (!missed || leftAt !== '') && (!away || (mode === 'site' && note.trim() !== ''))
 
   const save = async () => {
     setSaving(true)
@@ -101,10 +104,10 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
       await hrApi.punch({
         action: out ? 'out' : 'in',
         ...(place ?? {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-        ...(photo ? { selfie: photo } : {}),
+        ...(note.trim() && !gpsOnly ? { note: note.trim() } : {}),
+        ...(photo && !gpsOnly ? { selfie: photo } : {}),
         ...(missed ? { missed_out: leftAt } : {}),
-        ...(away ? { mode: 'site' as const } : {}),
+        ...(away && !gpsOnly ? { mode: 'site' as const } : {}),
       })
       window.dispatchEvent(new Event(PUNCH_EVENT))
       if ('vibrate' in navigator) navigator.vibrate(40)
@@ -114,6 +117,9 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
       setSaving(false)
     }
   }
+
+  // Staff away from the office cannot check in, so the daily popup can be closed
+  const closable = !locked || (gpsOnly && away)
 
   if (waiting) {
     return (
@@ -137,7 +143,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
             <h2>{locked ? 'Check in for today' : out ? 'Check out' : 'Check in'}</h2>
             <p>{dmy(status.date)}{status.spells.length ? ` · ${duration(seconds)} today` : ''}</p>
           </div>
-          {locked ? null : <button type="button" className="m-icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button>}
+          {closable ? <button type="button" className="m-icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button> : null}
         </div>
 
         <div className="m-sheet__body">
@@ -151,6 +157,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
           ) : null}
           {status.spells.length ? <p className="m-muted">Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')}</p> : null}
 
+          {gpsOnly ? null : <>
           <div className="m-camera">
             {photo ? <img src={photo} alt="Your photo" /> : <video ref={videoRef} playsInline muted autoPlay />}
             {camera === 'starting' && !photo ? <span className="m-camera__msg">Starting camera…</span> : null}
@@ -165,6 +172,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
               <button type="button" className="m-btn m-btn--ghost" onClick={take} disabled={camera !== 'live'}><Camera size={16} /> Take photo</button>
             )}
           </div>
+          </>}
 
           <p className={`m-note ${place ? 'm-note--ok' : placeProblem ? 'm-note--warn' : ''}`}>
             <MapPin size={16} />
@@ -172,9 +180,10 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
             {!looking && !place ? <button type="button" className="m-link" onClick={findPlace}>Try again</button> : null}
           </p>
 
-          {away ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
+          {gpsOnly && away ? <p className="m-note m-note--warn"><MapPin size={16} /> <span>You are not at the office. Check in when you reach the office.</span></p> : null}
+          {away && !gpsOnly ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
           {asking ? <WfhAsk place={place} /> : null}
-          {asking || (away && mode !== 'site') ? null : <label className="m-field">
+          {gpsOnly || asking || (away && mode !== 'site') ? null : <label className="m-field">
             <span>{away && !needsNote ? 'Which site or client? (needed)' : needsNote ? 'Why no photo? (needed)' : !out && !place && !looking ? 'Where are you working today? (needed without location)' : 'Note (optional), e.g. site name'}</span>
             <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>}

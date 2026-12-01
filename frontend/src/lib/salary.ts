@@ -63,6 +63,11 @@ export interface SalaryMonth {
   el_per_month: number
   users: SalaryRow[]
   can_edit: boolean
+  /** Full admin: advance cuts; others (salary approvers) only see, approve or send back */
+  is_admin: boolean
+  can_approve: boolean
+  /** Approved: locked, and the sheet shown is the one approved */
+  approval: { status: 'approved' | 'changes'; note: string | null; by: string | null; at: string | null } | null
   me: number
   leave_types: Array<{ id: number; name: string; code: string }>
 }
@@ -101,6 +106,8 @@ export const salaryApi = {
   addAdvance: (body: { user_id: number; date: string; amount: number; note: string | null }) => request('/salary/advances', json('POST', body)),
   removeAdvance: (id: number) => request(`/salary/advances/${id}`, json('DELETE')),
   setCut: (body: { user_id: number; month: string; amount: number }) => request('/salary/cuts', json('PUT', body)),
+  approve: (month: string) => request('/salary/approve', json('POST', { month })),
+  sendBack: (month: string, note: string) => request('/salary/send-back', json('POST', { month, note })),
 }
 
 /** ₹22,700 */

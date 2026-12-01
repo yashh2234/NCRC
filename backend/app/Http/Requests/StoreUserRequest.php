@@ -23,7 +23,8 @@ class StoreUserRequest extends FormRequest
             'allowed_modules' => ['nullable', 'array'],
             'allowed_modules.*' => ['string', Rule::in(\App\Models\User::FEATURE_KEYS)],
             'username' => ['required', 'string', 'min:5', 'max:12', 'unique:users,username'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            // Optional, but a user needs an email or a mobile number to log in
+            'email' => ['nullable', 'required_without:phone', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'firstname' => ['required', 'string', 'max:255'],
             'lastname' => ['nullable', 'string', 'max:255'],
@@ -45,5 +46,10 @@ class StoreUserRequest extends FormRequest
             'gender' => ['required', 'integer', Rule::in([1, 2])],
             'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before:today'],
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['email.required_without' => 'Enter an email or a mobile number. One of them is needed to log in.'];
     }
 }

@@ -231,6 +231,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::post('advances', [SalaryController::class, 'addAdvance']);
         Route::delete('advances/{advance}', [SalaryController::class, 'removeAdvance']);
         Route::put('cuts', [SalaryController::class, 'setCut']);
+        Route::post('approve', [SalaryController::class, 'approve']);
+        Route::post('send-back', [SalaryController::class, 'sendBack']);
     });
     Route::prefix('team')->group(function (): void {
         Route::get('today', [TeamController::class, 'today']);

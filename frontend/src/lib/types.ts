@@ -4,7 +4,8 @@ export type TrackerRole = 'admin' | 'registration' | 'lab' | 'report_staff' | 'a
 export interface User {
   id: number
   username: string
-  email: string
+  /** Optional: a user without one logs in with the mobile number */
+  email: string | null
   firstname: string
   lastname: string
   phone: string
@@ -88,7 +89,8 @@ export interface UserRecord {
   /** User 1: listed only for full admins; always a full admin, active, never deleted */
   is_super_admin?: boolean
   username: string
-  email: string
+  /** Optional: a user without one logs in with the mobile number */
+  email: string | null
   firstname: string
   lastname: string
   phone: string
@@ -420,7 +422,7 @@ export interface PurchaseOrderListItem {
   set_count: number
 }
 
-export type ModuleKey = 'dashboard' | 'tasks' | 'tenders' | 'admin' | 'lab' | 'users' | 'roles' | 'permissions' | 'clients' | 'inquiries' | 'quotations' | 'proposals' | 'work_orders' | 'registrations' | 'billing' | 'performa' | 'credit_notes' | 'reports' | 'expenses' | 'purchase_orders' | 'invoices' | 'due_reports' | 'final_reports' | 'dispatches' | 'outsource' | 'ulr_add' | 'ulr_register' | 'ulr_links' | 'stores' | 'settings' | 'audit' | 'user_tracking' | 'analytics' | 'workflow_templates' | 'jobs' | 'documents' | 'job_types' | 'help_guide' | 'mail' | 'my_attendance' | 'leave' | 'holidays' | 'team' | 'salary' | 'salary_advances' | 'salary_ctc' | 'attendance_edit'
+export type ModuleKey = 'dashboard' | 'tasks' | 'tenders' | 'admin' | 'lab' | 'users' | 'roles' | 'permissions' | 'clients' | 'inquiries' | 'quotations' | 'proposals' | 'work_orders' | 'registrations' | 'billing' | 'performa' | 'credit_notes' | 'reports' | 'expenses' | 'purchase_orders' | 'invoices' | 'due_reports' | 'final_reports' | 'dispatches' | 'outsource' | 'ulr_add' | 'ulr_register' | 'ulr_links' | 'stores' | 'settings' | 'audit' | 'user_tracking' | 'analytics' | 'workflow_templates' | 'jobs' | 'documents' | 'job_types' | 'help_guide' | 'mail' | 'my_attendance' | 'leave' | 'holidays' | 'team' | 'salary' | 'salary_advances' | 'salary_ctc' | 'attendance_edit' | 'attendance'
 
 export interface WorkflowTemplate {
   id: number

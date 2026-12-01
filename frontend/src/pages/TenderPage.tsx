@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles } from 'lucide-react'
 import {
   type Tender, type TenderInput, DATE_FIELDS, URGENCY_STYLES,
-  fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees,
+  fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees, parseAmount,
 } from '../lib/tenders'
 import { api } from '../lib/api'
 import { Req } from '../components/ui'
@@ -62,7 +62,23 @@ function cellStyle(key: ColumnKey): React.CSSProperties {
 function withRs(value: string) {
   const trimmed = (value || '').trim()
   if (!trimmed || trimmed === '-') return '-'
+  // A plain amount ("17.90 Lakh", "1.2 Cr", "1000000", "Rs. 10,000/-") in full with commas: Rs. 17,90,000
+  if (isPlainAmount(trimmed)) {
+    const amount = parseAmount(trimmed)
+    if (amount !== null) return formatRupees(amount)
+  }
   return /^(rs\.?|₹)/i.test(trimmed) ? trimmed : `Rs. ${trimmed}`
+}
+
+/** Only a number, maybe with Rs / ₹, lakh / crore and "/-" or "only"; not text like "2% of the project cost" */
+function isPlainAmount(text: string) {
+  const rest = text.toLowerCase()
+    .replace(/^(rs\.?|inr|₹)\s*/, '')
+    .replace(/[\d,]+(\.\d+)?/, '')
+    .replace(/\b(lakhs?|lacs?|l|crores?|crs?)\b\.?/, '')
+    .replace(/\/-|\bonly\b|\./g, '')
+    .trim()
+  return rest === '' && /\d/.test(text)
 }
 
 // Form field order
@@ -315,7 +331,7 @@ export function TenderPage() {
     }
     const isMoney = key === 'value' || key === 'emd' || key === 'fee'
     const isIdentifier = key === 'tenderId'
-    return <span style={{ color: isIdentifier ? '#2563eb' : isMoney ? '#15803d' : undefined, fontWeight: isIdentifier || isMoney ? 700 : undefined, whiteSpace: isMoney ? 'nowrap' : undefined }}>{isMoney ? withRs(tender[key]) : tender[key] || '-'}</span>
+    return <span style={{ color: isIdentifier ? '#2563eb' : isMoney ? '#15803d' : undefined, fontWeight: isIdentifier || isMoney ? 700 : undefined, whiteSpace: isMoney && isPlainAmount(tender[key] || '') ? 'nowrap' : undefined, display: isMoney ? 'inline-block' : undefined, minWidth: isMoney && !isPlainAmount(tender[key] || '') ? 160 : undefined }}>{isMoney ? withRs(tender[key]) : tender[key] || '-'}</span>
   }
 
   const renderInput = (key: TenderField) => {

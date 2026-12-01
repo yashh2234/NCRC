@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\SalaryAdvance;
+use App\Models\SalaryApproval;
 use App\Models\SalaryBankDetail;
 use App\Models\SalaryCtcChange;
 use App\Models\SalaryDeduction;
 use App\Models\SalaryStructure;
 use App\Models\User;
+use App\Services\AdminAlert;
 use App\Services\Payroll;
 use App\Services\WorkCalendar;
 use Illuminate\Http\JsonResponse;
@@ -23,16 +25,28 @@ class SalaryController extends Controller
 {
     public function __construct(private Payroll $payroll) {}
 
+    /** The month's sheet: full admins, and users given "Salary" approval (they only see, approve or send it back) */
     public function month(Request $request): JsonResponse
     {
-        $this->admin($request);
+        $by = $this->approver($request);
         $v = $request->validate(['month' => ['required', 'date_format:Y-m']]);
 
-        $by = $request->user();
+        $sheet = $this->payroll->month($v['month']);
+        $approval = SalaryApproval::query()->with('decider')->where('month', $v['month'])->first();
+        // Approved: the sheet as it was approved, whatever changed after
+        if ($approval?->status === 'approved' && is_array($approval->sheet)) {
+            $sheet['users'] = $approval->sheet;
+        }
+        $approved = $approval?->status === 'approved';
 
-        return response()->json(['data' => $this->payroll->month($v['month']) + [
+        return response()->json(['data' => $sheet + [
             // For changing a day from the sheet's attendance grid
-            'can_edit' => substr(WorkCalendar::today(), 0, 7) <= $v['month'] || $by->isSuperAdmin(),
+            'can_edit' => ! $approved && $by->canEditAttendance() && (substr(WorkCalendar::today(), 0, 7) <= $v['month'] || $by->isSuperAdmin()),
+            'is_admin' => $by->isFullAdmin(),
+            'can_approve' => $by->canApproveSalary(),
+            'approval' => $approval ? [
+                'status' => $approval->status, 'note' => $approval->note, 'by' => $approval->decider?->name, 'at' => $approval->decided_at?->toIso8601String(),
+            ] : null,
             'me' => $by->id,
             'leave_types' => \App\Models\LeaveType::query()->where('active', true)->orderBy('sort_order')->get(['id', 'name', 'code']),
         ]]);
@@ -87,6 +101,9 @@ class SalaryController extends Controller
             'from_month' => ['nullable', 'date_format:Y-m'],
             'note' => ['nullable', 'string', 'max:300'],
         ]);
+        if (! empty($v['from_month'])) {
+            SalaryApproval::ensureOpen($v['from_month'], '9999-12');
+        }
         DB::transaction(function () use ($user, $v, $by): void {
             $exists = SalaryStructure::query()->where('user_id', $user->id)->lockForUpdate()->exists();
             abort_if($exists && ! $by->isSuperAdmin(), 403, 'The CTC is locked. Only the super admin can change it.');
@@ -183,6 +200,7 @@ class SalaryController extends Controller
             'amount' => ['required', 'numeric', 'min:0', 'max:10000000'],
         ]);
         $by = $request->user();
+        SalaryApproval::ensureOpen($v['month']);
 
         DB::transaction(function () use ($v, $by): void {
             User::query()->whereKey($v['user_id'])->lockForUpdate()->first();
@@ -202,6 +220,58 @@ class SalaryController extends Controller
         });
 
         return response()->json(['message' => 'Saved.']);
+    }
+
+    /** Approves a month that is over: the sheet is kept as it is now and nothing in that month can be changed */
+    public function approve(Request $request): JsonResponse
+    {
+        $by = $this->approver($request);
+        $v = $request->validate(['month' => ['required', 'date_format:Y-m']]);
+        $sheet = $this->payroll->month($v['month']);
+        abort_if($sheet['before_start'], 422, 'This month is in the Excel file, not worked out here.');
+        abort_unless($sheet['complete'], 422, 'The month is not over yet. It can be approved from the 1st of next month.');
+
+        DB::transaction(function () use ($v, $by, $sheet): void {
+            $row = SalaryApproval::query()->where('month', $v['month'])->lockForUpdate()->first();
+            abort_if($row?->status === 'approved', 422, 'This month is already approved.');
+            SalaryApproval::query()->updateOrCreate(['month' => $v['month']], [
+                'status' => 'approved', 'sheet' => $sheet['users'], 'note' => null, 'decided_by' => $by->id, 'decided_at' => now(),
+            ]);
+        });
+        $total = collect($sheet['users'])->sum(fn ($u) => (float) ($u['net'] ?? 0));
+        AdminAlert::send('salary', 'Salary of '.$this->monthName($v['month']).' approved by '.$by->name, 'Net pay ₹'.number_format($total, 2), ['month' => $v['month']], $by->id);
+
+        return response()->json(['message' => 'Approved.']);
+    }
+
+    /** Sends a month back for change (also an approved one, which unlocks it); the full admins are told why */
+    public function sendBack(Request $request): JsonResponse
+    {
+        $by = $this->approver($request);
+        $v = $request->validate([
+            'month' => ['required', 'date_format:Y-m'],
+            'note' => ['required', 'string', 'max:500'],
+        ], ['note.required' => 'Write what should be changed.']);
+
+        SalaryApproval::query()->updateOrCreate(['month' => $v['month']], [
+            'status' => 'changes', 'sheet' => null, 'note' => trim($v['note']), 'decided_by' => $by->id, 'decided_at' => now(),
+        ]);
+        AdminAlert::send('salary', 'Salary of '.$this->monthName($v['month']).' sent back for change by '.$by->name, trim($v['note']), ['month' => $v['month']], $by->id);
+
+        return response()->json(['message' => 'Sent back for change.']);
+    }
+
+    private function monthName(string $month): string
+    {
+        return \Illuminate\Support\Carbon::parse($month.'-01')->format('F Y');
+    }
+
+    private function approver(Request $request): User
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->canApproveSalary(), 403, 'Only a full administrator or a salary approver can see the salary sheet.');
+
+        return $user;
     }
 
     private function admin(Request $request): User

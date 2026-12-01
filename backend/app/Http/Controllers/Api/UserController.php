@@ -46,6 +46,8 @@ class UserController extends Controller
             ->orderBy('firstname')
             ->orderBy('lastname')
             ->get()
+            // Job role Staff only keeps attendance; no work is assigned or handed over to them
+            ->reject(fn (User $user): bool => $user->isAttendanceStaff())
             ->map(fn (User $user): array => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -64,9 +66,8 @@ class UserController extends Controller
         $this->authorizeLegacy($request, 'createUser');
 
         $validated = $this->staffLimits($request->validated());
-        // A full admin adding a user sets the salary with it (owners / full admins may have none)
+        // A full admin adding a user may set the salary with it; left empty, it is set later on the Salary page
         $setsSalary = (bool) $request->user()?->isFullAdmin();
-        abort_if($setsSalary && empty($validated['is_admin']) && empty($validated['ctc']), 422, 'Enter the monthly salary (CTC) of the new user.');
 
         $user = DB::transaction(function () use ($validated, $setsSalary, $request): User {
             $user = User::query()->create([

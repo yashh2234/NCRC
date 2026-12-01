@@ -60,7 +60,7 @@ export function UsersPage() {
     const jobRole = jobRoleOf(record)
     setSalary(emptySalary); setSalaryNow(null)
     setEditingId(record.id); setForm({
-      username: record.username, email: record.email, password: '', password_confirmation: '',
+      username: record.username, email: record.email ?? '', password: '', password_confirmation: '',
       firstname: record.firstname, lastname: record.lastname ?? '', phone: record.phone ?? '',
       gender: String(record.gender ?? 1), is_active: record.is_active !== false ? '1' : '0',
       date_of_birth: record.date_of_birth ?? '',
@@ -159,10 +159,10 @@ export function UsersPage() {
         <Modal title={editingId ? 'Edit user' : 'New user'} subtitle={editingId ? 'Update' : 'Create'} onClose={() => setShowForm(false)} onSubmit={handleSubmit} saveLabel={editingId ? 'Update User' : 'Create User'}>
               <div className="form-grid-2">
                 <label className="form-field"><span>Username<Req /></span><input value={form.username} onChange={(e) => setForm((c) => ({ ...c, username: e.target.value }))} /></label>
-                <label className="form-field"><span>Email<Req /></span><input type="email" value={form.email} onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))} /></label>
+                <label className="form-field"><span>Email</span><input type="email" placeholder="Optional if the phone is given" value={form.email} onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))} /></label>
                 <label className="form-field"><span>First name<Req /></span><input value={form.firstname} onChange={(e) => setForm((c) => ({ ...c, firstname: e.target.value }))} /></label>
                 <label className="form-field"><span>Last name</span><input value={form.lastname} onChange={(e) => setForm((c) => ({ ...c, lastname: e.target.value }))} /></label>
-                <label className="form-field"><span>Phone</span><input value={form.phone} onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))} /></label>
+                <label className="form-field"><span>Phone</span><input placeholder="10 digit mobile, used to log in" value={form.phone} onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))} /></label>
                 <label className="form-field"><span>Gender<Req /></span>
                   <Select value={form.gender} onChange={(e) => setForm((c) => ({ ...c, gender: e.target.value }))}><option value="1">Male</option><option value="2">Female</option></Select>
                 </label>
@@ -182,7 +182,7 @@ export function UsersPage() {
               </label>}
 
               {fullAdmin && !editingSuper ? (
-                <SalaryFields userId={editingId} isAdmin={form.is_admin} value={salary} onChange={setSalary} now={salaryNow} onLoaded={(now) => {
+                <SalaryFields userId={editingId} value={salary} onChange={setSalary} now={salaryNow} onLoaded={(now) => {
                   setSalaryNow(now)
                   setSalary((c) => ({ ...c, account_no: now.bank.account_no ?? '', ifsc: now.bank.ifsc ?? '', bank_name: now.bank.bank_name ?? '' }))
                 }} />
@@ -242,9 +242,8 @@ export function UsersPage() {
 }
 
 /** CTC and bank details in the user form. The first CTC locks once saved; only the super admin adds a new one from a month on. */
-function SalaryFields({ userId, isAdmin, value, onChange, now, onLoaded }: {
+function SalaryFields({ userId, value, onChange, now, onLoaded }: {
   userId: number | null
-  isAdmin: boolean
   value: SalaryForm
   onChange: (v: SalaryForm) => void
   now: SalaryNow | null
@@ -285,8 +284,8 @@ function SalaryFields({ userId, isAdmin, value, onChange, now, onLoaded }: {
         </div>
       ) : (
         <div className="form-grid-2" style={{ marginTop: 8 }}>
-          <label className="form-field"><span>CTC / month (₹){isAdmin ? null : <Req />}</span><input type="number" min={1} value={value.ctc} onChange={(e) => set('ctc', e.target.value)} /></label>
-          <p style={{ fontSize: '0.75rem', color: '#64748b', margin: 'auto 0 6px' }}>Split Basic 40% · HRA 20% · Variable 40%. Locked once saved: only the super admin can change it later.</p>
+          <label className="form-field"><span>CTC / month (₹)</span><input type="number" min={1} value={value.ctc} onChange={(e) => set('ctc', e.target.value)} /></label>
+          <p style={{ fontSize: '0.75rem', color: '#64748b', margin: 'auto 0 6px' }}>Optional: leave it empty to add it later in Salary → Fixed CTC. Split Basic 40% · HRA 20% · Variable 40%. Locked once saved: only the super admin can change it later.</p>
         </div>
       )}
       <div className="form-grid-2" style={{ marginTop: 10 }}>

@@ -20,7 +20,7 @@ class LimitAttendanceStaff
             'notifications', 'notifications/*', 'push/*', 'track/ping', 'track/page', 'mobile/prefs',
             'attendance/*',
         ],
-        'GET' => ['leave', 'leave/preview', 'holidays'],
+        'GET' => ['leave', 'leave/preview', 'holidays', 'home-dashboard'],
         'POST' => ['leave', 'leave/*/cancel', 'holidays/*/pick'],
     ];
 

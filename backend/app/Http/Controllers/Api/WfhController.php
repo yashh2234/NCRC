@@ -26,6 +26,7 @@ class WfhController extends Controller
     public function ask(Request $request): JsonResponse
     {
         $user = $this->user($request);
+        abort_if($user->isAttendanceStaff(), 403, 'Staff check in at the office only.');
         $v = $request->validate([
             'reason' => ['required', 'string', 'max:1000'],
             'lat' => ['nullable', 'numeric', 'between:-90,90'],

@@ -53,9 +53,10 @@ function RangeBar({ range, onChange, children }: { range: Range; onChange: (r: R
     ['Today', { from: today, to: today }], ['This week', { from: monday, to: today }], ['This month', { from: month, to: today }],
     ['Last month', { from: `${lastMonthEnd.slice(0, 7)}-01`, to: lastMonthEnd }],
   ]
+  const picked = quick.findIndex(([, r]) => r.from === range.from && r.to === range.to)
   return (
     <div className="hr-bar">
-      {quick.map(([label, r]) => <button key={label} type="button" className={`btn btn-sm ${r.from === range.from && r.to === range.to ? 'btn-primary' : 'btn-outline'}`} onClick={() => onChange(r)}>{label}</button>)}
+      {quick.map(([label, r], i) => <button key={label} type="button" className={`btn btn-sm ${i === picked ? 'btn-primary' : 'btn-outline'}`} onClick={() => onChange(r)}>{label}</button>)}
       <DateInput value={range.from} ariaLabel="From" onChange={(from) => { if (from) onChange({ from, to: range.to < from ? from : range.to }) }} />
       <DateInput value={range.to} ariaLabel="To" onChange={(to) => { if (to) onChange({ to, from: range.from > to ? to : range.from }) }} />
       <span className="hr-bar__grow" />
@@ -104,6 +105,8 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
       <section className="surface">
         <div className="hr-scroll">
           <table className="data-table hr-today" style={{ minWidth: 1080 }}>
+            {/* Fixed shares, so the check in column does not take the spare width and the times never wrap */}
+            <colgroup><col style={{ width: '13%' }} /><col style={{ width: '9%' }} /><col style={{ width: '14%' }} /><col style={{ width: '11%' }} /><col style={{ width: '7%' }} /><col style={{ width: '11%' }} /><col style={{ width: '8%' }} /><col style={{ width: '8%' }} /><col style={{ width: '7%' }} /><col style={{ width: '12%' }} /></colgroup>
             <thead><tr><th>Name</th><th>Status</th><th>Check in</th><th>Check out</th><th>Photo</th><th>Location</th><th>Hours</th><th>Active</th><th>Idle</th><th>Last seen</th></tr></thead>
             <tbody>
               {users.map((u) => {
@@ -249,7 +252,7 @@ function Register({ onUser }: { onUser: (id: number) => void }) {
       </div>
       {error ? <p className="hr-error">{error}</p> : null}
       <div className="hr-scroll print-area">
-        <p style={{ margin: '0 0 8px', fontWeight: 700 }}>Attendance register · {monthName(month)}</p>
+        <p className="print-title">Attendance register · {monthName(month)}</p>
         <table className="hr-register">
           <thead><tr><th className="date">Date</th><th>Day</th>{users.map((u) => <th key={u.user_id}><button type="button" className="hr-link" title="Show day by day" onClick={() => onUser(u.user_id)}>{u.name}</button></th>)}</tr></thead>
           <tbody>
@@ -416,7 +419,7 @@ function Logins() {
 
 // ─── Corrections ─────────────────────────────────────────────────────────
 
-function Corrections({ onWaiting }: { onWaiting: (n: number) => void }) {
+export function Corrections({ onWaiting }: { onWaiting: (n: number) => void }) {
   const [list, setList] = useState<Correction[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(0)
@@ -502,8 +505,9 @@ function Settings() {
         <button type="button" className="btn btn-outline" onClick={() => void here()}><MapPin size={15} /> I am at the office now</button>
       </div>
       <h3>Office time</h3>
-      <div className="hr-bar"><label>Office starts at <input className="input" style={{ width: 130 }} type="time" required value={form.office_start ?? '09:30'} onChange={(e) => set({ office_start: e.target.value })} /></label>
-        <span className="hr-muted">Checking in after this tells the admins “late”.</span></div>
+      <div className="hr-bar"><label>Office starts at <input className="input" style={{ width: 130 }} type="time" required value={form.office_start ?? '10:00'} onChange={(e) => set({ office_start: e.target.value })} /></label>
+        <label>ends at <input className="input" style={{ width: 130 }} type="time" required value={form.office_end ?? '19:00'} onChange={(e) => set({ office_end: e.target.value })} /></label>
+        <span className="hr-muted">Checking in after the start tells the admins “late”; checking out before the end, “left early”.</span></div>
       <h3>Daily summary</h3>
       <label className="checkbox-label"><input type="checkbox" checked={form.daily_summary} onChange={(e) => set({ daily_summary: e.target.checked })} /> At 11:00 am on working days, notify admins who is in, on leave and not in</label>
       <h3 style={{ marginTop: 16 }}>Users without attendance</h3>

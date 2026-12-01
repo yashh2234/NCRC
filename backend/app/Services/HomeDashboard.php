@@ -46,6 +46,7 @@ class HomeDashboard
         'my_day' => ['My day', 'For me', false],
         'approvals' => ['Waiting for my approval', 'For me', false],
         'my_work' => ['My work', 'For me', false],
+        'my_tasks' => ['My tasks', 'For me', false],
         'quick_actions' => ['Quick actions', 'For me', false],
         'team_today' => ['Team today', 'Admin', false],
         'sales' => ['Sales', 'Business', false],
@@ -173,10 +174,16 @@ class HomeDashboard
     public function available(User $user): array
     {
         $admin = $user->isFullAdmin();
+        // Job role Staff: attendance, leave and holidays only
+        if ($user->isAttendanceStaff()) {
+            return ['my_day'];
+        }
         $can = [
             'my_day' => true,
-            'approvals' => $admin || $user->canApproveQuotations() || $user->canApproveBills() || $user->canApproveReports() || $user->canApproveLeave(),
+            'approvals' => $admin || $user->canApproveQuotations() || $user->canApproveBills() || $user->canApproveReports() || $user->canApproveLeave()
+                || $user->canApproveSalary() || $user->canEditAttendance(),
             'my_work' => true,
+            'my_tasks' => true,
             'quick_actions' => true,
             'team_today' => $admin,
             'sales' => $user->canOpen('inquiries') || $user->canOpen('quotations'),
@@ -255,6 +262,12 @@ class HomeDashboard
             $bars[] = ['label' => 'Worked today', 'value' => round($seconds / 3600, 1), 'max' => 8,
                 'text' => $this->hours($seconds).($rows->isEmpty() ? ' · not checked in' : ($in ? ' · in since '.$rows->first()->check_in_at->setTimezone(WorkCalendar::ZONE)->format('H:i') : ' · checked out')),
                 'tone' => $rows->isEmpty() ? 'warn' : 'good', 'module' => 'my_attendance'];
+            // This month so far: days present and days late
+            $month = $this->book->days([$user->id], substr($this->today, 0, 8).'01', $this->today)[$user->id] ?? [];
+            $present = collect($month)->filter(fn ($d) => in_array($d['status'], ['present', 'on_duty'], true));
+            $late = $present->filter(fn ($d) => ($d['late'] ?? null) !== null)->count();
+            $tiles[] = ['label' => 'Present this month', 'value' => $present->count(), 'module' => 'my_attendance'];
+            $tiles[] = ['label' => 'Late this month', 'value' => $late, 'tone' => $late ? 'warn' : 'good', 'module' => 'my_attendance'];
         }
         if (! $user->isSuperAdmin()) {
             $balances = $this->leave->balances($user->id, (int) substr($this->today, 0, 4))->filter(fn ($b) => $b['quota'] !== null && $b['quota'] > 0 && ! $b['granted']);
@@ -282,8 +295,8 @@ class HomeDashboard
     {
         $res = app(MobileController::class)->approvals($request)->getData(true);
         $items = collect($res['data'] ?? []);
-        $labels = ['quotation' => 'Quotations', 'bill' => 'Invoices', 'credit_note' => 'Credit notes', 'performa' => 'Performa', 'report' => 'Reports', 'leave' => 'Leave', 'attendance' => 'Attendance'];
-        $modules = ['quotation' => 'quotations', 'bill' => 'billing', 'credit_note' => 'credit_notes', 'performa' => 'performa', 'report' => 'reports', 'leave' => 'leave', 'attendance' => 'team'];
+        $labels = ['quotation' => 'Quotations', 'bill' => 'Invoices', 'credit_note' => 'Credit notes', 'performa' => 'Performa', 'report' => 'Reports', 'leave' => 'Leave', 'attendance' => 'Attendance', 'salary' => 'Salary'];
+        $modules = ['quotation' => 'quotations', 'bill' => 'billing', 'credit_note' => 'credit_notes', 'performa' => 'performa', 'report' => 'reports', 'leave' => 'leave', 'attendance' => 'team', 'salary' => 'salary'];
         $tiles = $items->countBy('kind')->map(fn ($n, $kind) => ['label' => $labels[$kind] ?? ucfirst($kind), 'value' => $n, 'tone' => 'warn', 'module' => $modules[$kind] ?? null])->values()->all();
 
         return [
@@ -324,6 +337,32 @@ class HomeDashboard
         }
 
         return ['tiles' => $tiles, 'list' => $list, 'empty' => $tiles ? null : 'Nothing assigned to you right now.'];
+    }
+
+    /** Tasks with me (overdue first) and the ones I gave others that are still open */
+    private function cardMyTasks(User $user): array
+    {
+        $now = now();
+        $mine = \App\Models\Task::query()->where('assigned_to', $user->id)->whereIn('status', ['open', 'in_progress']);
+        $count = (clone $mine)->count();
+        $overdue = (clone $mine)->whereNotNull('due_at')->where('due_at', '<', $now)->count();
+        $given = \App\Models\Task::query()->where('created_by', $user->id)->where('assigned_to', '!=', $user->id)->whereIn('status', ['open', 'in_progress'])->count();
+        $list = (clone $mine)->orderByRaw('due_at is null')->orderBy('due_at')->limit(4)->get()->map(fn ($t) => [
+            'title' => $t->title,
+            'detail' => $t->due_at ? ($t->due_at->lt($now) ? 'Overdue since ' : 'Due ').$t->due_at->setTimezone(WorkCalendar::ZONE)->format('d M, H:i') : 'No due date',
+            'tone' => $t->due_at && $t->due_at->lt($now) ? 'bad' : null,
+            'module' => 'tasks',
+        ])->all();
+
+        return [
+            'tiles' => [
+                ['label' => 'With me', 'value' => $count, 'module' => 'tasks'],
+                ['label' => 'Overdue', 'value' => $overdue, 'tone' => $overdue ? 'bad' : 'good', 'module' => 'tasks'],
+                ['label' => 'Given to others', 'value' => $given, 'module' => 'tasks'],
+            ],
+            'list' => $list,
+            'empty' => $count ? null : 'No open tasks with you.',
+        ];
     }
 
     /** The buttons are made in the app (from the pages the user can open) */
@@ -521,7 +560,7 @@ class HomeDashboard
             return ['empty' => 'No attendance in this period.', 'module' => 'team'];
         }
         $days = $this->book->days($people->pluck('id')->all(), $this->from, $until);
-        $start = HrSetting::values()['office_start'] ?? '09:30';
+        $start = HrSetting::values()['office_start'] ?? '10:00';
         // First check in of each person each day
         $firsts = Attendance::query()->whereIn('user_id', $people->pluck('id'))->whereBetween('date', [$this->from, $until])
             ->selectRaw('user_id, date, MIN(check_in_at) first_in')->groupBy('user_id', 'date')->get()

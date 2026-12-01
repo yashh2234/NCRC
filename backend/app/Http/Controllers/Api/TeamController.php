@@ -214,10 +214,12 @@ class TeamController extends Controller
 
     // ─── Corrections ─────────────────────────────────────────────────────
 
+    /** Full admins, and users given "Attendance" (they never see or decide their own) */
     public function corrections(Request $request): JsonResponse
     {
-        $this->admin($request);
-        $rows = AttendanceCorrection::query()->with(['user', 'decider'])->orderByRaw("status = 'pending' desc")->orderByDesc('id')->limit(200)->get();
+        abort_unless($request->user()->canEditAttendance(), 403, 'You cannot see attendance corrections.');
+        $rows = AttendanceCorrection::query()->with(['user', 'decider'])
+            ->when(! $request->user()->isFullAdmin(), fn ($q) => $q->where('user_id', '!=', $request->user()->id))->orderByRaw("status = 'pending' desc")->orderByDesc('id')->limit(200)->get();
         $recorded = Attendance::query()->whereIn('user_id', $rows->pluck('user_id')->unique())->whereIn('date', $rows->map(fn ($r) => $r->date->toDateString())->unique())
             ->orderBy('check_in_at')->get()->groupBy(fn (Attendance $a) => $a->user_id.'|'.$a->date->toDateString());
 
@@ -228,7 +230,8 @@ class TeamController extends Controller
 
     public function decideCorrection(Request $request, AttendanceCorrection $correction): JsonResponse
     {
-        $this->admin($request);
+        abort_unless($request->user()->canEditAttendance(), 403, 'You cannot decide attendance corrections.');
+        abort_if((int) $correction->user_id === (int) $request->user()->id && ! $request->user()->isFullAdmin(), 403, 'Nobody decides their own correction.');
         $values = $request->validate(['approve' => ['required', 'boolean'], 'remark' => ['nullable', 'string', 'max:480']]);
         $this->book->decideCorrection($correction, $request->user(), (bool) $values['approve'], $values['remark'] ?? null);
 
@@ -261,6 +264,7 @@ class TeamController extends Controller
             'office_radius' => ['required', 'integer', 'between:20,10000'],
             'daily_summary' => ['required', 'boolean'],
             'office_start' => ['required', 'date_format:H:i'],
+            'office_end' => ['required', 'date_format:H:i', 'after:office_start'],
         ]);
         foreach (['weekly_off', 'saturdays_off', 'hidden_users'] as $key) {
             $values[$key] = array_values(array_unique(array_map('intval', $values[$key])));

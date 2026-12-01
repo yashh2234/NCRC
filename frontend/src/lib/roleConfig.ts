@@ -34,7 +34,7 @@ export type DashboardWidget =
   | 'payment_followups'
 
 /** All that a user with job role Staff can open */
-export const STAFF_PAGES = ['my_attendance', 'leave', 'holidays'] as const
+export const STAFF_PAGES = ['attendance', 'my_attendance', 'leave', 'holidays'] as const
 export const STAFF_ROLE = 'attendance_staff'
 export const isStaffUser = (user: AccessUser | null | undefined) => Boolean(user && !user.is_admin && user.tracker_role === STAFF_ROLE)
 
@@ -204,6 +204,7 @@ export const BOX_FEATURES = [
   { key: 'report_approve', label: 'Lab reports', help: 'Can approve lab reports. Until approved a report prints with DRAFT across it and cannot be mailed; a changed one needs approval again. Also needs access to Lab Reports.' },
   { key: 'bill_approve', label: 'Invoices', help: 'Can approve invoices, performa invoices and credit notes. What others make or change waits for approval; recording a payment does not. Also needs access to Invoice.' },
   { key: 'leave_approve', label: 'Leave', help: 'Can approve leave. Nobody decides their own.' },
+  { key: 'salary_approve', label: 'Salary', help: 'Sees the monthly Salary Sheet and approves it once the month is over (that locks the month), or sends it back for change with a reason. Cannot change CTC, advances or bank details.' },
   { key: 'attendance_edit', label: 'Attendance', help: 'Can change other people’s attendance (Edit Attendance): mark a day, put in check in / out times, add leave. Not their own; a month that is over only the super admin.' },
 ] as const
 
@@ -212,7 +213,7 @@ export type BoxFeature = (typeof BOX_FEATURES)[number]['key']
 const FEATURE_KEYS = new Set(FEATURES.map((f) => f.key))
 
 /** Always available to every signed-in user. */
-const ALWAYS_ALLOWED = ['dashboard', 'help_guide', 'tasks', 'my_attendance', 'leave', 'holidays']
+const ALWAYS_ALLOWED = ['dashboard', 'help_guide', 'tasks', 'attendance', 'my_attendance', 'leave', 'holidays']
 
 /** Job roles selectable per user (admin is the separate "Full admin access" switch). */
 export const JOB_ROLES: Array<{ key: Exclude<TrackerRole, 'admin' | 'staff'>; label: string }> = [
@@ -224,7 +225,7 @@ export const JOB_ROLES: Array<{ key: Exclude<TrackerRole, 'admin' | 'staff'>; la
   { key: 'attendance_staff', label: 'Staff (attendance only)' },
 ]
 
-interface AccessUser {
+export interface AccessUser {
   is_admin?: boolean
   is_super_admin?: boolean
   tracker_role?: TrackerRole
@@ -249,6 +250,8 @@ export function canUserAccess(user: AccessUser | null | undefined, requestedKey:
   if (isStaffUser(user)) return (STAFF_PAGES as readonly string[]).includes(moduleKey)
   if (ALWAYS_ALLOWED.includes(moduleKey)) return true
   if (user.is_admin) return true
+  // Salary approvers see the month's sheet (not advances or CTC)
+  if (moduleKey === 'salary' && Array.isArray(user.allowed_modules) && user.allowed_modules.includes('salary_approve')) return true
   return Array.isArray(user.allowed_modules) && user.allowed_modules.includes(moduleKey)
 }
 

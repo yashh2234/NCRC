@@ -137,6 +137,9 @@
 
 /* Team today: one line per check in, in each column */
 .hr-today td { vertical-align: middle; }
+/* Hours, active, idle and last seen stay on one line; the place does too when it fits */
+.hr-today td:nth-child(n+7), .hr-today th { white-space: nowrap; }
+.hr-today .hr-cell-line--place { white-space: nowrap; }
 .hr-cell-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 42px; white-space: nowrap; }
 .hr-cell-line + .hr-cell-line { border-top: 1px dashed #e2e8f0; }
 .hr-cell-line strong { font-variant-numeric: tabular-nums; }
@@ -150,14 +153,13 @@
 .salary-table { min-width: 1250px; font-size: 0.84rem; }
 .salary-table th, .salary-table td { white-space: nowrap; }
 .salary-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.salary-table .salary-name { position: sticky; left: 0; z-index: 1; background: #fff; }
-.salary-table thead .salary-name { background: inherit; }
 .salary-table tfoot td { font-weight: 700; background: #f8fafc; }
 .salary-bank { color: #475569; font-size: 0.78rem; }
 .salary-grid th small { display: block; color: #94a3b8; font-weight: 500; font-size: 0.68rem; }
 .salary-grid th, .salary-grid td { padding: 4px 3px; }
 .salary-grid td b { min-width: 26px; padding: 2px 4px; }
-.salary-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 0.78rem; }
+/* The codes under the table (outside the scroll box), one per line */
+.salary-legend { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; font-size: 0.8rem; }
 .salary-legend b { display: inline-block; min-width: 26px; padding: 1px 5px; border-radius: 5px; text-align: center; }
 .salary-h { margin: 18px 0 8px; font-size: 0.95rem; }
 .salary-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
@@ -177,3 +179,11 @@
 .salary-table .salary-group { text-align: center; border-bottom: 1px solid #e2e8f0; }
 .salary-table .salary-net { background: #16a34a; color: #fff; font-weight: 800; }
 .salary-table thead .salary-net { background: #15803d; }
+
+/* Attendance & Leave / Salary on the computer: the pages as tabs */
+.hub-tabs { margin-bottom: 18px; border-bottom: 2px solid #e2e8f0; }
+.hub-tabs .tab-btn { font-weight: 600; }
+
+/* Sheet titles: on paper only */
+.print-title { display: none; margin: 0 0 8px; font-weight: 700; }
+@media print { .print-title { display: block; } }

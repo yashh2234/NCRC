@@ -46,6 +46,7 @@ export function PunchButton() {
 
 function PunchModal({ status, seconds, locked = false, onClose }: { status: AttendanceStatus; seconds: number; locked?: boolean; onClose: () => void }) {
   const out = status.checked_in
+  const gpsOnly = Boolean(status.gps_only)
   const missed = out ? null : status.missed_out ?? null
   const [leftAt, setLeftAt] = useState('')
   const [place, setPlace] = useState<DevicePlace | null>(null)
@@ -71,7 +72,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
     setSaving(true)
     setError('')
     try {
-      await hrApi.punch({ action: out ? 'out' : 'in', ...(place ?? {}), ...(note.trim() ? { note: note.trim() } : {}), ...(missed ? { missed_out: leftAt } : {}), ...(away ? { mode: 'site' as const } : {}) })
+      await hrApi.punch({ action: out ? 'out' : 'in', ...(place ?? {}), ...(note.trim() && !gpsOnly ? { note: note.trim() } : {}), ...(missed ? { missed_out: leftAt } : {}), ...(away && !gpsOnly ? { mode: 'site' as const } : {}) })
       window.dispatchEvent(new Event(PUNCH_EVENT))
       onClose()
     } catch (e) {
@@ -89,10 +90,12 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
   }
 
   const asking = away && mode === 'wfh'
+  // Staff: location only; away from the office they cannot check in (and may close the daily popup)
+  const blocked = gpsOnly ? looking || !place || Boolean(missed && !leftAt) || away : null
   return (
     <Modal title={locked ? 'Good morning! Check in for today' : out ? 'Check out' : 'Check in'} subtitle={dmy(status.date)} size="sm" onClose={onClose} onSave={() => void save()} saving={saving}
       footer={asking ? null : undefined}
-      saveDisabled={looking || (!out && !place && !note.trim()) || Boolean(missed && !leftAt) || (away && (mode !== 'site' || !note.trim()))} saveLabel={out ? 'Check Out' : 'Check In'} locked={locked}>
+      saveDisabled={blocked ?? (looking || (!out && !place && !note.trim()) || Boolean(missed && !leftAt) || (away && (mode !== 'site' || !note.trim())))} saveLabel={out ? 'Check Out' : 'Check In'} locked={locked && !(gpsOnly && away)}>
       {missed ? (
         <label className="hr-note hr-note--warn" style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
           <span><TimerReset size={15} style={{ verticalAlign: '-2px' }} /> You did not check out on <strong>{dmy(missed.date)}</strong> (checked in {clock(missed.check_in_at)}). What time did you leave?<Req /></span>
@@ -107,8 +110,9 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
         <span>{looking ? 'Finding your location…' : place ? `Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : problem}</span>
         {!looking && !place ? <button type="button" className="ghost-button" onClick={find}>Try again</button> : null}
       </p>
-      {away ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
-      {asking ? <WfhAsk place={place} /> : away && mode !== 'site' ? null : (
+      {gpsOnly && away ? <p className="hr-note hr-note--warn"><MapPin size={15} /> <span>You are not at the office. Check in when you reach the office.</span></p> : null}
+      {away && !gpsOnly ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
+      {gpsOnly ? null : asking ? <WfhAsk place={place} /> : away && mode !== 'site' ? null : (
         <label style={{ display: 'block', marginTop: 12 }}><span>{away ? 'Which site or client? (needed)' : !out && !place && !looking ? 'Where are you working today? (needed without location)' : 'Note (optional), e.g. site name'}</span>
           <input className="input" maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>

@@ -43,6 +43,8 @@ class AttendanceController extends Controller
             // Urgent work from home asked today (the latest), and whether the app must ask "site or WFH" away from the office
             'wfh' => WfhRequest::query()->with('decider')->where('user_id', $user->id)->where('date', $today)->where('status', '!=', 'cancelled')->latest('id')->first()?->toApi(),
             'office' => $this->officeForApp(),
+            // Job role Staff: location only (no photo, note, site visit or work from home), checking in at the office
+            'gps_only' => $user->isAttendanceStaff(),
             // No check out on an earlier day: its time is typed before checking in
             'missed_out' => ($missed = $this->book->missedCheckOut($user->id)) ? [
                 'id' => $missed->id, 'date' => $missed->date->toDateString(), 'check_in_at' => $missed->check_in_at->toIso8601String(),
@@ -66,6 +68,13 @@ class AttendanceController extends Controller
             'missed_out' => ['nullable', 'date_format:H:i'],
         ]);
         $user = $request->user();
+        // Job role Staff: location only, no photo, note or site visit; checking in only at the office
+        if ($user->isAttendanceStaff()) {
+            unset($values['note'], $values['selfie'], $values['mode']);
+            abort_unless(isset($values['lat'], $values['lng']), 422, 'Turn on the location and try again.');
+            abort_if($values['action'] === 'in' && $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false,
+                422, 'You are not at the office. Check in when you reach the office.');
+        }
         $typed = $values['action'] === 'in' ? $this->typeMissedOut($user, $values['missed_out'] ?? null) : null;
         $selfie = isset($values['selfie']) ? $this->selfieImage($values['selfie']) : null;
         $located = isset($values['lat'], $values['lng']);
@@ -95,6 +104,11 @@ class AttendanceController extends Controller
             $start = HrSetting::values()['office_start'];
             AdminAlert::send('team_late', "{$user->name} is late: in at {$time}",
                 ($late >= 60 ? intdiv($late, 60).' h '.($late % 60).' min' : "{$late} min").' after '.$start, ['user_id' => $user->id], $user->id);
+        }
+        if ($side === 'out' && ($early = $this->book->earlyBy($row))) {
+            $end = HrSetting::values()['office_end'];
+            AdminAlert::send('team_early', "{$user->name} left early: out at {$time}",
+                ($early >= 60 ? intdiv($early, 60).' h '.($early % 60).' min' : "{$early} min").' before '.$end, ['user_id' => $user->id], $user->id);
         }
         if ($typed) {
             AdminAlert::send('team_missed', "{$user->name} typed a missed check out",

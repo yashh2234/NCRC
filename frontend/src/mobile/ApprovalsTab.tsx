@@ -7,7 +7,7 @@ import { hrApi } from '../lib/hr'
 const IN_PLACE: ApprovalItem['kind'][] = ['quotation', 'bill', 'credit_note', 'performa']
 
 const KIND_LABEL: Record<ApprovalItem['kind'], string> = {
-  leave: 'Leave', attendance: 'Attendance', quotation: 'Quotations', bill: 'Invoices', credit_note: 'Credit notes', performa: 'Performa', report: 'Reports',
+  leave: 'Leave', attendance: 'Attendance', quotation: 'Quotations', bill: 'Invoices', credit_note: 'Credit notes', performa: 'Performa', report: 'Reports', salary: 'Salary',
 }
 
 /** Everything waiting for this user to approve, in one list */

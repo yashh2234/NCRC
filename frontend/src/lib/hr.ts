@@ -60,6 +60,8 @@ export interface AttendanceStatus {
   wfh?: WfhRequest | null
   /** The office: away from it a check in is a site visit, or work from home is asked for */
   office?: { lat: number; lng: number; radius: number } | null
+  /** Job role Staff: location only (no photo, note, site visit or work from home); check in at the office only */
+  gps_only?: boolean
 }
 
 export interface WfhRequest {
@@ -190,6 +192,8 @@ export interface HrSettings {
   daily_summary: boolean
   /** HH:MM; checking in after it is "late" for the admins */
   office_start: string
+  /** HH:MM; checking out before it on a working day is "left early" for the admins */
+  office_end: string
 }
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })

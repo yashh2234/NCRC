@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, History, IndianRupee, Lock, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { CheckCircle2, Clock, Download, History, IndianRupee, Lock, Pencil, Plus, Printer, Trash2, Undo2 } from 'lucide-react'
 import { AttendanceDayEditor } from '../components/AttendanceDayEditor'
 import { DateInput } from '../components/DateInput'
 import { Modal } from '../components/Modal'
@@ -44,6 +44,8 @@ function Sheet() {
   const [cutFor, setCutFor] = useState<SalaryRow | null>(null)
   const [editing, setEditing] = useState<{ row: SalaryRow; day: SalaryDay } | null>(null)
   const [reload, setReload] = useState(0)
+  const [sendingBack, setSendingBack] = useState(false)
+  const [approving, setApproving] = useState(false)
 
   useEffect(() => {
     let current = true
@@ -52,6 +54,13 @@ function Sheet() {
   }, [month, reload])
 
   const users = sheet?.users ?? []
+  const approved = sheet?.approval?.status === 'approved'
+  const canCut = Boolean(sheet?.is_admin) && !approved
+  const approve = () => {
+    if (!window.confirm(`Approve the salary of ${monthName(month)}? The sheet is locked as it is now.`)) return
+    setApproving(true)
+    salaryApi.approve(month).then(() => { showSaved('Approved'); setReload((n) => n + 1) }).catch((e: Error) => setError(e.message)).finally(() => setApproving(false))
+  }
   const paid = users.filter((u) => u.ctc !== null)
   const sum = (pick: (u: SalaryRow) => number | null) => paid.reduce((t, u) => t + (pick(u) ?? 0), 0)
   const days = users[0]?.days ?? []
@@ -90,21 +99,28 @@ function Sheet() {
       {sheet?.before_start ? (
         <p className="hr-note hr-note--warn">Preview only. Salary is worked out in the app from {monthName(sheet.start)}; earlier months are in the Excel file, and days before attendance was kept in the app show as A.</p>
       ) : null}
-      {sheet && !sheet.complete && !sheet.before_start ? (
-        <p className="hr-note">This month is not over yet: days still to come are not counted. The figures are final after {dmy(`${month}-${String(sheet.days_in_month).padStart(2, '0')}`)}.</p>
-      ) : null}
 
-      {sheet ? (
-        <div className="hr-tiles" style={{ margin: '12px 0' }}>
-          <div className="hr-tile"><span>Net to pay</span><strong>{rupees(sum((u) => u.net))}</strong><small>{paid.length} people</small></div>
-          <div className="hr-tile"><span>Earned</span><strong>{rupees(sum((u) => u.earned))}</strong><small>of {rupees(sum((u) => u.ctc))} CTC</small></div>
-          <div className="hr-tile"><span>Advance taken back</span><strong>{rupees(sum((u) => u.advance_cut))}</strong><small>{rupees(paid.reduce((t, u) => t + u.advance_left, 0))} still to come</small></div>
-          <div className="hr-tile"><span>Days in month</span><strong>{sheet.days_in_month}</strong><small>salary ÷ {sheet.days_in_month} × pay days</small></div>
+      {sheet && !sheet.before_start && (sheet.complete || sheet.approval) ? (
+        <div className={`hr-note ${approved ? 'hr-note--ok' : sheet.approval?.status === 'changes' ? 'hr-note--warn' : ''}`} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          {approved ? <CheckCircle2 size={16} /> : sheet.approval ? <Undo2 size={16} /> : <Clock size={16} />}
+          <span style={{ flex: 1, minWidth: 200 }}>
+            {approved
+              ? <>Approved by <b>{sheet.approval?.by ?? '?'}</b>{sheet.approval?.at ? ` on ${dmy(sheet.approval.at.slice(0, 10))}` : ''}. Locked: attendance, advance cuts and CTC of this month cannot be changed.</>
+              : sheet.approval?.status === 'changes'
+                ? <>Sent back for change by <b>{sheet.approval.by ?? '?'}</b>: “{sheet.approval.note}”</>
+                : 'Waiting for approval.'}
+          </span>
+          {sheet.can_approve ? <>
+            {!approved ? <button type="button" className="btn btn-primary" disabled={!sheet.complete || approving} onClick={approve}><CheckCircle2 size={15} /> {approving ? 'Approving…' : 'Approve'}</button> : null}
+            <button type="button" className="btn btn-outline" onClick={() => setSendingBack(true)}><Undo2 size={15} /> {approved ? 'Reopen for change' : 'Send back for change'}</button>
+          </> : null}
         </div>
       ) : null}
+      {sendingBack ? <SendBackModal month={month} onClose={() => setSendingBack(false)} onSaved={() => { setSendingBack(false); setReload((n) => n + 1) }} /> : null}
+
 
       <div className="hr-scroll print-area">
-        <p style={{ margin: '0 0 8px', fontWeight: 700 }}>NAMOTECH CON. JAIPUR · {part === 'salary' ? 'Salary' : 'Attendance'} · {monthName(month)}</p>
+        <p className="print-title">NAMOTECH CON. JAIPUR · {part === 'salary' ? 'Salary' : 'Attendance'} · {monthName(month)}</p>
         {part === 'salary' ? (
           <table className="data-table salary-table">
             <thead>
@@ -138,7 +154,9 @@ function Sheet() {
                       <td className="num">{rupees(u.hra, 2)}</td>
                       <td className="num">{rupees(u.variable, 2)}</td>
                       <td className="num">
-                        <button type="button" className="hr-link" title="Advance to take back from this month" onClick={() => setCutFor(u)}>{u.advance_cut ? rupees(u.advance_cut, 2) : '—'}</button>
+                        {canCut
+                          ? <button type="button" className="hr-link" title="Advance to take back from this month" onClick={() => setCutFor(u)}>{u.advance_cut ? rupees(u.advance_cut, 2) : '—'}</button>
+                          : u.advance_cut ? rupees(u.advance_cut, 2) : '—'}
                       </td>
                       <td className="num salary-net">{rupees(u.net, 2)}</td>
                       <td className="num">{u.advance_left ? rupees(u.advance_left, 2) : '—'}</td>
@@ -186,8 +204,8 @@ function Sheet() {
             </tbody>
           </table>
         )}
-        <Legend />
       </div>
+      <Legend />
 
       {detail && sheet ? <DayModal row={detail} sheet={sheet} onClose={() => setDetail(null)} /> : null}
       {editing && sheet ? (
@@ -203,7 +221,7 @@ function Legend() {
   return (
     <p className="hr-muted salary-legend">
       {PAY_CODES.map((c) => <span key={c.code}><b style={{ color: c.color, background: c.background }}>{c.code}</b> {c.label} ({c.pay})</span>)}
-      <span>· day still to come. Earned = CTC ÷ days in month × pay days; Basic 40%, HRA 20%, Variable 40%. Net = Earned − advance cut.</span>
+      <span>Earned = CTC ÷ days in month × pay days; Basic 40%, HRA 20%, Variable 40%. Net = Earned − advance cut.</span>
     </p>
   )
 }
@@ -237,6 +255,28 @@ function DayModal({ row, sheet, onClose }: { row: SalaryRow; sheet: SalaryMonth;
         </table>
       ) : null}
       {row.net !== null ? <p className="hr-muted" style={{ marginTop: 8 }}>{inWords(row.net)}</p> : null}
+    </Modal>
+  )
+}
+
+function SendBackModal({ month, onClose, onSaved }: { month: string; onClose: () => void; onSaved: () => void }) {
+  const [note, setNote] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  const save = () => {
+    setSaving(true)
+    salaryApi.sendBack(month, note.trim())
+      .then(() => { showSaved('Sent back'); onSaved() })
+      .catch((e: Error) => { setError(e.message); setSaving(false) })
+  }
+
+  return (
+    <Modal title="Send back for change" subtitle={monthName(month)} onClose={onClose} size="sm" onSave={save} saving={saving} saveDisabled={!note.trim()} saveLabel="Send back">
+      <p className="hr-muted" style={{ marginTop: 0 }}>The full admins are told. The month opens again for changes and needs approval again.</p>
+      <label className="form-label" htmlFor="send-back-note">What should be changed?</label>
+      <textarea id="send-back-note" className="input" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
+      {error ? <p className="hr-error" style={{ marginTop: 8 }}>{error}</p> : null}
     </Modal>
   )
 }

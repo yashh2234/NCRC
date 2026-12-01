@@ -3,7 +3,7 @@ import { request } from '../lib/api'
 
 export interface ApprovalItem {
   key: string
-  kind: 'leave' | 'attendance' | 'quotation' | 'bill' | 'credit_note' | 'performa' | 'report'
+  kind: 'leave' | 'attendance' | 'quotation' | 'bill' | 'credit_note' | 'performa' | 'report' | 'salary'
   id: number
   module: string
   title: string

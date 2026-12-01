@@ -204,7 +204,10 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
             ) : tab !== 'home' && tab !== 'more' && !BUILTIN_TABS.some((b) => b.key === tab) && allModules.some((m) => m.key === tab) ? (
               <ModulePage moduleKey={tab}>{renderPage(tab)}</ModulePage>
             ) : staff && tab !== 'more' ? (
-              <ModulePage moduleKey="my_attendance">{renderPage('my_attendance')}</ModulePage>
+              <ModulePage moduleKey="my_attendance">
+                <HomeDashboard phone modules={[]} onOpen={setActiveModule} />
+                {renderPage('my_attendance')}
+              </ModulePage>
             ) : tab === 'home' || !['approvals', 'jobs', 'more'].includes(tab) ? (
               <HomeTab onCountApprovals={setApprovalCount} allModules={allModules} canMail={canMail}
                 onOpen={setActiveModule} onTab={setTab} onPunch={() => setPunchOpen(true)} />

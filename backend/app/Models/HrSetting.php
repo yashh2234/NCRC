@@ -18,7 +18,9 @@ class HrSetting extends Model
         'office_radius' => 200,
         'daily_summary' => false,
         // Checking in after this (first check in of a working day) tells the admins "late"
-        'office_start' => '09:30',
+        'office_start' => '10:00',
+        // Checking out before this on a working day tells the admins "left early"
+        'office_end' => '19:00',
     ];
 
     protected $table = 'hr_settings';

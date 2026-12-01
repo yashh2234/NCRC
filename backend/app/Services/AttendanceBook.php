@@ -94,7 +94,7 @@ class AttendanceBook
         $holidays = $this->calendar->holidays($from, $to);
         $picks = $this->calendar->optionalPicks($from, $to);
         $leaves = $this->leaves->approvedByDay($from, $to);
-        $officeStart = $this->calendar->settings()['office_start'] ?? '09:30';
+        $officeStart = $this->calendar->settings()['office_start'] ?? '10:00';
         // Urgent work from home approved by an admin: no check in that day
         $homes = WfhRequest::query()->with('decider')->whereIn('user_id', $userIds)->whereBetween('date', [$from, $to])->where('status', 'approved')->get()
             ->keyBy(fn (WfhRequest $w) => $w->user_id.'|'.$w->date->toDateString());
@@ -325,8 +325,26 @@ class AttendanceBook
         if ((int) $first !== (int) $row->id || ! $day || $day['off'] !== null) {
             return null;
         }
-        $start = Carbon::parse($date.' '.($this->calendar->settings()['office_start'] ?? '09:30'), WorkCalendar::ZONE);
+        $start = Carbon::parse($date.' '.($this->calendar->settings()['office_start'] ?? '10:00'), WorkCalendar::ZONE);
         $minutes = (int) floor($start->diffInMinutes($row->check_in_at, false));
+
+        return $minutes > 0 ? $minutes : null;
+    }
+
+    /** Minutes before the office end time of a check out on a working day; null when not early */
+    public function earlyBy(Attendance $row): ?int
+    {
+        if (! $row->check_out_at) {
+            return null;
+        }
+        $date = $row->date->toDateString();
+        $day = $this->days([$row->user_id], $date, $date)[$row->user_id][$date] ?? null;
+        // A day off or a day with leave (a half day): leaving early is expected
+        if (! $day || $day['off'] !== null || $day['leave'] !== null) {
+            return null;
+        }
+        $end = Carbon::parse($date.' '.($this->calendar->settings()['office_end'] ?? '19:00'), WorkCalendar::ZONE);
+        $minutes = (int) floor($row->check_out_at->diffInMinutes($end, false));
 
         return $minutes > 0 ? $minutes : null;
     }

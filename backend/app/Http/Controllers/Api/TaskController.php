@@ -278,6 +278,7 @@ class TaskController extends Controller
     {
         $user = User::query()->findOrFail($id);
         abort_if($user->is_active === false, 422, 'This user is not active.');
+        abort_if($user->isAttendanceStaff(), 422, 'Work cannot be given to a user with the job role Staff.');
 
         return $user;
     }

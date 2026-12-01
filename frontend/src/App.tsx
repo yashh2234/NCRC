@@ -44,6 +44,9 @@ import { canUserAccess, isStaffUser } from './lib/roleConfig'
 import { LoadingScreen } from './components/LoadingScreen'
 import { Toaster } from './components/Toaster'
 import { HomeDashboard } from './components/HomeDashboard'
+import { AttendanceHub } from './pages/AttendanceHub'
+import { SalaryHub } from './pages/SalaryHub'
+import { isAttendanceTab, isSalaryTab } from './lib/hubs'
 import { ClipboardList, FlaskConical, Users, ReceiptText, IndianRupee, ClipboardCheck, FileClock, FileMinus, CalendarCheck, Wallet, type LucideIcon } from 'lucide-react'
 
 interface NavItem {
@@ -198,6 +201,15 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, trackerRole])
 
+  // Computer menu: Attendance & Leave and Salary are one entry each; their pages are tabs inside
+  const deskGroups = useMemo(() => groups.map((group) => (
+    group.label === 'Attendance & Leave' ? { ...group, items: [{ key: 'attendance', label: 'Attendance & Leave' }] }
+      : group.label === 'Salary' ? { ...group, items: [{ key: 'salary', label: 'Salary' }] }
+        : group
+  )), [groups])
+  const deskActive = activeModule === 'attendance' || isAttendanceTab(activeModule) ? 'attendance'
+    : isSalaryTab(activeModule) ? 'salary' : activeModule
+
   // When user clicks a module, check they have access
   const handleModuleChange = (key: string) => {
     if (canUserAccess(user, key)) {
@@ -302,19 +314,29 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
   return (
     <>
     <AppShell
-      groups={groups}
+      groups={deskGroups}
       showInquiries={canUserAccess(user, 'inquiries')}
       showProposals={canUserAccess(user, 'proposals')}
       showTenders={canUserAccess(user, 'tenders')}
       showDocuments={canUserAccess(user, 'documents_site')}
       onOpenMail={canUseMail ? openMailTab : undefined}
       onOpenAnalysis={canUserAccess(user, 'tenders') ? openAnalysis : undefined}
-      activeModule={activeModule}
+      activeModule={deskActive as ModuleKey}
       onModuleChange={handleModuleChange}
     >
       <div className="view visible">
-        {activeModule === 'dashboard' && isStaffUser(user) ? renderPage('my_attendance') : activeModule === 'dashboard' ? (
+        {activeModule === 'dashboard' && isStaffUser(user) ? (
+          <>
+            {/* Staff: My day (hours, this month, leave, next holiday) above the month */}
+            <HomeDashboard modules={[]} onOpen={handleModuleChange} />
+            {renderPage('my_attendance')}
+          </>
+        ) : activeModule === 'dashboard' ? (
           <HomeDashboard modules={dashModules} onOpen={(key) => { if (key === 'mail') { if (canUseMail) openMailTab() } else handleModuleChange(key) }} />
+        ) : activeModule === 'attendance' || isAttendanceTab(activeModule) ? (
+          <AttendanceHub user={user} tab={activeModule === 'attendance' ? 'my_attendance' : activeModule} onTab={(key) => setActiveModule(key)} />
+        ) : isSalaryTab(activeModule) ? (
+          <SalaryHub user={user} tab={activeModule} onTab={(key) => setActiveModule(key)} />
         ) : renderPage(activeModule)}
       </div>
     </AppShell>

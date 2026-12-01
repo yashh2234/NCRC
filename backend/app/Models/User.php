@@ -41,11 +41,11 @@ class User extends Authenticatable
     public const FEATURE_KEYS = [
         'tenders', 'inquiries', 'registrations', 'quotations', 'proposals', 'work_orders', 'outsource', 'reports',
         'ulr_add', 'ulr_register', 'final_reports', 'billing', 'due_reports', 'expenses',
-        'purchase_orders', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit',
+        'purchase_orders', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve',
     ];
 
     /** Of the FEATURE_KEYS: switched on in "Access and approvals", not in the user form */
-    public const BOX_KEYS = ['mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit'];
+    public const BOX_KEYS = ['mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve'];
 
     /** Job roles that drive the dashboard and the job queues. */
     /** Job roles (only a label). No role = null */
@@ -165,6 +165,12 @@ class User extends Authenticatable
     public function canApproveLeave(): bool
     {
         return $this->isFullAdmin() || in_array('leave_approve', $this->allowed_modules ?? [], true);
+    }
+
+    /** Full admins, and users given "Salary" approval: see the month's salary sheet, approve it or send it back */
+    public function canApproveSalary(): bool
+    {
+        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('salary_approve', $this->allowed_modules ?? [], true));
     }
 
     /** Full admins, and users given "Attendance": change other people's attendance (never their own) */

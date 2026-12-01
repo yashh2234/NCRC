@@ -33,8 +33,10 @@ class UpdateUserRequest extends FormRequest
                 'max:12',
                 Rule::unique('users', 'username')->ignore($targetUser?->id),
             ],
+            // Optional, but a user needs an email or a mobile number to log in
             'email' => [
-                'required',
+                'nullable',
+                'required_without:phone',
                 'string',
                 'email',
                 'max:255',
@@ -57,5 +59,10 @@ class UpdateUserRequest extends FormRequest
             'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before:today'],
             'is_active' => ['nullable', 'boolean'],
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['email.required_without' => 'Enter an email or a mobile number. One of them is needed to log in.'];
     }
 }
