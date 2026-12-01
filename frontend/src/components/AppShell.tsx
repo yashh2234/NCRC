@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { useUsageClock } from '../lib/useTracking'
 import { PunchButton } from './PunchButton'
+import { InstallButton } from './InstallButton'
 import type { ModuleKey } from '../lib/types'
 import { moduleForNotification } from '../lib/pwa'
 import { getRoleConfig, isStaffUser } from '../lib/roleConfig'
@@ -412,6 +413,7 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
                 <Smartphone size={17} /> <span>App view</span>
               </button>
             ) : null}
+            <InstallButton />
             {user?.is_super_admin ? null : <PunchButton />}
             {showDocuments ? (
               <a className="topbar-mail" href={DOCUMENTS_URL} target="_blank" rel="noopener noreferrer" title="Open Namotech Documents in a new tab" aria-label="Documents">

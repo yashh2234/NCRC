@@ -12,6 +12,7 @@ import { duration, hrApi, type AttendanceStatus } from '../lib/hr'
 import { PUNCH_EVENT } from '../components/PunchButton'
 import { iconMap } from '../components/navIcons'
 import { HomeDashboard } from '../components/HomeDashboard'
+import { InstallButton } from '../components/InstallButton'
 import { MailPage } from '../pages/MailPage'
 import type { MyQueueItem } from '../lib/types'
 import {
@@ -399,9 +400,8 @@ function InstallCard({ kind }: { kind: 'prompt' | 'ios' }) {
           ? <span className="m-muted m-small">Opens from your home screen like any app.</span>
           : <span className="m-muted m-small">Tap <Share size={12} /> Share, then <SquarePlus size={12} /> Add to Home Screen.</span>}
       </div>
-      {kind === 'prompt'
-        ? <button type="button" className="m-btn m-btn--primary m-btn--sm" onClick={() => void promptInstall()}>Install</button>
-        : <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={hide}>OK</button>}
+      <InstallButton className="m-btn m-btn--primary m-btn--sm" label="Install" />
+      {kind === 'ios' ? <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={hide} aria-label="Hide">Later</button> : null}
     </section>
   )
 }

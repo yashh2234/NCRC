@@ -44,6 +44,7 @@ import { canUserAccess, isStaffUser } from './lib/roleConfig'
 import { LoadingScreen } from './components/LoadingScreen'
 import { Toaster } from './components/Toaster'
 import { HomeDashboard } from './components/HomeDashboard'
+import { IosInstallBanner } from './components/InstallButton'
 import { AttendanceHub } from './pages/AttendanceHub'
 import { SalaryHub } from './pages/SalaryHub'
 import { isAttendanceTab, isSalaryTab } from './lib/hubs'
@@ -68,6 +69,8 @@ function AuthenticatedApp() {
   return (
     <TenderAnalysesProvider enabled={canUserAccess(user, 'tenders')} onOpen={showTenderPage}>
       <Workspace activeModule={activeModule} setActiveModule={setActiveModule} />
+      {/* iPhone / iPad in Safari: "Add to Home Screen" banner after sign in */}
+      <IosInstallBanner />
     </TenderAnalysesProvider>
   )
 }

@@ -50,7 +50,7 @@ class UpdateUserRequest extends FormRequest
                     return;
                 }
                 if (\App\Models\User::normalizePhone((string) $value) === null) {
-                    $fail('Enter a 10 digit mobile number.');
+                    $fail('Enter a 10 digit mobile number starting with 6, 7, 8 or 9 (for example 9829012345).');
                 } elseif (\App\Models\User::withPhone((string) $value, $targetUser?->id)->isNotEmpty()) {
                     $fail('Another user already has this mobile number. It is used to log in, so it must be different for each user.');
                 }

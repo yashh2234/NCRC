@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { InstallButton } from "../components/InstallButton";
 import { ForgotPasswordPage } from "./ForgotPasswordPage";
 import { Req } from '../components/ui'
 
@@ -61,6 +62,7 @@ export function LoginPage() {
           {status === "Signing in" ? "Signing in…" : "Sign in"}
           <ArrowRight size={17} />
         </button>
+        <InstallButton className="auth-install" label="Install the app on this device" />
       </form>
     </main>
   );
