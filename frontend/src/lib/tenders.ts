@@ -175,6 +175,17 @@ export function formatRupees(amount: number) {
   return `Rs. ${amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 }
 
+/**
+ * Every lakh / crore figure inside a text in full with commas:
+ * "Rs. 225.00 Lakh to Rs. 300.00 Lakh (p. 1)" -> "Rs. 2,25,00,000 to Rs. 3,00,00,000 (p. 1)", "1.2 Cr" -> "Rs. 1,20,00,000".
+ */
+export function expandAmounts(text: string): string {
+  return (text || '').replace(/(?:(?:rs\.?|inr|₹)\s*)?(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|crs?)\b\.?/gi, (_all, num: string, unit: string) => {
+    const amount = parseFloat(num.replace(/,/g, '')) * (/^c/i.test(unit) ? 1e7 : 1e5)
+    return Number.isFinite(amount) ? formatRupees(Math.round(amount * 100) / 100) : _all
+  })
+}
+
 // ---------------------------------------------------------------- AI summary of the tender document
 
 export interface TenderSummary {

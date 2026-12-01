@@ -119,7 +119,7 @@ export function UsersPage() {
           <h2>User Directory</h2>
         </div>
         <div className="page-actions">
-          <button className="btn btn-primary" onClick={beginCreate} type="button"><UserPlus size={16} /> New User</button>
+          <button className="btn btn-primary" data-m-fab onClick={beginCreate} type="button"><UserPlus size={16} /> Add User</button>
         </div>
       </div>
 

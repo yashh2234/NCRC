@@ -106,7 +106,9 @@ function floatingAction(root: HTMLElement): void {
   // (offsetParent is null for a fixed element: getClientRects tells whether it is shown)
   if (current && current.isConnected && current.getClientRects().length > 0) return
   current?.classList.remove('m-fab')
-  const candidate = Array.from(root.querySelectorAll<HTMLElement>('button.btn-primary, a.btn-primary')).find((b) =>
+  const buttons = Array.from(root.querySelectorAll<HTMLElement>('button.btn-primary, a.btn-primary'))
+  // A page can name its main create button with data-m-fab (Administration: Add User, not Add fact)
+  const candidate = [...buttons.filter((b) => b.hasAttribute('data-m-fab')), ...buttons].find((b) =>
     CREATE.test((b.textContent ?? '').trim())
     && b.getClientRects().length > 0
     && !b.closest('.ui-modal, .modal-overlay, table, form, .m-lab, [role="dialog"], .proposal-editor-head'))

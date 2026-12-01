@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles } from 'lucide-react'
 import {
   type Tender, type TenderInput, DATE_FIELDS, URGENCY_STYLES,
-  fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees, parseAmount,
+  fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees, parseAmount, expandAmounts,
 } from '../lib/tenders'
 import { api } from '../lib/api'
 import { Req } from '../components/ui'
@@ -67,7 +67,9 @@ function withRs(value: string) {
     const amount = parseAmount(trimmed)
     if (amount !== null) return formatRupees(amount)
   }
-  return /^(rs\.?|₹)/i.test(trimmed) ? trimmed : `Rs. ${trimmed}`
+  // Free text: any lakh / crore figure in it in full too
+  const text = expandAmounts(trimmed)
+  return /^(rs\.?|₹)/i.test(text) ? text : `Rs. ${text}`
 }
 
 /** Only a number, maybe with Rs / ₹, lakh / crore and "/-" or "only"; not text like "2% of the project cost" */

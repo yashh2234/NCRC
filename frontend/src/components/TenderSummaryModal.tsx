@@ -3,7 +3,7 @@ import { AlertOctagon, AlertTriangle, CalendarDays, CheckSquare, FileText, Print
 import { Modal } from './Modal'
 import { MAX_PDF_MB, useTenderAnalyses } from '../lib/tenderAnalyses'
 import {
-  checkTenderDocument, daysLeft, fetchTenderSummary, formatDate, formatTime,
+  checkTenderDocument, daysLeft, expandAmounts, fetchTenderSummary, formatDate, formatTime,
   type DocumentCheck, type SavedTenderSummary, type Tender, type TenderSummary,
 } from '../lib/tenders'
 import { printTenderSummary } from '../lib/tenderSummaryPrint'
@@ -95,7 +95,7 @@ export function TenderSummaryView({ summary: s, checks, onCheck }: SummaryProps)
 
       <div className="ts-facts">
         {FACTS.filter(([key]) => s[key]).map(([key, label]) => (
-          <div key={key} className="ts-fact"><span>{label}</span><strong>{s[key] as string}</strong></div>
+          <div key={key} className="ts-fact"><span>{label}</span><strong>{expandAmounts(s[key] as string)}</strong></div>
         ))}
       </div>
 
