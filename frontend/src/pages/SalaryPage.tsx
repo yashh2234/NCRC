@@ -109,47 +109,53 @@ function Sheet() {
           <table className="data-table salary-table">
             <thead>
               <tr>
-                <th>S.N.</th><th className="salary-name">Name</th><th>P</th><th>H</th><th>EL</th><th>EH</th><th>WO</th><th>A</th><th>Pay days</th>
-                <th>CTC</th><th>Basic</th><th>HRA</th><th>Variable</th><th>Earned</th><th>Advance cut</th><th>Net</th><th>Advance left</th><th>Bank</th>
+                <th rowSpan={2}>S.N.</th><th rowSpan={2} className="salary-name">Name</th><th rowSpan={2}>A/C No.</th><th rowSpan={2}>IFSC</th><th rowSpan={2}>Bank Name</th><th rowSpan={2}>Designation</th>
+                <th rowSpan={2} className="num">Days</th><th rowSpan={2} className="num">CTC</th>
+                <th colSpan={3} className="salary-group">Fixed</th><th colSpan={3} className="salary-group">This month</th>
+                <th rowSpan={2} className="num">Advance cut</th><th rowSpan={2} className="num salary-net">Net</th><th rowSpan={2} className="num">Advance left</th>
               </tr>
+              <tr><th className="num">Basic</th><th className="num">HRA</th><th className="num">Variable</th><th className="num">Basic</th><th className="num">HRA</th><th className="num">Variable</th></tr>
             </thead>
             <tbody>
               {users.map((u, i) => (
                 <tr key={u.user_id}>
                   <td>{i + 1}</td>
-                  <td className="salary-name">
-                    <button type="button" className="hr-link" title="Show day by day" onClick={() => setDetail(u)}>{u.name}</button>
-                    {u.designation ? <small className="hr-muted"> · {u.designation}</small> : null}
-                  </td>
-                  {(['P', 'H', 'EL', 'EH', 'WO', 'A'] as PayCode[]).map((c) => <td key={c} className="num" style={{ color: u.count[c] ? codeStyle(c).color : '#cbd5e1' }}>{u.count[c]}</td>)}
-                  <td className="num"><b>{num(u.pay_days)}</b></td>
+                  <td className="salary-name"><button type="button" className="hr-link" title="Show day by day" onClick={() => setDetail(u)}>{u.name}</button></td>
+                  <td>{u.bank.account_no ?? ''}</td>
+                  <td>{u.bank.ifsc ?? ''}</td>
+                  <td>{u.bank.bank_name ?? ''}</td>
+                  <td>{u.designation ?? ''}</td>
+                  <td className="num" title={(['P', 'H', 'EL', 'EH', 'WO', 'A'] as PayCode[]).map((c) => `${c} ${u.count[c]}`).join(' · ')}><b>{num(u.pay_days)}</b></td>
                   {u.ctc === null ? (
-                    <td colSpan={8} className="hr-muted">No fixed CTC loaded for this user</td>
+                    <td colSpan={10} className="hr-muted">No fixed CTC for this user (set it in Salary → Fixed CTC)</td>
                   ) : (
                     <>
-                      <td className="num">{rupees(u.ctc)}</td>
-                      <td className="num">{rupees(u.basic)}</td>
-                      <td className="num">{rupees(u.hra)}</td>
-                      <td className="num">{rupees(u.variable)}</td>
-                      <td className="num">{rupees(u.earned)}</td>
+                      <td className="num">{rupees(u.ctc, 2)}</td>
+                      <td className="num">{rupees(u.fixed?.basic, 2)}</td>
+                      <td className="num">{rupees(u.fixed?.hra, 2)}</td>
+                      <td className="num">{rupees(u.fixed?.variable, 2)}</td>
+                      <td className="num">{rupees(u.basic, 2)}</td>
+                      <td className="num">{rupees(u.hra, 2)}</td>
+                      <td className="num">{rupees(u.variable, 2)}</td>
                       <td className="num">
-                        <button type="button" className="hr-link" title="Advance to take back from this month" onClick={() => setCutFor(u)}>{u.advance_cut ? rupees(u.advance_cut) : '—'}</button>
+                        <button type="button" className="hr-link" title="Advance to take back from this month" onClick={() => setCutFor(u)}>{u.advance_cut ? rupees(u.advance_cut, 2) : '—'}</button>
                       </td>
-                      <td className="num"><b>{rupees(u.net)}</b></td>
-                      <td className="num">{u.advance_left ? rupees(u.advance_left) : '—'}</td>
+                      <td className="num salary-net">{rupees(u.net, 2)}</td>
+                      <td className="num">{u.advance_left ? rupees(u.advance_left, 2) : '—'}</td>
                     </>
                   )}
-                  <td className="salary-bank">{u.bank.account_no ? `${u.bank.bank_name ?? ''} ${u.bank.account_no}` : <span className="hr-muted">—</span>}</td>
                 </tr>
               ))}
             </tbody>
             {paid.length ? (
               <tfoot>
                 <tr>
-                  <td colSpan={9}>Total</td>
-                  <td className="num">{rupees(sum((u) => u.ctc))}</td><td className="num">{rupees(sum((u) => u.basic))}</td><td className="num">{rupees(sum((u) => u.hra))}</td>
-                  <td className="num">{rupees(sum((u) => u.variable))}</td><td className="num">{rupees(sum((u) => u.earned))}</td><td className="num">{rupees(sum((u) => u.advance_cut))}</td>
-                  <td className="num">{rupees(sum((u) => u.net))}</td><td className="num">{rupees(paid.reduce((t, u) => t + u.advance_left, 0))}</td><td />
+                  <td colSpan={7}>Total</td>
+                  <td className="num">{rupees(sum((u) => u.ctc), 2)}</td>
+                  <td className="num">{rupees(sum((u) => u.fixed?.basic ?? 0), 2)}</td><td className="num">{rupees(sum((u) => u.fixed?.hra ?? 0), 2)}</td><td className="num">{rupees(sum((u) => u.fixed?.variable ?? 0), 2)}</td>
+                  <td className="num">{rupees(sum((u) => u.basic), 2)}</td><td className="num">{rupees(sum((u) => u.hra), 2)}</td><td className="num">{rupees(sum((u) => u.variable), 2)}</td>
+                  <td className="num">{rupees(sum((u) => u.advance_cut), 2)}</td>
+                  <td className="num salary-net">{rupees(sum((u) => u.net), 2)}</td><td className="num">{rupees(paid.reduce((t, u) => t + u.advance_left, 0), 2)}</td>
                 </tr>
               </tfoot>
             ) : null}
@@ -221,12 +227,12 @@ function DayModal({ row, sheet, onClose }: { row: SalaryRow; sheet: SalaryMonth;
         <table className="data-table" style={{ marginTop: 16 }}>
           <thead><tr><th /><th className="num">Fixed (month)</th><th className="num">This month</th></tr></thead>
           <tbody>
-            <tr><td>Basic {row.fixed.basic_pct}%</td><td className="num">{rupees(row.fixed.basic, 2)}</td><td className="num">{rupees(row.basic)}</td></tr>
-            <tr><td>HRA {row.fixed.hra_pct}%</td><td className="num">{rupees(row.fixed.hra, 2)}</td><td className="num">{rupees(row.hra)}</td></tr>
-            <tr><td>Variable {row.fixed.variable_pct}%</td><td className="num">{rupees(row.fixed.variable, 2)}</td><td className="num">{rupees(row.variable)}</td></tr>
-            <tr><td><b>CTC / Earned</b></td><td className="num"><b>{rupees(row.ctc)}</b></td><td className="num"><b>{rupees(row.earned)}</b></td></tr>
+            <tr><td>Basic {row.fixed.basic_pct}%</td><td className="num">{rupees(row.fixed.basic, 2)}</td><td className="num">{rupees(row.basic, 2)}</td></tr>
+            <tr><td>HRA {row.fixed.hra_pct}%</td><td className="num">{rupees(row.fixed.hra, 2)}</td><td className="num">{rupees(row.hra, 2)}</td></tr>
+            <tr><td>Variable {row.fixed.variable_pct}%</td><td className="num">{rupees(row.fixed.variable, 2)}</td><td className="num">{rupees(row.variable, 2)}</td></tr>
+            <tr><td><b>CTC / Earned</b></td><td className="num"><b>{rupees(row.ctc)}</b></td><td className="num"><b>{rupees(row.earned, 2)}</b></td></tr>
             <tr><td>Advance cut</td><td /><td className="num">− {rupees(row.advance_cut)}</td></tr>
-            <tr><td><b>Net</b></td><td /><td className="num"><b>{rupees(row.net)}</b></td></tr>
+            <tr><td><b>Net</b></td><td /><td className="num"><b>{rupees(row.net, 2)}</b></td></tr>
           </tbody>
         </table>
       ) : null}

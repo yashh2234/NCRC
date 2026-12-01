@@ -84,9 +84,9 @@ class Payroll
 
             $s = $structures->get($user->id);
             $ctc = $s ? $this->ctcFor($s, $changes->get($user->id), $month) : null;
-            $earned = $ctc !== null ? (int) round($ctc / $daysInMonth * $payDays) : null;
-            $basic = $earned !== null ? (int) round($earned * $s->basic_pct / 100) : null;
-            $hra = $earned !== null ? (int) round($earned * $s->hra_pct / 100) : null;
+            $earned = $ctc !== null ? round($ctc / $daysInMonth * $payDays, 2) : null;
+            $basic = $earned !== null ? round($earned * $s->basic_pct / 100, 2) : null;
+            $hra = $earned !== null ? round($earned * $s->hra_pct / 100, 2) : null;
             $cut = (float) ($cuts[$user->id] ?? 0);
             $bank = $banks->get($user->id);
 
@@ -105,9 +105,9 @@ class Payroll
                 'earned' => $earned,
                 'basic' => $basic,
                 'hra' => $hra,
-                'variable' => $earned !== null ? $earned - $basic - $hra : null,
+                'variable' => $earned !== null ? round($earned - $basic - $hra, 2) : null,
                 'advance_cut' => $cut,
-                'net' => $earned !== null ? (int) round($earned - $cut) : null,
+                'net' => $earned !== null ? round($earned - $cut, 2) : null,
                 'advance_left' => round((float) ($given[$user->id] ?? 0) - (float) ($taken[$user->id] ?? 0), 2),
                 'bank' => ['account_no' => $bank?->account_no, 'ifsc' => $bank?->ifsc, 'bank_name' => $bank?->bank_name],
             ];

@@ -173,3 +173,7 @@
 .salary-code-pick { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
 .salary-code-pick.active { border-color: #2563eb; background: #eff6ff; }
 .salary-code-pick b { display: inline-block; min-width: 34px; padding: 1px 6px; border-radius: 5px; text-align: center; }
+.salary-table thead tr:first-child th { vertical-align: bottom; }
+.salary-table .salary-group { text-align: center; border-bottom: 1px solid #e2e8f0; }
+.salary-table .salary-net { background: #16a34a; color: #fff; font-weight: 800; }
+.salary-table thead .salary-net { background: #15803d; }
