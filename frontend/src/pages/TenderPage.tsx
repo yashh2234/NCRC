@@ -53,10 +53,18 @@ function StatusBadge({ status }: { status: string }) {
   return <span style={{ ...style, display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700, whiteSpace: 'nowrap' }}>{status || 'Not Started'}</span>
 }
 
+/** "gem.gov.in" or "www.x.com" -> "https://gem.gov.in": without it the browser opens it as a page of this site */
+function fullUrl(value: string): string {
+  const v = (value || '').trim()
+  if (!v || v === '-') return ''
+  return /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v.replace(/^\/+/, '')}`
+}
+
 function cellStyle(key: ColumnKey): React.CSSProperties {
+  if (key === 'tenderLink' || key === 'driveLink') return { textAlign: 'center', whiteSpace: 'nowrap' }
   if (key === 'dates' || key === 'tenderId') return { whiteSpace: 'nowrap', minWidth: key === 'dates' ? 150 : undefined, paddingRight: key === 'tenderId' ? 24 : undefined }
   if (key === 'title') return { maxWidth: 280, minWidth: 240, whiteSpace: 'normal', paddingLeft: 16 }
-  return { maxWidth: key === 'requirements' || key === 'remarks' ? 280 : 160, whiteSpace: 'normal' }
+  return { maxWidth: key === 'requirements' || key === 'remarks' ? 280 : 160, whiteSpace: 'normal', textAlign: key === 'responsible' ? 'center' : undefined }
 }
 
 function withRs(value: string) {
@@ -329,7 +337,12 @@ export function TenderPage() {
       )
     }
     if (key === 'tenderLink' || key === 'driveLink') {
-      return tender[key] ? <a href={tender[key]} target="_blank" rel="noreferrer"><ExternalLink size={14} /></a> : '-'
+      const url = fullUrl(tender[key])
+      return url ? (
+        <a className="tender-link-btn" href={url} target="_blank" rel="noopener noreferrer" title={url} onClick={(e) => e.stopPropagation()}>
+          <ExternalLink size={14} /> {key === 'driveLink' ? 'Drive' : 'Open'}
+        </a>
+      ) : '-'
     }
     const isMoney = key === 'value' || key === 'emd' || key === 'fee'
     const isIdentifier = key === 'tenderId'
@@ -404,15 +417,16 @@ export function TenderPage() {
   const renderTable = (list: Tender[], emptyMessage: string, statusAt: 'start' | 'end') => (
     <div style={{ overflowX: 'auto' }}>
       <table className="data-table" style={{ minWidth: 1800 }}>
-        <thead><tr>{statusAt === 'start' ? <th>Result</th> : null}<th>Tender Sr. No.</th>{tableColumns.map(([key, label]) => <th key={label} style={key === 'title' ? { paddingLeft: 16 } : undefined}>{label}</th>)}{statusAt === 'end' ? <th>Submission Status</th> : null}<th>Actions</th></tr></thead>
+        <thead><tr>{statusAt === 'start' ? <th style={{ textAlign: 'center' }}>Result</th> : null}<th>Tender Sr. No.</th>{tableColumns.map(([key, label]) => <th key={label} style={key === 'title' ? { paddingLeft: 16 } : key === 'responsible' || key === 'tenderLink' || key === 'driveLink' ? { textAlign: 'center' } : undefined}>{label}</th>)}{statusAt === 'end' ? <th style={{ textAlign: 'center' }}>Submission Status</th> : null}<th>Actions</th></tr></thead>
         <tbody>{list.length === 0 ? <tr><td colSpan={tableColumns.length + 3} className="empty-state">{emptyMessage}</td></tr> : list.map((tender) => {
           const urgency = tenderUrgency(tender)
           return (
             <tr key={tender.id} className={urgency ? `tender-row--${urgency}` : undefined}>
-              {statusAt === 'start' ? <td><StatusBadge status={tender.submissionStatus} /></td> : null}
+              {statusAt === 'start' ? <td style={{ textAlign: 'center' }}><StatusBadge status={tender.submissionStatus} /></td> : null}
               <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open tender" onClick={() => openEditForm(tender)}>{tender.srNo}</NoLink></td>
-              {tableColumns.map(([key]) => <td key={key} style={cellStyle(key)}>{renderCell(tender, key)}</td>)}
-              {statusAt === 'end' ? <td><StatusBadge status={tender.submissionStatus} /></td> : null}
+              {/* An empty remark's dash sits in the middle; a written one reads from the left */}
+              {tableColumns.map(([key]) => <td key={key} style={{ ...cellStyle(key), ...(key === 'remarks' && !tender.remarks?.trim() ? { textAlign: 'center' } : {}) }}>{renderCell(tender, key)}</td>)}
+              {statusAt === 'end' ? <td style={{ textAlign: 'center' }}><StatusBadge status={tender.submissionStatus} /></td> : null}
               <td style={{ whiteSpace: 'nowrap' }}><button className="icon-button" type="button" title={tender.hasSummary ? 'Tender summary (AI)' : 'Summarise tender PDF (AI)'} aria-label="Tender summary" onClick={() => setSummaryFor(tender)} style={tender.hasSummary ? { color: '#7c3aed', background: '#f5f3ff', borderColor: '#ddd6fe' } : undefined}><Sparkles size={16} /></button><HistoryButton type="Tender" id={tender.id} title={`Tender ${tender.srNo ?? ''}`} /><button className="icon-button" type="button" title="Edit tender" onClick={() => openEditForm(tender)}><Pencil size={16} /></button><button className="icon-button" type="button" title="Delete tender" onClick={() => void deleteTender(tender)}><Trash2 size={16} /></button></td>
             </tr>
           )

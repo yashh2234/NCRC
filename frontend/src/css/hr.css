@@ -187,3 +187,7 @@
 /* Sheet titles: on paper only */
 .print-title { display: none; margin: 0 0 8px; font-weight: 700; }
 @media print { .print-title { display: block; } }
+
+/* Tenders: Tender Link / Drive Link as a small centered button (opens in a new tab) */
+.tender-link-btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid #bfdbfe; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 0.78rem; font-weight: 600; text-decoration: none; }
+.tender-link-btn:hover { background: #dbeafe; }

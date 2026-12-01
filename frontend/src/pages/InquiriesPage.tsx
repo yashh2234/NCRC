@@ -186,6 +186,60 @@ export function InquiriesPage() {
 
   const filtersActive = search || statusFilter || categoryFilter || sourceFilter || handoverFilter || dueOnly
 
+  // Converted and Not interested sit in their own table below, like Past tenders
+  const openList = filtered.filter((i) => !CLOSED_STATUSES.includes(i.status))
+  const closedList = filtered.filter((i) => CLOSED_STATUSES.includes(i.status))
+  const pickedClosed = CLOSED_STATUSES.includes(statusFilter as InquiryStatus)
+  const showOpen = !pickedClosed
+  const showClosed = statusFilter !== 'open' && (pickedClosed || (!statusFilter && closedList.length > 0))
+
+  const renderTable = (list: typeof filtered, empty: string) => (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="data-table" style={{ minWidth: 1420 }}>
+              <thead>
+                <tr>
+                  <th>Enquiry No.</th><th>Client Name</th><th>Client Number</th><th>Source</th><th>Location</th><th>Rate / Price / Budget</th>
+                  <th>Work Category</th><th>Notes</th><th>Handover To</th><th>Status</th><th>Next Follow-up</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.length === 0 ? (
+                  <tr><td colSpan={12} className="empty-state">{empty}</td></tr>
+                ) : list.map((inq) => {
+                  const due = followUpState(inq)
+                  return (
+                    <tr key={inq.id} className={due ? `inq-row--${due}` : undefined}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <NoLink title="Open enquiry" onClick={() => openEdit(inq)}>{inq.inquiry_no}</NoLink>
+                        <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{formatDate(inq.received_date)}</div>
+                      </td>
+                      <td style={{ fontWeight: 600, minWidth: 140 }}>{inq.client_name}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{inq.mobile_no ? <a href={`tel:${inq.mobile_no.replace(/\s+/g, '')}`}>{inq.mobile_no}</a> : '-'}{inq.email ? <a href={`mailto:${inq.email}`} style={{ display: 'block', fontSize: '0.76rem' }}>{inq.email}</a> : null}</td>
+                      <td style={{ maxWidth: 150, whiteSpace: 'normal' }}>{inq.source || <span style={{ color: '#94a3b8' }}>Not recorded</span>}{inq.source_detail ? <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{inq.source_detail}</div> : null}</td>
+                      <td style={{ maxWidth: 160, whiteSpace: 'normal' }}>{inq.location || '-'}</td>
+                      <td style={{ color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>{inq.budget || '-'}</td>
+                      <td style={{ maxWidth: 220, whiteSpace: 'normal' }}><CategoryChips categories={inq.work_categories} /></td>
+                      <td style={{ maxWidth: 240, whiteSpace: 'normal' }}><span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={inq.notes}>{inq.notes || '-'}</span></td>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: inq.assigned_to === myId ? 700 : undefined }}>{inq.assigned_to_name ? (inq.assigned_to === myId ? `${inq.assigned_to_name} (me)` : inq.assigned_to_name) : '-'}</td>
+                      <td><StatusBadge status={inq.status} /></td>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: due ? 700 : undefined, color: due ? FOLLOW_UP_STYLES[due].color : undefined }}>
+                        {CLOSED_STATUSES.includes(inq.status) ? '-' : formatDate(inq.next_follow_up)}
+                        {due ? <div style={{ fontSize: '0.72rem' }}>{due === 'overdue' ? 'Overdue' : 'Today'}</div> : null}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <button className="icon-button" type="button" title="Log call / view history" onClick={() => openCall(inq)}><PhoneCall size={16} /></button>
+                        <HistoryButton type="Inquiry" id={inq.id} title={`Enquiry ${inq.inquiry_no ?? ''} · ${inq.client_name ?? ''}`} />
+                        <button className="icon-button" type="button" title="Edit enquiry" onClick={() => openEdit(inq)}><Pencil size={16} /></button>
+                        <button className="icon-button" type="button" title="Delete enquiry" onClick={() => void deleteInquiry(inq)}><Trash2 size={16} /></button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+  )
+
   return (
     <div>
       <div className="inq-metric-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 12, marginBottom: 16 }}>
@@ -226,57 +280,23 @@ export function InquiriesPage() {
 
       <section className="surface">
         <div className="surface-heading">
-          <div><p className="section-label">Enquiry</p><h2>Enquiries ({filtered.length}{filtersActive ? ` of ${inquiries.length}` : ''})</h2></div>
+          <div><p className="section-label">Enquiry</p><h2>Open enquiries ({openList.length})</h2></div>
           <button type="button" className="btn btn-primary" onClick={openAdd}><Plus size={16} /> Add enquiry</button>
         </div>
 
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
 
-        <div style={{ overflowX: 'auto' }}>
-          <table className="data-table" style={{ minWidth: 1420 }}>
-            <thead>
-              <tr>
-                <th>Enquiry No.</th><th>Client Name</th><th>Client Number</th><th>Source</th><th>Location</th><th>Rate / Price / Budget</th>
-                <th>Work Category</th><th>Notes</th><th>Handover To</th><th>Status</th><th>Next Follow-up</th><th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr><td colSpan={12} className="empty-state">{loading ? 'Loading enquiries…' : inquiries.length === 0 ? 'No enquiries yet. Add the first enquiry.' : 'No enquiries match your filters.'}</td></tr>
-              ) : filtered.map((inq) => {
-                const due = followUpState(inq)
-                return (
-                  <tr key={inq.id} className={due ? `inq-row--${due}` : undefined}>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <NoLink title="Open enquiry" onClick={() => openEdit(inq)}>{inq.inquiry_no}</NoLink>
-                      <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{formatDate(inq.received_date)}</div>
-                    </td>
-                    <td style={{ fontWeight: 600, minWidth: 140 }}>{inq.client_name}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{inq.mobile_no ? <a href={`tel:${inq.mobile_no.replace(/\s+/g, '')}`}>{inq.mobile_no}</a> : '-'}{inq.email ? <a href={`mailto:${inq.email}`} style={{ display: 'block', fontSize: '0.76rem' }}>{inq.email}</a> : null}</td>
-                    <td style={{ maxWidth: 150, whiteSpace: 'normal' }}>{inq.source || <span style={{ color: '#94a3b8' }}>Not recorded</span>}{inq.source_detail ? <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{inq.source_detail}</div> : null}</td>
-                    <td style={{ maxWidth: 160, whiteSpace: 'normal' }}>{inq.location || '-'}</td>
-                    <td style={{ color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>{inq.budget || '-'}</td>
-                    <td style={{ maxWidth: 220, whiteSpace: 'normal' }}><CategoryChips categories={inq.work_categories} /></td>
-                    <td style={{ maxWidth: 240, whiteSpace: 'normal' }}><span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={inq.notes}>{inq.notes || '-'}</span></td>
-                    <td style={{ whiteSpace: 'nowrap', fontWeight: inq.assigned_to === myId ? 700 : undefined }}>{inq.assigned_to_name ? (inq.assigned_to === myId ? `${inq.assigned_to_name} (me)` : inq.assigned_to_name) : '-'}</td>
-                    <td><StatusBadge status={inq.status} /></td>
-                    <td style={{ whiteSpace: 'nowrap', fontWeight: due ? 700 : undefined, color: due ? FOLLOW_UP_STYLES[due].color : undefined }}>
-                      {CLOSED_STATUSES.includes(inq.status) ? '-' : formatDate(inq.next_follow_up)}
-                      {due ? <div style={{ fontSize: '0.72rem' }}>{due === 'overdue' ? 'Overdue' : 'Today'}</div> : null}
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <button className="icon-button" type="button" title="Log call / view history" onClick={() => openCall(inq)}><PhoneCall size={16} /></button>
-                      <HistoryButton type="Inquiry" id={inq.id} title={`Enquiry ${inq.inquiry_no ?? ''} · ${inq.client_name ?? ''}`} />
-                      <button className="icon-button" type="button" title="Edit enquiry" onClick={() => openEdit(inq)}><Pencil size={16} /></button>
-                      <button className="icon-button" type="button" title="Delete enquiry" onClick={() => void deleteInquiry(inq)}><Trash2 size={16} /></button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        {showOpen ? renderTable(openList, loading ? 'Loading enquiries…' : inquiries.length === 0 ? 'No enquiries yet. Add the first enquiry.' : 'No open enquiries match your filters.') : null}
       </section>
+
+      {showClosed ? (
+        <section className="surface" style={{ marginTop: 16 }}>
+          <div className="surface-heading">
+            <div><p className="section-label">Enquiry</p><h2>Closed enquiries · Converted / Not interested ({closedList.length})</h2></div>
+          </div>
+          {renderTable(closedList, 'No converted or not interested enquiries match your filters.')}
+        </section>
+      ) : null}
 
       {showForm ? (
         <Modal
