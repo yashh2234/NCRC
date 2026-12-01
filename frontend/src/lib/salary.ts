@@ -1,0 +1,87 @@
+/** Salary: the month's sheet worked out from attendance, advances, and the locked fixed CTC. */
+import { request } from './api'
+
+export type PayCode = 'P' | 'H' | 'EL' | 'EH' | 'WO' | 'A'
+
+export const PAY_CODES: Array<{ code: PayCode; label: string; pay: string; color: string; background: string }> = [
+  { code: 'P', label: 'Present / On site', pay: 'paid', color: '#15803d', background: '#dcfce7' },
+  { code: 'H', label: 'Half day', pay: '½ paid', color: '#b45309', background: '#fef3c7' },
+  { code: 'EL', label: 'Extra leave (first 2 approved leaves of the month)', pay: 'paid', color: '#1d4ed8', background: '#dbeafe' },
+  { code: 'EH', label: 'Extra holiday (holiday calendar)', pay: 'paid', color: '#7c3aed', background: '#ede9fe' },
+  { code: 'WO', label: 'Week off (Sunday)', pay: 'paid', color: '#475569', background: '#f1f5f9' },
+  { code: 'A', label: 'Absent, work from home, leave beyond 2, LWP', pay: 'not paid', color: '#b91c1c', background: '#fee2e2' },
+]
+export const codeStyle = (code: PayCode | null) => PAY_CODES.find((c) => c.code === code) ?? { color: '#94a3b8', background: 'transparent' }
+
+export interface SalaryDay { date: string; code: PayCode | null; status: string; note: string | null }
+export interface Bank { account_no: string | null; ifsc: string | null; bank_name: string | null }
+
+export interface SalaryRow {
+  user_id: number
+  name: string
+  designation: string | null
+  days: SalaryDay[]
+  count: Record<PayCode, number>
+  pay_days: number
+  ctc: number | null
+  fixed: { basic: number; hra: number; variable: number; basic_pct: number; hra_pct: number; variable_pct: number } | null
+  earned: number | null
+  basic: number | null
+  hra: number | null
+  variable: number | null
+  advance_cut: number
+  net: number | null
+  advance_left: number
+  bank: Bank
+}
+
+export interface SalaryMonth {
+  month: string
+  days_in_month: number
+  complete: boolean
+  before_start: boolean
+  start: string
+  el_per_month: number
+  users: SalaryRow[]
+}
+
+export interface CtcRow { user_id: number; name: string; designation: string | null; ctc: number; basic_pct: number; hra_pct: number; variable_pct: number; locked_at: string | null; bank: Bank }
+export interface AdvanceRow { id: number; user_id: number; name: string; date: string; amount: number; note: string | null; by: string | null }
+export interface CutRow { user_id: number; name: string; month: string; amount: number }
+
+const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+const data = <T>(promise: Promise<{ data: T }>) => promise.then((r) => r.data)
+
+export const salaryApi = {
+  month: (month: string) => data(request<{ data: SalaryMonth }>(`/salary/month?month=${month}`)),
+  structures: () => data(request<{ data: CtcRow[] }>('/salary/structures')),
+  saveBank: (userId: number, bank: Bank) => request(`/salary/bank/${userId}`, json('PUT', bank)),
+  advances: () => data(request<{ data: { given: AdvanceRow[]; cuts: CutRow[] } }>('/salary/advances')),
+  addAdvance: (body: { user_id: number; date: string; amount: number; note: string | null }) => request('/salary/advances', json('POST', body)),
+  removeAdvance: (id: number) => request(`/salary/advances/${id}`, json('DELETE')),
+  setCut: (body: { user_id: number; month: string; amount: number }) => request('/salary/cuts', json('PUT', body)),
+}
+
+/** ₹22,700 */
+export const rupees = (n: number | null | undefined, decimals = 0) =>
+  n === null || n === undefined ? '-' : `₹${n.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`
+
+const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
+const below100 = (n: number) => (n < 20 ? ONES[n] : `${TENS[Math.floor(n / 10)]}${n % 10 ? ` ${ONES[n % 10]}` : ''}`)
+const below1000 = (n: number) => [n >= 100 ? `${ONES[Math.floor(n / 100)]} Hundred` : '', below100(n % 100)].filter(Boolean).join(' ')
+
+/** 20627 → "Twenty Thousand Six Hundred Twenty Seven Rupees Only" (Indian lakh / crore) */
+export function inWords(amount: number): string {
+  let n = Math.round(Math.abs(amount))
+  if (n === 0) return 'Zero Rupees Only'
+  const parts: string[] = []
+  const crore = Math.floor(n / 10000000); n %= 10000000
+  const lakh = Math.floor(n / 100000); n %= 100000
+  const thousand = Math.floor(n / 1000); n %= 1000
+  if (crore) parts.push(`${below1000(crore)} Crore`)
+  if (lakh) parts.push(`${below100(lakh)} Lakh`)
+  if (thousand) parts.push(`${below100(thousand)} Thousand`)
+  if (n) parts.push(below1000(n))
+  return `${parts.join(' ')} Rupees Only`
+}

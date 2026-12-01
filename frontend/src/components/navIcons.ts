@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, BarChart3, Briefcase, Building2, CalendarCheck, CalendarDays, CalendarOff, ClipboardCheck, ClipboardList, FileClock, FileMinus, FileSignature, FileText, FlaskConical, History, IndianRupee, LayoutDashboard, ListTodo, PhoneCall, Receipt, ReceiptText, Settings, ShieldCheck, Users, UsersRound } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Briefcase, Building2, CalendarCheck, CalendarDays, CalendarOff, ClipboardCheck, ClipboardList, FileClock, FileMinus, FileSignature, FileText, FlaskConical, HandCoins, History, IndianRupee, LayoutDashboard, ListTodo, Lock, PhoneCall, Receipt, ReceiptText, Settings, ShieldCheck, Users, UsersRound, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 /** Menu icon of each module (computer menu and phone app) */
@@ -34,6 +34,9 @@ export const iconMap: Record<string, LucideIcon> = {
   leave: CalendarOff,
   holidays: CalendarDays,
   team: UsersRound,
+  salary: Wallet,
+  salary_advances: HandCoins,
+  salary_ctc: Lock,
   settings: Settings,
   inquiries: PhoneCall,
   quotations: ReceiptText,

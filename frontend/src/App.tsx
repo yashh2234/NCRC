@@ -27,6 +27,7 @@ import { TasksPage } from './pages/TasksPage'
 import { LeavePage } from './pages/LeavePage'
 import { HolidaysPage } from './pages/HolidaysPage'
 import { TeamPage } from './pages/TeamPage'
+import { SalaryPage } from './pages/SalaryPage'
 import { useUsageClock } from './lib/useTracking'
 import { AdministrationPage } from './pages/AdministrationPage'
 import { AppShell } from './components/AppShell'
@@ -42,7 +43,7 @@ import { canUserAccess } from './lib/roleConfig'
 import { LoadingScreen } from './components/LoadingScreen'
 import { Toaster } from './components/Toaster'
 import { HomeDashboard } from './components/HomeDashboard'
-import { ClipboardList, FlaskConical, Users, ReceiptText, IndianRupee, ClipboardCheck, FileClock, FileMinus, CalendarCheck, type LucideIcon } from 'lucide-react'
+import { ClipboardList, FlaskConical, Users, ReceiptText, IndianRupee, ClipboardCheck, FileClock, FileMinus, CalendarCheck, Wallet, type LucideIcon } from 'lucide-react'
 
 interface NavItem {
   key: string
@@ -167,6 +168,15 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       ],
     },
     {
+      label: 'Salary',
+      icon: Wallet,
+      items: [
+        { key: 'salary', label: 'Salary Sheet' },
+        { key: 'salary_advances', label: 'Advances' },
+        { key: 'salary_ctc', label: 'Fixed CTC' },
+      ],
+    },
+    {
       label: 'Administration',
       icon: Users,
       items: [
@@ -239,6 +249,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'leave': return <LeavePage />
       case 'holidays': return <HolidaysPage />
       case 'team': return <TeamPage />
+      case 'salary': case 'salary_advances': case 'salary_ctc': return <SalaryPage key={key} view={key} />
       case 'registrations': return <RegistrationsPage onViewBill={canViewBilling ? openBillingForUid : undefined} onCreateBill={canViewBilling ? createBillForUid : undefined} />
       case 'billing': return <BillingPage uidFilter={billingUid} onClearUidFilter={() => setBillingUid('')} createForUid={createBillUid} onCreateHandled={clearCreateBillUid} />
       case 'performa': return <PerformaPage />

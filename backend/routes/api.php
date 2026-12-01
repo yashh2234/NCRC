@@ -66,6 +66,7 @@ use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\CompanyKnowledgeController;
 use App\Http\Controllers\Api\HolidayController;
 use App\Http\Controllers\Api\LeaveController;
+use App\Http\Controllers\Api\SalaryController;
 use App\Http\Controllers\Api\TeamController;
 use Illuminate\Support\Facades\Route;
 
@@ -212,6 +213,15 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::put('holidays/{holiday}', [HolidayController::class, 'update']);
     Route::delete('holidays/{holiday}', [HolidayController::class, 'destroy']);
     Route::post('holidays/{holiday}/pick', [HolidayController::class, 'pick']);
+    Route::prefix('salary')->group(function (): void {
+        Route::get('month', [SalaryController::class, 'month']);
+        Route::get('structures', [SalaryController::class, 'structures']);
+        Route::put('bank/{user}', [SalaryController::class, 'saveBank']);
+        Route::get('advances', [SalaryController::class, 'advances']);
+        Route::post('advances', [SalaryController::class, 'addAdvance']);
+        Route::delete('advances/{advance}', [SalaryController::class, 'removeAdvance']);
+        Route::put('cuts', [SalaryController::class, 'setCut']);
+    });
     Route::prefix('team')->group(function (): void {
         Route::get('today', [TeamController::class, 'today']);
         Route::get('register', [TeamController::class, 'register']);

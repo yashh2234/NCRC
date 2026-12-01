@@ -145,3 +145,24 @@
 .hr-thumb:disabled { cursor: default; }
 .hr-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .hr-thumb:hover:not(:disabled) { border-color: #93c5fd; box-shadow: 0 0 0 2px #dbeafe; }
+
+/* Salary */
+.salary-table { min-width: 1250px; font-size: 0.84rem; }
+.salary-table th, .salary-table td { white-space: nowrap; }
+.salary-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.salary-table .salary-name { position: sticky; left: 0; z-index: 1; background: #fff; }
+.salary-table thead .salary-name { background: inherit; }
+.salary-table tfoot td { font-weight: 700; background: #f8fafc; }
+.salary-bank { color: #475569; font-size: 0.78rem; }
+.salary-grid th small { display: block; color: #94a3b8; font-weight: 500; font-size: 0.68rem; }
+.salary-grid th, .salary-grid td { padding: 4px 3px; }
+.salary-grid td b { min-width: 26px; padding: 2px 4px; }
+.salary-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 0.78rem; }
+.salary-legend b { display: inline-block; min-width: 26px; padding: 1px 5px; border-radius: 5px; text-align: center; }
+.salary-h { margin: 18px 0 8px; font-size: 0.95rem; }
+.salary-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.salary-day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border: 1px solid; border-radius: 8px; min-width: 0; }
+.salary-day small { color: #64748b; font-size: 0.7rem; }
+.salary-day b { min-width: 30px; padding: 1px 6px; border-radius: 6px; text-align: center; font-size: 0.8rem; }
+.salary-day span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; font-size: 0.66rem; }
+@media (max-width: 640px) { .salary-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
