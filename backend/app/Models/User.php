@@ -41,15 +41,18 @@ class User extends Authenticatable
     public const FEATURE_KEYS = [
         'tenders', 'inquiries', 'registrations', 'quotations', 'proposals', 'work_orders', 'outsource', 'reports',
         'ulr_add', 'ulr_register', 'final_reports', 'billing', 'due_reports', 'expenses',
-        'purchase_orders', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve',
+        'purchase_orders', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit',
     ];
 
     /** Of the FEATURE_KEYS: switched on in "Access and approvals", not in the user form */
-    public const BOX_KEYS = ['mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve'];
+    public const BOX_KEYS = ['mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit'];
 
     /** Job roles that drive the dashboard and the job queues. */
     /** Job roles (only a label). No role = null */
-    public const JOB_ROLES = ['registration', 'lab', 'report_staff', 'accounts', 'manager'];
+    public const JOB_ROLES = ['registration', 'lab', 'report_staff', 'accounts', 'manager', self::STAFF_ROLE];
+
+    /** Job role "Staff": attendance, leave and the holiday calendar only; no other page can be given */
+    public const STAFF_ROLE = 'attendance_staff';
 
     /** Permissions granted by the "Administration" feature (manage users). */
     private const USER_ADMIN_PERMISSIONS = ['view_users', 'create_users', 'update_users', 'delete_users', 'view_roles'];
@@ -86,6 +89,36 @@ class User extends Authenticatable
     public function isSuperAdmin(): bool
     {
         return (int) $this->id === 1;
+    }
+
+    public function isAttendanceStaff(): bool
+    {
+        return ($this->attributes['tracker_role'] ?? null) === self::STAFF_ROLE && ! $this->isFullAdmin();
+    }
+
+    /** 98290 12345, +91-9829012345, 09829012345 → 9829012345; null when it is not a 10 digit mobile number */
+    public static function normalizePhone(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            $digits = substr($digits, 2);
+        } elseif (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+            $digits = substr($digits, 1);
+        }
+
+        return preg_match('/^[6-9]\d{9}$/', $digits) ? $digits : null;
+    }
+
+    /** Users whose phone is this mobile number (however it was typed) */
+    public static function withPhone(string $phone, ?int $except = null): \Illuminate\Support\Collection
+    {
+        $wanted = self::normalizePhone($phone);
+        if ($wanted === null) {
+            return collect();
+        }
+
+        return self::query()->where('phone', 'like', '%'.substr($wanted, -4))->when($except, fn ($q) => $q->whereKeyNot($except))->get()
+            ->filter(fn (User $u) => self::normalizePhone($u->phone) === $wanted)->values();
     }
 
     public function isFullAdmin(): bool
@@ -132,6 +165,12 @@ class User extends Authenticatable
     public function canApproveLeave(): bool
     {
         return $this->isFullAdmin() || in_array('leave_approve', $this->allowed_modules ?? [], true);
+    }
+
+    /** Full admins, and users given "Attendance": change other people's attendance (never their own) */
+    public function canEditAttendance(): bool
+    {
+        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('attendance_edit', $this->allowed_modules ?? [], true));
     }
 
     public function getNameAttribute(): string

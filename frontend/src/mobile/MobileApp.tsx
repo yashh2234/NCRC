@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
-import { canUserAccess, getRoleConfig } from '../lib/roleConfig'
+import { canUserAccess, getRoleConfig, isStaffUser } from '../lib/roleConfig'
 import { useUsageClock } from '../lib/useTracking'
 import { duration, hrApi, type AttendanceStatus } from '../lib/hr'
 import { PUNCH_EVENT } from '../components/PunchButton'
@@ -83,7 +83,9 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
     ...allModules.map((m) => ({ key: m.key, label: m.label, icon: iconMap[m.key] ?? ClipboardCheck })),
   ], [allModules, canMail])
   const [barTabs, setBarTabs] = useBarTabs(user?.id ?? 0)
-  const shownTabs = (barTabs ?? DEFAULT_TABS).map((k) => tabChoices.find((c) => c.key === k)).filter((c): c is (typeof tabChoices)[number] => Boolean(c)).slice(0, MAX_TABS)
+  const staff = isStaffUser(user)
+  // Staff: their leave, the holidays and notifications; nothing else to choose from
+  const shownTabs = (staff ? ['leave', 'holidays', 'alerts'] : barTabs ?? DEFAULT_TABS).map((k) => tabChoices.find((c) => c.key === k)).filter((c): c is (typeof tabChoices)[number] => Boolean(c)).slice(0, MAX_TABS)
   const titleOf = (key: string) => SCREEN_TITLES[key] ?? allModules.find((m) => m.key === key)?.label ?? (key.startsWith('report') ? 'Lab Reports' : key)
 
   /** Opens what a notification is about; returns false when there is no screen for it */
@@ -201,6 +203,8 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
               <MailPage onBack={() => setTab('home')} />
             ) : tab !== 'home' && tab !== 'more' && !BUILTIN_TABS.some((b) => b.key === tab) && allModules.some((m) => m.key === tab) ? (
               <ModulePage moduleKey={tab}>{renderPage(tab)}</ModulePage>
+            ) : staff && tab !== 'more' ? (
+              <ModulePage moduleKey="my_attendance">{renderPage('my_attendance')}</ModulePage>
             ) : tab === 'home' || !['approvals', 'jobs', 'more'].includes(tab) ? (
               <HomeTab onCountApprovals={setApprovalCount} allModules={allModules} canMail={canMail}
                 onOpen={setActiveModule} onTab={setTab} onPunch={() => setPunchOpen(true)} />

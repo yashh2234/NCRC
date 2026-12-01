@@ -81,7 +81,8 @@ Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 // Public report view (QR on the print -> reports.namotech.in/r/{token}); no login, token is the key
 Route::get('/public/reports/{token}', [\App\Http\Controllers\Api\PublicReportController::class, 'show'])->middleware('throttle:60,1');
 
-Route::middleware('auth:sanctum')->group(function (): void {
+// Job role Staff is held to attendance, leave and holidays by LimitAttendanceStaff
+Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::class])->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
@@ -213,9 +214,18 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::put('holidays/{holiday}', [HolidayController::class, 'update']);
     Route::delete('holidays/{holiday}', [HolidayController::class, 'destroy']);
     Route::post('holidays/{holiday}/pick', [HolidayController::class, 'pick']);
+    Route::prefix('attendance-edit')->group(function (): void {
+        Route::get('month', [\App\Http\Controllers\Api\AttendanceEditController::class, 'month']);
+        Route::get('{user}/history', [\App\Http\Controllers\Api\AttendanceEditController::class, 'history']);
+        Route::post('{user}/mark', [\App\Http\Controllers\Api\AttendanceEditController::class, 'mark']);
+        Route::post('{user}/times', [\App\Http\Controllers\Api\AttendanceEditController::class, 'times']);
+        Route::post('{user}/leave', [\App\Http\Controllers\Api\AttendanceEditController::class, 'leave']);
+    });
     Route::prefix('salary')->group(function (): void {
         Route::get('month', [SalaryController::class, 'month']);
         Route::get('structures', [SalaryController::class, 'structures']);
+        Route::get('user/{user}', [SalaryController::class, 'forUser']);
+        Route::put('ctc/{user}', [SalaryController::class, 'setCtc']);
         Route::put('bank/{user}', [SalaryController::class, 'saveBank']);
         Route::get('advances', [SalaryController::class, 'advances']);
         Route::post('advances', [SalaryController::class, 'addAdvance']);

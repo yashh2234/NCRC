@@ -1,5 +1,5 @@
 /** Job role: only a label. 'staff' is the inside name for "no job role" */
-export type TrackerRole = 'admin' | 'registration' | 'lab' | 'report_staff' | 'accounts' | 'manager' | 'staff'
+export type TrackerRole = 'admin' | 'registration' | 'lab' | 'report_staff' | 'accounts' | 'manager' | 'staff' | 'attendance_staff'
 
 export interface User {
   id: number
@@ -420,7 +420,7 @@ export interface PurchaseOrderListItem {
   set_count: number
 }
 
-export type ModuleKey = 'dashboard' | 'tasks' | 'tenders' | 'admin' | 'lab' | 'users' | 'roles' | 'permissions' | 'clients' | 'inquiries' | 'quotations' | 'proposals' | 'work_orders' | 'registrations' | 'billing' | 'performa' | 'credit_notes' | 'reports' | 'expenses' | 'purchase_orders' | 'invoices' | 'due_reports' | 'final_reports' | 'dispatches' | 'outsource' | 'ulr_add' | 'ulr_register' | 'ulr_links' | 'stores' | 'settings' | 'audit' | 'user_tracking' | 'analytics' | 'workflow_templates' | 'jobs' | 'documents' | 'job_types' | 'help_guide' | 'mail' | 'my_attendance' | 'leave' | 'holidays' | 'team' | 'salary' | 'salary_advances' | 'salary_ctc'
+export type ModuleKey = 'dashboard' | 'tasks' | 'tenders' | 'admin' | 'lab' | 'users' | 'roles' | 'permissions' | 'clients' | 'inquiries' | 'quotations' | 'proposals' | 'work_orders' | 'registrations' | 'billing' | 'performa' | 'credit_notes' | 'reports' | 'expenses' | 'purchase_orders' | 'invoices' | 'due_reports' | 'final_reports' | 'dispatches' | 'outsource' | 'ulr_add' | 'ulr_register' | 'ulr_links' | 'stores' | 'settings' | 'audit' | 'user_tracking' | 'analytics' | 'workflow_templates' | 'jobs' | 'documents' | 'job_types' | 'help_guide' | 'mail' | 'my_attendance' | 'leave' | 'holidays' | 'team' | 'salary' | 'salary_advances' | 'salary_ctc' | 'attendance_edit'
 
 export interface WorkflowTemplate {
   id: number

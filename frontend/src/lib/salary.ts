@@ -13,7 +13,26 @@ export const PAY_CODES: Array<{ code: PayCode; label: string; pay: string; color
 ]
 export const codeStyle = (code: PayCode | null) => PAY_CODES.find((c) => c.code === code) ?? { color: '#94a3b8', background: 'transparent' }
 
-export interface SalaryDay { date: string; code: PayCode | null; status: string; note: string | null }
+export interface SalaryDay {
+  date: string
+  code: PayCode | null
+  status: string
+  note: string | null
+  in: string | null
+  out: string | null
+  /** Marked by hand in Edit Attendance */
+  marked: { reason: string } | null
+}
+
+export interface EditMonth {
+  month: string
+  days_in_month: number
+  users: Array<{ user_id: number; name: string; days: SalaryDay[]; count: Record<PayCode, number>; pay_days: number; self: boolean }>
+  can_edit: boolean
+  leave_types: Array<{ id: number; name: string; code: string }>
+}
+export interface EditHistory { date: string; kind: 'mark' | 'times' | 'leave'; before: string | null; after: string | null; reason: string; by: string | null; at: string | null }
+
 export interface Bank { account_no: string | null; ifsc: string | null; bank_name: string | null }
 
 export interface SalaryRow {
@@ -43,18 +62,40 @@ export interface SalaryMonth {
   start: string
   el_per_month: number
   users: SalaryRow[]
+  can_edit: boolean
+  me: number
+  leave_types: Array<{ id: number; name: string; code: string }>
 }
 
-export interface CtcRow { user_id: number; name: string; designation: string | null; ctc: number; basic_pct: number; hra_pct: number; variable_pct: number; locked_at: string | null; bank: Bank }
+export interface CtcHistory { ctc: number; from_month: string | null; note: string | null; by: string | null; at: string | null }
+export interface CtcRow {
+  user_id: number; name: string; designation: string | null
+  /** The CTC this month */
+  ctc: number
+  basic_pct: number; hra_pct: number; variable_pct: number; locked_at: string | null
+  upcoming: Array<{ ctc: number; from_month: string }>
+  history: CtcHistory[]
+  bank: Bank
+}
 export interface AdvanceRow { id: number; user_id: number; name: string; date: string; amount: number; note: string | null; by: string | null }
 export interface CutRow { user_id: number; name: string; month: string; amount: number }
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 const data = <T>(promise: Promise<{ data: T }>) => promise.then((r) => r.data)
 
+export const attendanceEditApi = {
+  month: (month: string) => data(request<{ data: EditMonth }>(`/attendance-edit/month?month=${month}`)),
+  history: (userId: number, month: string) => data(request<{ data: EditHistory[] }>(`/attendance-edit/${userId}/history?month=${month}`)),
+  mark: (userId: number, body: { date: string; code: PayCode | null; reason: string }) => request(`/attendance-edit/${userId}/mark`, json('POST', body)),
+  times: (userId: number, body: { date: string; check_in: string; check_out: string | null; reason: string }) => request(`/attendance-edit/${userId}/times`, json('POST', body)),
+  leave: (userId: number, body: { leave_type_id: number; from_date: string; to_date: string; half: 'first' | 'second' | null; reason: string }) => request(`/attendance-edit/${userId}/leave`, json('POST', body)),
+}
+
 export const salaryApi = {
   month: (month: string) => data(request<{ data: SalaryMonth }>(`/salary/month?month=${month}`)),
-  structures: () => data(request<{ data: CtcRow[] }>('/salary/structures')),
+  structures: () => data(request<{ data: { rows: CtcRow[]; without: Array<{ user_id: number; name: string }>; can_change: boolean } }>('/salary/structures')),
+  forUser: (userId: number) => data(request<{ data: { salary: CtcRow | null; can_change: boolean; bank: Bank } }>(`/salary/user/${userId}`)),
+  setCtc: (userId: number, body: { ctc: number; from_month: string | null; note: string | null }) => request(`/salary/ctc/${userId}`, json('PUT', body)),
   saveBank: (userId: number, bank: Bank) => request(`/salary/bank/${userId}`, json('PUT', bank)),
   advances: () => data(request<{ data: { given: AdvanceRow[]; cuts: CutRow[] } }>('/salary/advances')),
   addAdvance: (body: { user_id: number; date: string; amount: number; note: string | null }) => request('/salary/advances', json('POST', body)),

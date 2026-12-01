@@ -43,7 +43,16 @@ class UpdateUserRequest extends FormRequest
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'firstname' => ['required', 'string', 'max:255'],
             'lastname' => ['nullable', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:20', function (string $attribute, mixed $value, \Closure $fail) use ($targetUser): void {
+                if (trim((string) $value) === '') {
+                    return;
+                }
+                if (\App\Models\User::normalizePhone((string) $value) === null) {
+                    $fail('Enter a 10 digit mobile number.');
+                } elseif (\App\Models\User::withPhone((string) $value, $targetUser?->id)->isNotEmpty()) {
+                    $fail('Another user already has this mobile number. It is used to log in, so it must be different for each user.');
+                }
+            }],
             'gender' => ['required', 'integer', Rule::in([1, 2])],
             'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before:today'],
             'is_active' => ['nullable', 'boolean'],

@@ -39,8 +39,8 @@ export function LoginPage() {
           <p className="auth-panel__sub">Use your work account to continue.</p>
         </div>
         <label>
-          <span>Email<Req /></span>
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <span>Email or mobile number<Req /></span>
+          <input type="text" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label>
           <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>

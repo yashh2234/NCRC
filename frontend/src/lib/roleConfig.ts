@@ -33,6 +33,11 @@ export type DashboardWidget =
   | 'expense_breakdown'
   | 'payment_followups'
 
+/** All that a user with job role Staff can open */
+export const STAFF_PAGES = ['my_attendance', 'leave', 'holidays'] as const
+export const STAFF_ROLE = 'attendance_staff'
+export const isStaffUser = (user: AccessUser | null | undefined) => Boolean(user && !user.is_admin && user.tracker_role === STAFF_ROLE)
+
 const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
   admin: {
     label: 'Administrator',
@@ -128,6 +133,17 @@ const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
     ownedStages: ['7. Payment Pending'],
   },
 
+  // Job role "Staff": attendance, leave and holidays only
+  attendance_staff: {
+    label: 'Staff',
+    color: '#0e7490',
+    bgColor: '#ecfeff',
+    description: 'Attendance, leave and holidays only',
+    allowedModules: [...STAFF_PAGES],
+    dashboardWidgets: [],
+    ownedStages: [],
+  },
+
   // No job role set
   staff: {
     label: '',
@@ -188,6 +204,7 @@ export const BOX_FEATURES = [
   { key: 'report_approve', label: 'Lab reports', help: 'Can approve lab reports. Until approved a report prints with DRAFT across it and cannot be mailed; a changed one needs approval again. Also needs access to Lab Reports.' },
   { key: 'bill_approve', label: 'Invoices', help: 'Can approve invoices, performa invoices and credit notes. What others make or change waits for approval; recording a payment does not. Also needs access to Invoice.' },
   { key: 'leave_approve', label: 'Leave', help: 'Can approve leave. Nobody decides their own.' },
+  { key: 'attendance_edit', label: 'Attendance', help: 'Can change other people’s attendance (Edit Attendance): mark a day, put in check in / out times, add leave. Not their own; a month that is over only the super admin.' },
 ] as const
 
 export type BoxFeature = (typeof BOX_FEATURES)[number]['key']
@@ -204,6 +221,7 @@ export const JOB_ROLES: Array<{ key: Exclude<TrackerRole, 'admin' | 'staff'>; la
   { key: 'report_staff', label: 'Report' },
   { key: 'accounts', label: 'Accounts' },
   { key: 'manager', label: 'Manager' },
+  { key: 'attendance_staff', label: 'Staff (attendance only)' },
 ]
 
 interface AccessUser {
@@ -228,6 +246,7 @@ export function canUserAccess(user: AccessUser | null | undefined, requestedKey:
   // Credit notes come from cancelled invoices: same access as Invoice. So have performa invoices
   const moduleKey = requestedKey === 'credit_notes' || requestedKey === 'performa' ? 'billing' : requestedKey
   if (moduleKey === 'my_attendance' && user.is_super_admin) return false
+  if (isStaffUser(user)) return (STAFF_PAGES as readonly string[]).includes(moduleKey)
   if (ALWAYS_ALLOWED.includes(moduleKey)) return true
   if (user.is_admin) return true
   return Array.isArray(user.allowed_modules) && user.allowed_modules.includes(moduleKey)

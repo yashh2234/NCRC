@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
 use App\Models\LegacyGroup;
+use App\Models\SalaryBankDetail;
 use App\Models\User;
+use App\Services\Payroll;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,15 +63,19 @@ class UserController extends Controller
     {
         $this->authorizeLegacy($request, 'createUser');
 
-        $validated = $request->validated();
-        $user = DB::transaction(function () use ($validated): User {
+        $validated = $this->staffLimits($request->validated());
+        // A full admin adding a user sets the salary with it (owners / full admins may have none)
+        $setsSalary = (bool) $request->user()?->isFullAdmin();
+        abort_if($setsSalary && empty($validated['is_admin']) && empty($validated['ctc']), 422, 'Enter the monthly salary (CTC) of the new user.');
+
+        $user = DB::transaction(function () use ($validated, $setsSalary, $request): User {
             $user = User::query()->create([
                 'username' => $validated['username'],
                 'email' => $validated['email'],
                 'password' => $validated['password'],
                 'firstname' => $validated['firstname'],
                 'lastname' => $validated['lastname'] ?? '',
-                'phone' => $validated['phone'] ?? '',
+                'phone' => User::normalizePhone($validated['phone'] ?? null) ?? '',
                 'gender' => (int) $validated['gender'],
                 'date_of_birth' => $validated['date_of_birth'] ?? null,
                 'is_admin' => array_key_exists('is_admin', $validated)
@@ -84,6 +90,15 @@ class UserController extends Controller
                     ['user_id' => $user->id],
                     ['group_id' => (int) $validated['group_id']],
                 );
+            }
+
+            if ($setsSalary && ! empty($validated['ctc'])) {
+                app(Payroll::class)->setCtc($user, (float) $validated['ctc'], null, $request->user());
+            }
+            if ($setsSalary && (! empty($validated['account_no']) || ! empty($validated['ifsc']) || ! empty($validated['bank_name']))) {
+                SalaryBankDetail::query()->updateOrCreate(['user_id' => $user->id], [
+                    'account_no' => $validated['account_no'] ?? null, 'ifsc' => isset($validated['ifsc']) ? strtoupper($validated['ifsc']) : null, 'bank_name' => $validated['bank_name'] ?? null,
+                ]);
             }
 
             return $user->load('groups');
@@ -112,7 +127,7 @@ class UserController extends Controller
         $this->authorizeLegacy($request, 'updateUser');
         $this->guardSuperAdmin($request, $user);
 
-        $validated = $request->validated();
+        $validated = $this->staffLimits($request->validated());
 
         // The super admin stays a full admin and stays active
         if ($user->isSuperAdmin()) {
@@ -132,7 +147,7 @@ class UserController extends Controller
                 'email' => $validated['email'],
                 'firstname' => $validated['firstname'],
                 'lastname' => $validated['lastname'] ?? '',
-                'phone' => $validated['phone'] ?? '',
+                'phone' => User::normalizePhone($validated['phone'] ?? null) ?? '',
                 'gender' => (int) $validated['gender'],
                 'is_active' => (bool) ($validated['is_active'] ?? true),
             ];
@@ -151,6 +166,10 @@ class UserController extends Controller
             }
             if (array_key_exists('allowed_modules', $validated)) {
                 $payload['allowed_modules'] = $this->normalizeModules($validated['allowed_modules'], $user->fresh()?->allowed_modules ?? []);
+            }
+            // Staff keeps no approval or mail boxes either
+            if (($payload['tracker_role'] ?? null) === User::STAFF_ROLE) {
+                $payload['allowed_modules'] = [];
             }
 
             if (! empty($validated['password'])) {
@@ -219,6 +238,20 @@ class UserController extends Controller
         $modules = [...array_diff($modules, User::BOX_KEYS), ...array_intersect($current, User::BOX_KEYS)];
 
         return array_values(array_intersect(User::FEATURE_KEYS, $modules));
+    }
+
+    /** Job role Staff: never a full admin and no pages beyond attendance, leave and holidays */
+    private function staffLimits(array $validated): array
+    {
+        if (($validated['tracker_role'] ?? null) === User::STAFF_ROLE) {
+            $validated['is_admin'] = false;
+            $validated['allowed_modules'] = [];
+            if ((int) ($validated['group_id'] ?? 0) === 1) {
+                $validated['group_id'] = null;
+            }
+        }
+
+        return $validated;
     }
 
     /** Only full admins see or change the super admin (user 1) */

@@ -19,16 +19,29 @@ class AuthController extends Controller
     public function login(Request $request, LoginSecurity $security): JsonResponse
     {
         $credentials = $request->validate([
-            'email' => ['required', 'email'],
+            // Email or mobile number (the field keeps its old name for the apps already installed)
+            'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
             'device_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],
-        ]);
+        ], ['email.required' => 'Enter your email or mobile number.']);
+        $credentials['email'] = trim($credentials['email']);
+        // One way of writing a mobile number, so the wrong-password count is the same however it is typed
+        if (! str_contains($credentials['email'], '@')) {
+            $credentials['email'] = User::normalizePhone($credentials['email']) ?? $credentials['email'];
+        }
 
         if ($wait = $security->wait($credentials['email'], $request->ip())) {
             return response()->json(['message' => 'Too many wrong passwords. Try again in '.max(1, (int) ceil($wait / 60)).' minute(s).'], 429);
         }
 
-        $user = User::query()->where('email', $credentials['email'])->first();
+        if (str_contains($credentials['email'], '@')) {
+            $user = User::query()->where('email', $credentials['email'])->first();
+        } else {
+            $same = User::withPhone($credentials['email']);
+            // Two users with one number (saved before numbers had to differ): only the email can tell them apart
+            abort_if($same->count() > 1, 422, 'More than one user has this mobile number. Log in with your email.');
+            $user = $same->first();
+        }
 
         if ($user && ! ($user->is_active ?? true)) {
             return response()->json(['message' => 'Your account has been deactivated. Contact administrator.'], 403);

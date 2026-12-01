@@ -27,7 +27,21 @@ class StoreUserRequest extends FormRequest
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'firstname' => ['required', 'string', 'max:255'],
             'lastname' => ['nullable', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:20', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (trim((string) $value) === '') {
+                    return;
+                }
+                if (\App\Models\User::normalizePhone((string) $value) === null) {
+                    $fail('Enter a 10 digit mobile number.');
+                } elseif (\App\Models\User::withPhone((string) $value)->isNotEmpty()) {
+                    $fail('Another user already has this mobile number. It is used to log in, so it must be different for each user.');
+                }
+            }],
+            // Salary: only a full admin's are used (see UserController::store)
+            'ctc' => ['nullable', 'numeric', 'min:1', 'max:10000000'],
+            'account_no' => ['nullable', 'string', 'max:40', 'regex:/^[0-9A-Za-z]*$/'],
+            'ifsc' => ['nullable', 'string', 'max:20', 'regex:/^[0-9A-Za-z]*$/'],
+            'bank_name' => ['nullable', 'string', 'max:100'],
             'gender' => ['required', 'integer', Rule::in([1, 2])],
             'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before:today'],
         ];

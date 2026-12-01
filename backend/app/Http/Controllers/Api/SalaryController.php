@@ -5,17 +5,19 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\SalaryAdvance;
 use App\Models\SalaryBankDetail;
+use App\Models\SalaryCtcChange;
 use App\Models\SalaryDeduction;
 use App\Models\SalaryStructure;
 use App\Models\User;
 use App\Services\Payroll;
+use App\Services\WorkCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Salary for full admins: the month's sheet worked out from attendance, advances and their monthly cut, bank
- * details. The fixed CTC is read only here; there is no way to change it from the app.
+ * details. The first CTC of a user is locked once saved; only the super admin can add a new CTC from a month on.
  */
 class SalaryController extends Controller
 {
@@ -26,21 +28,89 @@ class SalaryController extends Controller
         $this->admin($request);
         $v = $request->validate(['month' => ['required', 'date_format:Y-m']]);
 
-        return response()->json(['data' => $this->payroll->month($v['month'])]);
+        $by = $request->user();
+
+        return response()->json(['data' => $this->payroll->month($v['month']) + [
+            // For changing a day from the sheet's attendance grid
+            'can_edit' => substr(WorkCalendar::today(), 0, 7) <= $v['month'] || $by->isSuperAdmin(),
+            'me' => $by->id,
+            'leave_types' => \App\Models\LeaveType::query()->where('active', true)->orderBy('sort_order')->get(['id', 'name', 'code']),
+        ]]);
     }
 
-    /** Everyone's fixed CTC (read only) and bank details */
+    /** Everyone's fixed CTC with its history, bank details, and the users who have none yet */
     public function structures(Request $request): JsonResponse
     {
         $this->admin($request);
-        $structures = SalaryStructure::query()->with('user')->get();
+        $structures = SalaryStructure::query()->with('user')->get()->keyBy('user_id');
+        $changes = SalaryCtcChange::query()->with('creator')->orderBy('from_month')->orderBy('id')->get()->groupBy('user_id');
         $banks = SalaryBankDetail::query()->get()->keyBy('user_id');
+        $month = substr(WorkCalendar::today(), 0, 7);
 
-        return response()->json(['data' => $structures->filter(fn (SalaryStructure $s) => $s->user !== null)->map(fn (SalaryStructure $s) => [
-            'user_id' => $s->user_id, 'name' => $s->user->name, 'designation' => $s->designation, 'ctc' => $s->ctc,
+        $rows = $structures->filter(fn (SalaryStructure $s) => $s->user !== null)->map(fn (SalaryStructure $s) => $this->present($s, $changes->get($s->user_id), $banks->get($s->user_id), $month));
+        $without = User::query()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))->whereNotIn('id', $structures->keys())->get()
+            ->filter(fn (User $u) => ! $u->isSuperAdmin() && $u->name !== '')
+            ->map(fn (User $u) => ['user_id' => $u->id, 'name' => $u->name])->sortBy(fn ($r) => mb_strtolower($r['name']))->values();
+
+        return response()->json(['data' => [
+            'rows' => $rows->sortBy(fn ($r) => mb_strtolower($r['name']))->values(),
+            'without' => $without,
+            'can_change' => $request->user()->isSuperAdmin(),
+        ]]);
+    }
+
+    /** One user's salary, for the user form */
+    public function forUser(Request $request, User $user): JsonResponse
+    {
+        $this->admin($request);
+        $s = SalaryStructure::query()->where('user_id', $user->id)->first();
+        $changes = SalaryCtcChange::query()->with('creator')->where('user_id', $user->id)->orderBy('from_month')->orderBy('id')->get();
+        $bank = SalaryBankDetail::query()->where('user_id', $user->id)->first();
+
+        return response()->json(['data' => [
+            'salary' => $s ? $this->present($s->setRelation('user', $user), $changes, $bank, substr(WorkCalendar::today(), 0, 7)) : null,
+            'bank' => ['account_no' => $bank?->account_no, 'ifsc' => $bank?->ifsc, 'bank_name' => $bank?->bank_name],
+            'can_change' => $request->user()->isSuperAdmin(),
+        ]]);
+    }
+
+    /**
+     * Sets the first CTC of a user (any full admin; locked from then on), or adds a new CTC from a month on (super
+     * admin only). Nothing saved before is changed.
+     */
+    public function setCtc(Request $request, User $user): JsonResponse
+    {
+        $by = $this->admin($request);
+        abort_if($user->isSuperAdmin(), 422, 'The super admin has no salary here.');
+        $v = $request->validate([
+            'ctc' => ['required', 'numeric', 'min:1', 'max:10000000'],
+            'from_month' => ['nullable', 'date_format:Y-m'],
+            'note' => ['nullable', 'string', 'max:300'],
+        ]);
+        DB::transaction(function () use ($user, $v, $by): void {
+            $exists = SalaryStructure::query()->where('user_id', $user->id)->lockForUpdate()->exists();
+            abort_if($exists && ! $by->isSuperAdmin(), 403, 'The CTC is locked. Only the super admin can change it.');
+            $this->payroll->setCtc($user, round((float) $v['ctc'], 2), $exists ? ($v['from_month'] ?? null) : null, $by, $v['note'] ?? null);
+        });
+
+        return response()->json(['message' => 'Saved.']);
+    }
+
+    private function present(SalaryStructure $s, ?\Illuminate\Support\Collection $changes, ?SalaryBankDetail $bank, string $month): array
+    {
+        $current = $this->payroll->ctcFor($s, $changes, $month);
+        $history = collect([['ctc' => $s->ctc, 'from_month' => null, 'note' => null, 'by' => null, 'at' => $s->created_at?->toIso8601String()]])
+            ->concat(($changes ?? collect())->map(fn (SalaryCtcChange $c) => [
+                'ctc' => $c->ctc, 'from_month' => $c->from_month, 'note' => $c->note, 'by' => $c->creator?->name, 'at' => $c->created_at?->toIso8601String(),
+            ]));
+
+        return [
+            'user_id' => $s->user_id, 'name' => $s->user?->name, 'designation' => $s->designation, 'ctc' => $current,
             'basic_pct' => $s->basic_pct, 'hra_pct' => $s->hra_pct, 'variable_pct' => $s->variable_pct, 'locked_at' => $s->created_at?->toIso8601String(),
-            'bank' => ['account_no' => $banks->get($s->user_id)?->account_no, 'ifsc' => $banks->get($s->user_id)?->ifsc, 'bank_name' => $banks->get($s->user_id)?->bank_name],
-        ])->sortBy(fn ($r) => mb_strtolower($r['name']))->values()]);
+            'upcoming' => ($changes ?? collect())->filter(fn (SalaryCtcChange $c) => $c->from_month > $month)->map(fn (SalaryCtcChange $c) => ['ctc' => $c->ctc, 'from_month' => $c->from_month])->values(),
+            'history' => $history->values(),
+            'bank' => ['account_no' => $bank?->account_no, 'ifsc' => $bank?->ifsc, 'bank_name' => $bank?->bank_name],
+        ];
     }
 
     public function saveBank(Request $request, User $user): JsonResponse

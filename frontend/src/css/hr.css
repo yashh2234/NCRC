@@ -166,3 +166,10 @@
 .salary-day b { min-width: 30px; padding: 1px 6px; border-radius: 6px; text-align: center; font-size: 0.8rem; }
 .salary-day span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; font-size: 0.66rem; }
 @media (max-width: 640px) { .salary-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.salary-cell { display: inline-block; min-width: 26px; padding: 2px 4px; border: 0; border-radius: 6px; font: inherit; font-weight: 700; cursor: pointer; }
+.salary-cell:hover { outline: 2px solid #93c5fd; }
+.salary-cell--marked { box-shadow: inset 0 -3px 0 #f59e0b; }
+.salary-codes { display: grid; gap: 6px; }
+.salary-code-pick { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+.salary-code-pick.active { border-color: #2563eb; background: #eff6ff; }
+.salary-code-pick b { display: inline-block; min-width: 34px; padding: 1px 6px; border-radius: 5px; text-align: center; }

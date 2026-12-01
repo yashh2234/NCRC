@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AttendanceOverride;
 use App\Models\SalaryAdvance;
 use App\Models\SalaryBankDetail;
+use App\Models\SalaryCtcChange;
 use App\Models\SalaryDeduction;
 use App\Models\SalaryStructure;
 use App\Models\User;
@@ -39,6 +41,7 @@ class Payroll
         $today = WorkCalendar::today();
 
         $structures = SalaryStructure::query()->get()->keyBy('user_id');
+        $changes = SalaryCtcChange::query()->orderBy('from_month')->orderBy('id')->get()->groupBy('user_id');
         $people = $this->book->people()->keyBy('id');
         // Users with a fixed CTC are paid even when hidden from the attendance lists
         $extra = User::query()->whereIn('id', $structures->keys()->diff($people->keys()))
@@ -48,6 +51,8 @@ class Payroll
         $ids = $users->pluck('id')->all();
 
         $days = $ids ? $this->book->days($ids, $from, $to) : [];
+        $marked = AttendanceOverride::query()->whereIn('user_id', $ids)->whereBetween('date', [$from, $to])->get()
+            ->keyBy(fn (AttendanceOverride $o) => $o->user_id.'|'.$o->date->toDateString());
         $banks = SalaryBankDetail::query()->whereIn('user_id', $ids)->get()->keyBy('user_id');
         $cuts = SalaryDeduction::query()->whereIn('user_id', $ids)->where('month', $month)->pluck('amount', 'user_id');
         $given = SalaryAdvance::query()->whereIn('user_id', $ids)->where('date', '<=', $to)->groupBy('user_id')->selectRaw('user_id, sum(amount) as total')->pluck('total', 'user_id');
@@ -59,8 +64,18 @@ class Payroll
             $count = array_fill_keys(array_keys(self::PAY), 0);
             $elUsed = 0;
             foreach ($days[$user->id] ?? [] as $date => $day) {
-                $code = $this->code($day, $today, $elUsed);
-                $codes[] = ['date' => $date, 'code' => $code, 'status' => $day['status'], 'note' => $day['off_name'] ?? $day['leave']['name'] ?? null];
+                // Marked by hand: that code, in place of what the app works out
+                $hand = $marked->get("{$user->id}|{$date}");
+                if ($hand) {
+                    $code = $hand->code;
+                    $elUsed += $code === 'EL' ? 1 : 0;
+                } else {
+                    $code = $this->code($day, $today, $elUsed);
+                }
+                $codes[] = [
+                    'date' => $date, 'code' => $code, 'status' => $day['status'], 'note' => $day['off_name'] ?? $day['leave']['name'] ?? null,
+                    'in' => $day['in'], 'out' => $day['out'], 'marked' => $hand ? ['reason' => $hand->reason] : null,
+                ];
                 if ($code !== null) {
                     $count[$code]++;
                 }
@@ -68,7 +83,7 @@ class Payroll
             $payDays = array_sum(array_map(fn ($code, $n) => self::PAY[$code] * $n, array_keys($count), $count));
 
             $s = $structures->get($user->id);
-            $ctc = $s?->ctc;
+            $ctc = $s ? $this->ctcFor($s, $changes->get($user->id), $month) : null;
             $earned = $ctc !== null ? (int) round($ctc / $daysInMonth * $payDays) : null;
             $basic = $earned !== null ? (int) round($earned * $s->basic_pct / 100) : null;
             $hra = $earned !== null ? (int) round($earned * $s->hra_pct / 100) : null;
@@ -107,6 +122,28 @@ class Payroll
             'el_per_month' => self::EL_PER_MONTH,
             'users' => $rows,
         ];
+    }
+
+    /** The fixed CTC that applies in a month: the latest change from that month or before, else the first one */
+    public function ctcFor(SalaryStructure $s, ?\Illuminate\Support\Collection $changes, string $month): float
+    {
+        return (float) ($changes?->filter(fn (SalaryCtcChange $c) => $c->from_month <= $month)->last()?->ctc ?? $s->ctc);
+    }
+
+    /**
+     * The first CTC of a user is locked for good; after that only a new CTC from a month on can be added (super
+     * admin, checked by the caller). Nothing already saved is changed, so the months before keep their salary.
+     */
+    public function setCtc(User $user, float $ctc, ?string $fromMonth, User $by, ?string $note = null): void
+    {
+        $user->newQuery()->whereKey($user->id)->lockForUpdate()->first();
+        if (! SalaryStructure::query()->where('user_id', $user->id)->exists()) {
+            SalaryStructure::create(['user_id' => $user->id, 'ctc' => $ctc]);
+
+            return;
+        }
+        abort_if($fromMonth === null, 422, 'Choose the month the new CTC starts from.');
+        SalaryCtcChange::create(['user_id' => $user->id, 'ctc' => $ctc, 'from_month' => $fromMonth, 'note' => $note, 'created_by' => $by->id]);
     }
 
     /** The sheet's code of one day; null while the day is still to come */

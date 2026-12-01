@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, Lock, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Download, History, IndianRupee, Lock, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { AttendanceDayEditor } from '../components/AttendanceDayEditor'
 import { DateInput } from '../components/DateInput'
 import { Modal } from '../components/Modal'
 import { useTracking } from '../lib/useTracking'
 import { dmy, downloadCsv, monthName, thisMonth, todayIso, weekday } from '../lib/hr'
 import {
   PAY_CODES, codeStyle, inWords, rupees, salaryApi,
-  type AdvanceRow, type Bank, type CtcRow, type CutRow, type PayCode, type SalaryMonth, type SalaryRow,
+  type AdvanceRow, type Bank, type CtcRow, type CutRow, type PayCode, type SalaryDay, type SalaryMonth, type SalaryRow,
 } from '../lib/salary'
 import { showSaved } from '../lib/toast'
 
@@ -41,6 +42,7 @@ function Sheet() {
   const [part, setPart] = useState<'salary' | 'attendance'>('salary')
   const [detail, setDetail] = useState<SalaryRow | null>(null)
   const [cutFor, setCutFor] = useState<SalaryRow | null>(null)
+  const [editing, setEditing] = useState<{ row: SalaryRow; day: SalaryDay } | null>(null)
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -163,7 +165,14 @@ function Sheet() {
                   <td className="date"><button type="button" className="hr-link" onClick={() => setDetail(u)}>{u.name}</button></td>
                   {u.days.map((d) => {
                     const s = codeStyle(d.code)
-                    return <td key={d.date} title={[dmy(d.date), d.note].filter(Boolean).join(' · ')}><b style={{ color: s.color, background: s.background }}>{d.code ?? '·'}</b></td>
+                    const canClick = Boolean(sheet?.can_edit) && u.user_id !== sheet?.me && d.date <= todayIso()
+                    return (
+                      <td key={d.date} title={[dmy(d.date), d.note, d.marked ? `marked: ${d.marked.reason}` : ''].filter(Boolean).join(' · ')}>
+                        {canClick
+                          ? <button type="button" className={`salary-cell${d.marked ? ' salary-cell--marked' : ''}`} style={{ color: s.color, background: s.background }} onClick={() => setEditing({ row: u, day: d })}>{d.code ?? '·'}</button>
+                          : <b className={d.marked ? 'salary-cell--marked' : undefined} style={{ color: s.color, background: s.background }}>{d.code ?? '·'}</b>}
+                      </td>
+                    )
                   })}
                   <td><b>{num(u.pay_days)}</b></td>
                 </tr>
@@ -175,6 +184,10 @@ function Sheet() {
       </div>
 
       {detail && sheet ? <DayModal row={detail} sheet={sheet} onClose={() => setDetail(null)} /> : null}
+      {editing && sheet ? (
+        <AttendanceDayEditor userId={editing.row.user_id} name={editing.row.name} day={editing.day} month={month} leaveTypes={sheet.leave_types}
+          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setReload((n) => n + 1) }} />
+      ) : null}
       {cutFor ? <CutModal row={cutFor} month={month} onClose={() => setCutFor(null)} onSaved={() => { setCutFor(null); setReload((n) => n + 1) }} /> : null}
     </section>
   )
@@ -370,39 +383,107 @@ function AddAdvance({ people, onClose, onSaved }: { people: Array<{ user_id: num
 // ─── Fixed CTC (locked) ──────────────────────────────────────────────────
 
 function FixedCtc() {
-  const [rows, setRows] = useState<CtcRow[]>([])
+  const [list, setList] = useState<{ rows: CtcRow[]; without: Array<{ user_id: number; name: string }>; can_change: boolean }>({ rows: [], without: [], can_change: false })
   const [error, setError] = useState('')
   const [bankFor, setBankFor] = useState<CtcRow | null>(null)
-  const load = useCallback(() => { salaryApi.structures().then((d) => { setRows(d); setError('') }).catch((e: Error) => setError(e.message)) }, [])
+  const [ctcFor, setCtcFor] = useState<{ user_id: number; name: string; row: CtcRow | null } | null>(null)
+  const [open, setOpen] = useState<number | null>(null)
+  const load = useCallback(() => { salaryApi.structures().then((d) => { setList(d); setError('') }).catch((e: Error) => setError(e.message)) }, [])
   useEffect(load, [load])
 
   return (
     <section className="surface">
-      <p className="hr-note"><Lock size={15} /> <span>The fixed CTC is locked: nobody can change it in the app, admins included. Bank details can be filled in.</span></p>
+      <p className="hr-note"><Lock size={15} /> <span>A CTC is locked once saved. {list.can_change ? 'As super admin you can set a new CTC from a month on; the months before keep the old one.' : 'Only the super admin can change it.'} Bank details can be filled in.</span></p>
       {error ? <p className="hr-error">{error}</p> : null}
+      {list.without.length ? (
+        <p className="hr-note hr-note--warn"><span>No CTC yet for: {list.without.map((u, i) => (
+          <span key={u.user_id}>{i ? ', ' : ''}<button type="button" className="hr-link" title="Set the CTC" onClick={() => setCtcFor({ ...u, row: null })}>{u.name}</button></span>
+        ))}. Their salary is not worked out until it is set.</span></p>
+      ) : null}
       <div className="hr-scroll">
         <table className="data-table">
           <thead>
             <tr><th>Name</th><th>Designation</th><th className="num">CTC / month</th><th className="num">Basic</th><th className="num">HRA</th><th className="num">Variable</th><th>A/C No.</th><th>IFSC</th><th>Bank</th><th>Locked on</th><th /></tr>
           </thead>
           <tbody>
-            {rows.length ? rows.map((r) => (
-              <tr key={r.user_id}>
-                <td>{r.name}</td><td>{r.designation ?? ''}</td>
-                <td className="num"><b>{rupees(r.ctc)}</b></td>
-                <td className="num">{rupees((r.ctc * r.basic_pct) / 100, 2)}</td>
-                <td className="num">{rupees((r.ctc * r.hra_pct) / 100, 2)}</td>
-                <td className="num">{rupees((r.ctc * r.variable_pct) / 100, 2)}</td>
-                <td>{r.bank.account_no ?? ''}</td><td>{r.bank.ifsc ?? ''}</td><td>{r.bank.bank_name ?? ''}</td>
-                <td>{dmy(r.locked_at)}</td>
-                <td><button type="button" className="btn btn-sm btn-outline" title="Bank details" onClick={() => setBankFor(r)}><Pencil size={14} /></button></td>
-              </tr>
+            {list.rows.length ? list.rows.map((r) => (
+              <Fragment key={r.user_id}>
+                <tr>
+                  <td>{r.name}</td><td>{r.designation ?? ''}</td>
+                  <td className="num">
+                    <b>{rupees(r.ctc)}</b>
+                    {r.upcoming.map((u) => <small key={u.from_month} className="hr-muted" style={{ display: 'block' }}>{rupees(u.ctc)} from {monthName(u.from_month)}</small>)}
+                  </td>
+                  <td className="num">{rupees((r.ctc * r.basic_pct) / 100, 2)}</td>
+                  <td className="num">{rupees((r.ctc * r.hra_pct) / 100, 2)}</td>
+                  <td className="num">{rupees((r.ctc * r.variable_pct) / 100, 2)}</td>
+                  <td>{r.bank.account_no ?? ''}</td><td>{r.bank.ifsc ?? ''}</td><td>{r.bank.bank_name ?? ''}</td>
+                  <td>{dmy(r.locked_at)}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {r.history.length > 1 ? <button type="button" className="btn btn-sm btn-outline" title="CTC history" onClick={() => setOpen(open === r.user_id ? null : r.user_id)}><History size={14} /></button> : null}{' '}
+                    {list.can_change ? <button type="button" className="btn btn-sm btn-outline" title="New CTC from a month (super admin)" onClick={() => setCtcFor({ user_id: r.user_id, name: r.name, row: r })}><IndianRupee size={14} /></button> : null}{' '}
+                    <button type="button" className="btn btn-sm btn-outline" title="Bank details" onClick={() => setBankFor(r)}><Pencil size={14} /></button>
+                  </td>
+                </tr>
+                {open === r.user_id ? (
+                  <tr><td colSpan={11} style={{ background: '#f8fafc' }}>
+                    {r.history.map((h, i) => (
+                      <div key={i} style={{ fontSize: '0.8rem' }}>
+                        <b>{rupees(h.ctc)}</b> {h.from_month ? `from ${monthName(h.from_month)}` : 'first CTC'} · set {dmy(h.at)}{h.by ? ` by ${h.by}` : ''}{h.note ? ` · ${h.note}` : ''}
+                      </div>
+                    ))}
+                  </td></tr>
+                ) : null}
+              </Fragment>
             )) : <tr><td colSpan={11} className="hr-muted">No CTC loaded yet.</td></tr>}
           </tbody>
         </table>
       </div>
       {bankFor ? <BankModal row={bankFor} onClose={() => setBankFor(null)} onSaved={() => { setBankFor(null); load() }} /> : null}
+      {ctcFor ? <CtcModal target={ctcFor} onClose={() => setCtcFor(null)} onSaved={() => { setCtcFor(null); load() }} /> : null}
     </section>
+  )
+}
+
+function CtcModal({ target, onClose, onSaved }: { target: { user_id: number; name: string; row: CtcRow | null }; onClose: () => void; onSaved: () => void }) {
+  const first = target.row === null
+  const [ctc, setCtc] = useState('')
+  const [from, setFrom] = useState(thisMonth)
+  const [note, setNote] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const save = () => {
+    if (!(Number(ctc) > 0)) { setError('Enter the monthly CTC.'); return }
+    const sure = first
+      ? `Lock ${rupees(Number(ctc))} a month as the CTC of ${target.name}? Only the super admin can change it later.`
+      : `Set ${rupees(Number(ctc))} a month for ${target.name} from ${monthName(from)}? This cannot be undone.`
+    if (!window.confirm(sure)) return
+    setSaving(true)
+    salaryApi.setCtc(target.user_id, { ctc: Number(ctc), from_month: first ? null : from, note: note.trim() || null })
+      .then(() => { showSaved(); onSaved() })
+      .catch((e: Error) => { setError(e.message); setSaving(false) })
+  }
+  return (
+    <Modal title={`${first ? 'Set CTC' : 'New CTC'} · ${target.name}`} subtitle={first ? 'Locked once saved' : `Now ${rupees(target.row?.ctc)} / month`} onClose={onClose} size="sm" onSave={save} saving={saving} saveLabel={first ? 'Lock CTC' : 'Save'}>
+      <div className="form-group">
+        <label className="form-label" htmlFor="ctc-amount">CTC / month (₹)</label>
+        <input id="ctc-amount" className="input" type="number" min={1} value={ctc} onChange={(e) => setCtc(e.target.value)} autoFocus />
+      </div>
+      {first ? null : (
+        <>
+          <div className="form-group">
+            <label className="form-label" htmlFor="ctc-from">From month</label>
+            <input id="ctc-from" className="input" type="month" value={from} onChange={(e) => setFrom(e.target.value || thisMonth())} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="ctc-note">Reason</label>
+            <input id="ctc-note" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. yearly raise" />
+          </div>
+        </>
+      )}
+      <p className="hr-muted" style={{ margin: 0 }}>Split Basic 40% · HRA 20% · Variable 40%.</p>
+      {error ? <p className="hr-error" style={{ marginTop: 8 }}>{error}</p> : null}
+    </Modal>
   )
 }
 

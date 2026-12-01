@@ -73,11 +73,12 @@ class MailController extends Controller
         $this->requireUserAdmin();
         $values = $request->validate([
             'enabled' => 'required|boolean',
-            'module' => ['nullable', 'in:mail,documents_site,quotation_approve,report_approve,bill_approve,leave_approve'],
+            'module' => ['nullable', 'in:mail,documents_site,quotation_approve,report_approve,bill_approve,leave_approve,attendance_edit'],
             'defaults' => 'nullable|array',
             'defaults.*' => 'string',
         ]);
 
+        abort_if($values['enabled'] && $user->isAttendanceStaff(), 422, 'Staff can use attendance, leave and holidays only. Change their job role first.');
         $modules = $user->allowed_modules ?? array_values(array_intersect(User::FEATURE_KEYS, $values['defaults'] ?? []));
         $module = $values['module'] ?? 'mail';
         $modules = array_values(array_diff($modules, [$module]));

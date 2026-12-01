@@ -28,6 +28,7 @@ import { LeavePage } from './pages/LeavePage'
 import { HolidaysPage } from './pages/HolidaysPage'
 import { TeamPage } from './pages/TeamPage'
 import { SalaryPage } from './pages/SalaryPage'
+import { AttendanceEditPage } from './pages/AttendanceEditPage'
 import { useUsageClock } from './lib/useTracking'
 import { AdministrationPage } from './pages/AdministrationPage'
 import { AppShell } from './components/AppShell'
@@ -39,7 +40,7 @@ import { useMobileLayout } from './mobile/useMobile'
 import { useCallback, useEffect, useState, useMemo } from 'react'
 import { IS_MAIL_TAB, leaveMailTab, openMailTab } from './lib/mailTab'
 import type { ModuleKey } from './lib/types'
-import { canUserAccess } from './lib/roleConfig'
+import { canUserAccess, isStaffUser } from './lib/roleConfig'
 import { LoadingScreen } from './components/LoadingScreen'
 import { Toaster } from './components/Toaster'
 import { HomeDashboard } from './components/HomeDashboard'
@@ -165,6 +166,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'leave', label: 'Leave' },
         { key: 'holidays', label: 'Holiday Calendar' },
         { key: 'team', label: 'Team Attendance' },
+        { key: 'attendance_edit', label: 'Edit Attendance' },
       ],
     },
     {
@@ -249,6 +251,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'leave': return <LeavePage />
       case 'holidays': return <HolidaysPage />
       case 'team': return <TeamPage />
+      case 'attendance_edit': return <AttendanceEditPage />
       case 'salary': case 'salary_advances': case 'salary_ctc': return <SalaryPage key={key} view={key} />
       case 'registrations': return <RegistrationsPage onViewBill={canViewBilling ? openBillingForUid : undefined} onCreateBill={canViewBilling ? createBillForUid : undefined} />
       case 'billing': return <BillingPage uidFilter={billingUid} onClearUidFilter={() => setBillingUid('')} createForUid={createBillUid} onCreateHandled={clearCreateBillUid} />
@@ -269,7 +272,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
   }
 
   if (mobile) {
-    const extras = [
+    const extras = isStaffUser(user) ? [] : [
       { key: 'tasks', label: 'Tasks' },
       canUserAccess(user, 'inquiries') ? { key: 'inquiries', label: 'Enquiries' } : null,
       canUserAccess(user, 'proposals') ? { key: 'proposals', label: 'Proposals' } : null,
@@ -310,7 +313,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       onModuleChange={handleModuleChange}
     >
       <div className="view visible">
-        {activeModule === 'dashboard' ? (
+        {activeModule === 'dashboard' && isStaffUser(user) ? renderPage('my_attendance') : activeModule === 'dashboard' ? (
           <HomeDashboard modules={dashModules} onOpen={(key) => { if (key === 'mail') { if (canUseMail) openMailTab() } else handleModuleChange(key) }} />
         ) : renderPage(activeModule)}
       </div>

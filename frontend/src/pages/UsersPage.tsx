@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { UserPlus, UserCog, Trash2 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { DataTable } from '../components/DataTable'
 import type { UserFormData, UserRecord } from '../lib/types'
 import { api } from '../lib/api'
-import { FEATURES, JOB_ROLES } from '../lib/roleConfig'
+import { FEATURES, JOB_ROLES, STAFF_ROLE } from '../lib/roleConfig'
+import { rupees, salaryApi, type Bank, type CtcRow } from '../lib/salary'
+import { monthName, thisMonth } from '../lib/hr'
 import { Req } from '../components/ui'
 import { Modal } from '../components/Modal'
 import { DateInput } from '../components/DateInput'
@@ -18,6 +20,11 @@ const emptyUserForm: UserFormData = {
 }
 
 const FEATURE_GROUPS = [...new Set(FEATURES.map((f) => f.group))]
+
+/** The salary part of the user form (full admins) */
+interface SalaryForm { ctc: string; from_month: string; note: string; account_no: string; ifsc: string; bank_name: string }
+const emptySalary: SalaryForm = { ctc: '', from_month: '', note: '', account_no: '', ifsc: '', bank_name: '' }
+interface SalaryNow { salary: CtcRow | null; can_change: boolean; bank: Bank }
 
 function jobRoleOf(record: UserRecord): UserFormData['tracker_role'] {
   // The role set in the form, else the one from their old group; never "admin" or "staff" (= no job role)
@@ -33,7 +40,10 @@ function accessSummary(record: UserRecord): string {
 }
 
 export function UsersPage() {
-  const { users: userRecords, refresh, setStatus, error, clearError } = useAuth()
+  const { user: me, users: userRecords, refresh, setStatus, error, clearError } = useAuth()
+  const fullAdmin = Boolean(me?.is_admin)
+  const [salary, setSalary] = useState<SalaryForm>(emptySalary)
+  const [salaryNow, setSalaryNow] = useState<SalaryNow | null>(null)
   const [form, setForm] = useState<UserFormData>(emptyUserForm)
   const [editingId, setEditingId] = useState<number | null>(null)
   const editingSuper = Boolean(userRecords.find((u) => u.id === editingId)?.is_super_admin)
@@ -42,12 +52,13 @@ export function UsersPage() {
 
   const displayError = error || localError
   const beginCreate = () => {
-    setEditingId(null); setForm({ ...emptyUserForm })
+    setEditingId(null); setForm({ ...emptyUserForm }); setSalary(emptySalary); setSalaryNow(null)
     clearError(); setLocalError(''); setStatus('Creating user'); setShowForm(true)
   }
 
   const beginEdit = (record: UserRecord) => {
     const jobRole = jobRoleOf(record)
+    setSalary(emptySalary); setSalaryNow(null)
     setEditingId(record.id); setForm({
       username: record.username, email: record.email, password: '', password_confirmation: '',
       firstname: record.firstname, lastname: record.lastname ?? '', phone: record.phone ?? '',
@@ -71,7 +82,19 @@ export function UsersPage() {
     event.preventDefault(); setLocalError(''); setStatus(editingId ? 'Updating user' : 'Creating user')
     try {
       const payload = { ...form, gender: Number(form.gender), is_active: form.is_active === '1', tracker_role: editingSuper ? null : form.tracker_role || null }
-      if (editingId) { await api.updateUser(editingId, payload) } else { await api.createUser(payload) }
+      const bank = { account_no: salary.account_no.trim() || null, ifsc: salary.ifsc.trim() || null, bank_name: salary.bank_name.trim() || null }
+      if (editingId) {
+        await api.updateUser(editingId, payload)
+        if (fullAdmin && !editingSuper) {
+          const ctc = Number(salary.ctc)
+          if (ctc > 0 && (!salaryNow?.salary || salaryNow.can_change)) {
+            await salaryApi.setCtc(editingId, { ctc, from_month: salaryNow?.salary ? salary.from_month || null : null, note: salary.note.trim() || null })
+          }
+          await salaryApi.saveBank(editingId, bank)
+        }
+      } else {
+        await api.createUser({ ...payload, ...(fullAdmin ? { ctc: Number(salary.ctc) || null, ...bank } : {}) })
+      }
       setForm({ ...emptyUserForm }); setEditingId(null); setShowForm(false)
       showSaved(editingId ? 'User updated' : 'User created')
       await refresh(); setStatus(editingId ? 'User updated' : 'User created')
@@ -152,11 +175,20 @@ export function UsersPage() {
                   {JOB_ROLES.map((role) => <option key={role.key} value={role.key}>{role.label}</option>)}
                 </Select>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 4, display: 'block' }}>
-                  A label shown with their name. It does not change which pages they can open: tick those below.
+                  {form.tracker_role === STAFF_ROLE
+                    ? 'Staff can open only My Attendance, Leave and the Holiday Calendar. No other page or approval can be given.'
+                    : 'A label shown with their name. It does not change which pages they can open: tick those below.'}
                 </span>
               </label>}
 
-              <div style={{ marginTop: 16, border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 14 }}>
+              {fullAdmin && !editingSuper ? (
+                <SalaryFields userId={editingId} isAdmin={form.is_admin} value={salary} onChange={setSalary} now={salaryNow} onLoaded={(now) => {
+                  setSalaryNow(now)
+                  setSalary((c) => ({ ...c, account_no: now.bank.account_no ?? '', ifsc: now.bank.ifsc ?? '', bank_name: now.bank.bank_name ?? '' }))
+                }} />
+              ) : null}
+
+              {form.tracker_role === STAFF_ROLE && !editingSuper ? null : <div style={{ marginTop: 16, border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 14 }}>
                 <label className="checkbox-label" style={{ fontWeight: 700 }}>
                   <input type="checkbox" checked={form.is_admin} disabled={editingSuper} title={editingSuper ? 'The super admin always has full access' : undefined} onChange={(e) => setForm((c) => ({ ...c, is_admin: e.target.checked }))} />
                   Full admin access (all features)
@@ -189,7 +221,7 @@ export function UsersPage() {
                     <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '10px 0 0' }}>Dashboard, Help, Attendance, Leave and Holidays are always available. Mail, Documents and approvals are ticked in “Access and approvals” above the user list.</p>
                   </>
                 )}
-              </div>
+              </div>}
               <label className="checkbox-label" style={{ marginTop: 12 }}>
                 <input type="checkbox" checked={form.is_active === '1'} disabled={editingSuper} title={editingSuper ? 'The super admin is always active' : undefined} onChange={(e) => setForm((c) => ({ ...c, is_active: e.target.checked ? '1' : '0' }))} />
                 Active
@@ -206,5 +238,62 @@ export function UsersPage() {
         </Modal>
       )}
     </>
+  )
+}
+
+/** CTC and bank details in the user form. The first CTC locks once saved; only the super admin adds a new one from a month on. */
+function SalaryFields({ userId, isAdmin, value, onChange, now, onLoaded }: {
+  userId: number | null
+  isAdmin: boolean
+  value: SalaryForm
+  onChange: (v: SalaryForm) => void
+  now: SalaryNow | null
+  onLoaded: (now: SalaryNow) => void
+}) {
+  const [error, setError] = useState('')
+  const [changing, setChanging] = useState(false)
+  useEffect(() => {
+    if (!userId) return
+    let current = true
+    salaryApi.forUser(userId).then((d) => { if (current) onLoaded(d) }).catch((e: Error) => { if (current) setError(e.message) })
+    return () => { current = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
+  const set = (key: keyof SalaryForm, v: string) => onChange({ ...value, [key]: v })
+  const locked = Boolean(now?.salary)
+  const loading = userId !== null && now === null && !error
+
+  return (
+    <div style={{ marginTop: 16, border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 14 }}>
+      <strong style={{ fontSize: '0.9rem' }}>Salary</strong>
+      {error ? <div className="error-banner" style={{ marginTop: 8 }}>{error}</div> : null}
+      {loading ? <p style={{ fontSize: '0.8rem', color: '#64748b' }}>Loading…</p> : locked && now?.salary ? (
+        <div style={{ marginTop: 8, fontSize: '0.85rem' }}>
+          <div>CTC <b>{rupees(now.salary.ctc)}</b> / month · locked
+            {now.salary.upcoming.map((u) => <span key={u.from_month} style={{ color: '#64748b' }}> · {rupees(u.ctc)} from {monthName(u.from_month)}</span>)}
+          </div>
+          {now.can_change ? (changing ? (
+            <div className="form-grid-2" style={{ marginTop: 10 }}>
+              <label className="form-field"><span>New CTC / month (₹)<Req /></span><input type="number" min={1} value={value.ctc} onChange={(e) => set('ctc', e.target.value)} /></label>
+              <label className="form-field"><span>From month<Req /></span><input type="month" value={value.from_month} onChange={(e) => set('from_month', e.target.value)} /></label>
+              <label className="form-field" style={{ gridColumn: '1 / -1' }}><span>Reason</span><input maxLength={300} value={value.note} onChange={(e) => set('note', e.target.value)} placeholder="e.g. yearly raise" /></label>
+              <p style={{ gridColumn: '1 / -1', fontSize: '0.75rem', color: '#64748b', margin: 0 }}>Months before keep the old CTC. This cannot be undone.</p>
+            </div>
+          ) : (
+            <button type="button" className="ghost-button" style={{ fontSize: '0.8rem', marginTop: 6 }} onClick={() => { setChanging(true); onChange({ ...value, from_month: thisMonth() }) }}>Change CTC (super admin)</button>
+          )) : <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '4px 0 0' }}>Only the super admin can change it.</p>}
+        </div>
+      ) : (
+        <div className="form-grid-2" style={{ marginTop: 8 }}>
+          <label className="form-field"><span>CTC / month (₹){isAdmin ? null : <Req />}</span><input type="number" min={1} value={value.ctc} onChange={(e) => set('ctc', e.target.value)} /></label>
+          <p style={{ fontSize: '0.75rem', color: '#64748b', margin: 'auto 0 6px' }}>Split Basic 40% · HRA 20% · Variable 40%. Locked once saved: only the super admin can change it later.</p>
+        </div>
+      )}
+      <div className="form-grid-2" style={{ marginTop: 10 }}>
+        <label className="form-field"><span>Bank account no.</span><input value={value.account_no} onChange={(e) => set('account_no', e.target.value)} /></label>
+        <label className="form-field"><span>IFSC</span><input value={value.ifsc} onChange={(e) => set('ifsc', e.target.value.toUpperCase())} /></label>
+        <label className="form-field"><span>Bank name</span><input value={value.bank_name} onChange={(e) => set('bank_name', e.target.value)} /></label>
+      </div>
+    </div>
   )
 }

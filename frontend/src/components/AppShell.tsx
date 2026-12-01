@@ -7,7 +7,7 @@ import { useUsageClock } from '../lib/useTracking'
 import { PunchButton } from './PunchButton'
 import type { ModuleKey } from '../lib/types'
 import { moduleForNotification } from '../lib/pwa'
-import { getRoleConfig } from '../lib/roleConfig'
+import { getRoleConfig, isStaffUser } from '../lib/roleConfig'
 import { mailApi } from '../lib/mail'
 import { iconMap } from './navIcons'
 import { desktopForcedOnPhone } from '../mobile/useMobile'
@@ -69,6 +69,7 @@ const STANDALONE_TITLES: Record<string, string> = {
 
 export function AppShell({ groups, showInquiries, showProposals, showTenders, showDocuments, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
   const { user, logout, error } = useAuth()
+  const staff = isStaffUser(user)
   useUsageClock(activeModule)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unread, setUnread] = useState(0)
@@ -210,22 +211,26 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
 
         <nav>
           {/* Dashboard is always at top, outside groups */}
-          <button
-            className={activeModule === 'dashboard' ? 'active' : ''}
-            onClick={() => navigate('dashboard')}
-            type="button"
-          >
-            <LayoutDashboard size={17} />
-            Dashboard
-          </button>
-          <button
-            className={activeModule === 'tasks' ? 'active' : ''}
-            onClick={() => navigate('tasks')}
-            type="button"
-          >
-            <ListTodo size={17} />
-            Tasks
-          </button>
+          {staff ? null : (
+            <>
+              <button
+                className={activeModule === 'dashboard' ? 'active' : ''}
+                onClick={() => navigate('dashboard')}
+                type="button"
+              >
+                <LayoutDashboard size={17} />
+                Dashboard
+              </button>
+              <button
+                className={activeModule === 'tasks' ? 'active' : ''}
+                onClick={() => navigate('tasks')}
+                type="button"
+              >
+                <ListTodo size={17} />
+                Tasks
+              </button>
+            </>
+          )}
           {showInquiries ? (
             <button
               className={activeModule === 'inquiries' ? 'active' : ''}
