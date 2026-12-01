@@ -190,7 +190,7 @@ function TaskForm({ users, myId, task, onClose, onSaved }: { users: UserOption[]
             </Select>
           </label>
         ) : null}
-        <div className="task-form__row">
+        <div className="task-form__row task-form__row--stack">
           <div className="task-form__prio">
             <span>Finish by</span>
             <div className="task-form__due">

@@ -13,6 +13,7 @@ import logo from '../assets/mail-sign/logo.png?inline'
 import phoneIcon from '../assets/mail-sign/phone.png?inline'
 import whatsappIcon from '../assets/mail-sign/whatsapp.png?inline'
 import { formatAddress, type MailMessage } from './mail'
+import { dateTimeOf } from './time'
 
 const esc = (v: string) => v.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string))
 
@@ -90,7 +91,7 @@ function messageHtml(message: MailMessage): string {
 export const newMailHtml = () => `<div><br></div><div><br></div>${SIGNATURE}`
 
 export function replyHtml(message: MailMessage): string {
-  const when = message.date ? new Date(message.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : ''
+  const when = message.date ? dateTimeOf(message.date) : ''
   return `${newMailHtml()}<div><br></div><div class="ncrc-quote"><div>On ${esc(when)}, ${esc(formatAddress(message.from))} wrote:</div>`
     + `<blockquote type="cite" style="margin:8px 0 0 0;padding:0 0 0 12px;border-left:2px solid #c5ccd6">${messageHtml(message)}</blockquote></div>`
 }
@@ -98,7 +99,7 @@ export function replyHtml(message: MailMessage): string {
 export function forwardHtml(message: MailMessage): string {
   const rows: [string, string][] = [
     ['Subject', message.subject],
-    ['Date', message.date ? new Date(message.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : ''],
+    ['Date', message.date ? dateTimeOf(message.date) : ''],
     ['From', formatAddress(message.from)],
     ['To', message.to.map(formatAddress).join(', ')],
     ['Cc', message.cc.map(formatAddress).join(', ')],

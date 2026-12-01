@@ -5,6 +5,7 @@ import { Modal } from './Modal'
 import { Req } from './ui'
 import { REQUEST_STATUS, clock, clock24, dmy, hrApi, mapUrl, placeText, type AttendanceDay, type LeaveRequest, type PunchPlace, type Spell } from '../lib/hr'
 import { showSaved } from '../lib/toast'
+import { TimeWheel } from './TimeWheel'
 
 export function Pill({ color, background, children }: { color: string; background: string; children: React.ReactNode }) {
   return <span className="hr-pill" style={{ color, background }}>{children}</span>
@@ -142,8 +143,8 @@ export function CorrectionModal({ day, onClose, onSaved }: { day: Pick<Attendanc
   return (
     <Modal title="Ask for an attendance correction" subtitle={dmy(form.date)} size="sm" onClose={onClose} onSubmit={save} saving={saving} saveLabel="Send to admin">
       <div className="hr-form">
-        <label><span>Check in<Req /></span><input className="input" type="time" required value={form.check_in} onChange={(e) => set({ check_in: e.target.value })} /></label>
-        <label><span>Check out</span><input className="input" type="time" value={form.check_out} onChange={(e) => set({ check_out: e.target.value })} /></label>
+        <label><span>Check in<Req /></span><TimeWheel ariaLabel="Check in" required value={form.check_in} onChange={(check_in) => set({ check_in })} /></label>
+        <label><span>Check out</span><TimeWheel ariaLabel="Check out" value={form.check_out} onChange={(check_out) => set({ check_out })} /></label>
         <label className="wide"><span>Reason<Req /></span><textarea className="input" required rows={3} maxLength={480} value={form.reason} onChange={(e) => set({ reason: e.target.value })} placeholder="e.g. Forgot to check out; was at the site till 6:30 pm" /></label>
       </div>
       {error ? <p role="alert" className="hr-error" style={{ margin: '10px 0 0' }}>{error}</p> : null}

@@ -7,6 +7,7 @@ import {
   type DocumentCheck, type SavedTenderSummary, type Tender, type TenderSummary,
 } from '../lib/tenders'
 import { printTenderSummary } from '../lib/tenderSummaryPrint'
+import { dateTimeOf } from '../lib/time'
 
 const LIST_SECTIONS: Array<{ key: keyof TenderSummary; title: string; checklist?: boolean }> = [
   { key: 'eligibility', title: 'Eligibility criteria' },
@@ -141,7 +142,7 @@ export function TenderSummaryView({ summary: s, checks, onCheck }: SummaryProps)
                         <input type="checkbox" checked={Boolean(check)} onChange={(e) => onCheck(item, e.target.checked)} />
                         <span>
                           {item}
-                          {check ? <small>{check.by ?? 'Ticked'}{check.at ? ` · ${new Date(check.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}</small> : null}
+                          {check ? <small>{check.by ?? 'Ticked'}{check.at ? ` · ${dateTimeOf(check.at)}` : ''}</small> : null}
                         </span>
                       </label>
                     </li>
@@ -237,7 +238,7 @@ export function TenderSummaryModal({ tender, onClose, onChanged }: { tender: Ten
             <div className="ts-meta">
               <span>
                 From <strong>{saved.file || 'tender document'}</strong>
-                {saved.analysed_at ? ` · ${new Date(saved.analysed_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
+                {saved.analysed_at ? ` · ${dateTimeOf(saved.analysed_at)}` : ''}
                 {saved.analysed_by ? ` · by ${saved.analysed_by}` : ''}
               </span>
               <span className="ts-meta__actions">

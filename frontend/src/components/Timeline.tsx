@@ -1,4 +1,5 @@
 import { FileText, User, Play, Check, X, Clock, History } from 'lucide-react'
+import { dateTimeOf } from '../lib/time'
 
 export interface TimelineEntry {
   event: string
@@ -109,13 +110,7 @@ export function Timeline({ entries, uidNo, onClose }: TimelineProps) {
                     </strong>
                     {entry.timestamp ? (
                       <span style={{ fontSize: '0.72rem', color: 'var(--gray-400)', whiteSpace: 'nowrap', fontFamily: 'var(--font-data)' }}>
-                        {new Date(entry.timestamp).toLocaleString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {dateTimeOf(entry.timestamp)}
                       </span>
                     ) : null}
                   </div>

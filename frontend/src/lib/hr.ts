@@ -1,5 +1,6 @@
 /** Attendance, time in the software, leave and the holiday calendar: types, API calls and formatting. */
 import { request } from './api'
+import { timeOf } from './time'
 
 const ZONE = 'Asia/Kolkata'
 
@@ -258,10 +259,10 @@ const part = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(`${i
 export const weekday = (iso: string) => part(iso, { weekday: 'short' })
 export const monthName = (month: string) => part(`${month}-01`, { month: 'long', year: 'numeric' })
 
-/** 09:32 am */
+/** 09:32 AM */
 export function clock(iso: string | null | undefined): string {
   if (!iso) return '-'
-  return new Date(iso).toLocaleTimeString('en-IN', { timeZone: ZONE, hour: '2-digit', minute: '2-digit', hour12: true })
+  return timeOf(iso)
 }
 
 /** 09:32 (24 hours, for a time box) */

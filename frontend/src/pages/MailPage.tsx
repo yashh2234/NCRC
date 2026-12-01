@@ -14,6 +14,7 @@ import {
 import { MAIL_COMPOSE } from '../lib/mailTab'
 import { draftHtml, forwardHtml, newMailHtml, replyHtml } from '../lib/mailCompose'
 import { Select } from '../components/Select'
+import { dateTimeOf } from '../lib/time'
 
 type Layout = 'classic' | 'vertical'
 
@@ -433,7 +434,7 @@ function Mailbox({ account, appbar, blocked, sentCount, onQueued, prepared, onPr
                     {message.bcc.length ? <div><span className="tb-label">Bcc</span> {message.bcc.map(formatAddress).join(', ')}</div> : null}
                     <div className="tb-msghead__subject">
                       <span className="tb-label">Subject</span> <strong>{message.subject}</strong>
-                      <span className="tb-msghead__date">{message.date ? new Date(message.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
+                      <span className="tb-msghead__date">{message.date ? dateTimeOf(message.date) : ''}</span>
                     </div>
                   </div>
                 </div>

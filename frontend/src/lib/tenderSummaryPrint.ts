@@ -6,6 +6,7 @@
 import { esc } from './billPrint'
 import { daysLeft, formatClosing, formatDate, formatTime, isClosed, type SavedTenderSummary, type Tender, type TenderSummary } from './tenders'
 import { addPrintBackBar } from './printBack'
+import { dateTimeOf } from './time'
 
 const CSS = `
 @page { size: A4; margin: 0; }
@@ -208,7 +209,7 @@ export function printTenderSummary(tender: Tender, saved: SavedTenderSummary): v
     return
   }
   const s = saved.summary
-  const analysed = saved.analysed_at ? new Date(saved.analysed_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : ''
+  const analysed = saved.analysed_at ? dateTimeOf(saved.analysed_at) : ''
   const from = [`From ${saved.file || 'tender document'}`, analysed && `analysed ${analysed}`, saved.analysed_by && `by ${saved.analysed_by}`].filter(Boolean).join(' · ')
 
   w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(`Tender summary ${tender.srNo} ${tender.tenderId}`.replace(/[\\/:*?"<>|]+/g, '-'))}</title><style>${CSS}</style></head><body>

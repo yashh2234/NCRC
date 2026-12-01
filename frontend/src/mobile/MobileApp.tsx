@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowLeft, Bell, BellRing, Briefcase, ChevronRight, ClipboardCheck, Download, FlaskConical, Home,
-  Inbox, LayoutGrid, LogIn, LogOut, Mail, Monitor, PanelBottom, Share, SquarePlus, WifiOff, type LucideIcon,
+  Inbox, LayoutGrid, LogIn, LogOut, Mail, Monitor, PanelBottom, WifiOff, type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
@@ -392,16 +392,18 @@ function InstallCard({ kind }: { kind: 'prompt' | 'ios' }) {
   if (hidden) return null
   const hide = () => { sessionStorage.setItem('hide_install', '1'); setHidden(true) }
   return (
-    <section className="m-card m-banner">
-      <Download size={22} />
-      <div>
-        <strong>Install the NCRC app</strong>
-        {kind === 'prompt'
-          ? <span className="m-muted m-small">Opens from your home screen like any app.</span>
-          : <span className="m-muted m-small">Tap <Share size={12} /> Share, then <SquarePlus size={12} /> Add to Home Screen.</span>}
+    <section className="m-card m-install">
+      <div className="m-install__head">
+        <Download size={22} />
+        <div>
+          <strong>Install the Namotech App</strong>
+          <span className="m-muted m-small">{kind === 'prompt' ? 'Opens from your home screen like any app.' : 'Add it to your home screen in 3 taps.'}</span>
+        </div>
       </div>
-      <InstallButton className="m-btn m-btn--primary m-btn--sm" label="Install" />
-      {kind === 'ios' ? <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={hide} aria-label="Hide">Later</button> : null}
+      <div className="m-install__actions">
+        <InstallButton className="m-btn m-btn--primary m-btn--sm" label="Install" />
+        <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={hide}>Later</button>
+      </div>
     </section>
   )
 }

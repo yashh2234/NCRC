@@ -81,4 +81,19 @@
 .tw-item.on { color: #1e1b4b; font-weight: 700; font-size: 1.12rem; }
 .tw-colon { position: relative; font-weight: 700; color: #1e1b4b; }
 .tw-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
-.task-form__due { display: grid; grid-template-columns: 1fr 150px; gap: 8px; }
+/* The hidden copy that makes a required time box refuse an empty form */
+.tw-req { position: absolute; left: 12px; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* Phone: the wheels as a sheet from the bottom, with a big Done */
+.tw-backdrop { position: fixed; inset: 0; z-index: 9990; background: rgba(15, 23, 42, 0.45); }
+.tw-pop--sheet { position: fixed; z-index: 9991; top: auto; left: 0; right: 0; bottom: 0; width: auto; padding: 16px 20px calc(env(safe-area-inset-bottom, 0px) + 16px); border: 0; border-radius: 20px 20px 0 0; animation: tw-up 0.22s ease-out; }
+@keyframes tw-up { from { transform: translateY(100%); } }
+.tw-title { display: block; margin-bottom: 6px; text-align: center; font-size: 1rem; color: #0f172a; }
+.tw-pop--sheet .tw-wheel { width: 80px; }
+.tw-pop--sheet .tw-item { font-size: 1.15rem; }
+.tw-pop--sheet .tw-item.on { font-size: 1.3rem; }
+.tw-pop--sheet .tw-foot .btn { min-width: 140px; padding: 12px 20px; font-size: 1rem; }
+.task-form__due { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 10px; align-items: center; }
+.task-form__due > * { min-width: 0; width: 100%; }
+/* Finish by on a full row of its own, Priority below it */
+.task-form__row--stack { grid-template-columns: 1fr; align-items: stretch; }
+@media (max-width: 420px) { .task-form__due { grid-template-columns: 1fr; } }

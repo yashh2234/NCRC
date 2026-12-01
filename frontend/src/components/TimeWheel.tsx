@@ -8,8 +8,12 @@ const HALVES = ['AM', 'PM']
 
 /** "18:30" → { h: '06', m: '30', ap: 'PM' } */
 function split(value: string) {
-  const [H, M] = (value || '').split(':').map(Number)
-  if (Number.isNaN(H) || Number.isNaN(M)) return null
+  // Only a real "HH:mm": an empty box shows the placeholder, not "12:undefined AM"
+  const match = (value || '').match(/^(\d{1,2}):(\d{2})/)
+  if (!match) return null
+  const H = Number(match[1])
+  const M = Number(match[2])
+  if (H > 23 || M > 59) return null
   return { h: String(H % 12 || 12).padStart(2, '0'), m: String(M).padStart(2, '0'), ap: H >= 12 ? 'PM' : 'AM' }
 }
 const join = (h: string, m: string, ap: string) => `${String((Number(h) % 12) + (ap === 'PM' ? 12 : 0)).padStart(2, '0')}:${m}`
@@ -49,9 +53,27 @@ function Wheel({ items, value, onChange, label }: { items: string[]; value: stri
   )
 }
 
-/** A time box: hours 01–12, minutes 00–59 and AM / PM on scroll wheels. `value` is "HH:mm" (24 h) or "" */
-export function TimeWheel({ value, onChange, ariaLabel = 'Time', placeholder = '--:-- --' }: { value: string; onChange: (v: string) => void; ariaLabel?: string; placeholder?: string }) {
+/** Phones: the wheels come up as a sheet from the bottom */
+const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches
+
+/**
+ * The one time box of the app: hours 01–12, minutes 00–59 and AM / PM on scroll wheels, then Done.
+ * `value` is "HH:mm" (24 h) or "". `required` stops the form from being sent without a time.
+ */
+export function TimeWheel({ value, onChange, ariaLabel = 'Time', placeholder = '--:-- --', required = false, style, onClose }: {
+  value: string; onChange: (v: string) => void; ariaLabel?: string; placeholder?: string; required?: boolean; style?: React.CSSProperties
+  /** After the wheels close (Done, a tap outside, Escape), e.g. to save */
+  onClose?: () => void
+}) {
   const [open, setOpen] = useState(false)
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose })
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !open) closeRef.current?.()
+    wasOpen.current = open
+  }, [open])
+  const [sheet, setSheet] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const parts = split(value) ?? { h: '06', m: '00', ap: 'PM' }
   const set = (p: Partial<typeof parts>) => { const n = { ...parts, ...p }; onChange(join(n.h, n.m, n.ap)) }
@@ -67,14 +89,18 @@ export function TimeWheel({ value, onChange, ariaLabel = 'Time', placeholder = '
 
   const shown = split(value)
   return (
-    <div ref={box} className="tw">
+    <div ref={box} className="tw" style={style}>
       <button type="button" className="input tw-box" aria-label={ariaLabel} aria-expanded={open}
-        onClick={() => { if (!open && !value) onChange(join(parts.h, parts.m, parts.ap)); setOpen((o) => !o) }}>
+        onClick={() => { if (!open && !value) onChange(join(parts.h, parts.m, parts.ap)); setSheet(isPhone()); setOpen((o) => !o) }}>
         <span className={shown ? '' : 'tw-ph'}>{shown ? `${shown.h}:${shown.m} ${shown.ap}` : placeholder}</span>
         <Clock size={16} />
       </button>
+      {/* Kept for the form's own check: a required time cannot be left empty */}
+      {required ? <input className="tw-req" tabIndex={-1} aria-hidden required value={value} onChange={() => undefined} /> : null}
+      {open && sheet ? <div className="tw-backdrop" onClick={() => setOpen(false)} /> : null}
       {open ? (
-        <div className="tw-pop" role="dialog" aria-label={ariaLabel}>
+        <div className={`tw-pop${sheet ? ' tw-pop--sheet' : ''}`} role="dialog" aria-label={ariaLabel}>
+          {sheet ? <strong className="tw-title">{ariaLabel}</strong> : null}
           <div className="tw-wheels">
             <div className="tw-band" aria-hidden />
             <Wheel label="Hour" items={HOURS} value={parts.h} onChange={(h) => set({ h })} />

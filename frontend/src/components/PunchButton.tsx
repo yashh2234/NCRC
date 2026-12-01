@@ -4,6 +4,7 @@ import { Modal } from './Modal'
 import { Req } from './ui'
 import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
 import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from './WfhBits'
+import { TimeWheel } from './TimeWheel'
 
 /** Other parts of the page (My Attendance) reload when this is fired */
 export const PUNCH_EVENT = 'attendance-changed'
@@ -99,7 +100,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
       {missed ? (
         <label className="hr-note hr-note--warn" style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
           <span><TimerReset size={15} style={{ verticalAlign: '-2px' }} /> You did not check out on <strong>{dmy(missed.date)}</strong> (checked in {clock(missed.check_in_at)}). What time did you leave?<Req /></span>
-          <input className="input" type="time" required value={leftAt} onChange={(e) => setLeftAt(e.target.value)} style={{ maxWidth: 160 }} />
+          <TimeWheel ariaLabel="Time you left" required value={leftAt} onChange={setLeftAt} style={{ maxWidth: 180 }} />
         </label>
       ) : status.forgot_on && !out ? (
         <p className="hr-note hr-note--warn"><TimerReset size={15} /> <span>You did not check out on {dmy(status.forgot_on)}. If the time is wrong, ask for a correction in My Attendance.</span></p>

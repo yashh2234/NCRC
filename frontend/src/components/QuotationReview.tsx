@@ -5,6 +5,7 @@ import { previewDocument } from '../lib/quotationPrint'
 import { quotationToInput, quotationsApi, type Quotation, type QuotationContent } from '../lib/quotations'
 import { Modal } from './Modal'
 import { ScaledPreview } from './ScaledPreview'
+import { dateTimeOf } from '../lib/time'
 
 const LABELS: Partial<Record<keyof QuotationContent, string>> = {
   quotation_no: 'Quotation No.', date: 'Date', valid_until: 'Valid Till', client_name: 'Client Name', client_address: 'Address', client_gstin: 'Client GSTIN',
@@ -99,7 +100,7 @@ export function QuotationReview({ quotation, onClose, onDone, onEdit }: { quotat
         {error ? <p role="alert" style={{ margin: 0, padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#b91c1c' }}>{error}</p> : null}
         <p style={{ margin: 0, fontSize: '0.85rem', color: '#475569' }}>
           {quotation.approval_requested_by_name ? <>{changes ? 'Changed' : 'Made'} by <strong>{quotation.approval_requested_by_name}</strong></> : null}
-          {quotation.approval_requested_at ? ` · ${new Date(quotation.approval_requested_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
+          {quotation.approval_requested_at ? ` · ${dateTimeOf(quotation.approval_requested_at)}` : ''}
           {quotation.approval === 'returned' && quotation.approval_remark ? <> · sent back: <strong>{quotation.approval_remark}</strong></> : null}
         </p>
 

@@ -3,6 +3,7 @@ import { Check, Pencil, Undo2 } from 'lucide-react'
 import { dotDate, money2, type BillContent, type DocApproval } from '../lib/bills'
 import { Modal } from './Modal'
 import { ScaledPreview } from './ScaledPreview'
+import { dateTimeOf } from '../lib/time'
 
 const LABELS: Record<string, string> = {
   credit_note_no: 'Credit Note No.', credit_note_date: 'Credit Note Dated', invoice_no: 'Invoice No.', invoice_date: 'Date', uid_no: 'UID No.', uid_date: 'UID Dated',
@@ -78,7 +79,7 @@ export function BillReview({ kind, subtitle, approval, preview, onClose, onDecid
         {error ? <p role="alert" style={{ margin: 0, padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#b91c1c' }}>{error}</p> : null}
         <p style={{ margin: 0, fontSize: '0.85rem', color: '#475569' }}>
           {approval.approval_requested_by_name ? <>{changes ? 'Changed' : 'Made'} by <strong>{approval.approval_requested_by_name}</strong></> : null}
-          {approval.approval_requested_at ? ` · ${new Date(approval.approval_requested_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
+          {approval.approval_requested_at ? ` · ${dateTimeOf(approval.approval_requested_at)}` : ''}
           {approval.approval === 'returned' && approval.approval_remark ? <> · sent back: <strong>{approval.approval_remark}</strong></> : null}
         </p>
 

@@ -6,6 +6,7 @@ import { Req } from '../components/ui'
 import { Modal } from '../components/Modal'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { dateTimeOf } from '../lib/time'
 
 interface ClientRecord {
   id: number
@@ -293,7 +294,7 @@ export function ClientsPage() {
                         <strong style={{ fontSize: '0.82rem', textTransform: 'capitalize' }}>{cm.type}</strong>
                         {cm.subject ? <span style={{ fontSize: '0.84rem' }}>— {cm.subject}</span> : null}
                         <span style={{ flex: 1 }} />
-                        <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{cm.communication_date ? new Date(cm.communication_date).toLocaleString() : ''}</span>
+                        <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{cm.communication_date ? dateTimeOf(cm.communication_date) : ''}</span>
                       </div>
                       {cm.body ? <p style={{ fontSize: '0.8rem', color: '#475569', margin: 0 }}>{cm.body}</p> : null}
                       {cm.user ? <small style={{ color: '#64748b' }}>by {cm.user.name}</small> : null}

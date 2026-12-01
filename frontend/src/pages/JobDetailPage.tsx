@@ -9,6 +9,7 @@ import { BillingSection } from '../components/BillingSection'
 import { DispatchSection } from '../components/DispatchSection'
 import { TestResultManager } from '../components/TestResultManager'
 import { DocumentManager } from '../components/DocumentManager'
+import { dateTimeOf } from '../lib/time'
 
 interface JobDetailPageProps { jobId: number; onBack: () => void }
 
@@ -178,7 +179,7 @@ export function JobDetailPage({ jobId, onBack }: JobDetailPageProps) {
                 <Clock size={14} />
                 {job.active_stage_tracking.is_overdue
                   ? `${Math.floor(job.active_stage_tracking.overdue_minutes / 60)}h ${job.active_stage_tracking.overdue_minutes % 60}m overdue`
-                  : new Date(job.active_stage_tracking.sla_deadline).toLocaleString()}
+                  : dateTimeOf(job.active_stage_tracking.sla_deadline)}
               </strong>
             </div>
           ) : null}
@@ -227,7 +228,7 @@ export function JobDetailPage({ jobId, onBack }: JobDetailPageProps) {
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <strong style={{ fontSize: '0.85rem' }}>{entry.action}</strong>
-                        <span style={{ fontSize: '0.7rem', color: '#64748b', whiteSpace: 'nowrap' }}>{entry.created_at ? new Date(entry.created_at).toLocaleString() : ''}</span>
+                        <span style={{ fontSize: '0.7rem', color: '#64748b', whiteSpace: 'nowrap' }}>{entry.created_at ? dateTimeOf(entry.created_at) : ''}</span>
                       </div>
                       {entry.user ? <span style={{ fontSize: '0.76rem', color: '#64748b' }}>by {entry.user.name}</span> : null}
                       {entry.notes ? <p style={{ fontSize: '0.78rem', color: '#475569', marginTop: 2 }}>{entry.notes}</p> : null}
@@ -298,8 +299,8 @@ export function JobDetailPage({ jobId, onBack }: JobDetailPageProps) {
               <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Template</span><span style={{ fontSize: '0.88rem' }}>{job.workflow_template?.name ?? '-'}</span></div>
               <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Current Stage</span><span style={{ fontWeight: 600, fontSize: '0.88rem' }}>{job.current_stage?.name ?? 'Not started'}</span></div>
               <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Client</span><span style={{ fontSize: '0.88rem' }}>{job.client?.company_name ?? '-'}</span></div>
-              <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Created</span><span style={{ fontSize: '0.88rem' }}>{job.created_at ? new Date(job.created_at).toLocaleString() : '-'}</span></div>
-              <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Due</span><span style={{ fontSize: '0.88rem' }}>{job.due_at ? new Date(job.due_at).toLocaleString() : 'Not set'}</span></div>
+              <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Created</span><span style={{ fontSize: '0.88rem' }}>{job.created_at ? dateTimeOf(job.created_at) : '-'}</span></div>
+              <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Due</span><span style={{ fontSize: '0.88rem' }}>{job.due_at ? dateTimeOf(job.due_at) : 'Not set'}</span></div>
             </div>
             {job.description ? (
               <div style={{ marginTop: 12 }}><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Description</span><p style={{ margin: '4px 0', fontSize: '0.85rem' }}>{job.description}</p></div>
@@ -331,8 +332,8 @@ export function JobDetailPage({ jobId, onBack }: JobDetailPageProps) {
                   <div key={st.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', border: '1px solid #edf0f4', borderRadius: 8, fontSize: '0.82rem' }}>
                     <Circle size={8} fill={st.stage?.color ?? '#6b7280'} stroke={st.stage?.color ?? '#6b7280'} />
                     <strong style={{ flex: 1 }}>{st.stage?.name ?? 'Unknown'}</strong>
-                    {st.entered_at ? <span style={{ color: '#64748b' }}>Entered: {new Date(st.entered_at).toLocaleString()}</span> : null}
-                    {st.exited_at ? <span style={{ color: '#64748b' }}>Exited: {new Date(st.exited_at).toLocaleString()}</span> : <span style={{ color: '#10b981' }}>Current</span>}
+                    {st.entered_at ? <span style={{ color: '#64748b' }}>Entered: {dateTimeOf(st.entered_at)}</span> : null}
+                    {st.exited_at ? <span style={{ color: '#64748b' }}>Exited: {dateTimeOf(st.exited_at)}</span> : <span style={{ color: '#10b981' }}>Current</span>}
                     {st.is_overdue ? <AlertTriangle size={14} style={{ color: '#ef4444' }} /> : null}
                   </div>
                 ))}

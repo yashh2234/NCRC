@@ -1,4 +1,5 @@
 import { RATE_LIST } from '../data/rateList'
+import { dateTimeOf } from './time'
 
 /** Call pipeline, in order. Keep in sync with Inquiry::STATUSES in the backend. */
 export const INQUIRY_STATUSES = [
@@ -118,5 +119,5 @@ export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '-'
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return value
-  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return dateTimeOf(d)
 }

@@ -4,6 +4,7 @@ import { Req } from './ui'
 import { clock, clock24, dmy, stamp, weekday } from '../lib/hr'
 import { PAY_CODES, attendanceEditApi, codeStyle, type EditHistory, type PayCode, type SalaryDay } from '../lib/salary'
 import { showSaved } from '../lib/toast'
+import { TimeWheel } from './TimeWheel'
 
 type Mode = 'mark' | 'times' | 'leave' | 'history'
 
@@ -97,8 +98,8 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
 
       {mode === 'times' ? (
         <div className="form-grid-2">
-          <label className="form-field"><span>Check in<Req /></span><input type="time" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></label>
-          <label className="form-field"><span>Check out</span><input type="time" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></label>
+          <label className="form-field"><span>Check in<Req /></span><TimeWheel ariaLabel="Check in" required value={checkIn} onChange={setCheckIn} /></label>
+          <label className="form-field"><span>Check out</span><TimeWheel ariaLabel="Check out" value={checkOut} onChange={setCheckOut} /></label>
           <p className="hr-muted" style={{ gridColumn: '1 / -1', margin: 0 }}>These times take the place of what was recorded for this day. A check out before the check in is taken as the next morning.</p>
         </div>
       ) : null}

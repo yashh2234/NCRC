@@ -1,4 +1,5 @@
 import { api, request } from './api'
+import { hhmmText } from './time'
 
 export interface Tender {
   id: number
@@ -134,10 +135,7 @@ export function formatDate(date: string) {
 
 /** "18:00" → "6:00 PM"; anything else is shown as written. */
 export function formatTime(time: string) {
-  const match = (time || '').match(/^(\d{1,2}):(\d{2})$/)
-  if (!match) return time || ''
-  const hour = Number(match[1])
-  return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? 'AM' : 'PM'}`
+  return hhmmText(time)
 }
 
 /** Closing date with its time: "24 Nov 2026, 6:00 PM" */

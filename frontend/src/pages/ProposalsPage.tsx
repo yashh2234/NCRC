@@ -10,6 +10,7 @@ import { openProposalPrint } from '../lib/proposalPrint'
 import { HistoryButton } from '../components/History'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
+import { dateTimeOf } from '../lib/time'
 
 const BRIEF_PLACEHOLDER = `Example:
 Client: The Secretary, Anukampa Platina, Jaipur (residential society).
@@ -27,7 +28,7 @@ const nextEditorKey = () => ++editorKey
 const fmtUpdated = (iso: string | null) => {
   if (!iso) return '-'
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return Number.isNaN(d.getTime()) ? '-' : dateTimeOf(d)
 }
 
 export function ProposalsPage() {

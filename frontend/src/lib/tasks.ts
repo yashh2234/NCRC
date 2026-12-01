@@ -1,5 +1,6 @@
 /** Tasks one user gives another: types, API calls and labels. */
 import { BASE_URL, getToken, request } from './api'
+import { timeOf } from './time'
 
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent'
 export type TaskStatus = 'open' | 'in_progress' | 'done' | 'cancelled'
@@ -70,7 +71,7 @@ export function dueText(iso: string | null): string {
   const d = new Date(iso)
   const zone = 'Asia/Kolkata'
   const day = (x: Date) => x.toLocaleDateString('en-CA', { timeZone: zone })
-  const time = d.toLocaleTimeString('en-IN', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: true })
+  const time = timeOf(d)
   const now = new Date()
   const tomorrow = new Date(now.getTime() + 86400000)
   if (day(d) === day(now)) return `Today ${time}`

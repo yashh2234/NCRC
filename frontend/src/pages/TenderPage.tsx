@@ -13,6 +13,7 @@ import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
+import { TimeWheel } from '../components/TimeWheel'
 
 type TenderField = keyof TenderInput
 type ColumnKey = TenderField | 'daysLeft' | 'dates' | 'contact'
@@ -354,7 +355,7 @@ export function TenderPage() {
       return (
         <div style={{ display: 'flex', gap: 6 }}>
           <input className="input" style={{ flex: 1, minWidth: 0 }} type="date" value={form.closingDate} onChange={(e) => update('closingDate', e.target.value)} />
-          <input className="input" style={{ width: 126, paddingLeft: 10, paddingRight: 8 }} type="time" value={form.closingTime} onChange={(e) => update('closingTime', e.target.value)} aria-label="Closing time" title="Closing time" />
+          <TimeWheel ariaLabel="Closing time" style={{ width: 150 }} value={form.closingTime} onChange={(v) => update('closingTime', v)} />
         </div>
       )
     }

@@ -3,6 +3,7 @@ import { Camera, MapPin, RefreshCw, TimerReset, X } from 'lucide-react'
 import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
 import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from '../components/WfhBits'
 import { PUNCH_EVENT } from '../components/PunchButton'
+import { TimeWheel } from '../components/TimeWheel'
 
 /** Smaller photo: enough to see the face, small enough for a weak signal */
 const MAX_SIDE = 640
@@ -150,7 +151,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
           {missed ? (
             <label className="m-field m-note m-note--warn" style={{ display: 'grid', gap: 6 }}>
               <span><TimerReset size={16} style={{ verticalAlign: '-3px' }} /> You did not check out on <strong>{dmy(missed.date)}</strong> (checked in {clock(missed.check_in_at)}). What time did you leave? (needed)</span>
-              <input type="time" required value={leftAt} onChange={(e) => setLeftAt(e.target.value)} />
+              <TimeWheel ariaLabel="Time you left" required value={leftAt} onChange={setLeftAt} />
             </label>
           ) : status.forgot_on && !out ? (
             <p className="m-note m-note--warn"><TimerReset size={16} /> <span>You did not check out on {dmy(status.forgot_on)}. Ask for a correction in My Attendance if the time is wrong.</span></p>

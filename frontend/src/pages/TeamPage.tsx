@@ -9,6 +9,7 @@ import {
   type AttendanceDay, type Correction, type FailedLoginRow, type HrSettings, type LoginRow, type RegisterUser, type TeamUserDay, type UsageUser, type UserDetail, type WfhRequest,
 } from '../lib/hr'
 import { showSaved } from '../lib/toast'
+import { TimeWheel } from '../components/TimeWheel'
 
 const TABS = [['today', 'Today'], ['register', 'Monthly register'], ['usage', 'Time in software'], ['work', 'Work done'], ['logins', 'Logins'], ['corrections', 'Corrections'], ['settings', 'Settings']] as const
 type Tab = (typeof TABS)[number][0]
@@ -505,8 +506,8 @@ function Settings() {
         <button type="button" className="btn btn-outline" onClick={() => void here()}><MapPin size={15} /> I am at the office now</button>
       </div>
       <h3>Office time</h3>
-      <div className="hr-bar"><label>Office starts at <input className="input" style={{ width: 130 }} type="time" required value={form.office_start ?? '10:00'} onChange={(e) => set({ office_start: e.target.value })} /></label>
-        <label>ends at <input className="input" style={{ width: 130 }} type="time" required value={form.office_end ?? '19:00'} onChange={(e) => set({ office_end: e.target.value })} /></label>
+      <div className="hr-bar"><label>Office starts at <TimeWheel ariaLabel="Office starts at" required style={{ width: 150, display: 'inline-block' }} value={form.office_start ?? '10:00'} onChange={(office_start) => set({ office_start })} /></label>
+        <label>ends at <TimeWheel ariaLabel="Office ends at" required style={{ width: 150, display: 'inline-block' }} value={form.office_end ?? '19:00'} onChange={(office_end) => set({ office_end })} /></label>
         <span className="hr-muted">Checking in after the start tells the admins “late”; checking out before the end, “left early”.</span></div>
       <h3>Daily summary</h3>
       <label className="checkbox-label"><input type="checkbox" checked={form.daily_summary} onChange={(e) => set({ daily_summary: e.target.checked })} /> At 11:00 am on working days, notify admins who is in, on leave and not in</label>

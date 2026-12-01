@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Plus, X, Save, FlaskConical, CheckCircle, XCircle, Clock } from 'lucide-react'
 import { request } from '../lib/api'
+import { dateTimeOf } from '../lib/time'
 
 interface TestResult {
   id: number
@@ -182,7 +183,7 @@ export function TestResultManager({ jobId }: TestResultManagerProps) {
                 {r.standard_name ? <span>Std: {r.standard_name}</span> : null}
                 {r.method_name ? <span>Method: {r.method_name}</span> : null}
                 {r.tester ? <span>By: {r.tester.name}</span> : null}
-                {r.tested_at ? <span>{new Date(r.tested_at).toLocaleString()}</span> : null}
+                {r.tested_at ? <span>{dateTimeOf(r.tested_at)}</span> : null}
               </div>
               {r.remarks ? <p style={{ fontSize: '0.76rem', color: '#475569', marginTop: 4 }}>{r.remarks}</p> : null}
               <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>

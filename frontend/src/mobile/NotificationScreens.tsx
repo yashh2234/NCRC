@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, BellOff, BellRing, Check, Moon, Share, SquarePlus } from 'lucide-react'
 import { disablePush, enablePush, isIos, isStandalone, pushApi, usePushState, type PushConfig, type PushKind, type PushPrefs } from '../lib/pwa'
+import { TimeWheel } from '../components/TimeWheel'
 
 export interface NotificationItem {
   id: number
@@ -163,10 +164,10 @@ export function PushSettingsScreen() {
             <p className="m-muted m-small">No phone alerts in this time (India time). They still wait in the bell list.</p>
             <div className="m-two">
               <label className="m-field"><span>From</span>
-                <input type="time" value={prefs.quiet_from ?? ''} onChange={(e) => setPrefs({ ...prefs, quiet_from: e.target.value || null })} onBlur={() => void save(prefs)} />
+                <TimeWheel ariaLabel="Quiet from" value={prefs.quiet_from ?? ''} onChange={(v) => setPrefs({ ...prefs, quiet_from: v || null })} onClose={() => void save(prefs)} />
               </label>
               <label className="m-field"><span>To</span>
-                <input type="time" value={prefs.quiet_to ?? ''} onChange={(e) => setPrefs({ ...prefs, quiet_to: e.target.value || null })} onBlur={() => void save(prefs)} />
+                <TimeWheel ariaLabel="Quiet to" value={prefs.quiet_to ?? ''} onChange={(v) => setPrefs({ ...prefs, quiet_to: v || null })} onClose={() => void save(prefs)} />
               </label>
             </div>
             {prefs.quiet_from || prefs.quiet_to ? <button type="button" className="m-link" onClick={() => void save({ ...prefs, quiet_from: null, quiet_to: null })}>No quiet hours</button> : null}
