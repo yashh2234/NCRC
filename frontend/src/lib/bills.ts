@@ -277,7 +277,7 @@ export const billsApi = {
     request<{ data: Bill }>(`/bills/${id}/approval`, { method: 'POST', body: JSON.stringify(data) }),
   restore: (id: number) => request<{ data: Bill }>(`/bills/${id}/restore`, { method: 'POST' }),
   remove: (id: number) => request<{ message: string }>(`/bills/${id}`, { method: 'DELETE' }),
-  nextNumber: (company: BillCompany, date: string) => request<{ data: string }>(`/bills/next-number?${new URLSearchParams({ company, date })}`),
+  nextNumber: (company: BillCompany, date: string, kind: 'invoice' | 'credit_note' = 'invoice') => request<{ data: string }>(`/bills/next-number?${new URLSearchParams({ company, date, kind })}`),
   billedUids: () => request<{ data: string[] }>('/bills/billed-uids'),
   fromRegistration: (uid: string) => request<{ data: {
     uid_no: string; uid_date: string | null; client_name: string; client_address: string; client_gstin: string

@@ -1,4 +1,4 @@
-/** Performa invoices of NCS LLP: PI/2026/0001 by calendar year, GST always 18%, no HSN and no advance. */
+/** Performa invoices of NCS LLP: NCS/PRF/2026/0001 by calendar year (older ones PI/2026/0001), GST always 18%, no HSN and no advance. */
 import { request } from './api'
 import { emptyBill, emptyItem, type BillInput, type BillItem, type DocApproval } from './bills'
 

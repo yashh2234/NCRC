@@ -198,15 +198,47 @@ class BillController extends Controller
         return response()->json(['data' => $bill->fresh()->toApi()]);
     }
 
-    /** Next number in the company's series for the financial year of `date`: "2026-27/0001" */
+    /** Next number in the company's series for the financial year of `date`: "INV/2627/0001", or with kind=credit_note "CRN/2627/0001" */
     public function nextNumber(Request $request): JsonResponse
     {
         $request->validate([
             'company' => ['required', Rule::in(Bill::COMPANIES)],
             'date' => ['nullable', 'date'],
+            'kind' => ['nullable', 'in:invoice,credit_note'],
         ]);
+        $company = $request->query('company');
+        $date = $request->query('date');
 
-        return response()->json(['data' => $this->suggestNumber($request->query('company'), $request->query('date'))]);
+        return response()->json(['data' => $request->query('kind') === 'credit_note' ? $this->suggestCreditNote($company, $date) : $this->suggestNumber($company, $date)]);
+    }
+
+    /** "2026-27" → "2627": keeps an invoice number within GST's 16 characters */
+    private static function shortFy(string $fy): string
+    {
+        return substr($fy, 2, 2) . substr($fy, -2);
+    }
+
+    /** Highest serial at the end of the numbers starting with one of the prefixes */
+    private static function maxSerial(string $company, string $column, array $prefixes): int
+    {
+        $max = 0;
+        foreach ($prefixes as $prefix) {
+            Bill::query()->where('company', $company)->where($column, 'like', $prefix . '%')->pluck($column)
+                ->each(function ($no) use (&$max, $prefix): void {
+                    if (preg_match('#^' . preg_quote($prefix, '#') . '(\d+)\s*$#', (string) $no, $m)) {
+                        $max = max($max, (int) $m[1]);
+                    }
+                });
+        }
+
+        return $max;
+    }
+
+    private function suggestCreditNote(string $company, ?string $date): string
+    {
+        $prefix = 'CRN/' . self::shortFy(Bill::financialYear($date)) . '/';
+
+        return $prefix . str_pad((string) (self::maxSerial($company, 'credit_note_no', [$prefix]) + 1), 4, '0', STR_PAD_LEFT);
     }
 
     /** Client details from the registration with this UID, to fill a new bill */
@@ -235,16 +267,11 @@ class BillController extends Controller
     private function suggestNumber(string $company, ?string $date): string
     {
         $fy = Bill::financialYear($date);
-        $max = 0;
-        Bill::query()->where('company', $company)->where('invoice_no', 'like', $fy . '/%')
-            ->pluck('invoice_no')
-            ->each(function ($no) use (&$max): void {
-                if (preg_match('/\/(\d+)\s*$/', (string) $no, $m)) {
-                    $max = max($max, (int) $m[1]);
-                }
-            });
+        $prefix = 'INV/' . self::shortFy($fy) . '/';
+        // The year's older "2026-27/0001" numbers count in the same series
+        $max = self::maxSerial($company, 'invoice_no', [$prefix, $fy . '/']);
 
-        return $fy . '/' . str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
     }
 
     private function isoDate($value): ?string

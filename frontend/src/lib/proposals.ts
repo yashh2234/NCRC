@@ -31,15 +31,16 @@ export function feeLine(r: FeeRow): string {
   return `${d} – ${r.qty} ${r.unit?.trim() || 'Nos.'} @ ${formatFee(r.rate)}`
 }
 
-/** The next Ref. No. after the latest one, e.g. NCS/2026/10078 → NCS/2026/10079 (the year follows today) */
+/** The next Ref. No.: NCS/PRP/2026/10079, counting on from older NCS/2026/10078 numbers too (the year follows today) */
 export function nextRefNo(refs: string[]): string {
-  const year = String(new Date().getFullYear())
-  const latest = refs.map((r) => r.trim()).find((r) => /\d+$/.test(r))
-  if (!latest) return ''
-  const prefix = latest.replace(/\d+$/, '')
-  const max = Math.max(...refs.map((r) => r.trim()).filter((r) => r.startsWith(prefix) && /\d+$/.test(r)).map((r) => Number(r.slice(prefix.length)) || 0))
-  const digits = latest.length - prefix.length
-  return prefix.replace(/\b20\d\d\b/, year) + String(max + 1).padStart(digits, '0')
+  const year = new Date().getFullYear()
+  let max = 0
+  let digits = 4
+  for (const r of refs) {
+    const m = r.trim().match(/^NCS\/(?:PRP\/)?\d{4}\/(\d+)$/i)
+    if (m && Number(m[1]) >= max) { max = Number(m[1]); digits = m[1].length }
+  }
+  return `NCS/PRP/${year}/${String(max + 1).padStart(digits, '0')}`
 }
 
 export interface ProposalInput {

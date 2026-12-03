@@ -111,15 +111,16 @@ class Quotation extends Model
     {
         $prefix = self::COMPANIES[$company];
         $next = self::FIRST_SERIAL[$company];
+        // Older numbers were NCS/2026/1057, new ones NCS/QUO/2026/1058: one series
         static::query()->where('quotation_no', 'like', $prefix . '/%')->pluck('quotation_no')
             ->each(function ($no) use (&$next, $prefix): void {
-                if (preg_match('#^' . $prefix . '/\d{4}/(\d+)#', (string) $no, $m)) {
+                if (preg_match('#^' . $prefix . '/(?:QUO/)?\d{4}/(\d+)#', (string) $no, $m)) {
                     $next = max($next, (int) $m[1] + 1);
                 }
             });
         $ts = $date ? strtotime($date) : false;
 
-        return $prefix . '/' . date('Y', $ts ?: time()) . '/' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        return $prefix . '/QUO/' . date('Y', $ts ?: time()) . '/' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 
     public function toApi(): array

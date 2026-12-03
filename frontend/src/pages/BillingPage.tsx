@@ -479,7 +479,7 @@ function PrintChooser({ bill, cnOnly = false, mail = false, onClose }: { bill: B
   )
 }
 
-/** Cancel popup: asks whether to make a credit note and, if so, its number (typed by hand) */
+/** Cancel popup: asks whether to make a credit note and, if so, its number (the next CRN/… is suggested) */
 function CancelInvoice({ bill, cnOnly, onClose, onDone }: { bill: Bill; cnOnly: boolean; onClose: () => void; onDone: (bill: Bill, madeCreditNote: boolean) => void }) {
   const [reason, setReason] = useState('')
   const [makeCn, setMakeCn] = useState(true)
@@ -487,9 +487,18 @@ function CancelInvoice({ bill, cnOnly, onClose, onDone }: { bill: Bill; cnOnly: 
   const [cnDate, setCnDate] = useState(today())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const fy = (bill.invoice_no ?? '').split('/')[0] || '2026-27'
   const canCn = bill.company === 'ncs'
   const withCn = canCn && (cnOnly || makeCn)
+  const typedCn = useRef(false)
+  // Next credit note number for the date's financial year, until one is typed
+  useEffect(() => {
+    if (!withCn || typedCn.current) return
+    let cancelled = false
+    billsApi.nextNumber(bill.company, cnDate, 'credit_note')
+      .then((res) => { if (!cancelled && !typedCn.current) setCnNo(res.data) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [withCn, bill.company, cnDate])
 
   const submit = async () => {
     if (withCn && !cnNo.trim()) { setError('Enter the credit note number.'); return }
@@ -531,7 +540,7 @@ function CancelInvoice({ bill, cnOnly, onClose, onDone }: { bill: Bill; cnOnly: 
         {withCn ? (
           <div style={grid}>
             <label style={lbl}>Credit Note No. *
-              <input className="input" autoFocus value={cnNo} placeholder={`${fy}/CN-01`} onChange={(e) => setCnNo(e.target.value)} />
+              <input className="input" autoFocus value={cnNo} placeholder="CRN/2627/0001" onChange={(e) => { typedCn.current = true; setCnNo(e.target.value) }} />
             </label>
             <label style={lbl}>Dated
               <input className="input" type="date" value={cnDate} onChange={(e) => setCnDate(e.target.value)} />
@@ -752,7 +761,7 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
           {cn ? (
             <>
               <label style={lbl}>Credit Note No. *
-                <input className="input" value={cnNo} placeholder="2026-27/CN-01" onChange={(e) => { setCnNo(e.target.value); setDirty(true) }} />
+                <input className="input" value={cnNo} placeholder="CRN/2627/0001" onChange={(e) => { setCnNo(e.target.value); setDirty(true) }} />
               </label>
               <label style={lbl}>Credit Note Dated
                 <input className="input" type="date" value={cnDate} onChange={(e) => { setCnDate(e.target.value); setDirty(true) }} />
@@ -763,7 +772,7 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
           ) : (
             <>
               <label style={lbl}>Invoice No.
-                <input className="input" value={form.invoice_no} placeholder="2026-27/0001" onChange={(e) => { manualNo.current = true; set('invoice_no', e.target.value) }} />
+                <input className="input" value={form.invoice_no} placeholder="INV/2627/0001" onChange={(e) => { manualNo.current = true; set('invoice_no', e.target.value) }} />
               </label>
               {dateField('Dated', 'invoice_date')}
             </>

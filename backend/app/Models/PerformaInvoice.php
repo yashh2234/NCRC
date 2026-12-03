@@ -38,18 +38,22 @@ class PerformaInvoice extends Model
 
     protected $hidden = ['approved_content'];
 
-    /** PI/2026/0001: by calendar year, starting again at 0001 on 1 January */
+    /** NCS/PRF/2026/0001 (was PI/2026/0001): by calendar year, starting again at 0001 on 1 January */
     public static function nextNumber(?string $date = null): string
     {
         $ts = $date ? strtotime($date) : false;
-        $prefix = 'PI/'.date('Y', $ts ?: time()).'/';
+        $year = date('Y', $ts ?: time());
+        $prefix = 'NCS/PRF/'.$year.'/';
         $max = 0;
-        self::query()->where('invoice_no', 'like', $prefix.'%')->pluck('invoice_no')
-            ->each(function ($no) use (&$max, $prefix): void {
-                if (preg_match('#^'.preg_quote($prefix, '#').'(\d+)\s*$#', (string) $no, $m)) {
-                    $max = max($max, (int) $m[1]);
-                }
-            });
+        // The year's older PI/… numbers count in the same series
+        foreach ([$prefix, 'PI/'.$year.'/'] as $p) {
+            self::query()->where('invoice_no', 'like', $p.'%')->pluck('invoice_no')
+                ->each(function ($no) use (&$max, $p): void {
+                    if (preg_match('#^'.preg_quote($p, '#').'(\d+)\s*$#', (string) $no, $m)) {
+                        $max = max($max, (int) $m[1]);
+                    }
+                });
+        }
 
         return $prefix.str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
     }

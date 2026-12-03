@@ -292,7 +292,7 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
         {boxRemark('quotation')}
         <div style={grid}>
           <label style={lbl}>Quotation No.
-            <input className="input" value={form.quotation_no} placeholder={isNcs ? 'NCS/2026/1058' : 'NCRC/2026/0001'} onChange={(e) => { manualNo.current = true; patch({ quotation_no: e.target.value }) }} />
+            <input className="input" value={form.quotation_no} placeholder={isNcs ? 'NCS/QUO/2026/1058' : 'NCRC/QUO/2026/0001'} onChange={(e) => { manualNo.current = true; patch({ quotation_no: e.target.value }) }} />
           </label>
           <label style={lbl}><span>Date<Req /></span>
             <input className="input" type="date" value={form.date} onChange={(e) => patch({ date: e.target.value })} />

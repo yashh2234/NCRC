@@ -110,6 +110,7 @@ table.items .desc-sub { color: #5B6878; font-size: 8.8pt; margin-top: .8mm; whit
 .totals td { padding: 1.7mm 2.5mm; }
 .totals td.v { text-align: right; white-space: nowrap; }
 .totals tr.muted td { color: #3F4B5A; }
+.totals tr.sub td { font-weight: 700; border-top: 1.5px solid var(--brand); }
 .totals tr.grand td { padding: 1mm 0; }
 .totals .grandbox { display: flex; justify-content: space-between; background: var(--brand); color: #fff; font-weight: 700;
                     font-size: 12pt; padding: 3mm 2.5mm; border-radius: 2mm; }
@@ -241,9 +242,11 @@ function billHtml(b: BillInput, cn?: CreditNote, performa = false): string {
   const line = (label: string, value: number) => `<tr class="muted"><td>${label}</td><td class="v">${money2(value)}</td></tr>`
   const totals: string[] = [`<tr><td>Sub Total</td><td class="v">${money2(t.subtotal)}</td></tr>`]
   if (isNcs) totals.push(line('CGST @ 9%', t.cgst), line('SGST @ 9%', t.sgst), line('IGST @ 18%', t.igst))
+  // LLP tax and performa invoices: the amount with GST, then the transport (as on the quotation)
+  if (isNcs && !cn) totals.push(`<tr class="sub"><td>Total incl. GST</td><td class="v">${money2(t.subtotal + t.cgst + t.sgst + t.igst)}</td></tr>`)
   totals.push(line('Transportation &amp; Other Exp.', t.transport))
   if (roundOff) totals.push(`<tr class="muted"><td>Round Off</td><td class="v">${roundOff > 0 ? '' : '−'}${money2(Math.abs(roundOff))}</td></tr>`)
-  totals.push(`<tr class="grand"><td colspan="2"><div class="grandbox"><span>${performa ? 'Total Amount' : cn ? 'Total Credit' : 'Invoice Total'}</span><span>₹ ${money2(grand)}</span></div></td></tr>`)
+  totals.push(`<tr class="grand"><td colspan="2"><div class="grandbox"><span>${cn ? 'Total Credit' : isNcs ? 'Grand Total' : performa ? 'Total Amount' : 'Invoice Total'}</span><span>₹ ${money2(grand)}</span></div></td></tr>`)
   if (performa) totals.push(`<tr class="net"><td>Net Due Amount</td><td class="v">₹ ${money2(grand)}</td></tr>`)
   else if (!cn) {
     totals.push(`<tr class="after"><td>Advance Received</td><td class="v">− ${money2(advance)}</td></tr>`,

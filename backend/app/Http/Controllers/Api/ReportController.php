@@ -15,6 +15,7 @@ use App\Services\WorkflowBridge;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ReportController extends Controller
 {
@@ -629,8 +630,19 @@ class ReportController extends Controller
         ]);
 
         $plain = fn ($v) => trim(str_replace("\r\n", "\n", (string) $v));
+        // Empty boxes arrive as null (Laravel turns "" into null); most legacy result columns are NOT NULL, so those get ''
+        $table = (new $detailModel)->getTable();
+        $notNull = collect(Schema::getColumns($table))->reject(fn ($c) => $c['nullable'])->pluck('name')->flip();
         $changed = false;
         foreach ($validated['details'] as $index => $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            foreach ($item as $key => $value) {
+                if ($value === null && $notNull->has($key)) {
+                    $item[$key] = '';
+                }
+            }
             $pk = $config['pk'];
             $detail = $details->get($index);
             if ($detail) {
@@ -745,7 +757,8 @@ class ReportController extends Controller
         $validated = $request->validate([
             'reference_no' => ['nullable', 'string', 'max:255'],
             'work_order_no' => ['nullable', 'string', 'max:255'],
-            'source_location' => ['nullable', 'string', 'max:255'],
+            // A text column; long names of work are allowed, as when creating
+            'source_location' => ['nullable', 'string', 'max:5000'],
             'customer_details' => ['nullable', 'string'],
             'material_details' => ['nullable', 'string'],
             'environment_condition' => ['nullable', 'string'],

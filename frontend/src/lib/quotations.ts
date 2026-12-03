@@ -1,5 +1,5 @@
 /**
- * Quotations of NCS LLP (NCS/2026/1058 …, GST always 18%) and NCRC Pvt Ltd (NCRC/2026/0001 …, no GST).
+ * Quotations of NCS LLP (NCS/QUO/2026/1058 …, GST always 18%) and NCRC Pvt Ltd (NCRC/QUO/2026/0001 …, no GST).
  * The server recomputes the totals on save; calcQuotation() mirrors it for the live form and the print.
  * Transport is added after GST, as on the invoices, unless "GST on transport" is chosen: then before it.
  */
@@ -188,7 +188,7 @@ export function calcQuotation(q: Pick<QuotationInput, 'items' | 'discount' | 'gs
   const gst = q.gst_mode === 'add' ? r2(taxable * 0.18) : 0
   const total = r2(afterDiscount + gst + transport)
   const grand = Math.round(total)
-  const grandLabel = q.gst_mode === 'add' ? 'Total Cost incl. GST' : q.gst_mode === 'extra' ? 'Total (excl. GST)' : 'Total Amount'
+  const grandLabel = 'Grand Total'
   const words = amountWords(grand) + (q.gst_mode === 'extra' ? ' + GST as applicable' : '')
   return { subtotal, discount, afterDiscount, transport, transportFirst, taxable, gst, roundOff: r2(grand - total), grand, grandLabel, words }
 }
@@ -201,6 +201,8 @@ export function quotationLines(q: Pick<QuotationInput, 'items' | 'discount' | 'g
   if (t.discount) lines.push(['Discount', `− ${money(t.discount)}`, false], ['Total after Discount', money(t.afterDiscount), true])
   if (t.transport && t.transportFirst) lines.push(transport, ['Total before GST', money(t.taxable), true])
   if (q.gst_mode === 'add') lines.push(['GST @ 18%', money(t.gst), false])
+  // Transport after GST: the amount with GST first, then the transport
+  if (q.gst_mode === 'add' && t.transport && !t.transportFirst) lines.push(['Total incl. GST', money(r2(t.afterDiscount + t.gst)), true])
   if (q.gst_mode === 'extra') lines.push(['GST', 'Extra, as applicable', false])
   if (t.transport && !t.transportFirst) lines.push(transport)
   if (t.roundOff) lines.push(['Round Off', `${t.roundOff > 0 ? '' : '− '}${money(Math.abs(t.roundOff))}`, false])

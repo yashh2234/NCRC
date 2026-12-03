@@ -105,8 +105,9 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
       const text = wasApproved && now.report.status !== 'Complete' ? 'Report saved · it needs approval again (now under Lab Reports)' : 'Report saved'
       setMessage(text)
       return text
-    } catch {
-      setError('Failed to save changes')
+    } catch (e) {
+      // Say why (e.g. which field the server refused), not only that it failed
+      setError(`Failed to save changes${e instanceof Error && e.message ? `: ${e.message}` : ''}`)
       return false
     }
   }

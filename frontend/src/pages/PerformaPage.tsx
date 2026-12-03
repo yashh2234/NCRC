@@ -358,7 +358,7 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
       <div style={card}>
         <div style={grid}>
           <label style={lbl}>Performa Invoice No.
-            <input className="input" value={form.invoice_no} placeholder="PI/2026/0001" onChange={(e) => { manualNo.current = true; set('invoice_no', e.target.value) }} />
+            <input className="input" value={form.invoice_no} placeholder="NCS/PRF/2026/0001" onChange={(e) => { manualNo.current = true; set('invoice_no', e.target.value) }} />
           </label>
           <label style={lbl}><span>Dated<Req /></span><input className="input" type="date" value={form.invoice_date} onChange={(e) => set('invoice_date', e.target.value)} /></label>
           {textField(co.orderLabel, 'work_order_no')}
