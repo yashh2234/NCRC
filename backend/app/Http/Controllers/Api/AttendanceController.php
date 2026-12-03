@@ -68,6 +68,9 @@ class AttendanceController extends Controller
             'missed_out' => ['nullable', 'date_format:H:i'],
         ]);
         $user = $request->user();
+        // Work from home approved for today: the day stays WFH (not present), so no check in
+        abort_if($values['action'] === 'in' && WfhRequest::query()->where('user_id', $user->id)->where('date', WorkCalendar::today())->where('status', 'approved')->exists(), 422,
+            'Work from home is approved for you today, so you do not check in. The day counts as WFH, not present.');
         // Job role Staff: location only, no photo, note or site visit; checking in only at the office
         if ($user->isAttendanceStaff()) {
             unset($values['note'], $values['selfie'], $values['mode']);
