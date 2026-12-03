@@ -98,7 +98,8 @@ class MobileController extends Controller
         return response()->json([
             'data' => $items,
             'counts' => collect($items)->countBy('kind'),
-            'unread_notifications' => Notification::query()->where('user_id', $user->id)->whereNull('read_at')->count(),
+            'unread_notifications' => Notification::query()->where('user_id', $user->id)->whereNull('read_at')->latest('id')->limit(1000)->get()
+                ->reject(fn (Notification $n) => \App\Services\NotificationSort::isSpam($n, $user))->count(),
         ]);
     }
 

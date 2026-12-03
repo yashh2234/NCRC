@@ -957,3 +957,7 @@ body:has(:is(.ui-modal-overlay, .modal-overlay, .history-overlay, .m-sheet-backd
 /* Number tiles: no fade at the edge; one standard width (long labels still grow) */
 .m-app .m-module :is(.metric-grid, .inq-metric-grid, .metric-strip)[style] { -webkit-mask-image: none !important; mask-image: none !important; }
 .m-app .m-module :is(.metric-grid, .inq-metric-grid, .metric-strip)[style] > * { min-width: 132px !important; }
+
+/* Notifications: Spam / Not spam under each one */
+.m-list li:has(.m-notif__spam) .m-notif { padding-bottom: 34px; }
+.m-notif__spam { position: absolute; right: 12px; bottom: 8px; min-height: 26px; padding: 0 10px; border: 1px solid var(--m-line); border-radius: 999px; background: var(--m-card); font: inherit; font-size: 0.74rem; font-weight: 600; color: var(--m-muted, #64748b); cursor: pointer; }

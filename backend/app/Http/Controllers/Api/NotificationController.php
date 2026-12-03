@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
+use App\Services\NotificationSort;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -11,30 +12,44 @@ class NotificationController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $notifications = Notification::query()
-            ->where('user_id', $request->user()->id)
+        $user = $request->user();
+        $rows = Notification::query()
+            ->where('user_id', $user->id)
             ->orderByDesc('created_at')
-            ->limit(50)
-            ->get()
-            ->map(fn (Notification $n): array => [
-                'id' => $n->id,
-                'type' => $n->type,
-                'title' => $n->title,
-                'message' => $n->message,
-                'data' => $n->data,
-                'read' => $n->read_at !== null,
-                'created_at' => optional($n->created_at)->format('d M Y H:i'),
-                'time_ago' => $n->created_at?->diffForHumans(),
-            ]);
+            ->orderByDesc('id')
+            ->limit(150)
+            ->get();
+        $notifications = $rows->map(fn (Notification $n): array => [
+            'id' => $n->id,
+            'type' => $n->type,
+            'title' => $n->title,
+            'message' => $n->message,
+            'data' => $n->data,
+            'read' => $n->read_at !== null,
+            'created_at' => optional($n->created_at)->format('d M Y H:i'),
+            'time_ago' => $n->created_at?->diffForHumans(),
+            // The bell's tab, and whether its sender / kind can be marked as spam
+            'category' => NotificationSort::category($n, $user),
+            'can_mark' => NotificationSort::key($n) !== null,
+        ]);
 
-        return response()->json(['data' => $notifications]);
+        return response()->json([
+            'data' => $notifications,
+            'unread_by_category' => $notifications->where('read', false)->countBy('category'),
+        ]);
     }
 
+    /** Unread, without spam (it does not ring the bell) */
     public function unreadCount(Request $request): JsonResponse
     {
+        $user = $request->user();
         $count = Notification::query()
-            ->where('user_id', $request->user()->id)
+            ->where('user_id', $user->id)
             ->unread()
+            ->latest('id')
+            ->limit(1000)
+            ->get()
+            ->reject(fn (Notification $n) => NotificationSort::isSpam($n, $user))
             ->count();
 
         return response()->json(['count' => $count]);
@@ -49,15 +64,41 @@ class NotificationController extends Controller
         return response()->json(['message' => 'Marked as read']);
     }
 
+    /** All read, or only one tab of the bell (category) */
     public function markAllRead(Request $request): JsonResponse
     {
-        Notification::query()
-            ->where('user_id', $request->user()->id)
+        $user = $request->user();
+        $category = $request->input('category');
+        $query = Notification::query()
+            ->where('user_id', $user->id)
             ->when($request->input('type'), fn ($q, $type) => $q->where('type', (string) $type))
-            ->unread()
-            ->update(['read_at' => now()]);
+            ->unread();
+        if (in_array($category, NotificationSort::CATEGORIES, true)) {
+            $ids = $query->get()->filter(fn (Notification $n) => NotificationSort::category($n, $user) === $category)->pluck('id');
+            Notification::query()->whereIn('id', $ids)->update(['read_at' => now()]);
+        } else {
+            $query->update(['read_at' => now()]);
+        }
 
         return response()->json(['message' => 'All marked as read']);
+    }
+
+    /** Sends this sender / kind to Spam from now on (it is also marked read), or brings it back */
+    public function spam(Request $request, Notification $notification): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($notification->user_id === $user->id, 403);
+        $spam = $request->boolean('spam');
+        $key = NotificationSort::mark($notification, $user, $spam);
+        if ($spam) {
+            // Everything unread from the same sender / kind is read now
+            Notification::query()->where('user_id', $user->id)->unread()->latest('id')->limit(1000)->get()
+                ->filter(fn (Notification $n) => NotificationSort::key($n) === $key)
+                ->each(fn (Notification $n) => $n->update(['read_at' => now()]));
+        }
+        $what = str_starts_with($key, 'mail:') ? 'Mail from '.substr($key, 5) : 'These notifications';
+
+        return response()->json(['message' => $spam ? "{$what} will go to Spam." : "{$what} will no longer go to Spam."]);
     }
 
     public static function create(

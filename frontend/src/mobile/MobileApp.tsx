@@ -171,7 +171,8 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
           <main className={`m-content${activeModule.startsWith('m_') ? '' : ' m-content--module'}`}>
             {activeModule === 'm_notifications' ? (
               <NotificationsScreen items={notifications} unread={unread} onTap={tapNotification} onSettings={() => setActiveModule('m_push')}
-                onMarkAll={() => void api.markAllNotificationsRead().then(loadNotifs)} />
+                onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(loadNotifs)}
+                onSpam={(n, spam) => void api.markNotificationSpam(n.id, spam).then(loadNotifs).catch((e: Error) => window.alert(e.message))} />
             ) : activeModule === 'm_push' ? (
               <PushSettingsScreen />
             ) : activeModule === 'm_tabs' ? (
@@ -199,7 +200,8 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
           <main className={`m-content${tabChoices.some((c) => c.key === tab) && !BUILTIN_TABS.some((b) => b.key === tab) ? ' m-content--tabmodule' : ''}`}>
             {tab === 'alerts' ? (
               <NotificationsScreen items={notifications} unread={unread} onTap={tapNotification} onSettings={() => setActiveModule('m_push')}
-                onMarkAll={() => void api.markAllNotificationsRead().then(loadNotifs)} />
+                onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(loadNotifs)}
+                onSpam={(n, spam) => void api.markNotificationSpam(n.id, spam).then(loadNotifs).catch((e: Error) => window.alert(e.message))} />
             ) : tab === 'mail' && canMail ? (
               <MailPage onBack={() => setTab('home')} />
             ) : tab !== 'home' && tab !== 'more' && !BUILTIN_TABS.some((b) => b.key === tab) && allModules.some((m) => m.key === tab) ? (
@@ -340,6 +342,7 @@ function HomeTab({ onCountApprovals, allModules, canMail, onOpen, onTab, onPunch
   const [push, setPush] = usePushState()
   const [pushKey, setPushKey] = useState<string | null>(null)
   const [pushError, setPushError] = useState('')
+  const [blockedHidden, setBlockedHidden] = useState(() => sessionStorage.getItem('hide_push_blocked') === '1')
 
   useEffect(() => {
     approvalsApi.list().then((r) => onCountApprovals(r.data.length)).catch(() => undefined)
@@ -378,6 +381,14 @@ function HomeTab({ onCountApprovals, allModules, canMail, onOpen, onTab, onPunch
           <div><strong>Get alerts on this phone</strong><span className="m-muted m-small">Approvals, new jobs and mail, even when the app is closed.</span>
             {pushError ? <span className="m-error m-small">{pushError}</span> : null}</div>
           <button type="button" className="m-btn m-btn--primary m-btn--sm" onClick={() => { setPushError(''); enablePush(pushKey).then(setPush).catch((e: Error) => setPushError(e.message)) }}>Turn on</button>
+        </section>
+      ) : null}
+
+      {pushKey && push === 'blocked' && !blockedHidden ? (
+        <section className="m-card m-banner">
+          <BellRing size={22} />
+          <div><strong>Alerts are blocked on this phone</strong><span className="m-muted m-small">Open the browser's site settings (the lock icon, or ⋮ → Site settings) → Notifications → Allow, then reopen the app.</span></div>
+          <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={() => { sessionStorage.setItem('hide_push_blocked', '1'); setBlockedHidden(true) }}>Hide</button>
         </section>
       ) : null}
 

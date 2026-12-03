@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bell, BellOff, BellRing, Check, Moon, Share, SquarePlus } from 'lucide-react'
 import { disablePush, enablePush, isIos, isStandalone, pushApi, usePushState, type PushConfig, type PushKind, type PushPrefs } from '../lib/pwa'
 import { TimeWheel } from '../components/TimeWheel'
+import { inTab, unreadByTab, visibleTabs, type NotifCategory, type NotifTab } from '../lib/notifTabs'
 
 export interface NotificationItem {
   id: number
@@ -12,31 +13,52 @@ export interface NotificationItem {
   read: boolean
   created_at: string | null
   time_ago: string | null
+  category?: NotifCategory
+  can_mark?: boolean
 }
 
-export function NotificationsScreen({ items, unread, onTap, onMarkAll, onSettings }: {
+export function NotificationsScreen({ items, onTap, onMarkAll, onSettings, onSpam }: {
   items: NotificationItem[]
   unread: number
   onTap: (n: NotificationItem) => void
-  onMarkAll: () => void
+  /** All read, or only one tab */
+  onMarkAll: (category?: NotifCategory) => void
   onSettings: () => void
+  /** Its sender / kind goes to Spam, or comes back */
+  onSpam: (n: NotificationItem, spam: boolean) => void
 }) {
+  const [tab, setTab] = useState<NotifTab>('all')
+  const counts = unreadByTab(items)
+  const shown = inTab(items, tab)
   return (
     <div className="m-page">
       <div className="m-toolbar">
-        {unread > 0 ? <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={onMarkAll}><Check size={15} /> Mark all read</button> : <span />}
+        {counts[tab] > 0 ? <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={() => onMarkAll(tab === 'all' ? undefined : tab)}><Check size={15} /> Mark {tab === 'all' ? 'all' : 'these'} read</button> : <span />}
         <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={onSettings}><BellRing size={15} /> Phone alerts</button>
       </div>
-      {items.length === 0 ? (
-        <div className="m-empty"><Bell size={40} /><strong>You&apos;re all caught up</strong></div>
+      <div className="m-chips" role="tablist" style={{ marginBottom: 10 }}>
+        {visibleTabs(items).map((t) => (
+          <button type="button" key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>
+            {t.label}{counts[t.key] ? ` · ${counts[t.key]}` : ''}
+          </button>
+        ))}
+      </div>
+      {tab === 'spam' ? <p className="m-muted m-small" style={{ margin: '0 0 8px' }}>Promotional mail and what you mark as spam. It does not ring the phone.</p> : null}
+      {shown.length === 0 ? (
+        <div className="m-empty"><Bell size={40} /><strong>{tab === 'spam' ? 'No spam' : tab === 'approvals' ? 'Nothing waiting for your approval' : "You're all caught up"}</strong></div>
       ) : (
         <ul className="m-list">
-          {items.map((n) => (
-            <li key={n.id}>
+          {shown.map((n) => (
+            <li key={n.id} style={{ position: 'relative' }}>
               <button type="button" className={`m-card m-notif${n.read ? '' : ' unread'}`} onClick={() => onTap(n)}>
                 <span className="m-notif__row"><strong>{n.title}</strong><span className="m-muted m-small">{n.time_ago}</span></span>
                 {n.message ? <span className="m-notif__msg">{n.message}</span> : null}
               </button>
+              {n.can_mark ? (
+                <button type="button" className="m-notif__spam" onClick={() => onSpam(n, n.category !== 'spam')}>
+                  {n.category === 'spam' ? 'Not spam' : 'Spam'}
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

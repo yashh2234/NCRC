@@ -160,7 +160,7 @@ class PushSender
         foreach ($items as $n) {
             $user = $users->get($n->user_id);
             $subs = $subscriptions->get($n->user_id);
-            if (! $user || ! $subs || ! $this->wanted($user, (string) $n->type)) {
+            if (! $user || ! $subs || ! $this->wanted($user, (string) $n->type) || NotificationSort::isSpam($n, $user)) {
                 continue;
             }
             $payload = json_encode([

@@ -1,5 +1,6 @@
 import type { Tender, TenderInput } from './tenders'
 import { openReportPrint } from './reportPrint'
+import type { NotifCategory } from './notifTabs'
 import type { Inquiry, InquiryCallInput, InquiryInput } from './inquiries'
 import type {
   AuditLogEntry,
@@ -289,7 +290,7 @@ export const api = {
     return request('/auth/change-password', { method: 'POST', body: JSON.stringify(data) })
   },
 
-  notifications(): Promise<{ data: Array<{ id: number; type: string; title: string; message: string | null; data: Record<string, unknown> | null; read: boolean; created_at: string | null; time_ago: string | null }> }> {
+  notifications(): Promise<{ data: Array<{ id: number; type: string; title: string; message: string | null; data: Record<string, unknown> | null; read: boolean; created_at: string | null; time_ago: string | null; category?: NotifCategory; can_mark?: boolean }> }> {
     return request('/notifications')
   },
 
@@ -301,9 +302,14 @@ export const api = {
     return request(`/notifications/${id}/read`, { method: 'POST' })
   },
 
-  /** Only those of one type, when given */
-  markAllNotificationsRead(type?: string): Promise<{ message: string }> {
-    return request('/notifications/read-all', { method: 'POST', body: JSON.stringify(type ? { type } : {}) })
+  /** Only those of one type, or of one tab of the bell, when given */
+  markAllNotificationsRead(type?: string, category?: NotifCategory): Promise<{ message: string }> {
+    return request('/notifications/read-all', { method: 'POST', body: JSON.stringify({ ...(type ? { type } : {}), ...(category ? { category } : {}) }) })
+  },
+
+  /** Its sender (mail) or kind goes to Spam from now on, or comes back */
+  markNotificationSpam(id: number, spam: boolean): Promise<{ message: string }> {
+    return request(`/notifications/${id}/spam`, { method: 'POST', body: JSON.stringify({ spam }) })
   },
 
   trackPing(usage: { state: 'active' | 'idle'; seconds: number; module: string }): Promise<{ ok: boolean }> {

@@ -7,7 +7,9 @@ import { useUsageClock } from '../lib/useTracking'
 import { PunchButton } from './PunchButton'
 import { InstallButton } from './InstallButton'
 import type { ModuleKey } from '../lib/types'
-import { moduleForNotification } from '../lib/pwa'
+import { clearDeepLink, enablePush, moduleForNotification, onServiceWorkerMessage, pushApi, readDeepLink, usePushState } from '../lib/pwa'
+import { inTab, unreadByTab, visibleTabs, type NotifCategory, type NotifTab } from '../lib/notifTabs'
+import { showSaved } from '../lib/toast'
 import { getRoleConfig, isStaffUser } from '../lib/roleConfig'
 import { mailApi } from '../lib/mail'
 import { iconMap } from './navIcons'
@@ -50,6 +52,8 @@ interface NotificationItem {
   read: boolean
   created_at: string | null
   time_ago: string | null
+  category?: NotifCategory
+  can_mark?: boolean
 }
 
 /** The Namotech document drive (its own logins) */
@@ -75,6 +79,9 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unread, setUnread] = useState(0)
   const [showNotifs, setShowNotifs] = useState(false)
+  const [notifTab, setNotifTab] = useState<NotifTab>('all')
+  const notifCounts = unreadByTab(notifications)
+  const shownNotifs = inTab(notifications, notifTab)
   const [drawerOpen, setDrawerOpen] = useState<boolean>(() => {
     if (isCompactViewport()) return false
     const saved = localStorage.getItem('sidebar_drawer_open')
@@ -181,6 +188,50 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
     }
   }, [canMail, loadMailUnread])
 
+  const openNotif = (n: NotificationItem) => {
+    if (!n.read) void handleMarkRead(n.id); if (n.type === 'task' && Number(n.data?.task_id)) sessionStorage.setItem('open_task', String(n.data?.task_id)); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries', task: 'tasks', salary: 'salary', salary_ctc: 'salary_ctc' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) }
+  }
+
+  // Desktop alerts: the same push as the phone, in Chrome / Edge on the computer
+  const [desktopPush, setDesktopPush] = usePushState()
+  const [pushReady, setPushReady] = useState(false)
+  const [askHidden, setAskHidden] = useState(() => Number(localStorage.getItem('desktop_alerts_ask_after') || 0) > Date.now())
+  const hideAsk = (days: number) => { localStorage.setItem('desktop_alerts_ask_after', String(Date.now() + days * 86400000)); setAskHidden(true) }
+  useEffect(() => { pushApi.config().then((c) => setPushReady(Boolean(c.public_key))).catch(() => undefined) }, [])
+  const turnOnDesktop = async () => {
+    try {
+      const config = await pushApi.config()
+      if (!config.public_key) { window.alert('Desktop alerts are not set up on the server yet.'); return }
+      const state = await enablePush(config.public_key)
+      setDesktopPush(state)
+      if (state === 'on') showSaved('Desktop alerts on')
+      else if (state === 'blocked') window.alert("The browser blocked notifications. Allow them for this site (lock icon in the address bar), then try again.")
+    } catch (e) { window.alert(e instanceof Error ? e.message : 'Could not turn on desktop alerts') }
+  }
+
+  // A desktop alert clicked: open its page (the app was open, or it was opened by the click)
+  useEffect(() => {
+    const open = (href: string) => {
+      const link = readDeepLink(href)
+      if (!link.notificationId && !link.type) return
+      if (link.notificationId) void api.markNotificationRead(link.notificationId).then(loadNotifs).catch(() => undefined)
+      const target = link.tab ?? (link.type ? moduleForNotification(link.type, Boolean(user?.is_admin)) : null)
+      if (target) navigate(target as ModuleKey)
+      clearDeepLink()
+    }
+    open(window.location.href)
+    return onServiceWorkerMessage((msg) => { if (msg.type === 'open-url' && msg.url) open(msg.url) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const handleSpam = async (n: NotificationItem, spam: boolean) => {
+    try {
+      const res = await api.markNotificationSpam(n.id, spam)
+      showSaved(res.message)
+      await loadNotifs()
+    } catch (e) { window.alert(e instanceof Error ? e.message : 'Could not change it') }
+  }
+
   const handleMarkRead = async (id: number) => {
     try {
       await api.markNotificationRead(id)
@@ -196,7 +247,7 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
 
   const handleMarkAllRead = async () => {
     try {
-      await api.markAllNotificationsRead()
+      await api.markAllNotificationsRead(undefined, notifTab === 'all' ? undefined : notifTab)
       await loadNotifs()
     } catch { }
   }
@@ -436,22 +487,35 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
                 <div className="notif-panel">
                   <div className="notif-panel__head">
                     <strong>Notifications</strong>
-                    {unread > 0 ? <button className="btn btn-outline btn-xs" onClick={() => void handleMarkAllRead()} type="button"><Check size={13} /> Mark all read</button> : null}
+                    <span style={{ flex: 1 }} />
+                    {desktopPush === 'off' ? <button className="btn btn-outline btn-xs" type="button" onClick={() => void turnOnDesktop()} title="Windows pop-ups for new notifications, also when this tab is in the background">Desktop alerts</button> : null}
+                    {desktopPush === 'blocked' ? <span className="notif-head-note" title="Allow notifications for this site in the browser's address bar (the lock icon), then reload">Desktop alerts blocked</span> : null}
+                    {notifCounts[notifTab] > 0 ? <button className="btn btn-outline btn-xs" onClick={() => void handleMarkAllRead()} type="button"><Check size={13} /> Mark {notifTab === 'all' ? 'all' : 'these'} read</button> : null}
                   </div>
-                  {notifications.length === 0 ? (
-                    <p className="notif-empty">You&apos;re all caught up</p>
+                  <div className="notif-tabs" role="tablist">
+                    {visibleTabs(notifications).map((t) => (
+                      <button key={t.key} type="button" role="tab" aria-selected={notifTab === t.key} className={notifTab === t.key ? 'active' : ''} onClick={() => setNotifTab(t.key)}>
+                        {t.label}{notifCounts[t.key] ? <span className="notif-tabs__n">{notifCounts[t.key]}</span> : null}
+                      </button>
+                    ))}
+                  </div>
+                  {notifTab === 'spam' ? <p className="notif-hint">Promotional mail and what you mark as spam. It does not ring the bell or the phone.</p> : null}
+                  {shownNotifs.length === 0 ? (
+                    <p className="notif-empty">{notifTab === 'spam' ? 'No spam' : notifTab === 'approvals' ? 'Nothing waiting for your approval' : "You're all caught up"}</p>
                   ) : (
-                    notifications.map((n) => (
-                      <div
-                        key={n.id}
-                        className={`notif-item${n.read ? '' : ' unread'}`}
-                        onClick={() => { if (!n.read) void handleMarkRead(n.id); if (n.type === 'task' && Number(n.data?.task_id)) sessionStorage.setItem('open_task', String(n.data?.task_id)); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries', task: 'tasks', salary: 'salary', salary_ctc: 'salary_ctc' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) } }}
-                      >
+                    shownNotifs.map((n) => (
+                      <div key={n.id} className={`notif-item${n.read ? '' : ' unread'}${n.category === 'approvals' && !n.read ? ' notif-item--waiting' : ''}`} onClick={() => openNotif(n)}>
                         <div className="notif-item__row">
                           <strong>{n.title}</strong>
                           <span>{n.time_ago}</span>
                         </div>
                         {n.message ? <p>{n.message}</p> : null}
+                        {n.can_mark ? (
+                          <button type="button" className="notif-item__spam" onClick={(e) => { e.stopPropagation(); void handleSpam(n, n.category !== 'spam') }}
+                            title={n.category === 'spam' ? 'Show these in the bell again' : n.type === 'new_mail' ? 'Send mail from this sender to Spam' : 'Send this kind of notification to Spam'}>
+                            {n.category === 'spam' ? 'Not spam' : 'Spam'}
+                          </button>
+                        ) : null}
                       </div>
                     ))
                   )}
@@ -475,6 +539,30 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
 
         <div className="workspace-body">
           {error ? <div className="error-banner">{error}</div> : null}
+
+          {/* Opening the site: ask once for desktop alerts (the browser's own prompt needs a click) */}
+          {pushReady && !askHidden && desktopPush === 'off' ? (
+            <div className="alerts-ask" role="region" aria-label="Desktop alerts">
+              <Bell size={20} />
+              <div>
+                <strong>Turn on desktop alerts?</strong>
+                <span>A Windows pop-up for approvals, tasks and mail, even when this tab is in the background.</span>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => void turnOnDesktop()}>Allow</button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => hideAsk(7)}>Not now</button>
+            </div>
+          ) : null}
+          {pushReady && !askHidden && desktopPush === 'blocked' ? (
+            <div className="alerts-ask alerts-ask--blocked" role="region" aria-label="Desktop alerts">
+              <Bell size={20} />
+              <div>
+                <strong>Desktop alerts are blocked in this browser</strong>
+                <span>Click the lock icon left of the web address → Notifications → Allow, then reload this page.</span>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => window.location.reload()}>Reload</button>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => hideAsk(30)}>Hide</button>
+            </div>
+          ) : null}
 
           {children}
         </div>

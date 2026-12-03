@@ -167,12 +167,12 @@ class MailInboxWatcher
             ? [[
                 'title' => "{$messages->count()} new mails in {$account->email}",
                 'message' => 'Latest: '.$this->describe($messages->last()),
-                'data' => ['mail' => true, 'count' => $messages->count()],
+                'data' => ['mail' => true, 'count' => $messages->count(), 'promo' => $messages->every(fn (Message $m) => $this->promotional($m))],
             ]]
             : $messages->map(fn (Message $m) => [
                 'title' => 'New mail from '.$this->sender($m).(MailAccount::query()->count() > 1 ? " ({$account->email})" : ''),
                 'message' => self::decodeHeader((string) $m->getSubject()) ?: '(no subject)',
-                'data' => ['mail' => true, 'uid' => (int) $m->getUid()],
+                'data' => ['mail' => true, 'uid' => (int) $m->getUid(), 'from' => $this->fromEmail($m), 'promo' => $this->promotional($m)],
             ])->all();
 
         $now = now();
@@ -198,6 +198,30 @@ class MailInboxWatcher
         $from = $m->getFrom()->first();
 
         return $from instanceof Address ? (self::decodeHeader($from->personal) ?: $from->mail) : 'unknown sender';
+    }
+
+    private function fromEmail(Message $m): ?string
+    {
+        $from = $m->getFrom()->first();
+
+        return $from instanceof Address && $from->mail ? mb_strtolower((string) $from->mail) : null;
+    }
+
+    /** Newsletters, offers and other bulk mail: their notification goes to the bell's Spam tab */
+    private function promotional(Message $m): bool
+    {
+        try {
+            $header = $m->getHeader();
+            $headers = [];
+            foreach (['list-unsubscribe' => 'list_unsubscribe', 'list-id' => 'list_id', 'precedence' => 'precedence'] as $key => $name) {
+                $value = $header?->get($name);
+                $headers[$key] = $value === null ? null : trim((string) $value);
+            }
+
+            return NotificationSort::looksPromotional($this->fromEmail($m), $headers);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private function describe(Message $m): string

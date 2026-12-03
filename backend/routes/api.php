@@ -170,6 +170,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+    Route::post('/notifications/{notification}/spam', [NotificationController::class, 'spam']);
 
     // Phone app: notifications on the device, and what waits for approval
     Route::get('push/config', [PushController::class, 'config']);
