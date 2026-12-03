@@ -276,7 +276,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
                     {b.approval !== 'approved' ? (
                       <>
                         <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing({ bill: b, cn: false }) : setPreviewing({ bill: b, cn: false }))}><Eye size={16} /></button>
-                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => void approve(b, false)} style={{ color: '#15803d' }}><Check size={16} /></button> : null}
+                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => void approve(b, false)}><Check size={16} /></button> : null}
                       </>
                     ) : null}
                     {b.approval === 'approved' || (b.cancelled && b.credit_note_no) ? (
@@ -416,7 +416,7 @@ function CreditNoteTable({ rows, loading, empty, onPrint, onMail, onPreview, onA
                 {b.credit_note_no && b.cn_approval !== 'approved' ? (
                   <>
                     <button className="icon-button" type="button" title={onApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => onPreview(b)}><Eye size={16} /></button>
-                    {onApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => onApprove(b)} style={{ color: '#15803d' }}><Check size={16} /></button> : null}
+                    {onApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => onApprove(b)}><Check size={16} /></button> : null}
                   </>
                 ) : null}
                 {canPrintAny(b) ? (

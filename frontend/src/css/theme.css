@@ -488,6 +488,10 @@ td .icon-button:disabled, td .icon-btn:disabled { opacity: .4; cursor: not-allow
   &:has(:is(.lucide-trash-2, .lucide-trash2)), &:has(:is(.lucide-trash-2, .lucide-trash2)):hover { color: #dc2626; background: #fef2f2; border-color: #fecaca; }
   &:has(:is(.lucide-ban, .lucide-rotate-ccw)), &:has(:is(.lucide-ban, .lucide-rotate-ccw)):hover { color: #a16207; background: #fefce8; border-color: #fde047; }
   &:has(:is(.lucide-clipboard-check, .lucide-circle-check, .lucide-check-circle-2)), &:has(:is(.lucide-clipboard-check, .lucide-circle-check, .lucide-check-circle-2)):hover { color: #15803d; background: #f0fdf4; border-color: #bbf7d0; }
+  /* Preview of a not-approved document (where Print would be) */
+  &:has(.lucide-eye), &:has(.lucide-eye):hover { color: #0369a1; background: #f0f9ff; border-color: #bae6fd; }
+  /* One-click approve: solid, so it does not look like History */
+  &:has(.lucide-check), &:has(.lucide-check):hover:not(:disabled) { color: #fff; background: #16a34a; border-color: #16a34a; }
   /* History (timeline) */
   &:has(.lucide-history), &:has(.lucide-history):hover { color: #15803d; background: #f0fdf4; border-color: #bbf7d0; }
   /* AI summary / analyse */

@@ -160,7 +160,7 @@ export function PerformaPage() {
                     {p.approval !== 'approved' ? (
                       <>
                         <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing(p) : setPreviewing(p))}><Eye size={16} /></button>
-                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === p.id} onClick={() => void approve(p)} style={{ color: '#15803d' }}><Check size={16} /></button> : null}
+                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === p.id} onClick={() => void approve(p)}><Check size={16} /></button> : null}
                       </>
                     ) : (
                       <>
