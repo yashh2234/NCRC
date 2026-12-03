@@ -209,8 +209,8 @@ export default function QuotationsPage() {
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {r.approval !== 'approved' ? (
                       <>
-                        <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing(r) : setPreviewing(r))}><Eye size={16} /></button>
                         {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === r.id} onClick={() => void approve(r)}><Check size={16} /></button> : null}
+                        <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing(r) : setPreviewing(r))}><Eye size={16} /></button>
                       </>
                     ) : (
                       <>
