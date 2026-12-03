@@ -28,11 +28,15 @@ class AppServiceProvider extends ServiceProvider
 
     private function ensureLegacyClientRegistrationsView(): void
     {
-        if (DB::getDriverName() !== 'mysql') {
+        // Checked once, not on every request: the check opened a database connection each time
+        $done = storage_path('framework/client_registrations_view.ok');
+        if (is_file($done) || DB::getDriverName() !== 'mysql') {
             return;
         }
 
         if ($this->viewExists('client_registrations')) {
+            @touch($done);
+
             return;
         }
 
@@ -41,6 +45,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         DB::statement('CREATE OR REPLACE VIEW `client_registrations` AS SELECT * FROM `client_registration`');
+        @touch($done);
     }
 
     /**

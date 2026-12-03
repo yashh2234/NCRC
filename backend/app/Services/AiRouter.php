@@ -7,6 +7,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -226,8 +227,14 @@ class AiRouter
         $timeout = $options['timeout'] ?? self::TIMEOUT;
         $temperature = $options['temperature'] ?? 0;
         $tokens = $options['max_tokens'] ?? 4096;
+        // The AI can take minutes: give the database connection back meanwhile (it reconnects on the next query),
+        // so waiting requests do not use up the hosting's connection limit
+        $key = $provider->key();
+        if (DB::transactionLevel() === 0) {
+            DB::disconnect();
+        }
         if ($provider->provider === 'gemini') {
-            return Http::withHeaders(['x-goog-api-key' => $provider->key()])->timeout($timeout)->acceptJson()
+            return Http::withHeaders(['x-goog-api-key' => $key])->timeout($timeout)->acceptJson()
                 ->post(self::GEMINI.rawurlencode($model).':generateContent', [
                     'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
                     'generationConfig' => ['responseMimeType' => 'application/json', 'temperature' => $temperature, 'maxOutputTokens' => $tokens],
@@ -244,7 +251,7 @@ class AiRouter
             $body['response_format'] = ['type' => 'json_object'];
         }
 
-        return Http::withToken($provider->key())->timeout($timeout)->acceptJson()
+        return Http::withToken($key)->timeout($timeout)->acceptJson()
             ->post(($provider->provider === 'groq' ? self::GROQ : self::OPENROUTER).'chat/completions', $body);
     }
 
