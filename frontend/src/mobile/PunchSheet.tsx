@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Camera, MapPin, RefreshCw, TimerReset, X } from 'lucide-react'
+import { Camera, House, MapPin, RefreshCw, TimerReset, X } from 'lucide-react'
 import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
-import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from '../components/WfhBits'
+import { WfhAsk, WfhWaiting } from '../components/WfhBits'
 import { PUNCH_EVENT } from '../components/PunchButton'
 import { TimeWheel } from '../components/TimeWheel'
 
@@ -25,10 +25,13 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [mode, setMode] = useState<AwayMode>(null)
-  // Away from the office: a site visit (checked in) or urgent work from home (asked; not checked in)
+  const [asking, setAsking] = useState(false)
+  // Away from the office (or no location): no check in and no photo, only urgent work from home (an admin approves it)
   const away = !out && !looking && awayFromOffice(status, place)
-  const asking = away && mode === 'wfh'
+  const wfhOnly = away && !gpsOnly
+  const rejected = status.wfh?.status === 'rejected' ? status.wfh : null
+  /** The camera runs only while a check in with a photo is possible */
+  const wantCamera = useRef(true)
   const waiting = !out && status.wfh?.status === 'pending' ? status.wfh : null
 
   const stopCamera = useCallback(() => {
@@ -42,6 +45,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('This phone browser cannot use the camera here.')
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 960 } }, audio: false })
+      if (!wantCamera.current) { stream.getTracks().forEach((t) => t.stop()); return }
       streamRef.current = stream
       if (videoRef.current) {
         videoRef.current.srcObject = stream
@@ -65,10 +69,16 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!gpsOnly) void startCamera()
     findPlace()
     return stopCamera
-  }, [startCamera, findPlace, stopCamera, gpsOnly])
+  }, [findPlace, stopCamera])
+
+  // Camera on at the office, off away from it
+  useEffect(() => {
+    wantCamera.current = !gpsOnly && !wfhOnly
+    if (!wantCamera.current) { stopCamera(); return }
+    if (!streamRef.current && !photo) void startCamera()
+  }, [gpsOnly, wfhOnly, photo, startCamera, stopCamera])
 
   const take = () => {
     const video = videoRef.current
@@ -96,7 +106,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   const needsNote = camera === 'failed' && !photo
   const canSave = gpsOnly
     ? !saving && !looking && place !== null && (!missed || leftAt !== '') && !away
-    : !saving && !looking && (photo !== null || (needsNote && note.trim() !== '')) && (out || place !== null || note.trim() !== '') && (!missed || leftAt !== '') && (!away || (mode === 'site' && note.trim() !== ''))
+    : !saving && !looking && !away && (photo !== null || (needsNote && note.trim() !== '')) && (out || place !== null) && (!missed || leftAt !== '')
 
   const save = async () => {
     setSaving(true)
@@ -108,7 +118,6 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
         ...(note.trim() && !gpsOnly ? { note: note.trim() } : {}),
         ...(photo && !gpsOnly ? { selfie: photo } : {}),
         ...(missed ? { missed_out: leftAt } : {}),
-        ...(away && !gpsOnly ? { mode: 'site' as const } : {}),
       })
       window.dispatchEvent(new Event(PUNCH_EVENT))
       if ('vibrate' in navigator) navigator.vibrate(40)
@@ -158,7 +167,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
           ) : null}
           {status.spells.length ? <p className="m-muted">Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')}</p> : null}
 
-          {gpsOnly ? null : <>
+          {gpsOnly || wfhOnly ? null : <>
           <div className="m-camera">
             {photo ? <img src={photo} alt="Your photo" /> : <video ref={videoRef} playsInline muted autoPlay />}
             {camera === 'starting' && !photo ? <span className="m-camera__msg">Starting camera…</span> : null}
@@ -175,23 +184,35 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
           </div>
           </>}
 
-          <p className={`m-note ${place ? 'm-note--ok' : placeProblem ? 'm-note--warn' : ''}`}>
+          <p className={`m-note ${place && !away ? 'm-note--ok' : placeProblem || away ? 'm-note--warn' : ''}`}>
             <MapPin size={16} />
-            <span>{looking ? 'Finding your location…' : place ? `Location found (within about ${place.accuracy} m).` : placeProblem}</span>
-            {!looking && !place ? <button type="button" className="m-link" onClick={findPlace}>Try again</button> : null}
+            <span>{looking ? 'Finding your location…' : place ? (away ? `Outside the office (location within about ${place.accuracy} m).` : `Location found (within about ${place.accuracy} m).`) : placeProblem}</span>
+            {!looking && (!place || away) ? <button type="button" className="m-link" onClick={findPlace}>Try again</button> : null}
           </p>
 
           {gpsOnly && away ? <p className="m-note m-note--warn"><MapPin size={16} /> <span>You are not at the office. Check in when you reach the office.</span></p> : null}
-          {away && !gpsOnly ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
-          {asking ? <WfhAsk place={place} /> : null}
-          {gpsOnly || asking || (away && mode !== 'site') ? null : <label className="m-field">
-            <span>{away && !needsNote ? 'Which site or client? (needed)' : needsNote ? 'Why no photo? (needed)' : !out && !place && !looking ? 'Where are you working today? (needed without location)' : 'Note (optional), e.g. site name'}</span>
+          {wfhOnly ? (
+            <div className="wfh-choice">
+              <p className="wfh-choice__lead">You are not at the office, so you cannot check in. Check in when you reach the office, or ask for work from home.</p>
+              {asking ? <WfhAsk place={place} /> : (
+                <button type="button" className="wfh-opt wfh-opt--home" disabled={Boolean(rejected)} onClick={() => setAsking(true)}>
+                  <House size={18} />
+                  <span>
+                    <strong>Work From Home</strong>
+                    <small>{rejected ? `Not approved today${rejected.remark ? `: ${rejected.remark}` : ''}` : 'An admin approves it first. Not counted as present.'}</small>
+                  </span>
+                </button>
+              )}
+            </div>
+          ) : null}
+          {gpsOnly || away ? null : <label className="m-field">
+            <span>{needsNote ? 'Why no photo? (needed)' : 'Note (optional)'}</span>
             <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>}
           {error ? <p className="m-error" role="alert">{error}</p> : null}
         </div>
 
-        {asking ? null : <div className="m-sheet__foot">
+        {wfhOnly ? null : <div className="m-sheet__foot">
           <button type="button" className={`m-btn m-btn--block ${out ? 'm-btn--danger' : 'm-btn--primary'}`} disabled={!canSave} onClick={() => void save()}>
             {saving ? 'Saving…' : out ? 'Check Out' : 'Check In'}
           </button>

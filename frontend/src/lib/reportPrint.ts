@@ -155,18 +155,18 @@ export function buildReportHtml(type: string, report: Rec, details: Rec[], opts:
 @page{size:A4;margin:12mm 10mm}
 *{box-sizing:border-box}
 body{margin:0;color:#000;background:#fff;font-family:Arial,"Nirmala UI","Mangal","Noto Sans Devanagari",sans-serif;font-size:10.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.doc{border:1.5px solid #000;background:#fff}
+.doc{border:5px double #000;padding:2px;background:#fff}
 table{width:100%;border-collapse:collapse}
-td,th{border:1px solid #000;padding:3px 5px;vertical-align:middle;word-wrap:break-word}
+td,th{border:1px solid #000;padding:4px 6px;vertical-align:middle;word-wrap:break-word}
 .info th{width:38%;text-align:left;font-weight:bold}
-.info .title{font-size:15pt;font-weight:bold;text-align:center;padding:6px;letter-spacing:.5px}
+.info .title{font-size:16pt;font-weight:bold;text-align:center;padding:6px;letter-spacing:.5px}
 .meta .row{display:flex;justify-content:space-between;margin-top:2px}
 .env{display:flex;gap:40px}.env span:first-child{min-width:90px}
 .info td.cells{padding:0}.parts{display:flex;font-size:9pt}.parts span{padding:4px 5px;white-space:nowrap;border-left:1px solid #000}.parts span:first-child{border-left:0;flex:1}
 .b{font-weight:bold}
 .sec-title{font-weight:bold;text-align:center;padding:5px;font-size:10pt}
 .subtitle{font-size:11pt;margin-top:2px}
-.blk-title{font-weight:bold;text-align:center;padding:6px 5px 2px;font-size:10.5pt;border-top:1px solid #000}
+.blk-title{font-weight:bold;text-align:center;padding:6px 5px 3px;font-size:11pt;border-top:1px solid #000}
 .blk-head{font-weight:bold;padding:6px 5px 3px;font-size:9.5pt}
 .para{margin:2px 6px;font-size:9pt;line-height:1.35}
 .blk-head,.blk-title{break-after:avoid;page-break-after:avoid}
@@ -175,7 +175,7 @@ td,th{border:1px solid #000;padding:3px 5px;vertical-align:middle;word-wrap:brea
 .chart{text-align:center;padding:8px 6px;break-inside:avoid;page-break-inside:avoid}
 @media screen{.pg-break{border-top:2px dashed #94a3b8;margin-top:8px}}
 .res + .blk-head,.res + .para{border-top:0}
-.res{font-size:9pt;page-break-inside:auto}.res tr{page-break-inside:avoid}
+.res{font-size:10.5pt;page-break-inside:auto}.res td,.res th{padding:6px 5px}.res tr{page-break-inside:avoid}
 .res th{font-weight:bold;text-align:center}
 .res td{text-align:center}.res td.l,.res th.l{text-align:left}.res td.grp{text-align:left;font-weight:bold}
 .foot{padding:8px 6px 4px;page-break-inside:avoid}

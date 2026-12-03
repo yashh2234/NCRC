@@ -236,10 +236,18 @@ const cube: LabFormat = {
     ] },
     { key: 'h_curing', label: 'Curing Conditions', after: 'sampled_by' },
   ],
-  // Machine, capacity and calibration were one text in older reports
   normalize: (v, labData) => {
+    const out = { ...v }
+    // Machine, capacity and calibration were one text in older reports
     const m = str(labData.h_machine).match(/^(.*?)\s*(\d+\s*kn)\s*Calibration\s*Dt\.?\s*(.*)$/i)
-    return m ? { ...v, h_machine: m[1], h_capacity: labData.h_capacity ?? m[2], h_calibration: labData.h_calibration ?? m[3] } : v
+    if (m) Object.assign(out, { h_machine: m[1], h_capacity: labData.h_capacity ?? m[2], h_calibration: labData.h_calibration ?? m[3] })
+    // The mark was one box per cube (S-1, S-2…); now one box per set keeps what the lab typed
+    for (const s of rowIds(v, 'n_sets', 1)) {
+      if (labData[`s${s}_mark`] !== undefined) continue
+      const typed = [...new Set(cubeIds(v, s).map((j) => str(labData[`s${s}_${j}_mark`])).filter((x) => x && !/^S-\d+$/i.test(x)))]
+      if (typed.length) out[`s${s}_mark`] = typed.join(' / ')
+    }
+    return out
   },
   defaults: (v) => {
     const d: Values = {
@@ -249,7 +257,7 @@ const cube: LabFormat = {
     for (const s of defaultIds(v, 'n_sets')) {
       d[`s${s}_group`] = cubeGroup(kind)
       d[`s${s}_iscode`] = iscode
-      cubeIds(v, s).forEach((j, k) => Object.assign(d, { [`s${s}_${j}_mark`]: `S-${k + 1}`, [`s${s}_${j}_l`]: size, [`s${s}_${j}_b`]: size }))
+      cubeIds(v, s).forEach((j) => Object.assign(d, { [`s${s}_${j}_l`]: size, [`s${s}_${j}_b`]: size }))
     }
     return d
   },
@@ -275,7 +283,7 @@ const cube: LabFormat = {
     rows: rowIds(v, 'n_sets', 1).flatMap((s, n) => [
       [group(`s${s}_group`, 12, n + 1)],
       ...cubeIds(v, s).map((j, k, all): Row => [
-        t(String(k + 1)), i(`s${s}_${j}_mark`), i(`s${s}_${j}_l`), i(`s${s}_${j}_b`), c(`s${s}_${j}_area`),
+        t(String(k + 1)), ...(k === 0 ? [i(`s${s}_mark`, { rs: all.length })] : []), i(`s${s}_${j}_l`), i(`s${s}_${j}_b`), c(`s${s}_${j}_area`),
         ...(k === 0 ? [i(`s${s}_cast`, { rs: all.length }), i(`s${s}_test`, { rs: all.length })] : []),
         i(`s${s}_${j}_wt`), i(`s${s}_${j}_load`), c(`s${s}_${j}_str`),
         ...(k === 0 ? [c(`s${s}_avg`, { rs: all.length }), i(`s${s}_iscode`, { rs: all.length, options: CUBE_IS_CODES })] : []),
@@ -288,6 +296,7 @@ const cube: LabFormat = {
       const s = k + 1
       const side = Math.sqrt(num(str(r.size_of_cube)) ?? 0)
       if (side) for (const j of range(3)) Object.assign(v, { [`s${s}_${j}_l`]: fx(side, 1).replace(/\.0$/, ''), [`s${s}_${j}_b`]: fx(side, 1).replace(/\.0$/, '') })
+      if (str(r.location)) v[`s${s}_mark`] = str(r.location)
       v[`s${s}_cast`] = str(r.date_of_casting)
       v[`s${s}_test`] = str(r.date_of_testing)
       for (const j of range(3)) v[`s${s}_${j}_load`] = nz(r[`load_${j}`])
@@ -1326,7 +1335,7 @@ export function cubeSetsFromGrid(labData: Values): Array<Record<string, string>>
   return rowIds(values, 'n_sets', 1).map((s) => {
     const [j1, j2, j3] = cubeIds(values, s)
     return {
-    location: values[`s${s}_${j1}_mark`] ?? '',
+    location: values[`s${s}_mark`] ?? '',
     size_of_cube: calc[`s${s}_${j1}_area`]?.replace(/\.00$/, '') ?? '',
     date_of_casting: values[`s${s}_cast`] ?? '',
     date_of_testing: values[`s${s}_test`] ?? '',
