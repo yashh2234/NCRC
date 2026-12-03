@@ -4,7 +4,7 @@
  * signature block. Pages are filled here (measured in the print window), so the table of contents
  * shows real page numbers. "Save as PDF" in the print dialog gives the PDF.
  */
-import { feeTotal, formatFee, longDate, rupeesInWords, type ProposalInput } from './proposals'
+import { feeLine, feeTotal, formatFee, longDate, rupeesInWords, type ProposalInput } from './proposals'
 import { addPrintBackBar } from './printBack'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
@@ -94,7 +94,7 @@ function feeBlocks(p: ProposalInput): Block[] {
       kind: 'table',
       head: ['Sr. No.', 'Description', 'Amount'],
       widths: ['13%', '', '17%'],
-      rows: rows.map((r, i) => [`<b>${i + 1}</b>`, inline(r.description), esc(formatFee(r.amount))]),
+      rows: rows.map((r, i) => [`<b>${i + 1}</b>`, inline(feeLine(r)), esc(formatFee(r.amount))]),
       foot: ['', '<b>TOTAL PROFESSIONAL FEE</b>', `<b>${esc(formatFee(total))}</b>`],
     },
     { kind: 'p', html: `<b>TOTAL: ${esc(formatFee(total))}</b>` },
@@ -195,7 +195,7 @@ const CSS = `
  * Opens the proposal in a new window, ready to print. Pass a window opened beforehand
  * (e.g. before loading the proposal) so the browser does not block the pop-up.
  */
-export function openProposalPrint(p: ProposalInput, target?: Window | null): void {
+export function openProposalPrint(p: ProposalInput, target?: Window | null, embed = false): void {
   const w = target ?? window.open('', '_blank')
   if (!w) {
     window.alert('Allow pop-ups for this site to preview or print the proposal.')
@@ -231,10 +231,11 @@ export function openProposalPrint(p: ProposalInput, target?: Window | null): voi
   const title = [p.ref_no, p.project_name || p.title].filter(Boolean).join(' – ') || 'Proposal'
   w.document.open()
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head>
+    ${embed ? '<style>.toolbar{display:none}body{background:#e5e7eb}.page{margin:0 auto 14px}</style>' : ''}
     <body><div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose “Save as PDF” as the printer to get a PDF. Paper: A4, margins: none.</span></div>
     <div id="pages"></div><div id="measure"></div></body></html>`)
   w.document.close()
-  addPrintBackBar(w)
+  if (!embed) addPrintBackBar(w)
 
   const doc = w.document
   const measure = doc.getElementById('measure')!

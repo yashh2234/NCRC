@@ -97,6 +97,10 @@ class ProposalController extends Controller
             'fee_rows' => ['nullable', 'array', 'max:100'],
             'fee_rows.*.description' => ['nullable', 'string', 'max:1000'],
             'fee_rows.*.amount' => ['nullable', 'numeric', 'min:0'],
+            // Picked from the rate list: quantity × rate (the amount can still be typed)
+            'fee_rows.*.qty' => ['nullable', 'numeric', 'min:0'],
+            'fee_rows.*.unit' => ['nullable', 'string', 'max:30'],
+            'fee_rows.*.rate' => ['nullable', 'numeric', 'min:0'],
             'fee_note' => ['nullable', 'string', 'max:500'],
             'supporting_info' => ['nullable', 'string', 'max:5000'],
             'signatory_name' => ['nullable', 'string', 'max:150'],
@@ -112,10 +116,13 @@ class ProposalController extends Controller
             'fee' => (bool) ($s['fee'] ?? false),
         ], $values['sections'] ?? []));
 
-        $values['fee_rows'] = array_values(array_map(fn ($r) => [
+        $values['fee_rows'] = array_values(array_map(fn ($r) => array_filter([
             'description' => trim((string) ($r['description'] ?? '')),
             'amount' => round((float) ($r['amount'] ?? 0), 2),
-        ], $values['fee_rows'] ?? []));
+            'qty' => isset($r['qty']) && $r['qty'] !== '' ? round((float) $r['qty'], 2) : null,
+            'unit' => isset($r['unit']) && trim((string) $r['unit']) !== '' ? trim((string) $r['unit']) : null,
+            'rate' => isset($r['rate']) && $r['rate'] !== '' ? round((float) $r['rate'], 2) : null,
+        ], fn ($v) => $v !== null), $values['fee_rows'] ?? []));
 
         foreach (['ref_no', 'project_name', 'submitted_to', 'fee_note', 'supporting_info', 'signatory_name', 'signatory_designation', 'brief'] as $key) {
             $values[$key] = $values[$key] ?? null;

@@ -18,6 +18,28 @@ export interface ProposalSection {
 export interface FeeRow {
   description: string
   amount: number
+  /** Picked from the rate list: how many, of what, at which rate (amount = qty × rate unless typed) */
+  qty?: number
+  unit?: string
+  rate?: number
+}
+
+/** "CBR – 3 Nos. @ ₹3,000/-" for a row with quantity and rate; otherwise its description */
+export function feeLine(r: FeeRow): string {
+  const d = r.description.trim()
+  if (!r.qty || !r.rate) return d
+  return `${d} – ${r.qty} ${r.unit?.trim() || 'Nos.'} @ ${formatFee(r.rate)}`
+}
+
+/** The next Ref. No. after the latest one, e.g. NCS/2026/10078 → NCS/2026/10079 (the year follows today) */
+export function nextRefNo(refs: string[]): string {
+  const year = String(new Date().getFullYear())
+  const latest = refs.map((r) => r.trim()).find((r) => /\d+$/.test(r))
+  if (!latest) return ''
+  const prefix = latest.replace(/\d+$/, '')
+  const max = Math.max(...refs.map((r) => r.trim()).filter((r) => r.startsWith(prefix) && /\d+$/.test(r)).map((r) => Number(r.slice(prefix.length)) || 0))
+  const digits = latest.length - prefix.length
+  return prefix.replace(/\b20\d\d\b/, year) + String(max + 1).padStart(digits, '0')
 }
 
 export interface ProposalInput {
