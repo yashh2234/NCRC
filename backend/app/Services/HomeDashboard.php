@@ -295,8 +295,8 @@ class HomeDashboard
     {
         $res = app(MobileController::class)->approvals($request)->getData(true);
         $items = collect($res['data'] ?? []);
-        $labels = ['quotation' => 'Quotations', 'bill' => 'Invoices', 'credit_note' => 'Credit notes', 'performa' => 'Performa', 'report' => 'Reports', 'leave' => 'Leave', 'attendance' => 'Attendance', 'salary' => 'Salary'];
-        $modules = ['quotation' => 'quotations', 'bill' => 'billing', 'credit_note' => 'credit_notes', 'performa' => 'performa', 'report' => 'reports', 'leave' => 'leave', 'attendance' => 'team', 'salary' => 'salary'];
+        $labels = ['quotation' => 'Quotations', 'bill' => 'Invoices', 'credit_note' => 'Credit notes', 'performa' => 'Performa', 'report' => 'Reports', 'leave' => 'Leave', 'attendance' => 'Attendance', 'salary' => 'Salary', 'ctc' => 'CTC'];
+        $modules = ['quotation' => 'quotations', 'bill' => 'billing', 'credit_note' => 'credit_notes', 'performa' => 'performa', 'report' => 'reports', 'leave' => 'leave', 'attendance' => 'team', 'salary' => 'salary', 'ctc' => 'salary_ctc'];
         $tiles = $items->countBy('kind')->map(fn ($n, $kind) => ['label' => $labels[$kind] ?? ucfirst($kind), 'value' => $n, 'tone' => 'warn', 'module' => $modules[$kind] ?? null])->values()->all();
 
         return [
@@ -336,7 +336,24 @@ class HomeDashboard
             }
         }
 
-        return ['tiles' => $tiles, 'list' => $list, 'empty' => $tiles ? null : 'Nothing assigned to you right now.'];
+        // CTCs I set that wait for the super admin, and the ones decided in the last 14 days
+        if ($user->isFullAdmin() && ! $user->isSuperAdmin()) {
+            $ctc = \App\Models\SalaryCtcRequest::query()->with('user')->where('requested_by', $user->id)
+                ->where(fn ($q) => $q->where('status', 'pending')->orWhere('decided_at', '>=', now()->subDays(14)))->orderByDesc('updated_at')->get();
+            $waiting = $ctc->where('status', 'pending');
+            if ($waiting->isNotEmpty()) {
+                $tiles[] = ['label' => 'CTC waiting for approval', 'value' => $waiting->count(), 'tone' => 'warn', 'module' => 'salary_ctc'];
+            }
+            foreach ($ctc->take(3) as $r) {
+                $list[] = [
+                    'title' => 'CTC of '.($r->user?->name ?? '?').' '.['pending' => 'waiting for the super admin', 'approved' => 'approved', 'rejected' => 'rejected'][$r->status],
+                    'detail' => $r->describe().($r->remark ? ' · '.$r->remark : ''),
+                    'tone' => ['pending' => 'warn', 'approved' => 'good', 'rejected' => 'bad'][$r->status], 'module' => 'salary_ctc',
+                ];
+            }
+        }
+
+        return ['tiles' => $tiles, 'list' => $list, 'empty' => $tiles || $list ? null : 'Nothing assigned to you right now.'];
     }
 
     /** Tasks with me (overdue first) and the ones I gave others that are still open */

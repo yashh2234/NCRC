@@ -6,10 +6,14 @@ use App\Models\AttendanceOverride;
 use App\Models\SalaryAdvance;
 use App\Models\SalaryBankDetail;
 use App\Models\SalaryCtcChange;
+use App\Models\SalaryCtcRequest;
 use App\Models\SalaryDeduction;
 use App\Models\SalaryStructure;
+use App\Models\Notification;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * A month's salary from attendance, by the rules of the office salary sheet:
@@ -131,8 +135,75 @@ class Payroll
     }
 
     /**
-     * The first CTC of a user is locked for good; after that only a new CTC from a month on can be added (super
-     * admin, checked by the caller). Nothing already saved is changed, so the months before keep their salary.
+     * The super admin's CTC is saved at once. Any other admin's goes to the super admin for approval (one waiting
+     * request per user: a new one replaces it). Returns the request, or null when it was saved.
+     */
+    public function proposeCtc(User $user, float $ctc, ?string $fromMonth, User $by, ?string $note = null): ?SalaryCtcRequest
+    {
+        abort_if($user->isSuperAdmin(), 422, 'The super admin has no salary here.');
+        if (! empty($fromMonth)) {
+            \App\Models\SalaryApproval::ensureOpen($fromMonth, '9999-12');
+        }
+        if ($by->isSuperAdmin()) {
+            DB::transaction(fn () => $this->setCtc($user, $ctc, $fromMonth ?: null, $by, $note));
+
+            return null;
+        }
+        $exists = SalaryStructure::query()->where('user_id', $user->id)->exists();
+        abort_if($exists && empty($fromMonth), 422, 'Choose the month the new CTC starts from.');
+        $request = DB::transaction(function () use ($user, $ctc, $fromMonth, $by, $note, $exists): SalaryCtcRequest {
+            $user->newQuery()->whereKey($user->id)->lockForUpdate()->first();
+            $row = SalaryCtcRequest::query()->where('user_id', $user->id)->where('status', 'pending')->first()
+                ?? new SalaryCtcRequest(['user_id' => $user->id, 'status' => 'pending']);
+            $row->fill(['ctc' => $ctc, 'from_month' => $exists ? $fromMonth : null, 'note' => $note, 'requested_by' => $by->id])->save();
+
+            return $row;
+        });
+        $this->tell(1, 'CTC of '.$user->name.' needs your approval', $request->describe().' · set by '.$by->name.($note ? ' · '.$note : ''), $request);
+
+        return $request;
+    }
+
+    /** The super admin approves (the CTC is saved as asked) or rejects a waiting CTC; whoever asked is told */
+    public function decideCtc(SalaryCtcRequest $request, bool $approve, ?string $remark, User $by): void
+    {
+        abort_unless($by->isSuperAdmin(), 403, 'Only the super admin approves a CTC.');
+        DB::transaction(function () use ($request, $approve, $remark, $by): void {
+            $row = SalaryCtcRequest::query()->whereKey($request->id)->lockForUpdate()->first();
+            abort_if($row === null || $row->status !== 'pending', 422, 'This CTC is already decided.');
+            if ($approve) {
+                $user = User::query()->findOrFail($row->user_id);
+                // Asked as the first CTC, but one was saved since: it starts this month
+                $from = $row->from_month ?? (SalaryStructure::query()->where('user_id', $user->id)->exists() ? substr(WorkCalendar::today(), 0, 7) : null);
+                if ($from !== null) {
+                    \App\Models\SalaryApproval::ensureOpen($from, '9999-12');
+                }
+                $this->setCtc($user, (float) $row->ctc, $from, User::query()->find($row->requested_by) ?? $by, $row->note);
+            }
+            $row->update(['status' => $approve ? 'approved' : 'rejected', 'decided_by' => $by->id, 'decided_at' => now(), 'remark' => $remark ?: null]);
+            $request->setRawAttributes($row->getAttributes(), true);
+        });
+        $name = User::query()->find($request->user_id)?->name ?? 'a user';
+        if ($request->requested_by) {
+            $this->tell($request->requested_by, 'CTC of '.$name.($approve ? ' approved' : ' rejected'), $request->describe().($remark ? ' · '.$remark : ''), $request);
+        }
+    }
+
+    private function tell(int $userId, string $title, string $message, SalaryCtcRequest $request): void
+    {
+        try {
+            Notification::create([
+                'user_id' => $userId, 'type' => 'salary_ctc', 'title' => mb_strimwidth($title, 0, 250, '…'),
+                'message' => mb_strimwidth($message, 0, 400, '…'), 'data' => ['ctc_request_id' => $request->id, 'user_id' => $request->user_id], 'created_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('CTC notification not made', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Saves a CTC: the first one of a user, or a new one from a month on. Nothing already saved is changed, so the
+     * months before keep their salary. Who may do it is checked by the caller.
      */
     public function setCtc(User $user, float $ctc, ?string $fromMonth, User $by, ?string $note = null): void
     {

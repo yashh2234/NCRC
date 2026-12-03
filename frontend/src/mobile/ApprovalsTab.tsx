@@ -3,11 +3,12 @@ import { Check, ChevronRight, Inbox, RefreshCw, X } from 'lucide-react'
 import { approvalsApi, type ApprovalItem } from './mobileApi'
 import { InboxReview } from './InboxReview'
 import { hrApi } from '../lib/hr'
+import { salaryApi } from '../lib/salary'
 
 const IN_PLACE: ApprovalItem['kind'][] = ['quotation', 'bill', 'credit_note', 'performa']
 
 const KIND_LABEL: Record<ApprovalItem['kind'], string> = {
-  leave: 'Leave', attendance: 'Attendance', quotation: 'Quotations', bill: 'Invoices', credit_note: 'Credit notes', performa: 'Performa', report: 'Reports', salary: 'Salary',
+  leave: 'Leave', attendance: 'Attendance', quotation: 'Quotations', bill: 'Invoices', credit_note: 'Credit notes', performa: 'Performa', report: 'Reports', salary: 'Salary', ctc: 'CTC',
 }
 
 /** Everything waiting for this user to approve, in one list */
@@ -55,6 +56,7 @@ export function ApprovalsTab({ onOpen, onCount }: { onOpen: (module: string) => 
     try {
       if (item.kind === 'leave') await hrApi.decideLeave(item.id, approve, remark)
       else if (item.kind === 'attendance') await hrApi.decideCorrection(item.id, approve, remark)
+      else if (item.kind === 'ctc') await salaryApi.decideCtc(item.id, approve, remark)
       if ('vibrate' in navigator) navigator.vibrate(30)
       drop(item)
       setRejecting(null)

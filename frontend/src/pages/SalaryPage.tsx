@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Clock, Download, History, IndianRupee, Lock, Pencil, Plus, Printer, Trash2, Undo2 } from 'lucide-react'
+import { Check, CheckCircle2, Clock, Download, History, IndianRupee, Pencil, Plus, Printer, Trash2, Undo2, X } from 'lucide-react'
 import { AttendanceDayEditor } from '../components/AttendanceDayEditor'
 import { DateInput } from '../components/DateInput'
 import { Modal } from '../components/Modal'
@@ -7,13 +7,13 @@ import { useTracking } from '../lib/useTracking'
 import { dmy, downloadCsv, monthName, thisMonth, todayIso, weekday } from '../lib/hr'
 import {
   PAY_CODES, codeStyle, inWords, rupees, salaryApi,
-  type AdvanceRow, type Bank, type CtcRow, type CutRow, type PayCode, type SalaryDay, type SalaryMonth, type SalaryRow,
+  type AdvanceRow, type Bank, type CtcList, type CtcRequest, type CtcRow, type CutRow, type PayCode, type SalaryDay, type SalaryMonth, type SalaryRow,
 } from '../lib/salary'
 import { showSaved } from '../lib/toast'
 
 export type SalaryView = 'salary' | 'salary_advances' | 'salary_ctc'
 
-/** Salary (full admins): the monthly sheet from attendance, advances, and the locked fixed CTC. */
+/** Salary (full admins): the monthly sheet from attendance, advances, and the fixed CTC. */
 export function SalaryPage({ view }: { view: SalaryView }) {
   useTracking(view)
   if (view === 'salary_advances') return <Advances />
@@ -426,72 +426,158 @@ function AddAdvance({ people, onClose, onSaved }: { people: Array<{ user_id: num
   )
 }
 
-// ─── Fixed CTC (locked) ──────────────────────────────────────────────────
+// ─── Fixed CTC ───────────────────────────────────────────────────────────
+
+const STATUS_PILL: Record<CtcRequest['status'], { text: string; bg: string; fg: string }> = {
+  pending: { text: 'Waiting', bg: '#fef3c7', fg: '#92400e' },
+  approved: { text: 'Approved', bg: '#dcfce7', fg: '#166534' },
+  rejected: { text: 'Rejected', bg: '#fee2e2', fg: '#991b1b' },
+}
+const ctcWhen = (r: { from_month: string | null }) => (r.from_month ? `from ${monthName(r.from_month)}` : 'first CTC')
 
 function FixedCtc() {
-  const [list, setList] = useState<{ rows: CtcRow[]; without: Array<{ user_id: number; name: string }>; can_change: boolean }>({ rows: [], without: [], can_change: false })
+  const [list, setList] = useState<CtcList>({ rows: [], without: [], can_change: false, is_super: false, pending: {} })
+  const [requests, setRequests] = useState<{ rows: CtcRequest[]; can_decide: boolean }>({ rows: [], can_decide: false })
   const [error, setError] = useState('')
-  const [bankFor, setBankFor] = useState<CtcRow | null>(null)
+  const [bankFor, setBankFor] = useState<BankTarget | null>(null)
   const [ctcFor, setCtcFor] = useState<{ user_id: number; name: string; row: CtcRow | null } | null>(null)
   const [open, setOpen] = useState<number | null>(null)
-  const load = useCallback(() => { salaryApi.structures().then((d) => { setList(d); setError('') }).catch((e: Error) => setError(e.message)) }, [])
+  const [busy, setBusy] = useState<number | null>(null)
+  const load = useCallback(() => {
+    Promise.all([salaryApi.structures(), salaryApi.ctcRequests()])
+      .then(([d, r]) => { setList(d); setRequests(r); setError('') })
+      .catch((e: Error) => setError(e.message))
+  }, [])
   useEffect(load, [load])
+
+  const decide = (r: CtcRequest, approve: boolean) => {
+    let remark = ''
+    if (approve) {
+      if (!window.confirm(`Approve ${rupees(r.ctc)} a month for ${r.name} (${ctcWhen(r)})?`)) return
+    } else {
+      const answer = window.prompt(`Reject the CTC of ${r.name}? Reason (optional):`, '')
+      if (answer === null) return
+      remark = answer.trim()
+    }
+    setBusy(r.id)
+    salaryApi.decideCtc(r.id, approve, remark)
+      .then((res) => { showSaved(res.message); load() })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(null))
+  }
+  const waiting = requests.rows.filter((r) => r.status === 'pending')
+  const decided = requests.rows.filter((r) => r.status !== 'pending')
 
   return (
     <section className="surface">
-      <p className="hr-note"><Lock size={15} /> <span>A CTC is locked once saved. {list.can_change ? 'As super admin you can set a new CTC from a month on; the months before keep the old one.' : 'Only the super admin can change it.'} Bank details can be filled in.</span></p>
       {error ? <p className="hr-error">{error}</p> : null}
-      {list.without.length ? (
-        <p className="hr-note hr-note--warn"><span>No CTC yet for: {list.without.map((u, i) => (
-          <span key={u.user_id}>{i ? ', ' : ''}<button type="button" className="hr-link" title="Set the CTC" onClick={() => setCtcFor({ ...u, row: null })}>{u.name}</button></span>
-        ))}. Their salary is not worked out until it is set.</span></p>
+
+      {waiting.length ? (
+        <div className="hr-note hr-note--warn" style={{ display: 'block' }}>
+          <b>{list.is_super ? 'Waiting for your approval' : 'Waiting for the super admin'} ({waiting.length})</b>
+          {waiting.map((r) => (
+            <div key={r.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 }}>
+              <span style={{ flex: 1, minWidth: 220 }}>
+                <b>{r.name}</b> · {rupees(r.ctc)} / month · {ctcWhen(r)}
+                <small className="hr-muted" style={{ display: 'block' }}>Set by {r.by ?? '?'} on {dmy(r.at)}{r.note ? ` · ${r.note}` : ''}</small>
+              </span>
+              {requests.can_decide ? (
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  <button type="button" className="btn btn-sm btn-primary" disabled={busy === r.id} onClick={() => decide(r, true)}><Check size={14} /> Approve</button>{' '}
+                  <button type="button" className="btn btn-sm btn-outline" disabled={busy === r.id} onClick={() => decide(r, false)}><X size={14} /> Reject</button>
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
       ) : null}
+
       <div className="hr-scroll">
         <table className="data-table">
           <thead>
-            <tr><th>Name</th><th>Designation</th><th className="num">CTC / month</th><th className="num">Basic</th><th className="num">HRA</th><th className="num">Variable</th><th>A/C No.</th><th>IFSC</th><th>Bank</th><th>Locked on</th><th /></tr>
+            <tr><th>Name</th><th>Designation</th><th className="num">CTC / month</th><th className="num">Basic</th><th className="num">HRA</th><th className="num">Variable</th><th>A/C No.</th><th>IFSC</th><th>Bank</th><th>Set on</th><th /></tr>
           </thead>
           <tbody>
-            {list.rows.length ? list.rows.map((r) => (
-              <Fragment key={r.user_id}>
-                <tr>
-                  <td>{r.name}</td><td>{r.designation ?? ''}</td>
+            {list.rows.length ? list.rows.map((r) => {
+              const asked = list.pending[r.user_id]
+              return (
+                <Fragment key={r.user_id}>
+                  <tr>
+                    <td>{r.name}</td><td>{r.designation ?? ''}</td>
+                    <td className="num">
+                      <b>{rupees(r.ctc)}</b>
+                      {r.upcoming.map((u) => <small key={u.from_month} className="hr-muted" style={{ display: 'block' }}>{rupees(u.ctc)} from {monthName(u.from_month)}</small>)}
+                      {asked ? <small style={{ display: 'block', color: '#92400e' }}>{rupees(asked.ctc)} {ctcWhen(asked)} · waiting</small> : null}
+                    </td>
+                    <td className="num">{rupees((r.ctc * r.basic_pct) / 100, 2)}</td>
+                    <td className="num">{rupees((r.ctc * r.hra_pct) / 100, 2)}</td>
+                    <td className="num">{rupees((r.ctc * r.variable_pct) / 100, 2)}</td>
+                    <td>{r.bank.account_no ?? ''}</td><td>{r.bank.ifsc ?? ''}</td><td>{r.bank.bank_name ?? ''}</td>
+                    <td>{dmy(r.set_at)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {r.history.length > 1 ? <button type="button" className="btn btn-sm btn-outline" title="CTC history" onClick={() => setOpen(open === r.user_id ? null : r.user_id)}><History size={14} /></button> : null}{' '}
+                      {list.can_change ? <button type="button" className="btn btn-sm btn-outline" title={list.is_super ? 'Change the CTC' : 'Change the CTC (goes for approval)'} onClick={() => setCtcFor({ user_id: r.user_id, name: r.name, row: r })}><IndianRupee size={14} /></button> : null}{' '}
+                      <button type="button" className="btn btn-sm btn-outline" title="Bank details" onClick={() => setBankFor(r)}><Pencil size={14} /></button>
+                    </td>
+                  </tr>
+                  {open === r.user_id ? (
+                    <tr><td colSpan={11} style={{ background: '#f8fafc' }}>
+                      {r.history.map((h, i) => (
+                        <div key={i} style={{ fontSize: '0.8rem' }}>
+                          <b>{rupees(h.ctc)}</b> {h.from_month ? `from ${monthName(h.from_month)}` : 'first CTC'} · set {dmy(h.at)}{h.by ? ` by ${h.by}` : ''}{h.note ? ` · ${h.note}` : ''}
+                        </div>
+                      ))}
+                    </td></tr>
+                  ) : null}
+                </Fragment>
+              )
+            }) : null}
+            {list.without.map((u) => {
+              const asked = list.pending[u.user_id]
+              return (
+                <tr key={`n${u.user_id}`}>
+                  <td>{u.name}</td><td />
                   <td className="num">
-                    <b>{rupees(r.ctc)}</b>
-                    {r.upcoming.map((u) => <small key={u.from_month} className="hr-muted" style={{ display: 'block' }}>{rupees(u.ctc)} from {monthName(u.from_month)}</small>)}
+                    <span className="hr-pill" style={{ background: '#fef3c7', color: '#92400e' }}>Not set</span>
+                    {asked ? <small style={{ display: 'block', color: '#92400e' }}>{rupees(asked.ctc)} · waiting</small> : null}
                   </td>
-                  <td className="num">{rupees((r.ctc * r.basic_pct) / 100, 2)}</td>
-                  <td className="num">{rupees((r.ctc * r.hra_pct) / 100, 2)}</td>
-                  <td className="num">{rupees((r.ctc * r.variable_pct) / 100, 2)}</td>
-                  <td>{r.bank.account_no ?? ''}</td><td>{r.bank.ifsc ?? ''}</td><td>{r.bank.bank_name ?? ''}</td>
-                  <td>{dmy(r.locked_at)}</td>
+                  <td /><td /><td />
+                  <td>{u.bank?.account_no ?? ''}</td><td>{u.bank?.ifsc ?? ''}</td><td>{u.bank?.bank_name ?? ''}</td>
+                  <td />
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {r.history.length > 1 ? <button type="button" className="btn btn-sm btn-outline" title="CTC history" onClick={() => setOpen(open === r.user_id ? null : r.user_id)}><History size={14} /></button> : null}{' '}
-                    {list.can_change ? <button type="button" className="btn btn-sm btn-outline" title="New CTC from a month (super admin)" onClick={() => setCtcFor({ user_id: r.user_id, name: r.name, row: r })}><IndianRupee size={14} /></button> : null}{' '}
-                    <button type="button" className="btn btn-sm btn-outline" title="Bank details" onClick={() => setBankFor(r)}><Pencil size={14} /></button>
+                    <button type="button" className="btn btn-sm btn-primary" title="Set the CTC" onClick={() => setCtcFor({ user_id: u.user_id, name: u.name, row: null })}><IndianRupee size={14} /> Set</button>{' '}
+                    <button type="button" className="btn btn-sm btn-outline" title="Bank details" onClick={() => setBankFor({ user_id: u.user_id, name: u.name, bank: u.bank ?? { account_no: null, ifsc: null, bank_name: null } })}><Pencil size={14} /></button>
                   </td>
                 </tr>
-                {open === r.user_id ? (
-                  <tr><td colSpan={11} style={{ background: '#f8fafc' }}>
-                    {r.history.map((h, i) => (
-                      <div key={i} style={{ fontSize: '0.8rem' }}>
-                        <b>{rupees(h.ctc)}</b> {h.from_month ? `from ${monthName(h.from_month)}` : 'first CTC'} · set {dmy(h.at)}{h.by ? ` by ${h.by}` : ''}{h.note ? ` · ${h.note}` : ''}
-                      </div>
-                    ))}
-                  </td></tr>
-                ) : null}
-              </Fragment>
-            )) : <tr><td colSpan={11} className="hr-muted">No CTC loaded yet.</td></tr>}
+              )
+            })}
+            {!list.rows.length && !list.without.length ? <tr><td colSpan={11} className="hr-muted">No users yet.</td></tr> : null}
           </tbody>
         </table>
       </div>
+
+      {decided.length ? (
+        <>
+          <h3 style={{ fontSize: '0.9rem', margin: '18px 0 6px' }}>Decided in the last 30 days</h3>
+          {decided.map((r) => {
+            const pill = STATUS_PILL[r.status]
+            return (
+              <div key={r.id} style={{ fontSize: '0.82rem', padding: '4px 0' }}>
+                <span className="hr-pill" style={{ background: pill.bg, color: pill.fg }}>{pill.text}</span>{' '}
+                <b>{r.name}</b> · {rupees(r.ctc)} / month · {ctcWhen(r)} · set by {r.by ?? '?'}
+                <span className="hr-muted"> · {r.decided_by ?? '?'} on {dmy(r.decided_at)}{r.remark ? ` · ${r.remark}` : ''}</span>
+              </div>
+            )
+          })}
+        </>
+      ) : null}
       {bankFor ? <BankModal row={bankFor} onClose={() => setBankFor(null)} onSaved={() => { setBankFor(null); load() }} /> : null}
-      {ctcFor ? <CtcModal target={ctcFor} onClose={() => setCtcFor(null)} onSaved={() => { setCtcFor(null); load() }} /> : null}
+      {ctcFor ? <CtcModal target={ctcFor} direct={list.is_super} onClose={() => setCtcFor(null)} onSaved={() => { setCtcFor(null); load() }} /> : null}
     </section>
   )
 }
 
-function CtcModal({ target, onClose, onSaved }: { target: { user_id: number; name: string; row: CtcRow | null }; onClose: () => void; onSaved: () => void }) {
+function CtcModal({ target, direct, onClose, onSaved }: { target: { user_id: number; name: string; row: CtcRow | null }; direct: boolean; onClose: () => void; onSaved: () => void }) {
   const first = target.row === null
   const [ctc, setCtc] = useState('')
   const [from, setFrom] = useState(thisMonth)
@@ -500,40 +586,36 @@ function CtcModal({ target, onClose, onSaved }: { target: { user_id: number; nam
   const [error, setError] = useState('')
   const save = () => {
     if (!(Number(ctc) > 0)) { setError('Enter the monthly CTC.'); return }
-    const sure = first
-      ? `Lock ${rupees(Number(ctc))} a month as the CTC of ${target.name}? Only the super admin can change it later.`
-      : `Set ${rupees(Number(ctc))} a month for ${target.name} from ${monthName(from)}? This cannot be undone.`
-    if (!window.confirm(sure)) return
     setSaving(true)
     salaryApi.setCtc(target.user_id, { ctc: Number(ctc), from_month: first ? null : from, note: note.trim() || null })
-      .then(() => { showSaved(); onSaved() })
+      .then((res) => { showSaved(res.pending ? 'Sent to the super admin for approval' : 'CTC saved'); onSaved() })
       .catch((e: Error) => { setError(e.message); setSaving(false) })
   }
   return (
-    <Modal title={`${first ? 'Set CTC' : 'New CTC'} · ${target.name}`} subtitle={first ? 'Locked once saved' : `Now ${rupees(target.row?.ctc)} / month`} onClose={onClose} size="sm" onSave={save} saving={saving} saveLabel={first ? 'Lock CTC' : 'Save'}>
+    <Modal title={`${first ? 'Set CTC' : 'Change CTC'} · ${target.name}`} subtitle={first ? undefined : `Now ${rupees(target.row?.ctc)} / month`} onClose={onClose} size="sm" onSave={save} saving={saving} saveLabel={direct ? 'Save' : 'Send for approval'}>
       <div className="form-group">
         <label className="form-label" htmlFor="ctc-amount">CTC / month (₹)</label>
         <input id="ctc-amount" className="input" type="number" min={1} value={ctc} onChange={(e) => setCtc(e.target.value)} autoFocus />
       </div>
       {first ? null : (
-        <>
-          <div className="form-group">
-            <label className="form-label" htmlFor="ctc-from">From month</label>
-            <input id="ctc-from" className="input" type="month" value={from} onChange={(e) => setFrom(e.target.value || thisMonth())} />
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="ctc-note">Reason</label>
-            <input id="ctc-note" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. yearly raise" />
-          </div>
-        </>
+        <div className="form-group">
+          <label className="form-label" htmlFor="ctc-from">From month</label>
+          <input id="ctc-from" className="input" type="month" value={from} onChange={(e) => setFrom(e.target.value || thisMonth())} />
+        </div>
       )}
-      <p className="hr-muted" style={{ margin: 0 }}>Split Basic 40% · HRA 20% · Variable 40%.</p>
+      <div className="form-group">
+        <label className="form-label" htmlFor="ctc-note">Reason</label>
+        <input id="ctc-note" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={first ? 'e.g. joining salary' : 'e.g. yearly raise'} />
+      </div>
+      <p className="hr-muted" style={{ margin: 0 }}>Split Basic 40% · HRA 20% · Variable 40%.{direct ? '' : ' The super admin approves it before it counts.'}</p>
       {error ? <p className="hr-error" style={{ marginTop: 8 }}>{error}</p> : null}
     </Modal>
   )
 }
 
-function BankModal({ row, onClose, onSaved }: { row: CtcRow; onClose: () => void; onSaved: () => void }) {
+type BankTarget = { user_id: number; name: string; bank: Bank }
+
+function BankModal({ row, onClose, onSaved }: { row: BankTarget; onClose: () => void; onSaved: () => void }) {
   const [bank, setBank] = useState<Bank>(row.bank)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')

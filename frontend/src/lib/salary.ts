@@ -1,4 +1,4 @@
-/** Salary: the month's sheet worked out from attendance, advances, and the locked fixed CTC. */
+/** Salary: the month's sheet worked out from attendance, advances, and the fixed CTC. */
 import { request } from './api'
 
 export type PayCode = 'P' | 'H' | 'EL' | 'EH' | 'WO' | 'A'
@@ -77,11 +77,18 @@ export interface CtcRow {
   user_id: number; name: string; designation: string | null
   /** The CTC this month */
   ctc: number
-  basic_pct: number; hra_pct: number; variable_pct: number; locked_at: string | null
+  basic_pct: number; hra_pct: number; variable_pct: number; set_at: string | null
   upcoming: Array<{ ctc: number; from_month: string }>
   history: CtcHistory[]
   bank: Bank
 }
+/** A CTC set by an admin other than the super admin, waiting for (or decided by) the super admin */
+export interface CtcRequest {
+  id: number; user_id: number; name: string | null; ctc: number; from_month: string | null; note: string | null
+  status: 'pending' | 'approved' | 'rejected'; by: string | null; at: string | null
+  decided_by: string | null; decided_at: string | null; remark: string | null
+}
+export interface CtcList { rows: CtcRow[]; without: Array<{ user_id: number; name: string; bank?: Bank }>; can_change: boolean; is_super: boolean; pending: Record<number, CtcRequest> }
 export interface AdvanceRow { id: number; user_id: number; name: string; date: string; amount: number; note: string | null; by: string | null }
 export interface CutRow { user_id: number; name: string; month: string; amount: number }
 
@@ -98,9 +105,11 @@ export const attendanceEditApi = {
 
 export const salaryApi = {
   month: (month: string) => data(request<{ data: SalaryMonth }>(`/salary/month?month=${month}`)),
-  structures: () => data(request<{ data: { rows: CtcRow[]; without: Array<{ user_id: number; name: string }>; can_change: boolean } }>('/salary/structures')),
-  forUser: (userId: number) => data(request<{ data: { salary: CtcRow | null; can_change: boolean; bank: Bank } }>(`/salary/user/${userId}`)),
-  setCtc: (userId: number, body: { ctc: number; from_month: string | null; note: string | null }) => request(`/salary/ctc/${userId}`, json('PUT', body)),
+  structures: () => data(request<{ data: CtcList }>('/salary/structures')),
+  forUser: (userId: number) => data(request<{ data: { salary: CtcRow | null; can_change: boolean; is_super: boolean; pending: CtcRequest | null; bank: Bank } }>(`/salary/user/${userId}`)),
+  setCtc: (userId: number, body: { ctc: number; from_month: string | null; note: string | null }) => request<{ message: string; pending: boolean }>(`/salary/ctc/${userId}`, json('PUT', body)),
+  ctcRequests: () => data(request<{ data: { rows: CtcRequest[]; can_decide: boolean } }>('/salary/ctc-requests')),
+  decideCtc: (id: number, approve: boolean, remark: string) => request<{ message: string }>(`/salary/ctc-requests/${id}`, json('POST', { approve, remark: remark || null })),
   saveBank: (userId: number, bank: Bank) => request(`/salary/bank/${userId}`, json('PUT', bank)),
   advances: () => data(request<{ data: { given: AdvanceRow[]; cuts: CutRow[] } }>('/salary/advances')),
   addAdvance: (body: { user_id: number; date: string; amount: number; note: string | null }) => request('/salary/advances', json('POST', body)),

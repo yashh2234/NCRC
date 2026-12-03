@@ -7,6 +7,7 @@ use App\Models\SalaryAdvance;
 use App\Models\SalaryApproval;
 use App\Models\SalaryBankDetail;
 use App\Models\SalaryCtcChange;
+use App\Models\SalaryCtcRequest;
 use App\Models\SalaryDeduction;
 use App\Models\SalaryStructure;
 use App\Models\User;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Salary for full admins: the month's sheet worked out from attendance, advances and their monthly cut, bank
- * details. The first CTC of a user is locked once saved; only the super admin can add a new CTC from a month on.
+ * details. The super admin sets a CTC at once; a CTC set by any other admin waits for the super admin's approval.
  */
 class SalaryController extends Controller
 {
@@ -64,12 +65,16 @@ class SalaryController extends Controller
         $rows = $structures->filter(fn (SalaryStructure $s) => $s->user !== null)->map(fn (SalaryStructure $s) => $this->present($s, $changes->get($s->user_id), $banks->get($s->user_id), $month));
         $without = User::query()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))->whereNotIn('id', $structures->keys())->get()
             ->filter(fn (User $u) => ! $u->isSuperAdmin() && $u->name !== '')
-            ->map(fn (User $u) => ['user_id' => $u->id, 'name' => $u->name])->sortBy(fn ($r) => mb_strtolower($r['name']))->values();
+            ->map(fn (User $u) => ['user_id' => $u->id, 'name' => $u->name, 'bank' => [
+                'account_no' => $banks->get($u->id)?->account_no, 'ifsc' => $banks->get($u->id)?->ifsc, 'bank_name' => $banks->get($u->id)?->bank_name,
+            ]])->sortBy(fn ($r) => mb_strtolower($r['name']))->values();
 
         return response()->json(['data' => [
             'rows' => $rows->sortBy(fn ($r) => mb_strtolower($r['name']))->values(),
             'without' => $without,
-            'can_change' => $request->user()->isSuperAdmin(),
+            'can_change' => true,
+            'is_super' => $request->user()->isSuperAdmin(),
+            'pending' => SalaryCtcRequest::query()->with('requester')->where('status', 'pending')->get()->map(fn (SalaryCtcRequest $r) => $this->presentRequest($r))->keyBy('user_id'),
         ]]);
     }
 
@@ -84,33 +89,59 @@ class SalaryController extends Controller
         return response()->json(['data' => [
             'salary' => $s ? $this->present($s->setRelation('user', $user), $changes, $bank, substr(WorkCalendar::today(), 0, 7)) : null,
             'bank' => ['account_no' => $bank?->account_no, 'ifsc' => $bank?->ifsc, 'bank_name' => $bank?->bank_name],
-            'can_change' => $request->user()->isSuperAdmin(),
+            'can_change' => true,
+            'is_super' => $request->user()->isSuperAdmin(),
+            'pending' => ($p = SalaryCtcRequest::query()->with('requester')->where('user_id', $user->id)->where('status', 'pending')->first()) ? $this->presentRequest($p) : null,
         ]]);
     }
 
     /**
-     * Sets the first CTC of a user (any full admin; locked from then on), or adds a new CTC from a month on (super
-     * admin only). Nothing saved before is changed.
+     * Sets a CTC: the first one of a user, or a new one from a month on. The super admin's is saved at once; any
+     * other admin's waits for the super admin's approval. Nothing saved before is changed.
      */
     public function setCtc(Request $request, User $user): JsonResponse
     {
         $by = $this->admin($request);
-        abort_if($user->isSuperAdmin(), 422, 'The super admin has no salary here.');
         $v = $request->validate([
             'ctc' => ['required', 'numeric', 'min:1', 'max:10000000'],
             'from_month' => ['nullable', 'date_format:Y-m'],
             'note' => ['nullable', 'string', 'max:300'],
         ]);
-        if (! empty($v['from_month'])) {
-            SalaryApproval::ensureOpen($v['from_month'], '9999-12');
-        }
-        DB::transaction(function () use ($user, $v, $by): void {
-            $exists = SalaryStructure::query()->where('user_id', $user->id)->lockForUpdate()->exists();
-            abort_if($exists && ! $by->isSuperAdmin(), 403, 'The CTC is locked. Only the super admin can change it.');
-            $this->payroll->setCtc($user, round((float) $v['ctc'], 2), $exists ? ($v['from_month'] ?? null) : null, $by, $v['note'] ?? null);
-        });
+        $sent = $this->payroll->proposeCtc($user, round((float) $v['ctc'], 2), $v['from_month'] ?? null, $by, $v['note'] ?? null);
 
-        return response()->json(['message' => 'Saved.']);
+        return response()->json(['message' => $sent ? 'Sent to the super admin for approval.' : 'Saved.', 'pending' => (bool) $sent]);
+    }
+
+    /** CTCs waiting for the super admin, and the ones decided in the last 30 days */
+    public function ctcRequests(Request $request): JsonResponse
+    {
+        $by = $this->admin($request);
+        $rows = SalaryCtcRequest::query()->with(['user', 'requester', 'decider'])
+            ->where(fn ($q) => $q->where('status', 'pending')->orWhere('decided_at', '>=', now()->subDays(30)))
+            ->orderByRaw("status = 'pending' desc")->orderByDesc('updated_at')->get();
+
+        return response()->json(['data' => [
+            'rows' => $rows->map(fn (SalaryCtcRequest $r) => $this->presentRequest($r))->values(),
+            'can_decide' => $by->isSuperAdmin(),
+        ]]);
+    }
+
+    public function decideCtc(Request $request, SalaryCtcRequest $ctcRequest): JsonResponse
+    {
+        $by = $this->admin($request);
+        $v = $request->validate(['approve' => ['required', 'boolean'], 'remark' => ['nullable', 'string', 'max:500']]);
+        $this->payroll->decideCtc($ctcRequest, (bool) $v['approve'], isset($v['remark']) ? trim($v['remark']) : null, $by);
+
+        return response()->json(['message' => $v['approve'] ? 'Approved.' : 'Rejected.']);
+    }
+
+    private function presentRequest(SalaryCtcRequest $r): array
+    {
+        return [
+            'id' => $r->id, 'user_id' => $r->user_id, 'name' => $r->user?->name, 'ctc' => $r->ctc, 'from_month' => $r->from_month, 'note' => $r->note,
+            'status' => $r->status, 'by' => $r->requester?->name, 'at' => $r->updated_at?->toIso8601String(),
+            'decided_by' => $r->decider?->name, 'decided_at' => $r->decided_at?->toIso8601String(), 'remark' => $r->remark,
+        ];
     }
 
     private function present(SalaryStructure $s, ?\Illuminate\Support\Collection $changes, ?SalaryBankDetail $bank, string $month): array
@@ -123,7 +154,7 @@ class SalaryController extends Controller
 
         return [
             'user_id' => $s->user_id, 'name' => $s->user?->name, 'designation' => $s->designation, 'ctc' => $current,
-            'basic_pct' => $s->basic_pct, 'hra_pct' => $s->hra_pct, 'variable_pct' => $s->variable_pct, 'locked_at' => $s->created_at?->toIso8601String(),
+            'basic_pct' => $s->basic_pct, 'hra_pct' => $s->hra_pct, 'variable_pct' => $s->variable_pct, 'set_at' => $s->created_at?->toIso8601String(),
             'upcoming' => ($changes ?? collect())->filter(fn (SalaryCtcChange $c) => $c->from_month > $month)->map(fn (SalaryCtcChange $c) => ['ctc' => $c->ctc, 'from_month' => $c->from_month])->values(),
             'history' => $history->values(),
             'bank' => ['account_no' => $bank?->account_no, 'ifsc' => $bank?->ifsc, 'bank_name' => $bank?->bank_name],

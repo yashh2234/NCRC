@@ -226,6 +226,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::get('structures', [SalaryController::class, 'structures']);
         Route::get('user/{user}', [SalaryController::class, 'forUser']);
         Route::put('ctc/{user}', [SalaryController::class, 'setCtc']);
+        Route::get('ctc-requests', [SalaryController::class, 'ctcRequests']);
+        Route::post('ctc-requests/{ctcRequest}', [SalaryController::class, 'decideCtc']);
         Route::put('bank/{user}', [SalaryController::class, 'saveBank']);
         Route::get('advances', [SalaryController::class, 'advances']);
         Route::post('advances', [SalaryController::class, 'addAdvance']);

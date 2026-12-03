@@ -94,7 +94,8 @@ class UserController extends Controller
             }
 
             if ($setsSalary && ! empty($validated['ctc'])) {
-                app(Payroll::class)->setCtc($user, (float) $validated['ctc'], null, $request->user());
+                // The super admin's is saved; anyone else's waits for the super admin's approval
+                app(Payroll::class)->proposeCtc($user, (float) $validated['ctc'], null, $request->user());
             }
             if ($setsSalary && (! empty($validated['account_no']) || ! empty($validated['ifsc']) || ! empty($validated['bank_name']))) {
                 SalaryBankDetail::query()->updateOrCreate(['user_id' => $user->id], [

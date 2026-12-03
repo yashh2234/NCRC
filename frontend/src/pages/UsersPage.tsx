@@ -5,7 +5,7 @@ import { DataTable } from '../components/DataTable'
 import type { UserFormData, UserRecord } from '../lib/types'
 import { api } from '../lib/api'
 import { FEATURES, JOB_ROLES, STAFF_ROLE } from '../lib/roleConfig'
-import { rupees, salaryApi, type Bank, type CtcRow } from '../lib/salary'
+import { rupees, salaryApi, type Bank, type CtcRequest, type CtcRow } from '../lib/salary'
 import { monthName, thisMonth } from '../lib/hr'
 import { Req } from '../components/ui'
 import { Modal } from '../components/Modal'
@@ -24,7 +24,7 @@ const FEATURE_GROUPS = [...new Set(FEATURES.map((f) => f.group))]
 /** The salary part of the user form (full admins) */
 interface SalaryForm { ctc: string; from_month: string; note: string; account_no: string; ifsc: string; bank_name: string }
 const emptySalary: SalaryForm = { ctc: '', from_month: '', note: '', account_no: '', ifsc: '', bank_name: '' }
-interface SalaryNow { salary: CtcRow | null; can_change: boolean; bank: Bank }
+interface SalaryNow { salary: CtcRow | null; can_change: boolean; is_super: boolean; pending: CtcRequest | null; bank: Bank }
 
 function jobRoleOf(record: UserRecord): UserFormData['tracker_role'] {
   // The role set in the form, else the one from their old group; never "admin" or "staff" (= no job role)
@@ -241,7 +241,7 @@ export function UsersPage() {
   )
 }
 
-/** CTC and bank details in the user form. The first CTC locks once saved; only the super admin adds a new one from a month on. */
+/** CTC and bank details in the user form. The super admin's CTC is saved at once; another admin's goes to the super admin for approval. */
 function SalaryFields({ userId, value, onChange, now, onLoaded }: {
   userId: number | null
   value: SalaryForm
@@ -259,33 +259,38 @@ function SalaryFields({ userId, value, onChange, now, onLoaded }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
   const set = (key: keyof SalaryForm, v: string) => onChange({ ...value, [key]: v })
-  const locked = Boolean(now?.salary)
+  const hasCtc = Boolean(now?.salary)
+  const { user: me } = useAuth()
+  const direct = now ? now.is_super : Boolean(me?.is_super_admin)
+  const waiting = now?.pending ?? null
   const loading = userId !== null && now === null && !error
 
   return (
     <div style={{ marginTop: 16, border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 14 }}>
       <strong style={{ fontSize: '0.9rem' }}>Salary</strong>
       {error ? <div className="error-banner" style={{ marginTop: 8 }}>{error}</div> : null}
-      {loading ? <p style={{ fontSize: '0.8rem', color: '#64748b' }}>Loading…</p> : locked && now?.salary ? (
+      {loading ? <p style={{ fontSize: '0.8rem', color: '#64748b' }}>Loading…</p> : hasCtc && now?.salary ? (
         <div style={{ marginTop: 8, fontSize: '0.85rem' }}>
-          <div>CTC <b>{rupees(now.salary.ctc)}</b> / month · locked
+          <div>CTC <b>{rupees(now.salary.ctc)}</b> / month
             {now.salary.upcoming.map((u) => <span key={u.from_month} style={{ color: '#64748b' }}> · {rupees(u.ctc)} from {monthName(u.from_month)}</span>)}
           </div>
+          {waiting ? <div style={{ color: '#92400e', fontSize: '0.8rem', marginTop: 4 }}>Waiting for the super admin: {rupees(waiting.ctc)} / month{waiting.from_month ? ` from ${monthName(waiting.from_month)}` : ''}{waiting.by ? ` · set by ${waiting.by}` : ''}</div> : null}
           {now.can_change ? (changing ? (
             <div className="form-grid-2" style={{ marginTop: 10 }}>
               <label className="form-field"><span>New CTC / month (₹)<Req /></span><input type="number" min={1} value={value.ctc} onChange={(e) => set('ctc', e.target.value)} /></label>
               <label className="form-field"><span>From month<Req /></span><input type="month" value={value.from_month} onChange={(e) => set('from_month', e.target.value)} /></label>
               <label className="form-field" style={{ gridColumn: '1 / -1' }}><span>Reason</span><input maxLength={300} value={value.note} onChange={(e) => set('note', e.target.value)} placeholder="e.g. yearly raise" /></label>
-              <p style={{ gridColumn: '1 / -1', fontSize: '0.75rem', color: '#64748b', margin: 0 }}>Months before keep the old CTC. This cannot be undone.</p>
+              <p style={{ gridColumn: '1 / -1', fontSize: '0.75rem', color: '#64748b', margin: 0 }}>Months before keep the old CTC.{direct ? '' : ' Goes to the super admin for approval when you save.'}</p>
             </div>
           ) : (
-            <button type="button" className="ghost-button" style={{ fontSize: '0.8rem', marginTop: 6 }} onClick={() => { setChanging(true); onChange({ ...value, from_month: thisMonth() }) }}>Change CTC (super admin)</button>
-          )) : <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '4px 0 0' }}>Only the super admin can change it.</p>}
+            <button type="button" className="ghost-button" style={{ fontSize: '0.8rem', marginTop: 6 }} onClick={() => { setChanging(true); onChange({ ...value, from_month: thisMonth() }) }}>Change CTC{direct ? '' : ' (needs approval)'}</button>
+          )) : null}
         </div>
       ) : (
         <div className="form-grid-2" style={{ marginTop: 8 }}>
           <label className="form-field"><span>CTC / month (₹)</span><input type="number" min={1} value={value.ctc} onChange={(e) => set('ctc', e.target.value)} /></label>
-          <p style={{ fontSize: '0.75rem', color: '#64748b', margin: 'auto 0 6px' }}>Optional: leave it empty to add it later in Salary → Fixed CTC. Split Basic 40% · HRA 20% · Variable 40%. Locked once saved: only the super admin can change it later.</p>
+          <p style={{ fontSize: '0.75rem', color: '#64748b', margin: 'auto 0 6px' }}>Optional: leave it empty to add it later in Salary → Fixed CTC. Split Basic 40% · HRA 20% · Variable 40%.{direct ? '' : ' Goes to the super admin for approval.'}</p>
+          {waiting ? <p style={{ gridColumn: '1 / -1', color: '#92400e', fontSize: '0.8rem', margin: 0 }}>Waiting for the super admin: {rupees(waiting.ctc)} / month{waiting.by ? ` · set by ${waiting.by}` : ''}</p> : null}
         </div>
       )}
       <div className="form-grid-2" style={{ marginTop: 10 }}>

@@ -85,6 +85,14 @@ class MobileController extends Controller
             }
         }
 
+        // A CTC set by another admin waits for the super admin
+        if ($user->isSuperAdmin()) {
+            foreach (\App\Models\SalaryCtcRequest::query()->with(['user', 'requester'])->where('status', 'pending')->orderBy('updated_at')->limit(self::LIMIT)->get() as $r) {
+                $items[] = $this->item('ctc', $r->id, 'salary_ctc', 'CTC · '.($r->user?->name ?? 'Someone'),
+                    $r->describe().($r->requester ? ' · by '.$r->requester->name : '').($r->note ? ' · '.$r->note : ''), $r->updated_at, true);
+            }
+        }
+
         usort($items, fn ($a, $b) => strcmp((string) $a['since'], (string) $b['since']));
 
         return response()->json([
