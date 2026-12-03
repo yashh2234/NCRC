@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ClipboardCheck, Download, Mail, Pencil, Plus, Printer, Search, Stamp, Trash2 } from 'lucide-react'
+import { Check, ClipboardCheck, Download, Eye, Mail, Pencil, Plus, Printer, Search, Stamp, Trash2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { Modal } from '../components/Modal'
 import { QuotationEditor } from '../components/QuotationEditor'
@@ -7,7 +7,8 @@ import { QuotationReview } from '../components/QuotationReview'
 import { COMPANIES, dotDate, money2, type BillCompany } from '../lib/bills'
 import { useAuth } from '../lib/auth'
 import { openMailWindow, quotationMailUrl } from '../lib/mailTab'
-import { openPrintWindow, printQuotation } from '../lib/quotationPrint'
+import { openPrintWindow, previewDocument, printQuotation } from '../lib/quotationPrint'
+import { ScaledPreview } from '../components/ScaledPreview'
 import { canUserAccess } from '../lib/roleConfig'
 import {
   QUOTATION_COMPANY_KEYS, QUOTATION_STATUSES, emptyQuotation, quotationToInput, quotationsApi,
@@ -46,6 +47,8 @@ export default function QuotationsPage() {
   const canApprove = canUserAccess(user, 'quotation_approve')
   const [onlyWaiting, setOnlyWaiting] = useState(false)
   const [reviewing, setReviewing] = useState<Quotation | null>(null)
+  const [previewing, setPreviewing] = useState<Quotation | null>(null)
+  const [approving, setApproving] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
 
@@ -86,6 +89,19 @@ export default function QuotationsPage() {
       reload()
     } catch (e) {
       window.alert(message(e, 'Could not delete'))
+    }
+  }
+
+  /** The tick: approves straight away */
+  const approve = async (row: Quotation) => {
+    setApproving(row.id)
+    try {
+      const { data } = await quotationsApi.approve(row)
+      setList((rows) => rows.map((r) => (r.id === data.id ? data : r)))
+    } catch (e) {
+      window.alert(message(e, 'Could not approve'))
+    } finally {
+      setApproving(null)
     }
   }
 
@@ -191,9 +207,17 @@ export default function QuotationsPage() {
                     </Select>
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {canApprove && r.approval !== 'approved' ? <button className="icon-button" type="button" title="Check and approve" onClick={() => setReviewing(r)}><ClipboardCheck size={16} /></button> : null}
-                    <button className="icon-button" type="button" title={r.approval === 'approved' ? 'Print / PDF' : 'Can be printed after approval'} disabled={r.approval !== 'approved'} onClick={() => print(r)}><Printer size={16} /></button>
-                    {canMail ? <button className="icon-button" type="button" title={r.approval === 'approved' ? 'Mail PDF' : 'Can be mailed after approval'} disabled={r.approval !== 'approved'} onClick={() => mail(r)}><Mail size={16} /></button> : null}
+                    {r.approval !== 'approved' ? (
+                      <>
+                        <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing(r) : setPreviewing(r))}><Eye size={16} /></button>
+                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === r.id} onClick={() => void approve(r)} style={{ color: '#15803d' }}><Check size={16} /></button> : null}
+                      </>
+                    ) : (
+                      <>
+                        <button className="icon-button" type="button" title="Print / PDF" onClick={() => print(r)}><Printer size={16} /></button>
+                        {canMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => mail(r)}><Mail size={16} /></button> : null}
+                      </>
+                    )}
                     <HistoryButton type="Quotation" id={r.id} title={`Quotation ${r.quotation_no ?? ''} · ${r.client_name ?? ''}`} />
                     <button className="icon-button" type="button" title="Edit" onClick={() => openEditor(r)}><Pencil size={16} /></button>
                     <button className="icon-button" type="button" title="Delete" onClick={() => void remove(r)}><Trash2 size={16} /></button>
@@ -226,6 +250,12 @@ export default function QuotationsPage() {
           onEdit={() => { openEditor(reviewing); setReviewing(null) }}
           onDone={(q) => { setList((rows) => rows.map((r) => (r.id === q.id ? q : r))); setReviewing(null) }}
         />
+      ) : null}
+
+      {previewing ? (
+        <Modal title="Quotation preview" subtitle={`${previewing.quotation_no} · ${previewing.client_name} · not approved yet`} onClose={() => setPreviewing(null)} size="lg" footer={null}>
+          <ScaledPreview title="Quotation preview" html={previewDocument(quotationToInput(previewing))} />
+        </Modal>
       ) : null}
 
       {printing ? <PrintChooser quotation={printing.quotation} mail={printing.mail} onClose={() => setPrinting(null)} /> : null}

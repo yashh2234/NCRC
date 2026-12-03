@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ClipboardCheck, Download, Mail, Pencil, Plus, Printer, Save, Search, Stamp, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, ClipboardCheck, Download, Eye, Mail, Pencil, Plus, Printer, Save, Search, Stamp, Trash2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
 import { Modal } from '../components/Modal'
+import { DocPreview } from '../components/DocPreview'
 import { Req } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { billPreview, openPerformaPrint } from '../lib/billPrint'
@@ -43,6 +44,8 @@ export function PerformaPage() {
   const canApprove = canUserAccess(user, 'bill_approve')
   const [onlyWaiting, setOnlyWaiting] = useState(false)
   const [reviewing, setReviewing] = useState<Performa | null>(null)
+  const [previewing, setPreviewing] = useState<Performa | null>(null)
+  const [approving, setApproving] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
 
@@ -54,6 +57,19 @@ export function PerformaPage() {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [version])
+
+  /** The tick: approves straight away */
+  const approve = async (p: Performa) => {
+    setApproving(p.id)
+    try {
+      const { data } = await performaApi.decide(p.id, { action: 'approve', remark: '', content_hash: p.content_hash ?? '' })
+      setList((rows) => rows.map((r) => (r.id === data.id ? data : r)))
+    } catch (e) {
+      window.alert(message(e, 'Could not approve'))
+    } finally {
+      setApproving(null)
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -141,9 +157,17 @@ export function PerformaPage() {
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{inr(p.cgst + p.sgst + p.igst)}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>{inr(p.net_amount)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {canApprove && p.approval !== 'approved' ? <button className="icon-button" type="button" title="Check and approve" onClick={() => setReviewing(p)}><ClipboardCheck size={16} /></button> : null}
-                    <button className="icon-button" type="button" title={p.approval === 'approved' ? 'Print / PDF' : 'Can be printed after approval'} disabled={p.approval !== 'approved'} onClick={() => setPrinting({ performa: p, mail: false })}><Printer size={16} /></button>
-                    {canMail ? <button className="icon-button" type="button" title={p.approval === 'approved' ? 'Mail PDF' : 'Can be mailed after approval'} disabled={p.approval !== 'approved'} onClick={() => setPrinting({ performa: p, mail: true })}><Mail size={16} /></button> : null}
+                    {p.approval !== 'approved' ? (
+                      <>
+                        <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing(p) : setPreviewing(p))}><Eye size={16} /></button>
+                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === p.id} onClick={() => void approve(p)} style={{ color: '#15803d' }}><Check size={16} /></button> : null}
+                      </>
+                    ) : (
+                      <>
+                        <button className="icon-button" type="button" title="Print / PDF" onClick={() => setPrinting({ performa: p, mail: false })}><Printer size={16} /></button>
+                        {canMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => setPrinting({ performa: p, mail: true })}><Mail size={16} /></button> : null}
+                      </>
+                    )}
                     <HistoryButton type="PerformaInvoice" id={p.id} title={`Performa ${p.invoice_no ?? ''} · ${p.client_name ?? ''}`} />
                     <button className="icon-button" type="button" title="Edit" onClick={() => setEditing({ id: p.id, form: performaToInput(p) })}><Pencil size={16} /></button>
                     <button className="icon-button" type="button" title="Delete" onClick={() => void remove(p)}><Trash2 size={16} /></button>
@@ -163,6 +187,8 @@ export function PerformaPage() {
           </div>
         </Modal>
       ) : null}
+
+      {previewing ? <DocPreview title="Performa invoice preview" subtitle={`${previewing.invoice_no ?? ''} · ${previewing.client_name ?? ''}`} html={billPreview(performaToInput(previewing), undefined, true)} onClose={() => setPreviewing(null)} /> : null}
 
       {reviewing ? (
         <BillReview

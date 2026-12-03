@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Ban, ClipboardCheck, Download, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Ban, Check, ClipboardCheck, Download, Eye, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
 import { Modal } from '../components/Modal'
+import { DocPreview } from '../components/DocPreview'
 import { request } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { documentMailUrl, openMailWindow } from '../lib/mailTab'
@@ -92,6 +93,21 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
   const [onlyWaiting, setOnlyWaiting] = useState(false)
   /** Approve popup: the invoice, or (cn) its credit note */
   const [reviewing, setReviewing] = useState<{ bill: Bill; cn: boolean } | null>(null)
+  /** Preview for people who cannot approve: the invoice, or (cn) its credit note */
+  const [previewing, setPreviewing] = useState<{ bill: Bill; cn: boolean } | null>(null)
+  const [approving, setApproving] = useState<number | null>(null)
+  /** The tick: approves straight away */
+  const approve = async (b: Bill, cn: boolean) => {
+    setApproving(b.id)
+    try {
+      const { data } = await billsApi.decide(b.id, { action: 'approve', remark: '', credit_note: cn, content_hash: (cn ? b.cn_content_hash : b.content_hash) ?? '' })
+      setList((rows) => rows.map((r) => (r.id === data.id ? data : r)))
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Could not approve')
+    } finally {
+      setApproving(null)
+    }
+  }
   const mail = (b: Bill) => (COMPANIES[b.company].seal ? setPrinting({ bill: b, mail: true }) : openMailWindow(documentMailUrl('bill', b.id)))
   const isWaiting = useCallback((b: Bill) => (isCn ? Boolean(b.credit_note_no) && b.cn_approval !== 'approved' : b.approval !== 'approved'), [isCn])
 
@@ -229,7 +245,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
           </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); reload() }}>Retry</button></p> : null}
-        {isCn ? <CreditNoteTable rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} onReview={canApprove ? (b) => setReviewing({ bill: b, cn: true }) : undefined} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} /> : (
+        {isCn ? <CreditNoteTable rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} onPreview={(b) => (canApprove ? setReviewing({ bill: b, cn: true }) : setPreviewing({ bill: b, cn: true }))} onApprove={canApprove ? (b) => void approve(b, true) : undefined} approving={approving} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} /> : (
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 1000 }}>
             <thead>
@@ -257,9 +273,18 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
                   <td style={{ textAlign: 'right', color: '#16a34a', whiteSpace: 'nowrap' }}>{b.amount_received ? inr(b.amount_received) : '-'}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600, color: b.cancelled ? '#94a3b8' : b.due_amount > 0 ? '#dc2626' : '#16a34a', whiteSpace: 'nowrap' }}>{b.cancelled ? '-' : b.due_amount > 0 ? inr(b.due_amount) : 'Paid'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {canApprove && b.approval !== 'approved' ? <button className="icon-button" type="button" title="Check and approve" onClick={() => setReviewing({ bill: b, cn: false })}><ClipboardCheck size={16} /></button> : null}
-                    <button className="icon-button" type="button" title={b.approval === 'approved' ? 'Print / PDF' : 'Can be printed after approval'} disabled={b.approval !== 'approved' && !(b.cancelled && b.credit_note_no)} onClick={() => (COMPANIES[b.company].seal ? setPrinting({ bill: b }) : openBillPrint(billToInput(b), false))}><Printer size={16} /></button>
-                    {canMail ? <button className="icon-button" type="button" title={b.approval === 'approved' ? 'Mail PDF' : 'Can be mailed after approval'} disabled={b.approval !== 'approved' && !(b.cancelled && b.credit_note_no)} onClick={() => mail(b)}><Mail size={16} /></button> : null}
+                    {b.approval !== 'approved' ? (
+                      <>
+                        <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing({ bill: b, cn: false }) : setPreviewing({ bill: b, cn: false }))}><Eye size={16} /></button>
+                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => void approve(b, false)} style={{ color: '#15803d' }}><Check size={16} /></button> : null}
+                      </>
+                    ) : null}
+                    {b.approval === 'approved' || (b.cancelled && b.credit_note_no) ? (
+                      <>
+                        <button className="icon-button" type="button" title="Print / PDF" onClick={() => (COMPANIES[b.company].seal ? setPrinting({ bill: b }) : openBillPrint(billToInput(b), false))}><Printer size={16} /></button>
+                        {canMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => mail(b)}><Mail size={16} /></button> : null}
+                      </>
+                    ) : null}
                     <HistoryButton type="Bill" id={b.id} title={`Invoice ${b.invoice_no ?? ''} · ${b.client_name ?? ''}`} />
                     <button className="icon-button" type="button" title="Edit / record payment" onClick={() => void openEdit(b.id)}><Pencil size={16} /></button>
                     {b.cancelled ? (
@@ -294,6 +319,17 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
       ) : null}
 
       {printing ? <PrintChooser bill={printing.bill} cnOnly={printing.cnOnly} mail={printing.mail} onClose={() => setPrinting(null)} /> : null}
+
+      {previewing ? (
+        <DocPreview
+          title={previewing.cn ? 'Credit note preview' : 'Invoice preview'}
+          subtitle={`${(previewing.cn ? previewing.bill.credit_note_no : previewing.bill.invoice_no) ?? ''} · ${previewing.bill.client_name ?? ''}`}
+          html={previewing.cn
+            ? billPreview(creditNoteInput(previewing.bill), { no: previewing.bill.credit_note_no ?? '', date: previewing.bill.credit_note_date ?? '' })
+            : billPreview(billToInput(previewing.bill))}
+          onClose={() => setPreviewing(null)}
+        />
+      ) : null}
 
       {reviewing ? (
         <BillReview
@@ -344,9 +380,9 @@ const inCreditNotes = (b: Bill) => b.cancelled && b.company === 'ncs'
 /** Its credit note or its invoice is approved */
 const canPrintAny = (b: Bill) => b.approval === 'approved' || (Boolean(b.credit_note_no) && b.cn_approval === 'approved')
 
-function CreditNoteTable({ rows, loading, empty, onPrint, onMail, onReview, onMakeCn, onEdit, onRestore }: {
+function CreditNoteTable({ rows, loading, empty, onPrint, onMail, onPreview, onApprove, approving, onMakeCn, onEdit, onRestore }: {
   rows: Bill[]; loading: boolean; empty: boolean
-  onPrint: (b: Bill) => void; onMail?: (b: Bill) => void; onReview?: (b: Bill) => void; onMakeCn: (b: Bill) => void; onEdit: (b: Bill) => void; onRestore: (b: Bill) => void
+  onPrint: (b: Bill) => void; onMail?: (b: Bill) => void; onPreview: (b: Bill) => void; onApprove?: (b: Bill) => void; approving: number | null; onMakeCn: (b: Bill) => void; onEdit: (b: Bill) => void; onRestore: (b: Bill) => void
 }) {
   return (
     <div style={{ overflowX: 'auto' }}>
@@ -377,9 +413,18 @@ function CreditNoteTable({ rows, loading, empty, onPrint, onMail, onReview, onMa
               <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>{inr(b.credit_amount)}</td>
               <td style={{ maxWidth: 220, whiteSpace: 'normal', fontSize: '0.82rem', color: '#475569' }}>{b.cancel_reason || '-'}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
-                {onReview && b.credit_note_no && b.cn_approval !== 'approved' ? <button className="icon-button" type="button" title="Check and approve" onClick={() => onReview(b)}><ClipboardCheck size={16} /></button> : null}
-                <button className="icon-button" type="button" title={canPrintAny(b) ? 'Print / PDF' : 'Can be printed after approval'} disabled={!canPrintAny(b)} onClick={() => onPrint(b)}><Printer size={16} /></button>
-                {onMail ? <button className="icon-button" type="button" title={canPrintAny(b) ? 'Mail PDF' : 'Can be mailed after approval'} disabled={!canPrintAny(b)} onClick={() => onMail(b)}><Mail size={16} /></button> : null}
+                {b.credit_note_no && b.cn_approval !== 'approved' ? (
+                  <>
+                    <button className="icon-button" type="button" title={onApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => onPreview(b)}><Eye size={16} /></button>
+                    {onApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => onApprove(b)} style={{ color: '#15803d' }}><Check size={16} /></button> : null}
+                  </>
+                ) : null}
+                {canPrintAny(b) ? (
+                  <>
+                    <button className="icon-button" type="button" title="Print / PDF" onClick={() => onPrint(b)}><Printer size={16} /></button>
+                    {onMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => onMail(b)}><Mail size={16} /></button> : null}
+                  </>
+                ) : null}
                 <HistoryButton type="Bill" id={b.id} title={`Credit note ${b.credit_note_no ?? ''} · ${b.client_name ?? ''}`} />
                 {b.credit_note_no
                   ? <button className="icon-button" type="button" title="Edit credit note" onClick={() => onEdit(b)}><Pencil size={16} /></button>
