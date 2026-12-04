@@ -73,7 +73,7 @@ class MailController extends Controller
         $this->requireUserAdmin();
         $values = $request->validate([
             'enabled' => 'required|boolean',
-            'module' => ['nullable', 'in:mail,documents_site,quotation_approve,report_approve,bill_approve,leave_approve,attendance_edit,salary_approve'],
+            'module' => ['nullable', 'in:mail,documents_site,quotation_approve,report_approve,bill_approve,leave_approve,attendance_edit,salary_approve,attendance_view'],
             'defaults' => 'nullable|array',
             'defaults.*' => 'string',
         ]);

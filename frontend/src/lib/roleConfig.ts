@@ -203,6 +203,7 @@ export const FEATURES: Array<{ key: string; label: string; group: string }> = [
 export const BOX_FEATURES = [
   { key: 'mail', label: 'Mail', help: 'Can open Mail. Sees the Mail button, reads and sends from the office mailbox, and gets a bell notification when new mail arrives.' },
   { key: 'documents_site', label: 'Documents', help: 'Sees the Documents button. It opens documents.namotech.in in a new tab, where users sign in with their document login.' },
+  { key: 'attendance_view', label: 'Watch attendance', help: 'Can see everyone’s attendance (Team Attendance: Today, the monthly register and each person’s days). Cannot change it, decide work from home, or see logins and settings.' },
   { key: 'quotation_approve', label: 'Quotations', help: 'Can approve quotations. Quotations made or changed by others wait for approval; until then they cannot be printed or mailed. Also needs access to Quotations.' },
   { key: 'report_approve', label: 'Lab reports', help: 'Can approve lab reports. Until approved a report prints with DRAFT across it and cannot be mailed; a changed one needs approval again. Also needs access to Lab Reports.' },
   { key: 'bill_approve', label: 'Invoices', help: 'Can approve invoices, performa invoices and credit notes. What others make or change waits for approval; recording a payment does not. Also needs access to Invoice.' },
@@ -255,6 +256,8 @@ export function canUserAccess(user: AccessUser | null | undefined, requestedKey:
   if (user.is_admin) return true
   // Salary approvers see the month's sheet (not advances or CTC)
   if (moduleKey === 'salary' && Array.isArray(user.allowed_modules) && user.allowed_modules.includes('salary_approve')) return true
+  // Attendance watchers see Team Attendance (Today and the register only)
+  if (moduleKey === 'team' && Array.isArray(user.allowed_modules) && user.allowed_modules.includes('attendance_view')) return true
   return Array.isArray(user.allowed_modules) && user.allowed_modules.includes(moduleKey)
 }
 

@@ -58,7 +58,7 @@ export function AccessPanel() {
         <div className="hr-scroll">
           <table className="data-table access-table">
             <thead>
-              <tr><th rowSpan={2}>User</th><th colSpan={2}>Can open</th><th colSpan={BOX_FEATURES.length - 2}>Can approve</th></tr>
+              <tr><th rowSpan={2}>User</th><th colSpan={3}>Can open</th><th colSpan={BOX_FEATURES.length - 3}>Can approve</th></tr>
               <tr>{BOX_FEATURES.map((f) => <th key={f.key} title={f.help} className="access-table__help">{f.label}</th>)}</tr>
             </thead>
             <tbody>

@@ -41,11 +41,11 @@ class User extends Authenticatable
     public const FEATURE_KEYS = [
         'tenders', 'inquiries', 'registrations', 'quotations', 'proposals', 'work_orders', 'outsource', 'reports',
         'ulr_add', 'ulr_register', 'final_reports', 'billing', 'due_reports', 'expenses',
-        'purchase_orders', 'documents', 'equipment', 'hr_letters', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve',
+        'purchase_orders', 'documents', 'equipment', 'hr_letters', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve', 'attendance_view',
     ];
 
     /** Of the FEATURE_KEYS: switched on in "Access and approvals", not in the user form */
-    public const BOX_KEYS = ['mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve'];
+    public const BOX_KEYS = ['mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve', 'attendance_view'];
 
     /** Job roles that drive the dashboard and the job queues. */
     /** Job roles (only a label). No role = null */
@@ -174,6 +174,12 @@ class User extends Authenticatable
     }
 
     /** Full admins, and users given "Attendance": change other people's attendance (never their own) */
+    /** Sees everyone's attendance (Team Attendance: Today and the monthly register), without changing it */
+    public function canWatchAttendance(): bool
+    {
+        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('attendance_view', $this->allowed_modules ?? [], true));
+    }
+
     public function canEditAttendance(): bool
     {
         return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('attendance_edit', $this->allowed_modules ?? [], true));

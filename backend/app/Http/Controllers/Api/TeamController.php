@@ -38,7 +38,7 @@ class TeamController extends Controller
 
     public function today(Request $request): JsonResponse
     {
-        $this->admin($request);
+        $this->watcher($request);
         $this->book->closeForgotten();
         $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
         $date = $request->query('date') ?: WorkCalendar::today();
@@ -64,7 +64,7 @@ class TeamController extends Controller
 
     public function register(Request $request): JsonResponse
     {
-        $this->admin($request);
+        $this->watcher($request);
         $this->book->closeForgotten();
         [$from, $to] = AttendanceController::monthRange($request);
         $people = $this->book->people();
@@ -106,7 +106,7 @@ class TeamController extends Controller
     /** One user, day by day */
     public function user(Request $request, User $user): JsonResponse
     {
-        $this->admin($request);
+        $this->watcher($request);
         [$from, $to] = $this->range($request);
         [$start, $end] = WorkCalendar::bounds($from, $to);
         $days = $this->book->days([$user->id], $from, $to)[$user->id];
@@ -292,6 +292,12 @@ class TeamController extends Controller
         abort_if(Carbon::parse($from)->diffInDays(Carbon::parse($to)) > 370, 422, 'Choose a year at most.');
 
         return [$from, $to];
+    }
+
+    /** Full admins, and users given "Watch attendance" */
+    private function watcher(Request $request): void
+    {
+        abort_unless($request->user()->canWatchAttendance(), 403, 'You cannot see other people\'s attendance.');
     }
 
     private function admin(Request $request): void

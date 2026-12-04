@@ -4,6 +4,7 @@ import { DateInput } from '../components/DateInput'
 import { Pill, Place, RequestPill, SpellLine } from '../components/HrBits'
 import { Modal } from '../components/Modal'
 import { useTracking } from '../lib/useTracking'
+import { useAuth } from '../lib/auth'
 import {
   DAY_STATUS, addDays, clock, dayCode, dmy, downloadCsv, duration, hrApi, locate, moduleName, monthName, stamp, thisMonth, todayIso, weekday,
   type AttendanceDay, type Correction, type FailedLoginRow, type HrSettings, type LoginRow, type RegisterUser, type TeamUserDay, type UsageUser, type UserDetail, type WfhRequest,
@@ -20,6 +21,10 @@ const hours = (seconds: number) => Math.round((seconds / 3600) * 100) / 100
 /** Attendance and software use of all users (full admins). */
 export function TeamPage() {
   useTracking('team')
+  const { user } = useAuth()
+  // "Watch attendance" (not an admin): Today and the register only
+  const watcher = !user?.is_admin
+  const tabs = watcher ? TABS.filter(([key]) => key === 'today' || key === 'register') : TABS
   const [tab, setTab] = useState<Tab>('today')
   const [waiting, setWaiting] = useState(0)
   const [userId, setUserId] = useState<number | null>(null)
@@ -27,9 +32,9 @@ export function TeamPage() {
   return (
     <div>
       <div className="tab-nav" style={{ marginBottom: 16 }}>
-        {TABS.map(([key, label]) => <button key={key} type="button" className={`tab-btn${tab === key ? ' active' : ''}`} onClick={() => setTab(key)}>{label}{key === 'corrections' && waiting ? ` (${waiting})` : ''}</button>)}
+        {tabs.map(([key, label]) => <button key={key} type="button" className={`tab-btn${tab === key ? ' active' : ''}`} onClick={() => setTab(key)}>{label}{key === 'corrections' && waiting ? ` (${waiting})` : ''}</button>)}
       </div>
-      {tab === 'today' ? <Today onUser={setUserId} onWaiting={setWaiting} /> : null}
+      {tab === 'today' ? <Today onUser={setUserId} onWaiting={setWaiting} watcher={watcher} /> : null}
       {tab === 'register' ? <Register onUser={setUserId} /> : null}
       {tab === 'usage' ? <Usage onUser={setUserId} /> : null}
       {tab === 'work' ? <Work onUser={setUserId} /> : null}
@@ -71,7 +76,7 @@ const lateText = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 6
 
 // ─── Today ───────────────────────────────────────────────────────────────
 
-function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting: (n: number) => void }) {
+function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) => void; onWaiting: (n: number) => void; watcher?: boolean }) {
   const [date, setDate] = useState(todayIso)
   const [users, setUsers] = useState<TeamUserDay[]>([])
   const [error, setError] = useState('')
@@ -94,7 +99,7 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
         <strong>{weekday(date)}{users[0]?.day.off_name ? ` · ${users[0].day.off_name}` : ''}</strong>
       </div>
       {error ? <p className="hr-error">{error}</p> : null}
-      <WfhPanel date={date} onDecided={() => setReload((n) => n + 1)} />
+      {watcher ? null : <WfhPanel date={date} onDecided={() => setReload((n) => n + 1)} />}
       <div className="hr-tiles">
         <div className="hr-tile"><span>Present</span><strong style={{ color: '#15803d' }}>{count('present')}</strong></div>
         <div className="hr-tile"><span>On leave</span><strong style={{ color: '#1d4ed8' }}>{count('leave', 'half_leave')}</strong></div>
