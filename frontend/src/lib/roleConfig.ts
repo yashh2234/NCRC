@@ -203,6 +203,7 @@ export const FEATURES: Array<{ key: string; label: string; group: string }> = [
 export const BOX_FEATURES = [
   { key: 'mail', label: 'Mail', help: 'Can open Mail. Sees the Mail button, reads and sends from the office mailbox, and gets a bell notification when new mail arrives.' },
   { key: 'documents_site', label: 'Documents', help: 'Sees the Documents button. It opens documents.namotech.in in a new tab, where users sign in with their document login.' },
+  { key: 'website_cms', label: 'Website CMS', help: 'Sees the Website CMS button. It opens namotech.in/admin in a new tab, where blogs and projects are put on the website (with the website login).' },
   { key: 'attendance_view', label: 'Watch attendance', help: 'Can see everyone’s attendance (Team Attendance: Today, the monthly register and each person’s days). Cannot change it, decide work from home, or see logins and settings.' },
   { key: 'quotation_approve', label: 'Quotations', help: 'Can approve quotations. Quotations made or changed by others wait for approval; until then they cannot be printed or mailed. Also needs access to Quotations.' },
   { key: 'report_approve', label: 'Lab reports', help: 'Can approve lab reports. Until approved a report prints with DRAFT across it and cannot be mailed; a changed one needs approval again. Also needs access to Lab Reports.' },

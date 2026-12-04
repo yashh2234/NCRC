@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, Mail, LogOut, LayoutDashboard, FileText, Check, ChevronDown, ChevronRight, ListTodo, PanelLeft, PhoneCall, FileSignature, FolderOpen, Smartphone } from 'lucide-react'
+import { Bell, Mail, LogOut, LayoutDashboard, FileText, Check, ChevronDown, ChevronRight, ListTodo, PanelLeft, PhoneCall, FileSignature, FolderOpen, Smartphone, Globe } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
@@ -35,6 +35,8 @@ interface AppShellProps {
   showTenders: boolean
   /** Documents button left of Mail (documents.namotech.in) */
   showDocuments: boolean
+  /** Website CMS button left of Documents (namotech.in/admin: blogs and projects) */
+  showWebsiteCms: boolean
   /** Shown as the Mail button in the top bar when the user has Mail access. */
   onOpenMail?: () => void
   /** A finished tender analysis, clicked in the notifications */
@@ -59,6 +61,7 @@ interface NotificationItem {
 
 /** The Namotech document drive (its own logins) */
 const DOCUMENTS_URL = 'https://documents.namotech.in'
+const WEBSITE_CMS_URL = 'https://namotech.in/admin'
 
 const COMPACT_BREAKPOINT = 1024
 
@@ -73,7 +76,7 @@ const STANDALONE_TITLES: Record<string, string> = {
   tenders: 'Tenders',
 }
 
-export function AppShell({ groups, showInquiries, showProposals, showTenders, showDocuments, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
+export function AppShell({ groups, showInquiries, showProposals, showTenders, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
   const { user, logout, error } = useAuth()
   const staff = isStaffUser(user)
   useUsageClock(activeModule)
@@ -500,6 +503,11 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
             ) : null}
             <InstallButton />
             {user?.is_super_admin ? null : <PunchButton />}
+            {showWebsiteCms ? (
+              <a className="topbar-mail" href={WEBSITE_CMS_URL} target="_blank" rel="noopener noreferrer" title="Open the website admin (blogs and projects) in a new tab" aria-label="Website CMS">
+                <Globe size={17} /> <span>Website CMS</span>
+              </a>
+            ) : null}
             {showDocuments ? (
               <a className="topbar-mail" href={DOCUMENTS_URL} target="_blank" rel="noopener noreferrer" title="Open Namotech Documents in a new tab" aria-label="Documents">
                 <FolderOpen size={17} /> <span>Documents</span>

@@ -289,6 +289,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       showProposals={canUserAccess(user, 'proposals')}
       showTenders={canUserAccess(user, 'tenders')}
       showDocuments={canUserAccess(user, 'documents_site')}
+      showWebsiteCms={canUserAccess(user, 'website_cms')}
       onOpenMail={canUseMail ? openMailTab : undefined}
       onOpenAnalysis={canUserAccess(user, 'tenders') ? openAnalysis : undefined}
       activeModule={deskActive as ModuleKey}

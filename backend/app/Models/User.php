@@ -41,11 +41,11 @@ class User extends Authenticatable
     public const FEATURE_KEYS = [
         'tenders', 'inquiries', 'registrations', 'quotations', 'proposals', 'work_orders', 'outsource', 'reports',
         'ulr_add', 'ulr_register', 'final_reports', 'billing', 'due_reports', 'expenses',
-        'purchase_orders', 'documents', 'equipment', 'hr_letters', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve', 'attendance_view',
+        'purchase_orders', 'documents', 'equipment', 'hr_letters', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve', 'attendance_view', 'website_cms',
     ];
 
     /** Of the FEATURE_KEYS: switched on in "Access and approvals", not in the user form */
-    public const BOX_KEYS = ['mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve', 'attendance_view'];
+    public const BOX_KEYS = ['mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve', 'attendance_view', 'website_cms'];
 
     /** Job roles that drive the dashboard and the job queues. */
     /** Job roles (only a label). No role = null */
