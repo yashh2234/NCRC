@@ -128,7 +128,7 @@ export function TasksPage() {
                   <td className="tick-col" onClick={(e) => e.stopPropagation()}><RowBox selection={ticks} rowKey={String(t.id)} /></td>
                   <td><PriorityPill priority={t.priority} /></td>
                   <td style={{ maxWidth: 380 }}>
-                    <strong className="task-title">{t.repeat_id ? <Repeat size={13} aria-label="Repeating task" style={{ marginRight: 5, color: '#7c3aed', verticalAlign: -1 }} /> : null}{t.title}</strong>
+                    <strong className="task-title">{t.repeat_id ? <Repeat size={13} aria-label="Repeating task" style={{ display: 'inline-block', marginRight: 5, color: '#7c3aed', verticalAlign: -1 }} /> : null}{t.title}</strong>
                     {t.details ? <span className="task-snippet">{t.details}</span> : null}
                     {t.files_count ? <span className="task-files"><Paperclip size={12} /> {t.files_count}</span> : null}
                   </td>

@@ -101,6 +101,9 @@ class TaskController extends Controller
         ]);
         $before = ['title' => $task->title, 'priority' => $task->priority, 'due_at' => $task->due_at?->toIso8601String(), 'details' => $task->details];
         $task->update(['title' => trim($v['title']), 'details' => $this->text($v['details'] ?? null), 'priority' => $v['priority'], 'due_at' => $v['due_at'] ?? null]);
+        if ($task->wasChanged('due_at')) {
+            $task->forceFill(['due_warned_at' => null, 'overdue_sent_at' => null])->save();
+        }
         $after = ['title' => $task->title, 'priority' => $task->priority, 'due_at' => $task->due_at?->toIso8601String(), 'details' => $task->details];
         $changed = array_keys(array_diff_assoc(array_map('strval', $after), array_map('strval', $before)));
         if ($changed) {

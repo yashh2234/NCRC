@@ -80,7 +80,7 @@ class PushSender
         return match (true) {
             in_array($type, ['quotation_approval', 'bill_approval', 'credit_note_approval', 'performa_approval', 'approval_needed', 'leave', 'attendance', 'vendor_pending'], true),
             str_starts_with($type, 'vendor_') => 'approvals',
-            in_array($type, ['job', 'job_assigned', 'stage_transition', 'auto_transition', 'due_date_overdue', 'report', 'registration'], true),
+            in_array($type, ['job', 'job_assigned', 'stage_transition', 'auto_transition', 'due_date_overdue', 'report', 'registration', 'task'], true),
             str_starts_with($type, 'sla_') => 'assignments',
             in_array($type, ['inquiry_handover', 'tender_analysis'], true) => 'enquiries',
             in_array($type, ['new_mail', 'mail_failed'], true) => 'mail',
