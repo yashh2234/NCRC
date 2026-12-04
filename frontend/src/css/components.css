@@ -932,3 +932,13 @@ select:not([multiple]) {
 .surface.lab-results-card:has(.lab-results--steel) { padding-left: 36px; }
 .testing-results { margin: 24px 0; }
 @media (max-width: 720px) { .surface.lab-results-card { padding: 16px 14px 18px 0; } }
+
+/* Export: tick boxes on list rows, and the Export menu */
+/* Until Export is clicked the tick column is empty and takes no room */
+th.tick-col:empty, td.tick-col:empty { display: none; }
+th.tick-col, td.tick-col { width: 34px; min-width: 34px; max-width: 34px; padding-left: 10px !important; padding-right: 4px !important; text-align: center; }
+input.row-tick { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; vertical-align: middle; cursor: pointer; accent-color: var(--color-primary, #2563eb); }
+tr.row-ticked > td { background: var(--color-primary-tint, #eff4ff); }
+.link-button { padding: 0; border: 0; background: none; color: var(--color-primary, #2563eb); font: inherit; font-weight: 600; cursor: pointer; }
+.link-button:hover { text-decoration: underline; }
+.tick-count { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--color-primary-tint, #eff4ff); color: #1d4ed8; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }

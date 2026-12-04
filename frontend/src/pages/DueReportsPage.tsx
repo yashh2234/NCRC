@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Download } from 'lucide-react'
+import { useMemo, useCallback, useEffect, useState } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { api } from '../lib/api'
 import { WorkflowStatusBadge } from '../components/WorkflowStatusBadge'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 interface DueReport {
   iClientId: number
@@ -56,18 +58,8 @@ export function DueReportsPage() {
   useEffect(() => { void load() }, [load])
 
 
-  const handleExport = () => {
-    const header = 'UID No,Date,Agency,Address,Mobile,Work,Sample,Total,Advance,Balance\n'
-    const rows = data.map(r => {
-      const balance = r.total_payment - r.advance_payment
-      return `"${r.uid_no}","${r.received_date ?? ''}","${r.agency_name}","${r.reporting_address}","${r.mobile_no}","${r.name_of_work}","${r.sample_details}",${r.total_payment},${r.advance_payment},${balance}`
-    }).join('\n')
-    const csv = header + rows
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href = url; a.download = `due_reports_${new Date().toISOString().slice(0, 10)}.csv`; a.click()
-    URL.revokeObjectURL(url)
-  }
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => data.map((r) => String(r.iClientId)), [data]))
 
   return (
     <section className="surface">
@@ -83,7 +75,13 @@ export function DueReportsPage() {
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <DateRangeFilter start={startDate} end={endDate} requireBoth onApply={(start, end) => { setStartDate(start); setEndDate(end) }} />
           </div>
-          <button className="ghost-button" onClick={handleExport}><Download size={14} /> Export CSV</button>
+          <ExportMenu className="btn btn-outline btn-sm" title="Due Reports" filename="due-reports" rows={data} rowKey={(r) => String(r.iClientId)} selection={ticks}
+            columns={[
+              { label: 'UID No', value: (r) => r.uid_no }, { label: 'Date', value: (r) => r.received_date }, { label: 'Agency', value: (r) => r.agency_name },
+              { label: 'Address', value: (r) => r.reporting_address }, { label: 'Mobile', value: (r) => r.mobile_no }, { label: 'Work', value: (r) => r.name_of_work },
+              { label: 'Sample', value: (r) => r.sample_details }, { label: 'Total', value: (r) => r.total_payment }, { label: 'Advance', value: (r) => r.advance_payment },
+              { label: 'Balance', value: (r) => r.total_payment - r.advance_payment },
+            ]} />
         </div>
       </div>
 
@@ -98,6 +96,7 @@ export function DueReportsPage() {
           <table className="data-table">
             <thead>
               <tr>
+                <th className="tick-col"><SelectAllBox selection={ticks} /></th>
                 <th>UID No</th>
                 <th>Workflow</th>
                 <th>Date</th>
@@ -114,7 +113,8 @@ export function DueReportsPage() {
               {data.map((r) => {
                 const balance = r.total_payment - r.advance_payment
                 return (
-                  <tr key={r.iClientId}>
+                  <tr key={r.iClientId} className={ticks.isTicked(String(r.iClientId)) ? 'row-ticked' : undefined}>
+                    <td className="tick-col"><RowBox selection={ticks} rowKey={String(r.iClientId)} /></td>
                     <td><strong>{r.uid_no}</strong></td>
                     <td><WorkflowStatusBadge uidNo={r.uid_no} compact /></td>
                     <td>{r.received_date ?? '-'}</td>

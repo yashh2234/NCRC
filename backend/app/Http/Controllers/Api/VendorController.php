@@ -18,7 +18,7 @@ class VendorController extends Controller
     public function index(Request $request)
     {
         $query = Vendor::withCount('services');
-        if ($request->filled('search')) $query->where(function ($q) use ($request) { $q->where('vendor_name', 'like', "%{$request->search}%")->orWhere('mobile', 'like', "%{$request->search}%")->orWhere('email', 'like', "%{$request->search}%"); });
+        if ($request->filled('search')) $query->where(function ($q) use ($request) { $q->where('vendor_name', 'like', "%{$request->search}%")->orWhere('mobile', 'like', "%{$request->search}%")->orWhere('email', 'like', "%{$request->search}%")->orWhere('gst_no', 'like', "%{$request->search}%")->orWhere('work_category', 'like', "%{$request->search}%"); });
         if ($request->filled('approval_status')) $query->where('approval_status', $request->approval_status);
 
         $page = $query->orderByDesc('id')->paginate($request->get('per_page', 50))->toArray();
@@ -29,7 +29,7 @@ class VendorController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate(['vendor_name' => 'required|string|max:222', 'contact_person' => 'nullable|string|max:222', 'mobile' => 'nullable|string|max:50', 'phone' => 'nullable|string|max:50', 'email' => 'nullable|email|max:222', 'website' => 'nullable|string|max:222', 'address' => 'nullable|string', 'city' => 'nullable|string|max:100', 'state' => 'nullable|string|max:100', 'pincode' => 'nullable|string|max:20', 'gst_no' => 'nullable|string|max:50', 'pan_no' => 'nullable|string|max:50', 'services_offered' => 'nullable|string', 'notes' => 'nullable|string',]);
+        $validated = $request->validate(['vendor_name' => 'required|string|max:222', 'contact_person' => 'nullable|string|max:222', 'mobile' => 'nullable|string|max:50', 'phone' => 'nullable|string|max:50', 'email' => 'nullable|email|max:222', 'website' => 'nullable|string|max:222', 'address' => 'nullable|string', 'city' => 'nullable|string|max:100', 'state' => 'nullable|string|max:100', 'pincode' => 'nullable|string|max:20', 'gst_no' => 'nullable|string|max:50', 'pan_no' => 'nullable|string|max:50', 'services_offered' => 'nullable|string', 'notes' => 'nullable|string', 'reference' => 'nullable|string|max:255', 'work_category' => 'nullable|string|max:255',]);
         $validated['created_by'] = auth()->id();
 
         if ($this->isAdmin()) {
@@ -48,7 +48,7 @@ class VendorController extends Controller
 
     public function update(Request $request, Vendor $vendor)
     {
-        $validated = $request->validate(['vendor_name' => 'sometimes|string|max:222', 'contact_person' => 'nullable|string|max:222', 'mobile' => 'nullable|string|max:50', 'phone' => 'nullable|string|max:50', 'email' => 'nullable|email|max:222', 'website' => 'nullable|string|max:222', 'address' => 'nullable|string', 'city' => 'nullable|string|max:100', 'state' => 'nullable|string|max:100', 'pincode' => 'nullable|string|max:20', 'gst_no' => 'nullable|string|max:50', 'pan_no' => 'nullable|string|max:50', 'services_offered' => 'nullable|string', 'notes' => 'nullable|string', 'is_active' => 'boolean',]);
+        $validated = $request->validate(['vendor_name' => 'sometimes|string|max:222', 'contact_person' => 'nullable|string|max:222', 'mobile' => 'nullable|string|max:50', 'phone' => 'nullable|string|max:50', 'email' => 'nullable|email|max:222', 'website' => 'nullable|string|max:222', 'address' => 'nullable|string', 'city' => 'nullable|string|max:100', 'state' => 'nullable|string|max:100', 'pincode' => 'nullable|string|max:20', 'gst_no' => 'nullable|string|max:50', 'pan_no' => 'nullable|string|max:50', 'services_offered' => 'nullable|string', 'notes' => 'nullable|string', 'reference' => 'nullable|string|max:255', 'work_category' => 'nullable|string|max:255', 'is_active' => 'boolean',]);
 
         // A non-admin changing an approved vendor's name or number sends it back for approval.
         $changed = ($validated['vendor_name'] ?? $vendor->vendor_name) !== $vendor->vendor_name
@@ -94,7 +94,7 @@ class VendorController extends Controller
     public function destroy(Vendor $vendor) { $vendor->delete(); return response()->json(['message' => 'Deleted']); }
 
     /** Vendors that can be chosen for outsource work: active and approved. */
-    public function list() { return response()->json(Vendor::where('is_active', true)->where('approval_status', 'approved')->orderBy('vendor_name')->get(['id', 'vendor_name', 'mobile', 'email'])); }
+    public function list() { return response()->json(Vendor::where('is_active', true)->where('approval_status', 'approved')->orderBy('vendor_name')->get(['id', 'vendor_name', 'contact_person', 'mobile', 'email', 'address', 'city', 'state', 'pincode', 'gst_no', 'work_category'])); }
 
     private function isAdmin(): bool
     {

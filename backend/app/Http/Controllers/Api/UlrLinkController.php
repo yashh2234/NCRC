@@ -395,7 +395,7 @@ class UlrLinkController extends Controller
             $this->latestFirst($query);
         }
 
-        $perPage = max(1, min(100, (int) $request->query('per_page', 10)));
+        $perPage = max(1, min(500, (int) $request->query('per_page', 10)));
         $page = max(1, (int) $request->query('page', 1));
         $rows = $query->forPage($page, $perPage)->get(array_merge(['id'], $columns));
 

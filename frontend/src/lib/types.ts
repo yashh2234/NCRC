@@ -396,6 +396,9 @@ export interface PurchaseOrder {
   date: string
   purchase_order: string
   agency_name: string | null
+  vendor_id?: number | null
+  vendor_gst_no?: string | null
+  gst_percent?: number | string | null
   reporting_address: string | null
   vendor_ref_no: string | null
   vendor_ref_date: string | null
@@ -419,10 +422,10 @@ export interface PurchaseOrderListItem {
   rate: number
   discount: number
   amount: number
-  set_count: number
+  set_count: number | string | null
 }
 
-export type ModuleKey = 'dashboard' | 'tasks' | 'tenders' | 'admin' | 'lab' | 'users' | 'roles' | 'permissions' | 'clients' | 'inquiries' | 'quotations' | 'proposals' | 'work_orders' | 'registrations' | 'billing' | 'performa' | 'credit_notes' | 'reports' | 'expenses' | 'purchase_orders' | 'invoices' | 'due_reports' | 'final_reports' | 'dispatches' | 'outsource' | 'ulr_add' | 'ulr_register' | 'ulr_links' | 'stores' | 'settings' | 'audit' | 'user_tracking' | 'analytics' | 'workflow_templates' | 'jobs' | 'documents' | 'job_types' | 'help_guide' | 'mail' | 'my_attendance' | 'leave' | 'holidays' | 'team' | 'salary' | 'salary_advances' | 'salary_ctc' | 'attendance_edit' | 'attendance'
+export type ModuleKey = 'dashboard' | 'tasks' | 'tenders' | 'admin' | 'lab' | 'users' | 'roles' | 'permissions' | 'clients' | 'inquiries' | 'quotations' | 'proposals' | 'work_orders' | 'registrations' | 'billing' | 'performa' | 'credit_notes' | 'reports' | 'expenses' | 'purchase_orders' | 'invoices' | 'due_reports' | 'final_reports' | 'dispatches' | 'outsource' | 'ulr_add' | 'ulr_register' | 'ulr_links' | 'stores' | 'settings' | 'audit' | 'user_tracking' | 'analytics' | 'workflow_templates' | 'jobs' | 'documents' | 'job_types' | 'help_guide' | 'mail' | 'my_attendance' | 'leave' | 'holidays' | 'team' | 'salary' | 'salary_advances' | 'salary_ctc' | 'attendance_edit' | 'attendance' | 'equipment' | 'hr_letters'
 
 export interface WorkflowTemplate {
   id: number

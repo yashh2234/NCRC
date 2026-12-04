@@ -16,7 +16,7 @@ class Inquiry extends Model
     protected $fillable = [
         'inquiry_no', 'client_name', 'agency_name', 'contact_person',
         'mobile_no', 'email', 'source', 'source_detail', 'inquiry_type', 'scope_of_work',
-        'source_location', 'budget', 'work_categories', 'priority', 'status', 'notes',
+        'source_location', 'budget', 'company', 'gst', 'work_categories', 'priority', 'status', 'notes',
         'received_date', 'contacted_at', 'next_follow_up', 'assigned_to', 'created_by',
     ];
 

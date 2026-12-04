@@ -207,7 +207,7 @@ export function ClientsPage() {
         {error ? <div className="error-banner">{error}</div> : null}
 
         {loading ? <p style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>Loading...</p> : (
-          <DataTable columns={columns} rows={rows} pageSize={20} filename="clients" exportable={false} onRowClick={handleRowClick} />
+          <DataTable columns={columns} rows={rows} pageSize={20} filename="clients" exportTitle="Clients" onRowClick={handleRowClick} />
         )}
       </section>
 

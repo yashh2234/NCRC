@@ -1,69 +1,95 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Plus, Printer, Pencil, Trash2, X } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
-import { api } from '../lib/api'
+import { api, request } from '../lib/api'
 import { DataTable } from '../components/DataTable'
 import type { PurchaseOrder, PurchaseOrderListItem } from '../lib/types'
 import { Req } from '../components/ui'
 import { Modal } from '../components/Modal'
+import { Dropdown } from '../components/Dropdown'
+import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { addPrintBackBar } from '../lib/printBack'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
 
+interface POItemForm {
+  description: string
+  qty: string
+  unit: string
+  rate: string
+  discount: string
+}
+
 interface POForm {
   date: string
   purchase_order: string
+  vendor_id: string
   agency_name: string
+  vendor_gst_no: string
   reporting_address: string
   vendor_ref_no: string
   vendor_ref_date: string
-  total_amount: string
-  total_discount: string
   transportation: string
-  gst_amount: string
   advance_amount: string
-  net_amount: string
+  gst_percent: string
   remark: string
   items: POItemForm[]
 }
 
-interface POItemForm {
-  description: string
-  unit: string
-  rate: string
-  discount: string
-  amount: string
+/** An approved vendor from Vendor Registration (Outsource page) */
+interface VendorOption {
+  id: number
+  vendor_name: string
+  contact_person?: string | null
+  mobile?: string | null
+  address?: string | null
+  city?: string | null
+  state?: string | null
+  pincode?: string | null
+  gst_no?: string | null
+  work_category?: string | null
 }
 
-const emptyForm: POForm = {
-  date: new Date().toISOString().slice(0, 10),
-  purchase_order: '',
-  agency_name: '',
-  reporting_address: '',
-  vendor_ref_no: '',
-  vendor_ref_date: '',
-  total_amount: '0',
-  total_discount: '0',
-  transportation: '0',
-  gst_amount: '0',
-  advance_amount: '0',
-  net_amount: '0',
-  remark: '',
-  items: [{ description: '', unit: '', rate: '0', discount: '0', amount: '0' }],
+const GST_RATES = ['18', '12', '5', '28', '0']
+const blankItem = (): POItemForm => ({ description: '', qty: '1', unit: '', rate: '', discount: '' })
+const today = () => new Date().toISOString().slice(0, 10)
+const emptyForm = (): POForm => ({
+  date: today(), purchase_order: '', vendor_id: '', agency_name: '', vendor_gst_no: '', reporting_address: '',
+  vendor_ref_no: '', vendor_ref_date: '', transportation: '', advance_amount: '', gst_percent: '18', remark: '',
+  items: [blankItem()],
+})
+
+const num = (v: string | number | null | undefined) => {
+  const n = parseFloat(String(v ?? ''))
+  return Number.isFinite(n) ? n : 0
+}
+const money = (v: number) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)
+const itemAmount = (item: POItemForm) => Math.max(0, num(item.qty || '1') * num(item.rate) - num(item.discount))
+
+/** Same sums as the server: GST on items + transportation; net = that + GST − advance */
+function totals(f: POForm) {
+  const items = f.items.reduce((sum, item) => sum + itemAmount(item), 0)
+  const base = items + num(f.transportation)
+  const gst = Math.round(base * num(f.gst_percent) / 100 * 100) / 100
+  return { items, gst, net: base + gst - num(f.advance_amount) }
 }
 
-function money(v: number) {
-  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(v)
+function vendorAddress(v: VendorOption) {
+  const line = [v.city, v.state].filter(Boolean).join(', ') + (v.pincode ? ` - ${v.pincode}` : '')
+  return [v.address, line.trim()].filter(Boolean).join('\n')
 }
 
 export function PurchaseOrdersPage() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([])
+  const [vendors, setVendors] = useState<VendorOption[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState<POForm>(emptyForm)
+  const [saving, setSaving] = useState(false)
   const [localError, setLocalError] = useState('')
+  const [formError, setFormError] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
 
@@ -75,6 +101,7 @@ export function PurchaseOrdersPage() {
       if (endDate) params.end_date = endDate
       const data = await api.purchaseOrders(params)
       setOrders(data.data)
+      setLocalError('')
     } catch {
       setLocalError('Unable to load purchase orders')
     } finally {
@@ -83,135 +110,113 @@ export function PurchaseOrdersPage() {
   }, [startDate, endDate])
 
   useEffect(() => { void load() }, [load])
+  useEffect(() => { request<VendorOption[]>('/vendors/list').then(setVendors).catch(() => setVendors([])) }, [])
 
-  const recalcTotals = (f: POForm): POForm => {
-    let totalAmount = 0
-    let totalDiscount = 0
+  const sums = useMemo(() => totals(form), [form])
+  const vendorOptions = useMemo(() => [
+    { value: '', label: 'Not in the vendor list (type below)' },
+    ...vendors.map((v) => ({ value: String(v.id), label: v.vendor_name + (v.work_category ? ` · ${v.work_category}` : '') })),
+  ], [vendors])
 
-    for (const item of f.items) {
-      const rate = parseFloat(item.rate) || 0
-      const discount = parseFloat(item.discount) || 0
-      const amount = rate - discount
-      item.amount = String(Math.max(0, amount))
-      totalAmount += amount
-      totalDiscount += discount
-    }
+  const setField = <K extends keyof POForm>(field: K, value: POForm[K]) => setForm((prev) => ({ ...prev, [field]: value }))
 
-    const transportation = parseFloat(f.transportation) || 0
-    const baseAmount = totalAmount + transportation
-    const gst = baseAmount * 0.18
-    const advance = parseFloat(f.advance_amount) || 0
-    const netAmount = baseAmount + gst - advance
-
-    return {
-      ...f,
-      total_amount: String(Math.round(totalAmount * 100) / 100),
-      total_discount: String(Math.round(totalDiscount * 100) / 100),
-      gst_amount: String(Math.round(gst * 100) / 100),
-      net_amount: String(Math.round(netAmount * 100) / 100),
-    }
+  const pickVendor = (id: string) => {
+    const v = vendors.find((x) => String(x.id) === id)
+    setForm((prev) => v
+      ? { ...prev, vendor_id: id, agency_name: v.vendor_name, vendor_gst_no: v.gst_no ?? '', reporting_address: vendorAddress(v) || prev.reporting_address }
+      : { ...prev, vendor_id: '' })
   }
 
   const updateItem = (index: number, field: keyof POItemForm, value: string) => {
-    const items = [...form.items]
-    items[index] = { ...items[index], [field]: value }
-    setForm((prev) => recalcTotals({ ...prev, items }))
+    setForm((prev) => ({ ...prev, items: prev.items.map((item, i) => (i === index ? { ...item, [field]: value } : item)) }))
   }
+  const addItem = () => setForm((prev) => ({ ...prev, items: [...prev.items, blankItem()] }))
+  const removeItem = (index: number) => setForm((prev) => (prev.items.length <= 1 ? prev : { ...prev, items: prev.items.filter((_, i) => i !== index) }))
 
-  const addItem = () => {
-    setForm((prev) => recalcTotals({
-      ...prev,
-      items: [...prev.items, { description: '', unit: '', rate: '0', discount: '0', amount: '0' }],
-    }))
-  }
-
-  const removeItem = (index: number) => {
-    if (form.items.length <= 1) return
-    const items = form.items.filter((_, i) => i !== index)
-    setForm((prev) => recalcTotals({ ...prev, items }))
-  }
-
-  const beginCreate = () => {
+  const beginCreate = async () => {
     setEditingId(null)
-    setForm(emptyForm)
-    setLocalError('')
+    setFormError('')
+    const fresh = emptyForm()
+    setForm(fresh)
+    setShowForm(true)
+    try {
+      const res = await api.nextPurchaseOrderNumber(fresh.date)
+      setForm((prev) => (prev.purchase_order ? prev : { ...prev, purchase_order: res.number }))
+    } catch { /* the server gives the number on save */ }
   }
 
   const beginEdit = (po: PurchaseOrder) => {
     setEditingId(po.iPurchaseorderId)
+    setFormError('')
     setForm({
-      date: po.date ?? new Date().toISOString().slice(0, 10),
+      date: po.date ?? today(),
       purchase_order: po.purchase_order ?? '',
+      vendor_id: po.vendor_id ? String(po.vendor_id) : '',
       agency_name: po.agency_name ?? '',
+      vendor_gst_no: po.vendor_gst_no ?? '',
       reporting_address: po.reporting_address ?? '',
       vendor_ref_no: po.vendor_ref_no ?? '',
       vendor_ref_date: po.vendor_ref_date ?? '',
-      total_amount: String(po.total_amount ?? 0),
-      total_discount: String(po.total_discount ?? 0),
-      transportation: String(po.transportation ?? 0),
-      gst_amount: String(po.gst_amount ?? 0),
-      advance_amount: String(po.advance_amount ?? 0),
-      net_amount: String(po.net_amount ?? 0),
+      transportation: num(po.transportation) ? String(po.transportation) : '',
+      advance_amount: num(po.advance_amount) ? String(po.advance_amount) : '',
+      gst_percent: po.gst_percent != null && po.gst_percent !== '' ? String(num(po.gst_percent)) : '18',
       remark: po.remark ?? '',
-      items: (po.items && po.items.length > 0
+      items: po.items && po.items.length > 0
         ? po.items.map((item: PurchaseOrderListItem) => ({
             description: item.description ?? '',
+            qty: String(num(item.set_count) || 1),
             unit: item.unit ?? '',
-            rate: String(item.rate ?? 0),
-            discount: String(item.discount ?? 0),
-            amount: String(item.amount ?? 0),
+            rate: String(item.rate ?? ''),
+            discount: num(item.discount) ? String(item.discount) : '',
           }))
-        : [{ description: '', unit: '', rate: '0', discount: '0', amount: '0' }]),
+        : [blankItem()],
     })
-    setLocalError('')
+    setShowForm(true)
   }
+
+  const closeForm = () => { setShowForm(false); setEditingId(null) }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setLocalError('')
+    setFormError('')
+    const items = form.items.filter((item) => item.description.trim() || num(item.rate))
+    if (items.length === 0) { setFormError('Add at least one item.'); return }
+    if (items.some((item) => !item.description.trim())) { setFormError('Every item needs a description.'); return }
+    setSaving(true)
     try {
       const payload = {
-        ...form,
-        total_amount: parseFloat(form.total_amount) || 0,
-        total_discount: parseFloat(form.total_discount) || 0,
-        transportation: parseFloat(form.transportation) || 0,
-        gst_amount: parseFloat(form.gst_amount) || 0,
-        advance_amount: parseFloat(form.advance_amount) || 0,
-        net_amount: parseFloat(form.net_amount) || 0,
-        items: form.items.map((item) => ({
-          description: item.description,
-          unit: item.unit,
-          rate: parseFloat(item.rate) || 0,
-          discount: parseFloat(item.discount) || 0,
-          amount: parseFloat(item.amount) || 0,
-        })),
+        date: form.date,
+        purchase_order: form.purchase_order.trim(),
+        vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
+        agency_name: form.agency_name.trim(),
+        vendor_gst_no: form.vendor_gst_no.trim() || null,
+        reporting_address: form.reporting_address.trim() || null,
+        vendor_ref_no: form.vendor_ref_no.trim() || null,
+        vendor_ref_date: form.vendor_ref_date || null,
+        transportation: num(form.transportation),
+        advance_amount: num(form.advance_amount),
+        gst_percent: num(form.gst_percent),
+        remark: form.remark.trim() || null,
+        items: items.map((item) => ({ description: item.description.trim(), qty: num(item.qty || '1'), unit: item.unit.trim() || null, rate: num(item.rate), discount: num(item.discount) })),
       }
-
-      if (editingId) {
-        await api.updatePurchaseOrder(editingId, payload)
-      } else {
-        await api.createPurchaseOrder(payload)
-      }
-
-      setShowForm(false)
-      setEditingId(null)
-      setForm(emptyForm)
-      showSaved('Saved purchase order')
+      if (editingId) await api.updatePurchaseOrder(editingId, payload)
+      else await api.createPurchaseOrder(payload)
+      closeForm()
+      showSaved(editingId ? 'Purchase order updated' : 'Purchase order created')
       await load()
     } catch (e) {
-      setLocalError(e instanceof Error ? e.message : 'Failed to save purchase order')
+      setFormError(e instanceof Error ? e.message : 'Failed to save purchase order')
+    } finally {
+      setSaving(false)
     }
   }
 
   const handleDelete = async (po: PurchaseOrder) => {
     if (!window.confirm(`Delete purchase order ${po.purchase_order}?`)) return
-    setLocalError('')
     try {
       await api.deletePurchaseOrder(po.iPurchaseorderId)
-      if (editingId === po.iPurchaseorderId) {
-        setEditingId(null)
-        setShowForm(false)
-      }
+      if (editingId === po.iPurchaseorderId) closeForm()
+      showSaved('Purchase order deleted')
       await load()
     } catch (e) {
       setLocalError(e instanceof Error ? e.message : 'Failed to delete purchase order')
@@ -219,22 +224,22 @@ export function PurchaseOrdersPage() {
   }
 
   const handlePrint = async (id: number) => {
+    const w = window.open('', '_blank')
     try {
       const res = await api.printPurchaseOrder(id)
-      const w = window.open('', '_blank')
       if (w) {
         w.document.write(res.html)
         w.document.close()
         addPrintBackBar(w)
       }
     } catch {
+      w?.close()
       setLocalError('Failed to load print view')
     }
   }
 
-  const handleField = (field: keyof POForm, value: string) => {
-    setForm((prev) => ({ ...prev, [field]: value }))
-  }
+  const cell: React.CSSProperties = { width: '100%', border: 'none', padding: '6px 4px', fontSize: '0.82rem', background: 'transparent' }
+  const th: React.CSSProperties = { padding: '8px 6px', fontSize: '0.7rem', textTransform: 'uppercase' }
 
   return (
     <>
@@ -247,91 +252,115 @@ export function PurchaseOrdersPage() {
       {localError && <div className="error-banner">{localError}</div>}
 
       <DataTable
-            columns={[
-              { key: 'date', label: 'Date' },
-              { key: 'agency_name', label: 'Agency' },
-              { key: 'reporting_address', label: 'Address' },
-              { key: 'purchase_order', label: 'PO No' },
-              { key: 'vendor_ref_no', label: 'Vendor Ref' },
-              { key: 'vendor_ref_date', label: 'Ref Date' },
-              { key: 'total_amount', label: 'Total' },
-              { key: 'actions', label: '', sortable: false },
-            ]}
-            rows={loading ? [] : orders.map((po) => ({
-              date: <span className="mono">{po.date ?? '-'}</span>,
-              agency_name: po.agency_name ?? '-',
-              reporting_address: <span className="text-muted">{po.reporting_address ?? '-'}</span>,
-              purchase_order: <NoLink title="Open purchase order" onClick={() => beginEdit(po)}>{po.purchase_order}</NoLink>,
-              vendor_ref_no: po.vendor_ref_no ?? '-',
-              vendor_ref_date: <span className="mono">{po.vendor_ref_date ?? '-'}</span>,
-              total_amount: <span className="mono">{money(po.total_amount)}</span>,
-              actions: <div className="row-actions-inline">
-                <button className="icon-btn" onClick={() => { setEditingId(null); void handlePrint(po.iPurchaseorderId) }} type="button" title="Print"><Printer size={15} /></button>
-                <HistoryButton className="icon-btn" type="PurchaseOrder" id={po.iPurchaseorderId} title={`Purchase order ${po.purchase_order ?? ''}`} />
-                <button className="icon-btn" onClick={() => { beginEdit(po) }} type="button" title="Edit"><Pencil size={15} /></button>
-                <button className="icon-btn" onClick={() => void handleDelete(po)} type="button" title="Delete"><Trash2 size={15} /></button>
-              </div>,
-            }))}
-            exportable={true}
-            filename="purchase-orders"
-            showCount={false}
-            emptyText={loading ? 'Loading...' : 'No records found.'}
-            toolbarStart={<DateRangeFilter start={startDate} end={endDate} onApply={(start, end) => { setStartDate(start); setEndDate(end) }} />}
-            toolbarAfterExport={<button className="btn btn-primary btn-sm" onClick={beginCreate} type="button"><Plus size={14} /> New Purchase Order</button>}
-          />
+        columns={[
+          { key: 'date', label: 'Date' },
+          { key: 'purchase_order', label: 'PO No' },
+          { key: 'agency_name', label: 'Vendor' },
+          { key: 'reporting_address', label: 'Address' },
+          { key: 'vendor_ref_no', label: 'Vendor Ref' },
+          { key: 'vendor_ref_date', label: 'Ref Date' },
+          { key: 'total_amount', label: 'Items Total', align: 'right' },
+          { key: 'net_amount', label: 'Net Amount', align: 'right' },
+          { key: 'actions', label: '', sortable: false },
+        ]}
+        rows={loading ? [] : orders.map((po) => ({
+          id: po.iPurchaseorderId,
+          date: <span className="mono">{po.date ?? '-'}</span>,
+          agency_name: po.agency_name ?? '-',
+          reporting_address: <span className="text-muted">{po.reporting_address ?? '-'}</span>,
+          purchase_order: <NoLink title="Open purchase order" onClick={() => beginEdit(po)}>{po.purchase_order}</NoLink>,
+          vendor_ref_no: po.vendor_ref_no ?? '-',
+          vendor_ref_date: <span className="mono">{po.vendor_ref_date ?? '-'}</span>,
+          total_amount: <span className="mono">{money(num(po.total_amount))}</span>,
+          net_amount: <span className="mono"><strong>{money(num(po.net_amount))}</strong></span>,
+          actions: <div className="row-actions-inline">
+            <button className="icon-btn" onClick={() => void handlePrint(po.iPurchaseorderId)} type="button" title="Print"><Printer size={15} /></button>
+            <HistoryButton className="icon-btn" type="PurchaseOrder" id={po.iPurchaseorderId} title={`Purchase order ${po.purchase_order ?? ''}`} />
+            <button className="icon-btn" onClick={() => beginEdit(po)} type="button" title="Edit"><Pencil size={15} /></button>
+            <button className="icon-btn" onClick={() => void handleDelete(po)} type="button" title="Delete"><Trash2 size={15} /></button>
+          </div>,
+        }))}
+        exportable={true}
+        filename="purchase-orders"
+        exportTitle="Purchase Orders"
+        showCount={false}
+        emptyText={loading ? 'Loading...' : 'No records found.'}
+        toolbarStart={<DateRangeFilter start={startDate} end={endDate} onApply={(start, end) => { setStartDate(start); setEndDate(end) }} />}
+        toolbarAfterExport={<button className="btn btn-primary btn-sm" onClick={() => void beginCreate()} type="button"><Plus size={14} /> New Purchase Order</button>}
+      />
 
       {showForm && (
-        <Modal title={editingId ? 'Edit Purchase Order' : 'New Purchase Order'} subtitle={editingId ? 'Update' : 'Create'} onClose={() => { setShowForm(false); setEditingId(null) }} size="lg" onSubmit={handleSubmit} saveLabel={editingId ? 'Update PO' : 'Create PO'}>
+        <Modal title={editingId ? 'Edit Purchase Order' : 'New Purchase Order'} subtitle={editingId ? 'Update' : 'Create'} onClose={closeForm} size="lg" onSubmit={handleSubmit} saveLabel={saving ? 'Saving…' : editingId ? 'Update PO' : 'Create PO'}>
+          <div className="form-grid-2">
+            <label className="form-field"><span>Date<Req /></span><input type="date" value={form.date} onChange={(e) => setField('date', e.target.value)} required /></label>
+            <label className="form-field"><span>PO No</span><input value={form.purchase_order} onChange={(e) => setField('purchase_order', e.target.value)} placeholder="Given on save" /></label>
+          </div>
 
-              <div className="form-grid-2">
-                <label className="form-field"><span>Date<Req /></span><input type="date" value={form.date} onChange={(e) => handleField('date', e.target.value)} required /></label>
-                <label className="form-field"><span>PO No<Req /></span><input value={form.purchase_order} onChange={(e) => handleField('purchase_order', e.target.value)} required /></label>
-              </div>
-              <label className="form-field" style={{ marginTop: 12 }}><span>Agency Name</span><input value={form.agency_name} onChange={(e) => handleField('agency_name', e.target.value)} /></label>
-              <label className="form-field" style={{ marginTop: 12 }}><span>Address</span><textarea value={form.reporting_address} onChange={(e) => handleField('reporting_address', e.target.value)} rows={2} /></label>
-              <div className="form-grid-2" style={{ marginTop: 12 }}>
-                <label className="form-field"><span>Vendor Ref No</span><input value={form.vendor_ref_no} onChange={(e) => handleField('vendor_ref_no', e.target.value)} /></label>
-                <label className="form-field"><span>Vendor Ref Date</span><input type="date" value={form.vendor_ref_date} onChange={(e) => handleField('vendor_ref_date', e.target.value)} /></label>
-              </div>
+          <div className="form-field" style={{ marginTop: 12 }}>
+            <span>Vendor (from Vendor Registration)</span>
+            <Dropdown value={form.vendor_id} options={vendorOptions} onChange={pickVendor} searchable placeholder="Choose a registered vendor" />
+          </div>
+          <div className="form-grid-2" style={{ marginTop: 12 }}>
+            <label className="form-field"><span>Vendor / Agency Name<Req /></span><input value={form.agency_name} onChange={(e) => setField('agency_name', e.target.value)} required /></label>
+            <label className="form-field"><span>Vendor GSTIN</span><input value={form.vendor_gst_no} onChange={(e) => setField('vendor_gst_no', e.target.value.toUpperCase())} maxLength={15} /></label>
+          </div>
+          <label className="form-field" style={{ marginTop: 12 }}><span>Address</span><textarea value={form.reporting_address} onChange={(e) => setField('reporting_address', e.target.value)} rows={2} maxLength={222} /></label>
+          <div className="form-grid-2" style={{ marginTop: 12 }}>
+            <label className="form-field"><span>Vendor Ref No</span><input value={form.vendor_ref_no} onChange={(e) => setField('vendor_ref_no', e.target.value)} /></label>
+            <label className="form-field"><span>Vendor Ref Date</span><input type="date" value={form.vendor_ref_date} onChange={(e) => setField('vendor_ref_date', e.target.value)} /></label>
+          </div>
 
-              <div style={{ marginTop: 20, marginBottom: 8 }}><strong style={{ fontSize: '0.84rem' }}>Line Items</strong></div>
-              <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', marginBottom: 12, overflow: 'hidden' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--surface-sunken)' }}>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: '0.7rem', textTransform: 'uppercase' }}>Description</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right', width: 60, fontSize: '0.7rem', textTransform: 'uppercase' }}>Rate</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'center', width: 50, fontSize: '0.7rem', textTransform: 'uppercase' }}>Unit</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right', width: 60, fontSize: '0.7rem', textTransform: 'uppercase' }}>Disc</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'right', width: 70, fontSize: '0.7rem', textTransform: 'uppercase' }}>Amount</th>
-                      <th style={{ padding: '8px 10px', width: 32 }}></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {form.items.map((item, index) => (
-                      <tr key={index} style={{ borderTop: '1px solid var(--color-border-light)' }}>
-                        <td style={{ padding: 2 }}><input value={item.description} onChange={(e) => updateItem(index, 'description', e.target.value)} placeholder="Description" style={{ width: '100%', border: 'none', padding: '6px 4px', fontSize: '0.82rem' }} /></td>
-                        <td style={{ padding: 2 }}><input type="number" value={item.rate} onChange={(e) => updateItem(index, 'rate', e.target.value)} style={{ width: '100%', border: 'none', padding: '6px 4px', textAlign: 'right', fontSize: '0.82rem' }} /></td>
-                        <td style={{ padding: 2 }}><input value={item.unit} onChange={(e) => updateItem(index, 'unit', e.target.value)} placeholder="Unit" style={{ width: '100%', border: 'none', padding: '6px 4px', textAlign: 'center', fontSize: '0.82rem' }} /></td>
-                        <td style={{ padding: 2 }}><input type="number" value={item.discount} onChange={(e) => updateItem(index, 'discount', e.target.value)} style={{ width: '100%', border: 'none', padding: '6px 4px', textAlign: 'right', fontSize: '0.82rem' }} /></td>
-                        <td style={{ padding: 2 }}><span className="mono" style={{ display: 'block', padding: '6px 4px', textAlign: 'right' }}>{parseFloat(item.amount || '0').toFixed(2)}</span></td>
-                        <td style={{ padding: 2 }}><button className="icon-btn" onClick={() => removeItem(index)} type="button" title="Remove" style={{ width: 28, height: 28 }}><X size={14} /></button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <button className="ghost-button" onClick={addItem} type="button" style={{ width: '100%', fontSize: '0.82rem', borderTop: '1px solid var(--color-border)', borderRadius: 0 }}>+ Add Item</button>
-              </div>
+          <div style={{ marginTop: 20, marginBottom: 8 }}><strong style={{ fontSize: '0.84rem' }}>Items</strong></div>
+          <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', marginBottom: 12, overflow: 'hidden' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+              <thead>
+                <tr style={{ background: 'var(--surface-sunken)' }}>
+                  <th style={{ ...th, textAlign: 'left' }}>Description</th>
+                  <th style={{ ...th, textAlign: 'right', width: 60 }}>Qty</th>
+                  <th style={{ ...th, textAlign: 'center', width: 64 }}>Unit</th>
+                  <th style={{ ...th, textAlign: 'right', width: 90 }}>Rate</th>
+                  <th style={{ ...th, textAlign: 'right', width: 80 }}>Disc (₹)</th>
+                  <th style={{ ...th, textAlign: 'right', width: 100 }}>Amount</th>
+                  <th style={{ ...th, width: 32 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {form.items.map((item, index) => (
+                  <tr key={index} style={{ borderTop: '1px solid var(--color-border-light)' }}>
+                    <td style={{ padding: 2 }}><input value={item.description} onChange={(e) => updateItem(index, 'description', e.target.value)} placeholder="Item / work description" maxLength={222} style={cell} /></td>
+                    <td style={{ padding: 2 }}><input type="number" min="0" step="any" value={item.qty} onChange={(e) => updateItem(index, 'qty', e.target.value)} style={{ ...cell, textAlign: 'right' }} /></td>
+                    <td style={{ padding: 2 }}><input value={item.unit} onChange={(e) => updateItem(index, 'unit', e.target.value)} placeholder="Nos" style={{ ...cell, textAlign: 'center' }} /></td>
+                    <td style={{ padding: 2 }}><input type="number" min="0" step="any" value={item.rate} onChange={(e) => updateItem(index, 'rate', e.target.value)} placeholder="0" style={{ ...cell, textAlign: 'right' }} /></td>
+                    <td style={{ padding: 2 }}><input type="number" min="0" step="any" value={item.discount} onChange={(e) => updateItem(index, 'discount', e.target.value)} placeholder="0" style={{ ...cell, textAlign: 'right' }} /></td>
+                    <td style={{ padding: 2 }}><span className="mono" style={{ display: 'block', padding: '6px 4px', textAlign: 'right' }}>{money(itemAmount(item))}</span></td>
+                    <td style={{ padding: 2 }}><button className="icon-btn" onClick={() => removeItem(index)} type="button" title="Remove" disabled={form.items.length <= 1} style={{ width: 28, height: 28 }}><X size={14} /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button className="ghost-button" onClick={addItem} type="button" style={{ width: '100%', fontSize: '0.82rem', borderTop: '1px solid var(--color-border)', borderRadius: 0 }}>+ Add Item</button>
+          </div>
 
-              <div className="form-grid-2">
-                <label className="form-field"><span>Transportation</span><input type="number" value={form.transportation} onChange={(e) => setForm((prev) => recalcTotals({ ...prev, transportation: e.target.value }))} /></label>
-                <label className="form-field"><span>Advance Amount</span><input type="number" value={form.advance_amount} onChange={(e) => setForm((prev) => recalcTotals({ ...prev, advance_amount: e.target.value }))} /></label>
-                <label className="form-field"><span>GST @ 18%</span><input type="number" value={form.gst_amount} readOnly style={{ background: 'var(--surface-sunken)' }} /></label>
-                <label className="form-field"><span>Net Amount</span><input type="number" value={form.net_amount} readOnly style={{ background: 'var(--surface-sunken)', fontWeight: 700 }} /></label>
+          <div className="form-grid-2">
+            <label className="form-field"><span>Transportation (₹)</span><input type="number" min="0" step="any" value={form.transportation} onChange={(e) => setField('transportation', e.target.value)} placeholder="0" /></label>
+            <label className="form-field"><span>GST rate</span>
+              <Select value={form.gst_percent} onChange={(e) => setField('gst_percent', e.target.value)}>
+                {GST_RATES.map((r) => <option key={r} value={r}>{r === '0' ? 'No GST' : `${r}%`}</option>)}
+              </Select>
+            </label>
+            <label className="form-field"><span>Advance paid (₹)</span><input type="number" min="0" step="any" value={form.advance_amount} onChange={(e) => setField('advance_amount', e.target.value)} placeholder="0" /></label>
+            <div className="form-field">
+              <span>Totals</span>
+              <div style={{ fontSize: '0.82rem', lineHeight: 1.6, padding: '4px 2px' }}>
+                <div>Items: <span className="mono">₹{money(sums.items)}</span></div>
+                <div>GST {num(form.gst_percent)}%: <span className="mono">₹{money(sums.gst)}</span></div>
+                <div><strong>Net payable: <span className="mono">₹{money(sums.net)}</span></strong></div>
               </div>
-              <label className="form-field" style={{ marginTop: 12 }}><span>Remark</span><textarea value={form.remark} onChange={(e) => handleField('remark', e.target.value)} rows={2} /></label>
+            </div>
+          </div>
+          <label className="form-field" style={{ marginTop: 12 }}><span>Remark</span><textarea value={form.remark} onChange={(e) => setField('remark', e.target.value)} rows={2} maxLength={500} /></label>
 
-              {localError && <div className="error-banner" style={{ marginTop: 12 }}>{localError}</div>}
+          {formError && <div className="error-banner" style={{ marginTop: 12 }}>{formError}</div>}
         </Modal>
       )}
     </>

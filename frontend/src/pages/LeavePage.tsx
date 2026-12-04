@@ -9,6 +9,8 @@ import { useTracking } from '../lib/useTracking'
 import { dmy, hrApi, num, stamp, todayIso, type LeaveBalance, type LeaveInput, type LeaveRequest, type LeaveType } from '../lib/hr'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 type Tab = 'mine' | 'approve' | 'balances' | 'types'
 
@@ -181,7 +183,9 @@ function Approvals({ year, myId, isAdmin, onCount }: { year: number; myId: numbe
 
   const waiting = list.filter((r) => r.status === 'pending')
   const names = useMemo(() => [...new Set(list.map((r) => r.user_name ?? ''))].sort(), [list])
-  const decided = list.filter((r) => r.status !== 'pending' && (!who || r.user_name === who))
+  const decided = useMemo(() => list.filter((r) => r.status !== 'pending' && (!who || r.user_name === who)), [list, who])
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => decided.map((r) => String(r.id)), [decided]))
 
   return (
     <>
@@ -221,14 +225,23 @@ function Approvals({ year, myId, isAdmin, onCount }: { year: number; myId: numbe
       <section className="surface">
         <div className="surface-heading">
           <div><p className="section-label">Leave</p><h2>Decided {year} ({decided.length})</h2></div>
-          <Select className="input" style={{ width: 200 }} aria-label="User" value={who} onChange={(e) => setWho(e.target.value)}><option value="">All users</option>{names.map((n) => <option key={n}>{n}</option>)}</Select>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Select className="input" style={{ width: 200 }} aria-label="User" value={who} onChange={(e) => setWho(e.target.value)}><option value="">All users</option>{names.map((n) => <option key={n}>{n}</option>)}</Select>
+            <ExportMenu className="btn btn-outline" title={`Leave ${year}`} filename={`leave-${year}`} rows={decided} rowKey={(r) => String(r.id)} selection={ticks}
+              columns={[
+                { label: 'Name', value: (r) => r.user_name }, { label: 'Leave', value: (r) => `${r.code} ${r.type}` }, { label: 'Dates', value: (r) => dates(r) },
+                { label: 'Days', value: (r) => r.days }, { label: 'Reason', value: (r) => r.reason }, { label: 'Status', value: (r) => r.status },
+                { label: 'Decided by', value: (r) => r.decided_by }, { label: 'Remark', value: (r) => r.remark }, { label: 'Applied', value: (r) => stamp(r.created_at) },
+              ]} />
+          </div>
         </div>
         <div className="hr-scroll">
           <table className="data-table" style={{ minWidth: 820 }}>
-            <thead><tr><th>Name</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Name</th><th>Leave</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th /></tr></thead>
             <tbody>
-              {decided.length === 0 ? <tr><td colSpan={7} className="empty-state">No applications.</td></tr> : decided.map((r) => (
-                <tr key={r.id}>
+              {decided.length === 0 ? <tr><td colSpan={8} className="empty-state">No applications.</td></tr> : decided.map((r) => (
+                <tr key={r.id} className={ticks.isTicked(String(r.id)) ? 'row-ticked' : undefined}>
+                  <td className="tick-col"><RowBox selection={ticks} rowKey={String(r.id)} /></td>
                   <td><strong>{r.user_name}</strong></td>
                   <td><Pill color="#fff" background={r.color}>{r.code}</Pill> {r.type}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dates(r)}</td>
@@ -279,7 +292,18 @@ function TeamBalances({ year, canEdit }: { year: number; canEdit: boolean }) {
 
   return (
     <section className="surface">
-      <div className="surface-heading"><div><p className="section-label">Leave</p><h2>Days left {year}</h2></div></div>
+      <div className="surface-heading">
+        <div><p className="section-label">Leave</p><h2>Days left {year}</h2></div>
+        <ExportMenu className="btn btn-outline" title={`Leave left ${year}`} filename={`leave-left-${year}`} rows={rows} rowKey={(r) => String(r.user_id)}
+          columns={[
+            { label: 'Name', value: (r) => r.name },
+            ...types.map((t) => ({ label: `${t.code} (${t.name})`, value: (r: { balances: LeaveBalance[] }) => {
+              const b = r.balances.find((x) => x.leave_type_id === t.id)
+              if (!b) return ''
+              return b.quota === null ? `${num(b.taken)} taken / no limit` : `${num(b.left ?? 0)} / ${num(b.quota)}`
+            } })),
+          ]} />
+      </div>
       <p className="hr-muted" style={{ margin: '0 0 12px' }}>Left / yearly days; ∞ = no limit set.{canEdit ? ' Click a number to give one user other days (also for comp-off). The days for everyone are set in Leave types.' : ''}</p>
       {error ? <p className="hr-error">{error}</p> : null}
       <div className="hr-scroll">

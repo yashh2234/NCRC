@@ -390,6 +390,10 @@ export const api = {
     return request(`/purchase-orders/${id}`, { method: 'DELETE' })
   },
 
+  nextPurchaseOrderNumber(date?: string): Promise<{ number: string }> {
+    return request(`/purchase-orders/next-number${date ? `?date=${encodeURIComponent(date)}` : ''}`)
+  },
+
   printPurchaseOrder(id: number): Promise<{ html: string }> {
     return request(`/purchase-orders/${id}/print`)
   },

@@ -160,6 +160,130 @@ class MailReader
         }
     }
 
+    /**
+     * A line of text from the start of each mail, for the list (like Gmail shows after the subject).
+     * One request for the whole page; only the first few KB of each mail are read.
+     * @param list<int> $uids  @return array<int, string> uid => snippet
+     */
+    public function snippets(array $uids, int $bytes = 6000): array
+    {
+        $uids = array_values(array_filter(array_map('intval', $uids)));
+        if (! $uids) {
+            return [];
+        }
+        $answer = $this->command('UID FETCH '.implode(',', $uids)." (UID BODY.PEEK[HEADER.FIELDS (CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.{$bytes}>)");
+
+        $records = [];
+        $current = null;
+        $pos = 0;
+        while (preg_match('/\* \d+ FETCH \(|UID (\d+)|BODY\[(HEADER\.FIELDS[^\]]*|TEXT)\](?:<\d+>)? /i', $answer, $m, PREG_OFFSET_CAPTURE, $pos)) {
+            $pos = $m[0][1] + strlen($m[0][0]);
+            if ($m[0][0][0] === '*') {
+                if ($current !== null) {
+                    $records[] = $current;
+                }
+                $current = ['uid' => 0, 'head' => '', 'text' => ''];
+            } elseif ($current === null) {
+                continue;
+            } elseif (! empty($m[1][0]) && $m[1][1] >= 0) {
+                $current['uid'] = (int) $m[1][0];
+            } else {
+                $value = self::parseList($answer, $pos);
+                $current[str_starts_with(strtoupper($m[2][0]), 'TEXT') ? 'text' : 'head'] = is_string($value) ? $value : '';
+            }
+        }
+        if ($current !== null) {
+            $records[] = $current;
+        }
+
+        $out = [];
+        foreach ($records as $r) {
+            if (! $r['uid']) {
+                continue;
+            }
+            try {
+                $out[$r['uid']] = self::snippetOf($r['head'], $r['text']);
+            } catch (Throwable) {
+                $out[$r['uid']] = '';
+            }
+        }
+
+        return $out;
+    }
+
+    private static function snippetOf(string $head, string $body, int $depth = 0): string
+    {
+        $h = self::headerMap($head);
+        $type = strtolower(trim(explode(';', $h['content-type'] ?? 'text/plain')[0]));
+        $cte = strtolower(trim($h['content-transfer-encoding'] ?? ''));
+
+        if (str_starts_with($type, 'multipart/') && $depth < 4) {
+            if (! preg_match('/boundary\s*=\s*"?([^";\r\n]+)"?/i', $h['content-type'] ?? '', $b)) {
+                return '';
+            }
+            $html = '';
+            foreach (array_slice(explode('--'.$b[1], $body), 1) as $part) {
+                if (str_starts_with($part, '--')) {
+                    break;
+                }
+                $split = preg_split('/\r?\n\r?\n/', ltrim($part, "\r\n"), 2);
+                $partHead = $split[0] ?? '';
+                $partBody = $split[1] ?? '';
+                $partType = strtolower(trim(explode(';', self::headerMap($partHead)['content-type'] ?? 'text/plain')[0]));
+                if ($partType === 'text/plain' || str_starts_with($partType, 'multipart/')) {
+                    $text = self::snippetOf($partHead, $partBody, $depth + 1);
+                    if ($text !== '') {
+                        return $text;
+                    }
+                } elseif ($partType === 'text/html' && $html === '') {
+                    $html = self::snippetOf($partHead, $partBody, $depth + 1);
+                }
+            }
+
+            return $html;
+        }
+        if ($type !== 'text/plain' && $type !== 'text/html') {
+            return '';
+        }
+
+        $raw = match ($cte) {
+            'base64' => (function () use ($body) {
+                $clean = (string) preg_replace('/[^A-Za-z0-9+\/=]/', '', $body);
+
+                return (string) base64_decode(substr($clean, 0, intdiv(strlen($clean), 4) * 4));
+            })(),
+            'quoted-printable' => quoted_printable_decode($body),
+            default => $body,
+        };
+        $charset = preg_match('/charset\s*=\s*"?([\w.:-]+)/i', $h['content-type'] ?? '', $c) ? $c[1] : 'UTF-8';
+        $text = self::toUtf8($raw, $charset);
+
+        if ($type === 'text/html') {
+            $text = (string) preg_replace('#<(style|script|head|title)\b[^>]*>.*?(</\1>|$)#is', ' ', $text);
+            $text = (string) preg_replace('#<br\s*/?>|</(p|div|tr|li|h\d)>#i', "\n", $text);
+            $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        // Quoted earlier mails and the "On … wrote:" line are not news
+        $lines = array_filter(explode("\n", $text), fn ($l) => ! str_starts_with(ltrim($l), '>'));
+        $text = trim((string) preg_replace('/\s+/u', ' ', implode(' ', $lines)));
+        $text = (string) preg_replace('/\s*On .{6,120}wrote:.*$/su', '', $text);
+
+        return mb_substr($text, 0, 180);
+    }
+
+    /** @return array<string, string> lower-case name => value, unfolded */
+    private static function headerMap(string $raw): array
+    {
+        $out = [];
+        foreach (explode("\n", (string) preg_replace('/\r?\n[ \t]+/', ' ', $raw)) as $line) {
+            if (preg_match('/^([\w-]+):\s*(.*?)\s*$/', $line, $m)) {
+                $out[strtolower($m[1])] = $m[2];
+            }
+        }
+
+        return $out;
+    }
+
     /** Header lines of one mail, unfolded; [] when it has none of them. @return array<string, string> */
     public function headers(int $uid, array $names): array
     {

@@ -7,18 +7,21 @@ import { Dropdown } from '../components/Dropdown'
 import { MultiDropdown } from '../components/MultiDropdown'
 import { Modal } from '../components/Modal'
 import {
-  type Inquiry, type InquiryInput, type InquiryCallInput, type InquiryStatus,
+  type Inquiry, type InquiryInput, type InquiryCallInput, type InquiryStatus, type InquiryCompany, type InquiryGst,
+  INQUIRY_COMPANIES, INQUIRY_GST, companyShort, gstShort,
   INQUIRY_STATUSES, CLOSED_STATUSES, WORK_CATEGORIES, ENQUIRY_SOURCES, SOURCE_DETAIL,
   statusInfo, followUpState, formatDate, formatDateTime,
 } from '../lib/inquiries'
 import { HistoryButton } from '../components/History'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 interface UserOption { id: number; name: string }
 
 const emptyInquiry: InquiryInput = {
-  client_name: '', mobile_no: '', email: '', source: '', source_detail: '', location: '', budget: '', work_categories: [], notes: '',
+  client_name: '', mobile_no: '', email: '', source: '', source_detail: '', location: '', budget: '', company: 'llp', gst: 'excluded', work_categories: [], notes: '',
   assigned_to: null, status: 'new', next_follow_up: null,
 }
 
@@ -98,6 +101,8 @@ export function InquiriesPage() {
   }), [inquiries, statusFilter, categoryFilter, sourceFilter, handoverFilter, dueOnly, search, myId])
 
   const dueCount = inquiries.filter((i) => followUpState(i)).length
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => filtered.map((i) => String(i.id)), [filtered]))
   const wonCount = inquiries.filter((i) => i.status === 'won').length
   const lostCount = inquiries.filter((i) => i.status === 'lost').length
   // Converted out of all closed enquiries (converted + not interested)
@@ -122,6 +127,7 @@ export function InquiriesPage() {
     setEditingId(inq.id)
     setForm({
       client_name: inq.client_name, mobile_no: inq.mobile_no, email: inq.email, source: inq.source, source_detail: inq.source_detail, location: inq.location, budget: inq.budget,
+      company: inq.company ?? 'llp', gst: inq.gst ?? 'excluded',
       work_categories: inq.work_categories, notes: inq.notes, assigned_to: inq.assigned_to,
       status: inq.status, next_follow_up: inq.next_follow_up,
     })
@@ -198,17 +204,18 @@ export function InquiriesPage() {
             <table className="data-table" style={{ minWidth: 1420 }}>
               <thead>
                 <tr>
-                  <th>Enquiry No.</th><th>Client Name</th><th>Client Number</th><th>Source</th><th>Location</th><th>Rate / Price / Budget</th>
+                  <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Enquiry No.</th><th>Client Name</th><th>Client Number</th><th>Source</th><th>Location</th><th>Rate / Price / Budget</th><th>Company / GST</th>
                   <th>Work Category</th><th>Notes</th><th>Handover To</th><th>Status</th><th>Next Follow-up</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {list.length === 0 ? (
-                  <tr><td colSpan={12} className="empty-state">{empty}</td></tr>
+                  <tr><td colSpan={14} className="empty-state">{empty}</td></tr>
                 ) : list.map((inq) => {
                   const due = followUpState(inq)
                   return (
-                    <tr key={inq.id} className={due ? `inq-row--${due}` : undefined}>
+                    <tr key={inq.id} className={[due ? `inq-row--${due}` : '', ticks.isTicked(String(inq.id)) ? 'row-ticked' : ''].filter(Boolean).join(' ') || undefined}>
+                      <td className="tick-col"><RowBox selection={ticks} rowKey={String(inq.id)} /></td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <NoLink title="Open enquiry" onClick={() => openEdit(inq)}>{inq.inquiry_no}</NoLink>
                         <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{formatDate(inq.received_date)}</div>
@@ -218,6 +225,10 @@ export function InquiriesPage() {
                       <td style={{ maxWidth: 150, whiteSpace: 'normal' }}>{inq.source || <span style={{ color: '#94a3b8' }}>Not recorded</span>}{inq.source_detail ? <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{inq.source_detail}</div> : null}</td>
                       <td style={{ maxWidth: 160, whiteSpace: 'normal' }}>{inq.location || '-'}</td>
                       <td style={{ color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>{inq.budget || '-'}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span style={{ fontWeight: 600 }}>{companyShort(inq.company)}</span>
+                        <div style={{ fontSize: '0.76rem', color: inq.gst === 'included' ? '#15803d' : '#64748b' }}>{gstShort(inq.gst)}</div>
+                      </td>
                       <td style={{ maxWidth: 220, whiteSpace: 'normal' }}><CategoryChips categories={inq.work_categories} /></td>
                       <td style={{ maxWidth: 240, whiteSpace: 'normal' }}><span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={inq.notes}>{inq.notes || '-'}</span></td>
                       <td style={{ whiteSpace: 'nowrap', fontWeight: inq.assigned_to === myId ? 700 : undefined }}>{inq.assigned_to_name ? (inq.assigned_to === myId ? `${inq.assigned_to_name} (me)` : inq.assigned_to_name) : '-'}</td>
@@ -281,7 +292,19 @@ export function InquiriesPage() {
       <section className="surface">
         <div className="surface-heading">
           <div><p className="section-label">Enquiry</p><h2>Open enquiries ({openList.length})</h2></div>
-          <button type="button" className="btn btn-primary" onClick={openAdd}><Plus size={16} /> Add enquiry</button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <ExportMenu className="btn btn-outline" title="Enquiries" filename="enquiries" rows={filtered} rowKey={(i) => String(i.id)} selection={ticks}
+              columns={[
+                { label: 'Enquiry No.', value: (i) => i.inquiry_no }, { label: 'Received', value: (i) => formatDate(i.received_date) },
+                { label: 'Client Name', value: (i) => i.client_name }, { label: 'Mobile', value: (i) => i.mobile_no }, { label: 'Email', value: (i) => i.email },
+                { label: 'Source', value: (i) => [i.source, i.source_detail].filter(Boolean).join(' - ') }, { label: 'Location', value: (i) => i.location },
+                { label: 'Rate / Price / Budget', value: (i) => i.budget }, { label: 'Work Category', value: (i) => i.work_categories.join(', ') },
+                { label: 'Notes', value: (i) => i.notes }, { label: 'Handover To', value: (i) => i.assigned_to_name },
+                { label: 'Status', value: (i) => INQUIRY_STATUSES.find((x) => x.key === i.status)?.label ?? i.status },
+                { label: 'Next Follow-up', value: (i) => (CLOSED_STATUSES.includes(i.status) ? '' : formatDate(i.next_follow_up)) },
+              ]} />
+            <button type="button" className="btn btn-primary" onClick={openAdd}><Plus size={16} /> Add enquiry</button>
+          </div>
         </div>
 
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
@@ -319,6 +342,14 @@ export function InquiriesPage() {
               {SOURCE_DETAIL[form.source] ? <label>{SOURCE_DETAIL[form.source]}<input className="input" maxLength={200} value={form.source_detail} onChange={(e) => updateForm('source_detail', e.target.value)} /></label> : null}
               <label>Location<input className="input" value={form.location} onChange={(e) => updateForm('location', e.target.value)} /></label>
               <label>Rate / Price / Budget<input className="input" value={form.budget} onChange={(e) => updateForm('budget', e.target.value)} placeholder="e.g. ₹25,000" /></label>
+              <label>Company
+                <Dropdown ariaLabel="Company" value={form.company} options={INQUIRY_COMPANIES.map(({ value, label }) => ({ value, label }))}
+                  onChange={(company) => updateForm('company', company as InquiryCompany)} />
+              </label>
+              <label>GST
+                <Dropdown ariaLabel="GST" value={form.gst} options={INQUIRY_GST.map(({ value, label }) => ({ value, label }))}
+                  onChange={(gst) => updateForm('gst', gst as InquiryGst)} />
+              </label>
               <div style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block', marginBottom: 4 }}>Work Category</label>
                 <MultiDropdown chips ariaLabel="Work category" placeholder="Select work categories" options={WORK_CATEGORIES.map((c) => ({ value: c }))} isChosen={(c) => form.work_categories.includes(c)}
@@ -352,6 +383,7 @@ export function InquiriesPage() {
               <div><div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 600 }}>Source</div>{detail.source ? `${detail.source}${detail.source_detail ? ` (${detail.source_detail})` : ''}` : 'Not recorded'}</div>
               <div><div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 600 }}>Location</div>{detail.location || '-'}</div>
               <div><div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 600 }}>Budget</div>{detail.budget || '-'}</div>
+              <div><div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 600 }}>Company / GST</div>{companyShort(detail.company)} · {gstShort(detail.gst)}</div>
               <div><div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 600 }}>Status</div><StatusBadge status={detail.status} /></div>
               <div style={{ gridColumn: '1 / -1' }}><div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 600, marginBottom: 4 }}>Work Category</div><CategoryChips categories={detail.work_categories} /></div>
               {detail.notes ? <div style={{ gridColumn: '1 / -1' }}><div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 600 }}>Notes</div><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{detail.notes}</p></div> : null}

@@ -1,6 +1,7 @@
 import { fullUlr } from '../lib/labFormats'
-import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, Mail, Pencil, Printer, Trash2 } from 'lucide-react'
+import { useMemo, useCallback, useEffect, useState } from 'react'
+import { CheckCircle2, Eye, Mail, Pencil, Printer, Trash2 } from 'lucide-react'
+import { ReportPreview } from '../components/ReportPreview'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { documentMailUrl, openMailWindow } from '../lib/mailTab'
@@ -15,6 +16,8 @@ import { DateRangeFilter } from '../components/DateRangeFilter'
 import { formatDisplayDate } from '../lib/utils'
 import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 interface ReportTypeInfo {
   key: string
@@ -69,6 +72,8 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
   const rowType = (report: ReportRow) => report.report_type || activeType
   const openReport = (report: ReportRow) => setEditing({ id: report.iReportId, type: rowType(report) })
   const [showCreate, setShowCreate] = useState(false)
+  // Not approved yet: a preview in the app (no draft print)
+  const [previewing, setPreviewing] = useState<ReportRow | null>(null)
   const handlePrint = async (report: ReportRow) => {
     try {
       await api.printLabReport(rowType(report), report.iReportId)
@@ -158,6 +163,25 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
 
   const statusSteps = ['Pending', 'Testing', 'Report Generated', 'Complete']
 
+  // Tick rows to export only those; with none ticked every page of the list is exported
+  const ticks = useRowSelection(useMemo(() => reports.map((r) => String(r.iReportId)), [reports]))
+  const fetchAllReports = async () => {
+    const all: ReportRow[] = []
+    for (let p = 1, last = 1; p <= last; p += 1) {
+      const params = new URLSearchParams()
+      if (statusFilter) params.set('status', statusFilter)
+      if (startDate) params.set('start_date', startDate)
+      if (endDate) params.set('end_date', endDate)
+      if (search.trim()) params.set('search', search.trim())
+      params.set('page', String(p))
+      params.set('per_page', '500')
+      const data = await api.reports(`${activeType}?${params.toString()}`)
+      all.push(...(data.data as ReportRow[]))
+      last = data.last_page
+    }
+    return all
+  }
+
   if (showCreate) {
     return (
       <ReportCreatePage
@@ -233,7 +257,21 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
               <p className="section-label">{activeTypeInfo?.label ?? 'Reports'}</p>
               <h2>All Reports</h2>
             </div>
-            <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)} style={{ whiteSpace: 'nowrap' }}>+ Add lab report</button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <ExportMenu className="btn btn-outline" title={`${activeTypeInfo?.label ?? 'Lab'} Reports`} filename="lab-reports" rows={reports} rowKey={(r) => String(r.iReportId)} selection={ticks} fetchAll={fetchAllReports}
+                columns={[
+                  { label: 'Date', value: (r) => showDate(r.create_date) }, { label: 'UID No', value: (r) => r.uid_no },
+                  { label: 'ULR No', value: (r) => fullUlr(r.ulr_no, r.create_date) },
+                  ...(mixed ? [{ label: 'Test', value: (r: ReportRow) => r.format_label || r.type_label }] : []),
+                  { label: 'Name & Address', value: (r) => r.customer_details }, { label: 'Agency Name', value: (r) => r.agency_name },
+                  ...(isCube ? [{ label: 'Date of casting', value: (r: ReportRow) => showDate(r.date_of_casting) }, { label: 'Date of testing', value: (r: ReportRow) => showDate(r.date_of_testing) }] : []),
+                  { label: 'Reference No.', value: (r) => r.reference_no }, { label: 'Material Details', value: (r) => r.material_details },
+                  { label: 'Location', value: (r) => r.source_location }, { label: 'Work order No.', value: (r) => r.work_order_no },
+                  { label: 'Sample Date', value: (r) => showDate(r.sample_date) }, { label: 'Sample Tested Date', value: (r) => showDate(r.sample_tested_date) },
+                  { label: 'Status', value: (r) => (r.status === 'Complete' ? 'Approved' : r.status) },
+                ]} />
+              <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)} style={{ whiteSpace: 'nowrap' }}>+ Add lab report</button>
+            </div>
           </div>
 
           {localError ? <div className="error-banner">{localError}</div> : null}
@@ -248,6 +286,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
               <table>
                 <thead>
                   <tr>
+                    <th className="tick-col"><SelectAllBox selection={ticks} /></th>
                     <th>Date</th>
                     <th>UID No</th>
                     <th>ULR No</th>
@@ -270,7 +309,8 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                   {reports.map((report) => {
                     const color = STATUS_COLORS[report.status ?? ''] ?? '#64748b'
                     return (
-                      <tr key={report.iReportId}>
+                      <tr key={report.iReportId} className={ticks.isTicked(String(report.iReportId)) ? 'row-ticked' : undefined}>
+                        <td className="tick-col"><RowBox selection={ticks} rowKey={String(report.iReportId)} /></td>
                         <td style={{ whiteSpace: 'nowrap' }}>{showDate(report.create_date)}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <button type="button" onClick={() => openReport(report)} title="Open report" style={{ background: 'none', border: 0, padding: 0, color: 'var(--color-primary, #2563eb)', fontWeight: 600, cursor: 'pointer', font: 'inherit' }}>
@@ -295,7 +335,9 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                         <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>
                           <div style={{ display: 'inline-flex', gap: 6 }}>
                             {canApprove && report.status !== 'Complete' && report.status !== 'Cancel' ? <button className="icon-button" onClick={() => setApproving(report)} type="button" title="Approve report" aria-label={`Approve report ${report.uid_no}`}><CheckCircle2 size={16} /></button> : null}
-                            <button className="icon-button" onClick={() => void handlePrint(report)} type="button" title={report.status === 'Complete' ? 'Print report' : 'Print draft (not approved yet)'} aria-label={`Print report ${report.uid_no}`}><Printer size={16} /></button>
+                            {report.status === 'Complete'
+                              ? <button className="icon-button" onClick={() => void handlePrint(report)} type="button" title="Print report" aria-label={`Print report ${report.uid_no}`}><Printer size={16} /></button>
+                              : <button className="icon-button" onClick={() => setPreviewing(report)} type="button" title="Preview (not approved yet)" aria-label={`Preview report ${report.uid_no}`}><Eye size={16} /></button>}
                             {canMail && report.status === 'Complete' ? <button className="icon-button" onClick={() => openMailWindow(documentMailUrl('report', report.iReportId, false, rowType(report)))} type="button" title="Mail PDF" aria-label={`Mail report ${report.uid_no}`}><Mail size={16} /></button> : null}
                             <HistoryButton type="Report" id={report.iReportId} title={`Lab report ${report.uid_no ?? ''}`} />
                             <button className="icon-button" onClick={() => openReport(report)} type="button" title="Edit report" aria-label={`Edit report ${report.uid_no}`}><Pencil size={16} /></button>
@@ -322,6 +364,10 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
         </section>
       </div>
 
+      {previewing ? (
+        <ReportPreview type={rowType(previewing)} reportId={previewing.iReportId} uid={previewing.uid_no} onClose={() => setPreviewing(null)}
+          onApprove={canApprove && previewing.status !== 'Cancel' ? () => { setApproving(previewing); setPreviewing(null) } : undefined} />
+      ) : null}
       {approving ? (
         <Modal title="Approve Report" size="sm" onClose={() => setApproving(null)} onSave={() => void confirmApprove()} saveLabel="Approve" cancelLabel="Close" saving={approvingBusy}>
           <p style={{ margin: 0 }}>Approve the report for UID <strong>{approving.uid_no}</strong>? It then moves to Final Reports and prints without DRAFT, with its QR code.</p>

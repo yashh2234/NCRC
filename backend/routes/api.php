@@ -54,6 +54,8 @@ use App\Http\Controllers\Api\TestController;
 use App\Http\Controllers\Api\TestStandardController;
 use App\Http\Controllers\Api\TestMethodController;
 use App\Http\Controllers\Api\VendorController;
+use App\Http\Controllers\Api\EquipmentController;
+use App\Http\Controllers\Api\HrLetterController;
 use App\Http\Controllers\Api\VendorContactController;
 use App\Http\Controllers\Api\VendorServiceController;
 use App\Http\Controllers\Api\TechnicalReviewController;
@@ -160,6 +162,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
     Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
 
+    Route::get('/purchase-orders/next-number', [PurchaseOrderController::class, 'nextNumber']);
     Route::apiResource('purchase-orders', PurchaseOrderController::class);
     Route::get('/purchase-orders/{id}/print', [PurchaseOrderController::class, 'printDiv']);
 
@@ -448,6 +451,28 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::prefix('test-methods')->group(function (): void {
         Route::get('/', [TestMethodController::class, 'index']); Route::post('/', [TestMethodController::class, 'store']);
         Route::put('{testMethod}', [TestMethodController::class, 'update']); Route::delete('{testMethod}', [TestMethodController::class, 'destroy']);
+    });
+    // Equipment register, log sheets, calibration
+    Route::prefix('equipment')->group(function (): void {
+        Route::get('/', [EquipmentController::class, 'index']);
+        Route::post('/', [EquipmentController::class, 'store']);
+        Route::put('logs/{log}', [EquipmentController::class, 'updateLog']);
+        Route::delete('logs/{log}', [EquipmentController::class, 'deleteLog']);
+        Route::delete('calibrations/{calibration}', [EquipmentController::class, 'deleteCalibration']);
+        Route::put('{equipment}', [EquipmentController::class, 'update']);
+        Route::delete('{equipment}', [EquipmentController::class, 'destroy']);
+        Route::get('{equipment}/logs', [EquipmentController::class, 'logs']);
+        Route::post('{equipment}/logs', [EquipmentController::class, 'addLog']);
+        Route::get('{equipment}/calibrations', [EquipmentController::class, 'calibrations']);
+        Route::post('{equipment}/calibrations', [EquipmentController::class, 'addCalibration']);
+    });
+    // HR letters and salary slips
+    Route::prefix('hr-letters')->group(function (): void {
+        Route::get('/', [HrLetterController::class, 'index']);
+        Route::post('/', [HrLetterController::class, 'store']);
+        Route::get('salary-slips', [HrLetterController::class, 'salarySlips']);
+        Route::put('{letter}', [HrLetterController::class, 'update']);
+        Route::delete('{letter}', [HrLetterController::class, 'destroy']);
     });
     Route::prefix('vendors')->group(function (): void {
         Route::get('/', [VendorController::class, 'index']); Route::post('/', [VendorController::class, 'store']);

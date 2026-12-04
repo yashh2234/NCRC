@@ -15,6 +15,8 @@ import {
   OPEN_TASK_KEY, PRIORITIES, TASK_STATUS, byUrgency, dueText, fileSize, isOpenTask, isOverdue, tasksApi,
   type Task, type TaskEvent, type TaskFile, type TaskInput, type TaskPriority, type TaskStatus,
 } from '../lib/tasks'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 type Scope = 'mine' | 'sent' | 'all'
 type UserOption = { id: number; name: string }
@@ -75,6 +77,8 @@ export function TasksPage() {
     urgent: open.filter((t) => t.priority === 'urgent' || t.priority === 'high').length,
     progress: open.filter((t) => t.status === 'in_progress').length,
   }
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => sorted.map((t) => String(t.id)), [sorted]))
   const scopes: [Scope, string][] = [['all', isAdmin ? 'All tasks' : 'All'], ['mine', 'For me'], ['sent', 'Given by me']]
 
   return (
@@ -89,6 +93,13 @@ export function TasksPage() {
           <option value="closed">Done / cancelled</option>
         </Select>
         <span className="hr-bar__grow" />
+        <ExportMenu className="btn btn-outline" title="Tasks" filename="tasks" rows={sorted} rowKey={(t) => String(t.id)} selection={ticks}
+          columns={[
+            { label: 'Priority', value: (t) => PRIORITIES[t.priority]?.label }, { label: 'Task', value: (t) => t.title }, { label: 'Details', value: (t) => t.details },
+            { label: 'From', value: (t) => t.created_by_name }, { label: 'To', value: (t) => t.assigned_to_name },
+            { label: 'Finish by', value: (t) => (t.due_at ? dueText(t.due_at) : '') }, { label: 'Status', value: (t) => TASK_STATUS[t.status]?.label },
+            { label: 'Updated', value: (t) => stamp(t.updated_at) },
+          ]} />
         <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New task</button>
       </div>
 
@@ -105,12 +116,13 @@ export function TasksPage() {
       <section className="surface">
         <div className="hr-scroll">
           <table className="data-table" style={{ minWidth: 880 }}>
-            <thead><tr><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'From' : 'From → To'}</th><th>Finish by</th><th>Status</th><th>Updated</th></tr></thead>
+            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'From' : 'From → To'}</th><th>Finish by</th><th>Status</th><th>Updated</th></tr></thead>
             <tbody>
               {sorted.length === 0 ? (
-                <tr><td colSpan={6} className="empty-state">{loading ? 'Loading…' : scope === 'mine' ? 'No tasks for you here.' : 'No tasks here.'}</td></tr>
+                <tr><td colSpan={7} className="empty-state">{loading ? 'Loading…' : scope === 'mine' ? 'No tasks for you here.' : 'No tasks here.'}</td></tr>
               ) : sorted.map((t) => (
-                <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}`} onClick={() => setOpenId(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(t.id) }}>
+                <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}${ticks.isTicked(String(t.id)) ? ' row-ticked' : ''}`} onClick={() => setOpenId(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(t.id) }}>
+                  <td className="tick-col" onClick={(e) => e.stopPropagation()}><RowBox selection={ticks} rowKey={String(t.id)} /></td>
                   <td><PriorityPill priority={t.priority} /></td>
                   <td style={{ maxWidth: 380 }}>
                     <strong className="task-title">{t.title}</strong>

@@ -84,7 +84,7 @@ function compactButtons(root: HTMLElement): void {
     const text = (button.textContent ?? '').replace(/\s+/g, ' ').trim()
     const skip = !svg || !text
       || button.classList.contains('btn-primary')
-      || button.closest('[role="tablist"], .ui-modal__footer, .m-lab, .tb-app, .date-input, .combo-trigger')
+      || button.closest('[role="tablist"], .ui-modal__footer, .m-lab, .tb-app, .gm-app, .date-input, .combo-trigger')
       || !ICON_ONLY.test(svg.getAttribute('class') ?? '')
     button.dataset.mIcon = skip ? 'no' : 'yes'
     if (skip) continue
@@ -118,7 +118,7 @@ function floatingAction(root: HTMLElement): void {
 // ─── Filter rows → "Filters" button + bottom sheet ─────────────────────
 
 /** Not filters of the page itself */
-const NOT_A_FILTER = 'label, form, table, .ui-modal, .modal-overlay, .m-lab, [role="dialog"], .history-overlay, .tb-app, .dd-pop, [data-m-keep]'
+const NOT_A_FILTER = 'label, form, table, .ui-modal, .modal-overlay, .m-lab, [role="dialog"], .history-overlay, .tb-app, .gm-app, .dd-pop, [data-m-keep]'
 
 /**
  * The page's filter rows: the largest block around its dropdowns / date range that is not the list itself.

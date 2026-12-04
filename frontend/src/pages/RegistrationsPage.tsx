@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import { Modal } from '../components/Modal'
-import { Search, Plus, Pencil, History, Download, X, Folder } from 'lucide-react'
+import { Search, Plus, Pencil, History, X, Folder } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { useAuth } from '../lib/auth'
 import { api, request } from '../lib/api'
@@ -12,6 +12,8 @@ import { UIDDocumentDrawer } from '../components/UIDDocumentDrawer'
 import type { Registration, RegistrationFormData } from '../lib/types'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { ExportMenu } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 function normalizeDate(value: string | null | undefined) {
   if (!value) return ''
@@ -36,18 +38,6 @@ function displayDate(value: string | null | undefined) {
 
 function money(value: number) {
   return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value)
-}
-
-function exportToCsv(headers: string[], rows: (string | number)[][], filename: string) {
-  const csvContent = [
-    headers.map(h => `"${h}"`).join(','),
-    ...rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
-  ].join('\n')
-  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = filename
-  link.click()
 }
 
 export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (uid: string) => void; onCreateBill?: (uid: string) => void } = {}) {
@@ -155,22 +145,8 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
     }
   }
 
-  const handleExport = () => {
-    const headers = ['UID No', 'Date', 'Agency Name', 'Current Stage', 'Currently With', 'Priority', 'Days at Stage', 'Payment Status', 'Total Payment', 'Balance Dues']
-    const rows = filtered.map((r) => [
-      r.uid_no,
-      displayDate(r.received_date),
-      r.agency_name,
-      r.current_stage ?? '1. Registered',
-      r.currently_with ?? '',
-      r.priority ?? 'Medium',
-      r.days_at_stage ?? 0,
-      r.payment_status ?? 'Not Invoiced',
-      r.total_payment,
-      r.balance_dues,
-    ])
-    exportToCsv(headers, rows, `registrations_${new Date().toISOString().slice(0, 10)}.csv`)
-  }
+  // Tick rows in the table to export only those
+  const ticks = useRowSelection(useMemo(() => filtered.map((r) => String(r.id)), [filtered]))
 
   const applyDateFilter = (start: string, end: string) => { setStartDate(start); setEndDate(end); setActiveFilter(Boolean(start || end)); setApplyCount((n) => n + 1) }
 
@@ -262,7 +238,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
   }
 
   const filterTabs: Array<{ key: string; label: string; count?: number }> = [
-    { key: 'all', label: 'All jobs', count: registrations.length },
+    { key: 'all', label: 'All jobs' },
     { key: 'registration', label: 'Registration' },
     { key: 'lab', label: 'Lab / Field' },
     { key: 'report_staff', label: 'Report drafting' },
@@ -290,9 +266,17 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
           ))}
         </Select>
         <DateRangeFilter start={activeFilter ? startDate : ''} end={activeFilter ? endDate : ''} onApply={applyDateFilter} />
-        <button className="btn btn-outline" onClick={handleExport} type="button">
-          <Download size={15} /> Export
-        </button>
+        {/* Export sits at the right end, above Create Registration */}
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+          <ExportMenu className="btn btn-outline" title="Registrations" filename="registrations" rows={filtered} rowKey={(r) => String(r.id)} selection={ticks}
+            columns={[
+              { label: 'UID No', value: (r) => r.uid_no }, { label: 'Date', value: (r) => displayDate(r.received_date) }, { label: 'Agency Name', value: (r) => r.agency_name },
+              { label: 'Reporting Address', value: (r) => r.reporting_address }, { label: 'Mobile No.', value: (r) => r.mobile_no }, { label: 'Name Of Work', value: (r) => r.name_of_work },
+              { label: 'Sample Details', value: (r) => r.sample_details }, { label: 'Current Stage', value: (r) => r.current_stage ?? '1. Registered' },
+              { label: 'Currently With', value: (r) => r.currently_with }, { label: 'Payment Status', value: (r) => r.payment_status ?? 'Not Invoiced' },
+              { label: 'Total Payment', value: (r) => r.total_payment }, { label: 'Advance Payment', value: (r) => r.advance_payment }, { label: 'Payment Dues', value: (r) => r.balance_dues },
+            ]} />
+        </div>
         </div>
         <div className="registration-filter-row registration-filter-row-bottom">
         <div style={{ position: 'relative', minWidth: 220, flex: 1 }}>
@@ -310,6 +294,8 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
         <DataTable
           resetPageKey={filterKey}
           showHeader={false}
+          exportable={false}
+          selection={ticks}
           columns={[
             { key: 'uid_no', label: 'UID NO.' },
             { key: 'received_date', label: 'Date' },
@@ -328,6 +314,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
             const isPaid = (registration.balance_dues ?? 0) <= 0
 
             return {
+              id: String(registration.id),
               uid_no: (
                 <button
                   type="button"

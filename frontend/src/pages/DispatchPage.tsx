@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import { softTone } from '../lib/utils'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 type Dispatch = {
   id: number;
@@ -103,9 +105,18 @@ export default function DispatchPage() {
     fetchDispatches();
   };
 
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => dispatches.map((d) => String(d.id)), [dispatches]))
+
   return (
     <div className="page-container">
-      <div className="page-header">
+      <div className="page-header" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <ExportMenu className="btn btn-outline" title="Dispatches" filename="dispatches" rows={dispatches} rowKey={(d) => String(d.id)} selection={ticks}
+          columns={[
+            { label: 'Date', value: (d) => d.dispatch_date }, { label: 'Method', value: (d) => d.dispatch_method?.replace('_', ' ') },
+            { label: 'Courier', value: (d) => d.courier_name }, { label: 'Tracking', value: (d) => d.tracking_number },
+            { label: 'Recipient', value: (d) => d.recipient_name }, { label: 'Status', value: (d) => d.status },
+          ]} />
         <button className="btn btn-primary" onClick={openCreate}>+ New Dispatch</button>
       </div>
 
@@ -125,6 +136,7 @@ export default function DispatchPage() {
         <table className="data-table">
           <thead>
             <tr>
+              <th className="tick-col"><SelectAllBox selection={ticks} /></th>
               <th>Date</th>
               <th>Method</th>
               <th>Courier</th>
@@ -136,11 +148,12 @@ export default function DispatchPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7}>Loading...</td></tr>
+              <tr><td colSpan={8}>Loading...</td></tr>
             ) : dispatches.length === 0 ? (
-              <tr><td colSpan={7}>No dispatches found</td></tr>
+              <tr><td colSpan={8}>No dispatches found</td></tr>
             ) : dispatches.map((d) => (
-              <tr key={d.id}>
+              <tr key={d.id} className={ticks.isTicked(String(d.id)) ? 'row-ticked' : undefined}>
+                <td className="tick-col"><RowBox selection={ticks} rowKey={String(d.id)} /></td>
                 <td>{d.dispatch_date}</td>
                 <td>{d.dispatch_method.replace('_', ' ')}</td>
                 <td>{d.courier_name || '-'}</td>

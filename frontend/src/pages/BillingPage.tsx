@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Ban, Check, ClipboardCheck, Download, Eye, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Ban, ClipboardCheck, Eye, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
 import { Modal } from '../components/Modal'
@@ -18,6 +18,8 @@ import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
+import { useRowSelection, type RowSelection } from '../lib/useRowSelection'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 
 interface BillingPageProps {
   /** Show only this UID's bills (from the Registrations "Bill" column) */
@@ -182,16 +184,8 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
     }
   }
 
-  const exportCsv = () => {
-    const head = ['Date', 'Invoice No', 'Company', 'UID', 'Client', 'Total Amount', 'Advance', 'Received', 'Due', 'Received Date', 'Mode', 'Status', 'Credit Note No', 'Credit Note Date', 'Remark']
-    const rows = filtered.map((b) => [dotDate(b.invoice_date), b.invoice_no, COMPANIES[b.company].short, b.uid_no, b.client_name, b.total_amount, b.advance, b.amount_received, b.due_amount, dotDate(b.received_date), b.payment_mode, b.cancelled ? 'Cancelled' : 'Active', b.credit_note_no, dotDate(b.credit_note_date), b.remark])
-    const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n')
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }))
-    a.download = `${isCn ? 'credit-notes' : 'invoices'}-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => filtered.map((b) => String(b.id)), [filtered]))
 
   if (editing) {
     return (
@@ -240,25 +234,39 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
           <div><p className="section-label">Accounts</p><h2>{isCn ? 'Credit Notes' : 'Invoices'} ({filtered.length})</h2></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {waiting || onlyWaiting ? <button type="button" className={`btn ${onlyWaiting ? 'btn-primary' : 'btn-outline'}`} onClick={() => setOnlyWaiting((v) => !v)}><ClipboardCheck size={16} /> Not approved ({waiting})</button> : null}
-            <button type="button" className="btn btn-outline" onClick={exportCsv} disabled={!filtered.length}><Download size={16} /> Export</button>
+            <ExportMenu className="btn btn-outline" title={isCn ? 'Credit Notes' : 'Invoices'} filename={isCn ? 'credit-notes' : 'invoices'} rows={filtered} rowKey={(b) => String(b.id)} selection={ticks}
+              columns={isCn ? [
+                { label: 'CN Date', value: (b) => dotDate(b.credit_note_date || b.cancelled_at) }, { label: 'Credit Note No', value: (b) => b.credit_note_no },
+                { label: 'Against Invoice', value: (b) => b.invoice_no }, { label: 'Invoice Date', value: (b) => dotDate(b.invoice_date) },
+                { label: 'Company', value: (b) => COMPANIES[b.company]?.short }, { label: 'UID', value: (b) => b.uid_no }, { label: 'Client', value: (b) => b.client_name },
+                { label: 'Amount', value: (b) => b.total_amount }, { label: 'Reason', value: (b) => b.cancel_reason ?? b.remark },
+              ] : [
+                { label: 'Date', value: (b) => dotDate(b.invoice_date) }, { label: 'Invoice No', value: (b) => b.invoice_no }, { label: 'Company', value: (b) => COMPANIES[b.company]?.short },
+                { label: 'UID', value: (b) => b.uid_no }, { label: 'Client', value: (b) => b.client_name }, { label: 'Total Amount', value: (b) => b.total_amount },
+                { label: 'Advance', value: (b) => b.advance }, { label: 'Received', value: (b) => b.amount_received }, { label: 'Due', value: (b) => b.due_amount },
+                { label: 'Received Date', value: (b) => dotDate(b.received_date) }, { label: 'Mode', value: (b) => b.payment_mode },
+                { label: 'Status', value: (b) => (b.cancelled ? 'Cancelled' : 'Active') }, { label: 'Credit Note No', value: (b) => b.credit_note_no },
+                { label: 'Credit Note Date', value: (b) => dotDate(b.credit_note_date) }, { label: 'Remark', value: (b) => b.remark },
+              ]} />
             {!isCn ? <button type="button" className="btn btn-primary" onClick={() => setChoosing({ uid: '' })}><Plus size={16} /> Create Invoice</button> : null}
           </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); reload() }}>Retry</button></p> : null}
-        {isCn ? <CreditNoteTable rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} onPreview={(b) => (canApprove ? setReviewing({ bill: b, cn: true }) : setPreviewing({ bill: b, cn: true }))} onApprove={canApprove ? (b) => void approve(b, true) : undefined} approving={approving} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} /> : (
+        {isCn ? <CreditNoteTable ticks={ticks} rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} onPreview={(b) => (canApprove ? setReviewing({ bill: b, cn: true }) : setPreviewing({ bill: b, cn: true }))} onApprove={canApprove ? (b) => void approve(b, true) : undefined} approving={approving} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} /> : (
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 1000 }}>
             <thead>
               <tr>
-                <th>Date</th><th>Invoice No</th><th>Company</th><th>UID</th><th>Client</th>
+                <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Date</th><th>Invoice No</th><th>Company</th><th>UID</th><th>Client</th>
                 <th style={{ textAlign: 'right' }}>Total Amount</th><th style={{ textAlign: 'right' }}>Advance</th><th style={{ textAlign: 'right' }}>Received</th><th style={{ textAlign: 'right' }}>Due</th><th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={10} className="empty-state">{loading ? 'Loading invoices…' : list.length === 0 ? 'No invoices yet. Click “Create Invoice” to make the first one.' : 'No invoices match the filters.'}</td></tr>
+                <tr><td colSpan={11} className="empty-state">{loading ? 'Loading invoices…' : list.length === 0 ? 'No invoices yet. Click “Create Invoice” to make the first one.' : 'No invoices match the filters.'}</td></tr>
               ) : filtered.map((b) => (
-                <tr key={b.id} style={b.cancelled ? { background: '#fef2f2' } : undefined}>
+                <tr key={b.id} style={b.cancelled ? { background: '#fef2f2' } : undefined} className={ticks.isTicked(String(b.id)) ? 'row-ticked' : undefined}>
+                  <td className="tick-col"><RowBox selection={ticks} rowKey={String(b.id)} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dotDate(b.invoice_date) || '-'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {b.invoice_no ? <NoLink title="Open invoice" strike={b.cancelled} onClick={() => void openEdit(b.id)}>{b.invoice_no}</NoLink> : '-'}
@@ -275,7 +283,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {b.approval !== 'approved' ? (
                       <>
-                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => void approve(b, false)}><Check size={16} /></button> : null}
+                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => void approve(b, false)}><CheckCircle2 size={16} /></button> : null}
                         <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing({ bill: b, cn: false }) : setPreviewing({ bill: b, cn: false }))}><Eye size={16} /></button>
                       </>
                     ) : null}
@@ -380,8 +388,8 @@ const inCreditNotes = (b: Bill) => b.cancelled && b.company === 'ncs'
 /** Its credit note or its invoice is approved */
 const canPrintAny = (b: Bill) => b.approval === 'approved' || (Boolean(b.credit_note_no) && b.cn_approval === 'approved')
 
-function CreditNoteTable({ rows, loading, empty, onPrint, onMail, onPreview, onApprove, approving, onMakeCn, onEdit, onRestore }: {
-  rows: Bill[]; loading: boolean; empty: boolean
+function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, onPreview, onApprove, approving, onMakeCn, onEdit, onRestore }: {
+  ticks: RowSelection; rows: Bill[]; loading: boolean; empty: boolean
   onPrint: (b: Bill) => void; onMail?: (b: Bill) => void; onPreview: (b: Bill) => void; onApprove?: (b: Bill) => void; approving: number | null; onMakeCn: (b: Bill) => void; onEdit: (b: Bill) => void; onRestore: (b: Bill) => void
 }) {
   return (
@@ -389,15 +397,16 @@ function CreditNoteTable({ rows, loading, empty, onPrint, onMail, onPreview, onA
       <table className="data-table" style={{ minWidth: 1000 }}>
         <thead>
           <tr>
-            <th>CN Date</th><th>Credit Note No</th><th>Against Invoice</th><th>Company</th><th>UID</th><th>Client</th>
+            <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>CN Date</th><th>Credit Note No</th><th>Against Invoice</th><th>Company</th><th>UID</th><th>Client</th>
             <th style={{ textAlign: 'right' }}>Amount</th><th>Reason</th><th>Actions</th>
           </tr>
         </thead>
         <tbody>
           {rows.length === 0 ? (
-            <tr><td colSpan={9} className="empty-state">{loading ? 'Loading credit notes…' : empty ? 'No credit notes yet. Cancelling an invoice moves it here.' : 'No credit notes match the filters.'}</td></tr>
+            <tr><td colSpan={10} className="empty-state">{loading ? 'Loading credit notes…' : empty ? 'No credit notes yet. Cancelling an invoice moves it here.' : 'No credit notes match the filters.'}</td></tr>
           ) : rows.map((b) => (
-            <tr key={b.id}>
+            <tr key={b.id} className={ticks.isTicked(String(b.id)) ? 'row-ticked' : undefined}>
+              <td className="tick-col"><RowBox selection={ticks} rowKey={String(b.id)} /></td>
               <td style={{ whiteSpace: 'nowrap' }}>{dotDate(b.credit_note_date || b.cancelled_at) || '-'}</td>
               <td style={{ whiteSpace: 'nowrap', fontWeight: 700, color: b.credit_note_no ? '#dc2626' : '#94a3b8' }}>
                 {b.credit_note_no ? <NoLink title="Open credit note" onClick={() => onEdit(b)}>{b.credit_note_no}</NoLink> : 'Not made yet'}
@@ -415,7 +424,7 @@ function CreditNoteTable({ rows, loading, empty, onPrint, onMail, onPreview, onA
               <td style={{ whiteSpace: 'nowrap' }}>
                 {b.credit_note_no && b.cn_approval !== 'approved' ? (
                   <>
-                    {onApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => onApprove(b)}><Check size={16} /></button> : null}
+                    {onApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === b.id} onClick={() => onApprove(b)}><CheckCircle2 size={16} /></button> : null}
                     <button className="icon-button" type="button" title={onApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => onPreview(b)}><Eye size={16} /></button>
                   </>
                 ) : null}

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronsUpDown, ChevronUp, Download, Search, Trash2, X } from 'lucide-react'
+import { useMemo, useCallback, useEffect, useState } from 'react'
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronsUpDown, ChevronUp, Search, Trash2, X } from 'lucide-react'
 import { Pagination } from '../components/Pagination'
 import { api } from '../lib/api'
 import { useTracking } from '../lib/useTracking'
@@ -7,6 +7,8 @@ import { Modal } from '../components/Modal'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 /**
  * Manage ULR Register. Same features as the old software's ulrlink/ulr_register:
@@ -30,11 +32,6 @@ const COLUMNS: Array<[SortCol, string]> = [
 
 
 interface Message { type: 'success' | 'error'; text: string }
-
-function csvCell(value: unknown): string {
-  const text = String(value ?? '')
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
 
 export function UlrRegisterPage() {
   useTracking('ulr_register')
@@ -95,24 +92,20 @@ export function UlrRegisterPage() {
     setPage(1)
   }
 
-  const exportCsv = async () => {
-    try {
-      const params: Record<string, string> = {}
+  // Tick rows to export only those; with none ticked every page (same dates, search and sort) is exported
+  const ticks = useRowSelection(useMemo(() => rows.map((r) => String(r.id)), [rows]))
+  const fetchAllRows = async () => {
+    const all: Row[] = []
+    for (let p = 1; ; p += 1) {
+      const params: Record<string, string> = { page: String(p), per_page: '500' }
       if (applied.start && applied.end) { params.start_date = applied.start; params.end_date = applied.end }
-      const res = await api.ulrLinksExport(params)
-      const header = 'Date,ULR Number,UID Number,Name of Agency,Name of Work,Sample Details\n'
-      const body = res.data
-        .map(r => [r.date, r.ulr_no, r.uid_no, r.name_of_agency, r.name_of_project, r.sample_details].map(csvCell).join(','))
-        .join('\n')
-      const url = URL.createObjectURL(new Blob([header + body], { type: 'text/csv;charset=utf-8;' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'ulr.csv'
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      flash({ type: 'error', text: 'Export failed' })
+      if (search) params.search = search
+      if (sort) { params.sort = sort.col; params.dir = sort.dir }
+      const res = await api.ulrRegister(params)
+      all.push(...res.data)
+      if (res.data.length < 500 || all.length >= res.filtered) break
     }
+    return all
   }
 
   const confirmRemove = async () => {
@@ -179,9 +172,12 @@ export function UlrRegisterPage() {
             onApply={applyDates}
             onInvalid={(text) => flash({ type: 'error', text })}
           />
-          <button className="btn btn-outline btn-sm" onClick={() => void exportCsv()} type="button">
-            <Download size={14} /> Export
-          </button>
+          <ExportMenu title="ULR Register" filename="ulr-register" rows={rows} rowKey={(r) => String(r.id)} selection={ticks} fetchAll={fetchAllRows}
+            columns={[
+              { label: 'Date', value: (r) => r.date }, { label: 'ULR Number', value: (r) => r.ulr_no }, { label: 'UID Number', value: (r) => r.uid_no },
+              { label: 'Name of Department', value: (r) => r.name_of_department }, { label: 'Name of Agency', value: (r) => r.name_of_agency },
+              { label: 'Name of Work', value: (r) => r.name_of_project }, { label: 'Sample Details', value: (r) => r.sample_details },
+            ]} />
         </div>
       </div>
 
@@ -190,6 +186,7 @@ export function UlrRegisterPage() {
           <table>
             <thead>
               <tr>
+                <th className="tick-col"><SelectAllBox selection={ticks} /></th>
                 {COLUMNS.map(([col, label]) => {
                   const active = sort?.col === col
                   const Icon = !active ? ChevronsUpDown : sort.dir === 'asc' ? ChevronUp : ChevronDown
@@ -212,11 +209,12 @@ export function UlrRegisterPage() {
             </thead>
             <tbody>
               {loading && rows.length === 0 ? (
-                <tr><td colSpan={8} className="dt-empty">Loading ULR register...</td></tr>
+                <tr><td colSpan={9} className="dt-empty">Loading ULR register...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={8} className="dt-empty">{search ? 'No matching records found.' : 'No records found.'}</td></tr>
+                <tr><td colSpan={9} className="dt-empty">{search ? 'No matching records found.' : 'No records found.'}</td></tr>
               ) : rows.map(r => (
-                <tr key={r.id} style={loading ? { opacity: 0.6 } : undefined}>
+                <tr key={r.id} style={loading ? { opacity: 0.6 } : undefined} className={ticks.isTicked(String(r.id)) ? 'row-ticked' : undefined}>
+                  <td className="tick-col"><RowBox selection={ticks} rowKey={String(r.id)} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{r.date}</td>
                   <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.ulr_no}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{r.uid_no}</td>

@@ -33,6 +33,8 @@ export interface MailSummary {
   flagged: boolean
   answered: boolean
   has_attachment: boolean
+  /** The start of the text, for the list */
+  snippet?: string
 }
 
 export type MailFilter = '' | 'unread' | 'starred'

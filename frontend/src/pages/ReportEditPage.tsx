@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, CheckCircle2, FileText, Mail, Play, Printer, RotateCcw, Save, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Eye, FileText, Mail, Play, Printer, RotateCcw, Save, XCircle } from 'lucide-react'
+import { ReportPreview } from '../components/ReportPreview'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { documentMailUrl, openMailWindow } from '../lib/mailTab'
@@ -40,6 +41,8 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
   const [labData, setLabData] = useState<Record<string, string>>({})
   const [templateKey, setTemplateKey] = useState('')
   const [confirmApprove, setConfirmApprove] = useState(false)
+  // Not approved yet: a preview of the saved report in the app (no draft print)
+  const [previewing, setPreviewing] = useState(false)
   const { user } = useAuth()
   const canApprove = canUserAccess(user, 'report_approve')
   const canMail = canUserAccess(user, 'mail')
@@ -286,9 +289,11 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
           <ArrowLeft size={15} /> Back
         </button>
         <div style={{ flex: '1 1 auto' }} />
-        <button type="button" className="btn btn-outline" onClick={() => void handlePrint()}>
-          <Printer size={15} /> {report?.status === 'Complete' ? 'Print' : 'Print draft'}
-        </button>
+        {report?.status === 'Complete' ? (
+          <button type="button" className="btn btn-outline" onClick={() => void handlePrint()}><Printer size={15} /> Print</button>
+        ) : (
+          <button type="button" className="btn btn-outline" onClick={() => setPreviewing(true)} title="Preview the saved report (save first to see your changes)"><Eye size={15} /> Preview</button>
+        )}
         {canMail && report?.status === 'Complete' && (
           <button type="button" className="btn btn-outline" onClick={() => openMailWindow(documentMailUrl('report', reportId, false, type))}>
             <Mail size={15} /> Mail
@@ -324,6 +329,10 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
         </button>
       </div>
 
+      {previewing ? (
+        <ReportPreview type={type} reportId={reportId} uid={report?.uid_no as string | undefined} onClose={() => setPreviewing(false)}
+          onApprove={canApprove && report?.status !== 'Cancel' ? () => { setPreviewing(false); setConfirmApprove(true) } : undefined} />
+      ) : null}
       {confirmApprove ? (
         <Modal title="Approve Report" size="sm" onClose={() => setConfirmApprove(false)} onSave={() => void handleApprove()} saveLabel="Approve" cancelLabel="Close">
           <p style={{ margin: 0 }}>Do you really want to approve the report for UID <strong>{report?.uid_no}</strong>?</p>

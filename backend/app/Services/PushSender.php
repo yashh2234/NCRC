@@ -53,6 +53,7 @@ class PushSender
         'remind_invoice' => ['Invoices unpaid 30 / 60 / 90 days', 'Reminders', true],
         'remind_report' => ['Reports pending more than 2 days', 'Reminders', false],
         'remind_approval' => ['Approvals waiting more than a day', 'Reminders', false],
+        'remind_calibration' => ['Equipment calibration due', 'Reminders', true],
     ];
 
     /** The kinds the user can switch: all of them for full admins, the others for everyone */

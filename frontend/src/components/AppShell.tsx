@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Bell, Mail, LogOut, LayoutDashboard, FileText, Check, ChevronDown, ChevronRight, ListTodo, PanelLeft, PhoneCall, FileSignature, FolderOpen, Smartphone } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -89,6 +90,7 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
   })
 
   const toggleDrawer = () => {
+    setFly(null)
     setDrawerOpen((prev) => {
       const next = !prev
       // Only remember the desktop preference; on small screens the drawer is an overlay
@@ -115,9 +117,22 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
   }, [])
 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => {
-    const saved = localStorage.getItem('nav_expanded')
-    return saved ? new Set(JSON.parse(saved)) : new Set(['Client Registration', 'Lab Reports', 'Invoice', 'Groups', 'Setting'])
+    const saved = localStorage.getItem('nav_expanded_v2')
+    return saved ? new Set(JSON.parse(saved)) : new Set(['Clients', 'Reports', 'Billing', 'Office', 'HR'])
   })
+
+  // Minimised menu (computer): pointing at a group icon shows its pages in a small panel beside it
+  const mini = !drawerOpen && !isCompactViewport()
+  const [fly, setFly] = useState<{ group: NavGroup; top: number; left: number } | null>(null)
+  const flyTimer = useRef<number | undefined>(undefined)
+  const keepFly = () => window.clearTimeout(flyTimer.current)
+  const dropFly = () => { keepFly(); flyTimer.current = window.setTimeout(() => setFly(null), 180) }
+  const openFly = (group: NavGroup, el: HTMLElement) => {
+    keepFly()
+    const r = el.getBoundingClientRect()
+    const height = 46 + group.items.length * 38
+    setFly({ group, left: r.right + 8, top: Math.max(8, Math.min(r.top, window.innerHeight - height - 8)) })
+  }
   const notifRef = useRef<HTMLDivElement>(null)
 
   const toggleGroup = (label: string) => {
@@ -125,7 +140,7 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
       const next = new Set(prev)
       if (next.has(label)) next.delete(label)
       else next.add(label)
-      localStorage.setItem('nav_expanded', JSON.stringify([...next]))
+      localStorage.setItem('nav_expanded_v2', JSON.stringify([...next]))
       return next
     })
   }
@@ -328,6 +343,8 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
                   className={activeModule === item.key ? 'active' : ''}
                   onClick={() => navigate(item.key)}
                   type="button"
+                  aria-label={group.label}
+                  title={mini ? group.label : undefined}
                 >
                   <Icon size={17} />
                   {group.label}
@@ -336,11 +353,14 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
             }
 
             return (
-              <div key={group.label} className="nav-group">
+              <div key={group.label} className={group.items.some((item) => item.key === activeModule) ? 'nav-group nav-group--current' : 'nav-group'}
+                onMouseEnter={mini ? (e) => openFly(group, e.currentTarget) : undefined} onMouseLeave={mini ? dropFly : undefined}>
                 <button
                   className="nav-group-header"
-                  onClick={() => toggleGroup(group.label)}
+                  onClick={(e) => (mini ? openFly(group, e.currentTarget) : toggleGroup(group.label))}
                   type="button"
+                  aria-label={group.label}
+                  aria-haspopup={mini ? 'menu' : undefined}
                 >
                   <GroupIcon size={15} />
                   <span>{group.label}</span>
@@ -365,6 +385,20 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
           })}
         </nav>
       </aside>
+      {mini && fly ? createPortal(
+        <div className="nav-flyout" role="menu" aria-label={fly.group.label} style={{ top: fly.top, left: fly.left }} onMouseEnter={keepFly} onMouseLeave={dropFly}>
+          <div className="nav-flyout__title">{fly.group.label}</div>
+          {fly.group.items.map((item) => {
+            const Icon = iconMap[item.key] || LayoutDashboard
+            return (
+              <button key={item.key} type="button" role="menuitem" className={activeModule === item.key ? 'active' : ''} onClick={() => { setFly(null); navigate(item.key) }}>
+                <Icon size={15} /> {item.label}
+              </button>
+            )
+          })}
+        </div>,
+        document.body,
+      ) : null}
 
       <section className="workspace">
         <header className="topbar">
@@ -374,8 +408,8 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
               className="sidebar-drawer-toggle"
               onClick={toggleDrawer}
               type="button"
-              title={drawerOpen ? 'Hide menu' : 'Show menu'}
-              aria-label={drawerOpen ? 'Hide menu' : 'Show menu'}
+              title={isCompactViewport() ? (drawerOpen ? 'Hide menu' : 'Show menu') : drawerOpen ? 'Minimise menu (icons only)' : 'Show the full menu'}
+              aria-label={isCompactViewport() ? (drawerOpen ? 'Hide menu' : 'Show menu') : drawerOpen ? 'Minimise menu' : 'Show the full menu'}
               aria-expanded={drawerOpen}
             >
               <PanelLeft size={18} />

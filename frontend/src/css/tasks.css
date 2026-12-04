@@ -1,6 +1,6 @@
 /* Tasks: the page, the task window and the strip at the top of the dashboard */
 .task-tabs { display: inline-flex; padding: 3px; border-radius: 10px; background: #f1f5f9; }
-.task-tabs button { padding: 6px 14px; border: 0; border-radius: 8px; background: none; color: #475569; font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
+.task-tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 0; border-radius: 8px; background: none; color: #475569; font: inherit; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
 .task-tabs button.on { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
 
 .task-row { cursor: pointer; }
@@ -66,32 +66,39 @@
 .hd--phone .hd-tasks__item { flex-wrap: wrap; }
 .hd--phone .hd-tasks__item .task-due { width: 100%; padding-left: 2px; }
 
-/* Time box with scroll wheels (hours · minutes · AM/PM) */
+/* Time box: type the time, or pick it on iPhone-style wheels (hours · minutes · AM/PM) */
 .tw { position: relative; }
-.tw-box { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
-.tw-box svg { color: #64748b; flex: none; }
-.tw-ph { color: #94a3b8; }
-.tw-pop { position: absolute; z-index: 60; top: calc(100% + 6px); right: 0; width: 230px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18); }
-.tw-wheels { position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; height: 180px; }
-.tw-band { position: absolute; left: 4px; right: 4px; top: 72px; height: 36px; border-radius: 9px; background: #eef2ff; pointer-events: none; }
-.tw-wheel { position: relative; width: 58px; height: 180px; overflow-y: auto; scroll-snap-type: y mandatory; padding: 72px 0; box-sizing: border-box; scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); outline: none; }
+.tw-box { display: flex; align-items: center; gap: 6px; width: 100%; padding-right: 6px; font-variant-numeric: tabular-nums; }
+.tw-text { flex: 1; min-width: 0; border: 0 !important; outline: none; background: transparent !important; padding: 0 !important; min-height: 0 !important; box-shadow: none !important; font: inherit; color: inherit; }
+.tw-text::placeholder { color: #94a3b8; }
+.tw-open { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: #64748b; cursor: pointer; }
+.tw-open:hover { background: #f1f5f9; color: #0f172a; }
+.tw-pop { position: fixed; z-index: 12000; width: 280px; padding: 0 12px 12px; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 16px; background: rgba(255, 255, 255, 0.98); box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); animation: tw-in 0.14s ease-out; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; }
+@keyframes tw-in { from { opacity: 0; transform: scale(0.97); } }
+.tw-head { display: flex; align-items: center; justify-content: space-between; height: 46px; margin: 0 -12px 6px; padding: 0 14px; border-bottom: 1px solid rgba(15, 23, 42, 0.08); }
+.tw-head strong { font-size: 0.86rem; font-weight: 600; color: #0f172a; }
+.tw-link { border: 0; background: none; padding: 6px 2px; color: #007aff; font: inherit; font-size: 0.95rem; cursor: pointer; }
+.tw-link--done { font-weight: 600; }
+.tw-wheels { position: relative; display: flex; align-items: center; justify-content: center; gap: 0; height: 190px; perspective: 600px; }
+/* The grey band across the chosen row, like iOS */
+.tw-band { position: absolute; left: 0; right: 0; top: 76px; height: 38px; border-radius: 9px; background: rgba(118, 118, 128, 0.12); pointer-events: none; }
+.tw-wheel { position: relative; width: 70px; height: 190px; overflow-y: auto; scroll-snap-type: y mandatory; padding: 76px 0; box-sizing: border-box; scrollbar-width: none; outline: none; transform-style: preserve-3d;
+  -webkit-mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent); mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent); }
 .tw-wheel::-webkit-scrollbar { display: none; }
-.tw-item { height: 36px; line-height: 36px; text-align: center; scroll-snap-align: start; color: #64748b; font-size: 1rem; font-variant-numeric: tabular-nums; cursor: pointer; user-select: none; }
-.tw-item.on { color: #1e1b4b; font-weight: 700; font-size: 1.12rem; }
-.tw-colon { position: relative; font-weight: 700; color: #1e1b4b; }
-.tw-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.tw-wheel:focus-visible { box-shadow: inset 0 0 0 2px rgba(0, 122, 255, 0.35); border-radius: 9px; }
+.tw-item { height: 38px; line-height: 38px; text-align: center; scroll-snap-align: start; color: #1c1c1e; font-size: 1.3rem; font-variant-numeric: tabular-nums; cursor: pointer; user-select: none; transform-origin: center center; backface-visibility: hidden; }
+.tw-item.on { font-weight: 500; }
+.tw-colon { position: relative; font-size: 1.3rem; font-weight: 500; color: #1c1c1e; margin: 0 -4px; }
+.tw-clear { display: block; margin: 8px auto 0; border: 0; background: none; color: #ff3b30; font: inherit; font-size: 0.84rem; cursor: pointer; }
 /* The hidden copy that makes a required time box refuse an empty form */
 .tw-req { position: absolute; left: 12px; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-/* Phone: the wheels as a sheet from the bottom, with a big Done */
-.tw-backdrop { position: fixed; inset: 0; z-index: 9990; background: rgba(15, 23, 42, 0.45); }
-.tw-pop--sheet { position: fixed; z-index: 9991; top: auto; left: 0; right: 0; bottom: 0; width: auto; padding: 16px 20px calc(env(safe-area-inset-bottom, 0px) + 16px); border: 0; border-radius: 20px 20px 0 0; animation: tw-up 0.22s ease-out; }
+/* Phone: the wheels as a sheet from the bottom */
+.tw-backdrop { position: fixed; inset: 0; z-index: 11990; background: rgba(15, 23, 42, 0.4); }
+.tw-pop--sheet { top: auto !important; left: 0 !important; right: 0; bottom: 0; width: auto; padding: 0 20px calc(env(safe-area-inset-bottom, 0px) + 16px); border: 0; border-radius: 16px 16px 0 0; animation: tw-up 0.22s ease-out; }
+.tw-pop--sheet .tw-head { margin: 0 -20px 8px; padding: 0 20px; height: 50px; }
+.tw-pop--sheet .tw-link { font-size: 1.05rem; }
+.tw-pop--sheet .tw-wheel { width: 90px; }
 @keyframes tw-up { from { transform: translateY(100%); } }
-.tw-title { display: block; margin-bottom: 6px; text-align: center; font-size: 1rem; color: #0f172a; }
-.tw-pop--sheet .tw-wheel { width: 80px; }
-.tw-pop--sheet .tw-item { font-size: 1.15rem; }
-.tw-pop--sheet .tw-item.on { font-size: 1.3rem; }
-.tw-pop--sheet .tw-foot .btn { min-width: 140px; padding: 12px 20px; font-size: 1rem; }
 .task-form__due { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 10px; align-items: center; }
 .task-form__due > * { min-width: 0; width: 100%; }
 /* Finish by on a full row of its own, Priority below it */

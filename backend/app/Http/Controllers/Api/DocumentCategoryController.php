@@ -63,6 +63,9 @@ class DocumentCategoryController extends Controller
 
     public function destroy(DocumentCategory $documentCategory)
     {
+        if ($documentCategory->documents()->exists() || DocumentCategory::where('parent_id', $documentCategory->id)->exists()) {
+            return response()->json(['message' => 'The folder is not empty. Move or delete its files and folders first.'], 422);
+        }
         $documentCategory->delete();
         return response()->json(null, 204);
     }

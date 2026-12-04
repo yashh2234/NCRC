@@ -50,51 +50,35 @@ class PurchaseOrderController extends Controller
         return response()->json(['data' => $po]);
     }
 
+    /** The number a new purchase order gets: NCS/PO/2026/0001, by calendar year */
+    public function nextNumber(Request $request): JsonResponse
+    {
+        return response()->json(['number' => self::numberFor($request->query('date'))]);
+    }
+
+    public static function numberFor(?string $date = null): string
+    {
+        $ts = $date ? strtotime($date) : false;
+        $prefix = 'NCS/PO/'.date('Y', $ts ?: time()).'/';
+        $max = 0;
+        PurchaseOrder::query()->where('purchase_order', 'like', $prefix.'%')->pluck('purchase_order')
+            ->each(function ($no) use (&$max, $prefix): void {
+                if (preg_match('#^'.preg_quote($prefix, '#').'(\d+)\s*$#', (string) $no, $m)) $max = max($max, (int) $m[1]);
+            });
+
+        return $prefix.str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
+    }
+
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'date' => ['required', 'date'],
-            'purchase_order' => ['required', 'string', 'max:255'],
-            'agency_name' => ['nullable', 'string', 'max:255'],
-            'reporting_address' => ['nullable', 'string'],
-            'vendor_ref_no' => ['nullable', 'string', 'max:255'],
-            'vendor_ref_date' => ['nullable', 'date'],
-            'total_amount' => ['nullable', 'numeric'],
-            'total_discount' => ['nullable', 'numeric'],
-            'transportation' => ['nullable', 'numeric'],
-            'advance_amount' => ['nullable', 'numeric'],
-            'gst_amount' => ['nullable', 'numeric'],
-            'net_amount' => ['nullable', 'numeric'],
-            'remark' => ['nullable', 'string', 'max:500'],
-            'items' => ['nullable', 'array'],
-            'items.*.description' => ['nullable', 'string', 'max:255'],
-            'items.*.unit' => ['nullable', 'string', 'max:255'],
-            'items.*.rate' => ['nullable', 'numeric'],
-            'items.*.discount' => ['nullable', 'numeric'],
-            'items.*.amount' => ['nullable', 'numeric'],
-        ]);
-
+        $validated = $this->validatePo($request);
         $validated['user_id'] = Auth::id();
+        if (empty($validated['purchase_order'])) $validated['purchase_order'] = self::numberFor($validated['date']);
 
         $po = DB::transaction(function () use ($validated) {
-            $poData = collect($validated)->except('items')->toArray();
+            [$poData, $items] = $this->withTotals($validated);
             $po = PurchaseOrder::query()->create($poData);
-
-            if (!empty($validated['items'])) {
-                $items = array_map(function ($item) use ($po) {
-                    return [
-                        'iPurchaseorderId' => $po->iPurchaseorderId,
-                        'description' => $item['description'] ?? null,
-                        'unit' => $item['unit'] ?? null,
-                        'rate' => $item['rate'] ?? 0,
-                        'discount' => $item['discount'] ?? 0,
-                        'amount' => $item['amount'] ?? 0,
-                        'set_count' => $item['set_count'] ?? 1,
-                    ];
-                }, $validated['items']);
-
-                PurchaseOrderList::query()->insert($items);
-            }
+            $this->saveItems($po, $items);
 
             return $po->fresh(['items']);
         });
@@ -110,52 +94,89 @@ class PurchaseOrderController extends Controller
             return response()->json(['message' => 'Purchase order not found'], 404);
         }
 
-        $validated = $request->validate([
-            'date' => ['required', 'date'],
-            'purchase_order' => ['required', 'string', 'max:255'],
-            'agency_name' => ['nullable', 'string', 'max:255'],
-            'reporting_address' => ['nullable', 'string'],
-            'vendor_ref_no' => ['nullable', 'string', 'max:255'],
-            'vendor_ref_date' => ['nullable', 'date'],
-            'total_amount' => ['nullable', 'numeric'],
-            'total_discount' => ['nullable', 'numeric'],
-            'transportation' => ['nullable', 'numeric'],
-            'advance_amount' => ['nullable', 'numeric'],
-            'gst_amount' => ['nullable', 'numeric'],
-            'net_amount' => ['nullable', 'numeric'],
-            'remark' => ['nullable', 'string', 'max:500'],
-            'items' => ['nullable', 'array'],
-            'items.*.description' => ['nullable', 'string', 'max:255'],
-            'items.*.unit' => ['nullable', 'string', 'max:255'],
-            'items.*.rate' => ['nullable', 'numeric'],
-            'items.*.discount' => ['nullable', 'numeric'],
-            'items.*.amount' => ['nullable', 'numeric'],
-        ]);
+        $validated = $this->validatePo($request);
+        if (empty($validated['purchase_order'])) $validated['purchase_order'] = $po->purchase_order ?: self::numberFor($validated['date']);
 
         DB::transaction(function () use ($validated, $po) {
-            $poData = collect($validated)->except('items')->toArray();
+            [$poData, $items] = $this->withTotals($validated);
             $po->update($poData);
-
             $po->items()->delete();
-
-            if (!empty($validated['items'])) {
-                $items = array_map(function ($item) use ($po) {
-                    return [
-                        'iPurchaseorderId' => $po->iPurchaseorderId,
-                        'description' => $item['description'] ?? null,
-                        'unit' => $item['unit'] ?? null,
-                        'rate' => $item['rate'] ?? 0,
-                        'discount' => $item['discount'] ?? 0,
-                        'amount' => $item['amount'] ?? 0,
-                        'set_count' => $item['set_count'] ?? 1,
-                    ];
-                }, $validated['items']);
-
-                PurchaseOrderList::query()->insert($items);
-            }
+            $this->saveItems($po, $items);
         });
 
         return response()->json(['message' => 'Purchase order updated', 'data' => $po->fresh(['items'])]);
+    }
+
+    private function validatePo(Request $request): array
+    {
+        return $request->validate([
+            'date' => ['required', 'date'],
+            'purchase_order' => ['nullable', 'string', 'max:222'],
+            'vendor_id' => ['nullable', 'integer', 'exists:vendors,id'],
+            'agency_name' => ['required', 'string', 'max:222'],
+            'vendor_gst_no' => ['nullable', 'string', 'max:50'],
+            'reporting_address' => ['nullable', 'string', 'max:222'],
+            'vendor_ref_no' => ['nullable', 'string', 'max:222'],
+            'vendor_ref_date' => ['nullable', 'date'],
+            'transportation' => ['nullable', 'numeric', 'min:0'],
+            'advance_amount' => ['nullable', 'numeric', 'min:0'],
+            'gst_percent' => ['nullable', 'numeric', 'min:0', 'max:28'],
+            'remark' => ['nullable', 'string', 'max:500'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.description' => ['required', 'string', 'max:222'],
+            'items.*.unit' => ['nullable', 'string', 'max:222'],
+            'items.*.qty' => ['nullable', 'numeric', 'min:0'],
+            'items.*.rate' => ['nullable', 'numeric', 'min:0'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+        ], [
+            'agency_name.required' => 'Enter the vendor / agency name.',
+            'items.required' => 'Add at least one item.',
+            'items.*.description.required' => 'Every item needs a description.',
+        ]);
+    }
+
+    /**
+     * Totals worked out here, so the saved PO always adds up:
+     * item amount = qty × rate − discount; GST on (items + transportation); net = that + GST − advance.
+     *
+     * @return array{0: array, 1: array}
+     */
+    private function withTotals(array $v): array
+    {
+        $items = [];
+        $total = 0.0;
+        $discount = 0.0;
+        foreach ($v['items'] as $item) {
+            $qty = (float) ($item['qty'] ?? 1);
+            $rate = (float) ($item['rate'] ?? 0);
+            $disc = (float) ($item['discount'] ?? 0);
+            $amount = max(0, round($qty * $rate - $disc, 2));
+            $total += $amount;
+            $discount += $disc;
+            $items[] = ['description' => $item['description'], 'unit' => $item['unit'] ?? null, 'set_count' => (string) $qty, 'rate' => (string) $rate, 'discount' => (string) $disc, 'amount' => (string) $amount];
+        }
+        $transport = (float) ($v['transportation'] ?? 0);
+        $advance = (float) ($v['advance_amount'] ?? 0);
+        $gstPercent = array_key_exists('gst_percent', $v) && $v['gst_percent'] !== null ? (float) $v['gst_percent'] : 18.0;
+        $gst = round(($total + $transport) * $gstPercent / 100, 2);
+        $net = round($total + $transport + $gst - $advance, 2);
+
+        $data = collect($v)->except('items')->toArray();
+        $data['total_amount'] = (string) round($total, 2);
+        $data['total_discount'] = (string) round($discount, 2);
+        $data['transportation'] = (string) $transport;
+        $data['advance_amount'] = (string) $advance;
+        $data['gst_percent'] = $gstPercent;
+        $data['gst_amount'] = (string) $gst;
+        $data['net_amount'] = (string) $net;
+
+        return [$data, $items];
+    }
+
+    private function saveItems(PurchaseOrder $po, array $items): void
+    {
+        if (! $items) return;
+        PurchaseOrderList::query()->insert(array_map(fn ($item) => $item + ['iPurchaseorderId' => $po->iPurchaseorderId, 'create_date' => now()], $items));
     }
 
     public function destroy($id): JsonResponse
@@ -192,8 +213,9 @@ class PurchaseOrderController extends Controller
             $rowHtml .= '<tr>
                 <td style="text-align:center;">'.$sn.'</td>
                 <td>'.e($item->description ?? '').'</td>
-                <td style="text-align:right;">'.e($item->rate ?? '0').'</td>
+                <td style="text-align:center;">'.e(rtrim(rtrim((string) ($item->set_count ?: 1), '0'), '.') ?: '1').'</td>
                 <td style="text-align:center;">'.e($item->unit ?? '').'</td>
+                <td style="text-align:right;">'.number_format((float) ($item->rate ?? 0), 2).'</td>
                 <td style="text-align:right;">'.number_format((float) ($item->discount ?? 0), 2).'</td>
                 <td style="text-align:right;">'.number_format((float) ($item->amount ?? 0), 2).'</td>
             </tr>';
@@ -270,11 +292,12 @@ GST: '.e($company->gst_no ?? '').' | PAN: '.e($company->pan_no ?? '').' | Phone:
 <strong>To</strong>
 <p><strong>'.e($po->agency_name ?? '').'</strong></p>
 <p>'.nl2br(e($po->reporting_address ?? '')).'</p>
+'.($po->vendor_gst_no ? '<p>GSTIN: '.e($po->vendor_gst_no).'</p>' : '').'
 </div>
 
 <table class="items">
 <thead>
-<tr><th style="width:30px;">S.N</th><th>Description</th><th style="width:60px;">Rate</th><th style="width:50px;">Unit</th><th style="width:60px;">Discount</th><th style="width:70px;">Amount</th></tr>
+<tr><th style="width:30px;">S.N</th><th>Description</th><th style="width:45px;">Qty</th><th style="width:50px;">Unit</th><th style="width:70px;">Rate</th><th style="width:60px;">Discount</th><th style="width:70px;">Amount</th></tr>
 </thead>
 <tbody>
 '.$rowHtml.'
@@ -287,7 +310,7 @@ GST: '.e($company->gst_no ?? '').' | PAN: '.e($company->pan_no ?? '').' | Phone:
 <tr><td class="label">Total Amount:</td><td class="value">'.e($totalAmount).'</td></tr>
 <tr><td class="label">Discount:</td><td class="value">'.e($discount).'</td></tr>
 <tr><td class="label">Transportation:</td><td class="value">'.e($transportation).'</td></tr>
-<tr><td class="label">GST @ 18%:</td><td class="value">'.e($gst).'</td></tr>
+<tr><td class="label">GST @ '.e(rtrim(rtrim(number_format((float) ($po->gst_percent ?? 18), 2), '0'), '.')).'%:</td><td class="value">'.e($gst).'</td></tr>
 <tr><td class="label">Advance Amount:</td><td class="value">'.e($advance).'</td></tr>
 <tr><td class="label" style="font-size:13px;font-weight:700;">Net Payable:</td><td class="value" style="font-size:13px;font-weight:700;">'.e($netAmount).'</td></tr>
 </table>
@@ -324,43 +347,31 @@ GST: '.e($company->gst_no ?? '').' | PAN: '.e($company->pan_no ?? '').' | Phone:
         return response()->json(['html' => $html]);
     }
 
+    /** 123456.5 → "INR One Lakh Twenty Three Thousand Four Hundred Fifty Six and Fifty Paise Only" */
     private function getIndianCurrency(float $number): string
     {
-        $no = round($number, 2);
-        $decimal = round($no - floor($no), 2) * 100;
-        $hundred = null;
-        $digits_length = strlen((string) floor($no));
-        $words = ['0' => '', '1' => 'One', '2' => 'Two', '3' => 'Three', '4' => 'Four', '5' => 'Five', '6' => 'Six', '7' => 'Seven', '8' => 'Eight', '9' => 'Nine', '10' => 'Ten', '11' => 'Eleven', '12' => 'Twelve', '13' => 'Thirteen', '14' => 'Fourteen', '15' => 'Fifteen', '16' => 'Sixteen', '17' => 'Seventeen', '18' => 'Eighteen', '19' => 'Nineteen', '20' => 'Twenty', '30' => 'Thirty', '40' => 'Forty', '50' => 'Fifty', '60' => 'Sixty', '70' => 'Seventy', '80' => 'Eighty', '90' => 'Ninety'];
-        $digits = ['', 'Hundred', 'Thousand', 'Lakh', 'Crore'];
-        $i = 0;
-        $str = [];
+        $ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+        $tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+        $two = fn (int $n): string => $n < 20 ? $ones[$n] : trim($tens[intdiv($n, 10)].' '.$ones[$n % 10]);
+        $three = fn (int $n): string => trim(($n >= 100 ? $ones[intdiv($n, 100)].' Hundred ' : '').$two($n % 100));
 
-        if ($digits_length >= 2) {
-            $i = 2;
-        }
+        $number = round(max(0, $number), 2);
+        $rupees = (int) floor($number);
+        $paise = (int) round(($number - $rupees) * 100);
 
-        while ($i < $digits_length) {
-            $divider = ($i === 2) ? 10 : 100;
-            $number = floor($no % $divider);
-            $no = floor($no / $divider);
-            $i += $divider === 10 ? 1 : 2;
-
-            if ($number) {
-                $plural = (($counter = count($str)) && $number > 9) ? 's' : null;
-                $hundred = ($counter === 1 && $str[0] !== '') ? ' and ' : null;
-                $str[] = ($number < 21) ? $words[(string) $number] . ' ' . $digits[$counter] . $plural . ' ' . $hundred : $words[((int) ($number / 10) * 10)] . ' ' . $words[(string) ($number % 10)] . ' ' . $digits[$counter] . $plural . ' ' . $hundred;
-            } else {
-                $str[] = null;
+        $parts = [];
+        foreach ([[10000000, 'Crore'], [100000, 'Lakh'], [1000, 'Thousand']] as [$size, $word]) {
+            if ($rupees >= $size) {
+                $count = intdiv($rupees, $size);
+                $parts[] = ($count >= 100 ? $three($count) : $two($count)).' '.$word;
+                $rupees %= $size;
             }
         }
+        if ($rupees > 0) $parts[] = $three($rupees);
 
-        $result = implode('', array_reverse($str));
+        $result = $parts ? implode(' ', $parts) : 'Zero';
+        if ($paise > 0) $result .= ' and '.$two($paise).' Paise';
 
-        if ((int) $decimal > 0) {
-            $decimalWord = ($decimal < 21) ? $words[(string) $decimal] : $words[((int) ($decimal / 10) * 10)] . ' ' . $words[(string) ($decimal % 10)];
-            $result .= ' and ' . $decimalWord . ' Paise';
-        }
-
-        return 'INR ' . ($result ?: 'Zero') . ' Only';
+        return 'INR '.$result.' Only';
     }
 }

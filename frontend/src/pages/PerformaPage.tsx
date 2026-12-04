@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, ClipboardCheck, Download, Eye, Mail, Pencil, Plus, Printer, Save, Search, Stamp, Trash2 } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, Eye, Mail, Pencil, Plus, Printer, Save, Search, Stamp, Trash2, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
 import { Modal } from '../components/Modal'
@@ -17,6 +17,8 @@ import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 type Editing = { id: number | null; form: BillInput }
 
@@ -97,16 +99,8 @@ export function PerformaPage() {
     }
   }
 
-  const exportCsv = () => {
-    const head = ['Date', 'Performa No', 'UID', 'Client', 'Total Amount', 'CGST', 'SGST', 'IGST', 'Transport & Other Exp.', 'Net Due Amount', 'Remark']
-    const rows = filtered.map((p) => [dotDate(p.invoice_date), p.invoice_no, p.uid_no, p.client_name, p.subtotal, p.cgst, p.sgst, p.igst, p.transport, p.net_amount, p.remark])
-    const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n')
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }))
-    a.download = `performa-invoices-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => filtered.map((p) => String(p.id)), [filtered]))
 
   if (editing) {
     return (
@@ -134,7 +128,13 @@ export function PerformaPage() {
           <div><p className="section-label">Accounts</p><h2>Performa Invoices ({filtered.length})</h2></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {waiting || onlyWaiting ? <button type="button" className={`btn ${onlyWaiting ? 'btn-primary' : 'btn-outline'}`} onClick={() => setOnlyWaiting((v) => !v)}><ClipboardCheck size={16} /> Not approved ({waiting})</button> : null}
-            <button type="button" className="btn btn-outline" onClick={exportCsv} disabled={!filtered.length}><Download size={16} /> Export</button>
+            <ExportMenu className="btn btn-outline" title="Performa Invoices" filename="performa-invoices" rows={filtered} rowKey={(p) => String(p.id)} selection={ticks}
+              columns={[
+                { label: 'Date', value: (p) => dotDate(p.invoice_date) }, { label: 'Performa No', value: (p) => p.invoice_no }, { label: 'UID', value: (p) => p.uid_no },
+                { label: 'Client', value: (p) => p.client_name }, { label: 'Total Amount', value: (p) => p.subtotal }, { label: 'CGST', value: (p) => p.cgst },
+                { label: 'SGST', value: (p) => p.sgst }, { label: 'IGST', value: (p) => p.igst }, { label: 'Transport & Other Exp.', value: (p) => p.transport },
+                { label: 'Net Due Amount', value: (p) => p.net_amount }, { label: 'Remark', value: (p) => p.remark },
+              ]} />
             <button type="button" className="btn btn-primary" onClick={() => setEditing({ id: null, form: emptyPerforma() })}><Plus size={16} /> Create Performa Invoice</button>
           </div>
         </div>
@@ -142,13 +142,14 @@ export function PerformaPage() {
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 900 }}>
             <thead>
-              <tr><th>Date</th><th>Performa No</th><th>UID</th><th>Client</th><th style={{ textAlign: 'right' }}>Total Amount</th><th style={{ textAlign: 'right' }}>GST</th><th style={{ textAlign: 'right' }}>Net Due Amount</th><th>Actions</th></tr>
+              <tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Date</th><th>Performa No</th><th>UID</th><th>Client</th><th style={{ textAlign: 'right' }}>Total Amount</th><th style={{ textAlign: 'right' }}>GST</th><th style={{ textAlign: 'right' }}>Net Due Amount</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={8} className="empty-state">{loading ? 'Loading performa invoices…' : list.length === 0 ? 'No performa invoices yet. Click “Create Performa Invoice” to make the first one.' : 'No performa invoices match the filters.'}</td></tr>
+                <tr><td colSpan={9} className="empty-state">{loading ? 'Loading performa invoices…' : list.length === 0 ? 'No performa invoices yet. Click “Create Performa Invoice” to make the first one.' : 'No performa invoices match the filters.'}</td></tr>
               ) : filtered.map((p) => (
-                <tr key={p.id}>
+                <tr key={p.id} className={ticks.isTicked(String(p.id)) ? 'row-ticked' : undefined}>
+                  <td className="tick-col"><RowBox selection={ticks} rowKey={String(p.id)} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dotDate(p.invoice_date) || '-'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open performa invoice" onClick={() => setEditing({ id: p.id, form: performaToInput(p) })}>{p.invoice_no}</NoLink><ApprovalNote approval={p} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{p.uid_no || '-'}</td>
@@ -159,7 +160,7 @@ export function PerformaPage() {
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {p.approval !== 'approved' ? (
                       <>
-                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === p.id} onClick={() => void approve(p)}><Check size={16} /></button> : null}
+                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === p.id} onClick={() => void approve(p)}><CheckCircle2 size={16} /></button> : null}
                         <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing(p) : setPreviewing(p))}><Eye size={16} /></button>
                       </>
                     ) : (

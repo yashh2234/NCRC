@@ -45,6 +45,8 @@ class AttendanceController extends Controller
             'office' => $this->officeForApp(),
             // Job role Staff: location only (no photo, note, site visit or work from home), checking in at the office
             'gps_only' => $user->isAttendanceStaff(),
+            // Office end on a working day without leave: a check out before it asks "check out early?" with a reason
+            'office_end' => $this->officeEndToday($user->id, $today),
             // No check out on an earlier day: its time is typed before checking in
             'missed_out' => ($missed = $this->book->missedCheckOut($user->id)) ? [
                 'id' => $missed->id, 'date' => $missed->date->toDateString(), 'check_in_at' => $missed->check_in_at->toIso8601String(),
@@ -73,13 +75,18 @@ class AttendanceController extends Controller
             'Work from home is approved for you today, so you do not check in. The day counts as WFH, not present.');
         // Job role Staff: location only, no photo, note or site visit; checking in only at the office
         if ($user->isAttendanceStaff()) {
-            unset($values['note'], $values['selfie'], $values['mode']);
+            // A note only as the reason for checking out early
+            if ($values['action'] === 'in') {
+                unset($values['note']);
+            }
+            unset($values['selfie'], $values['mode']);
             abort_unless(isset($values['lat'], $values['lng']), 422, 'Turn on the location and try again.');
             abort_if($values['action'] === 'in' && $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false,
                 422, 'You are not at the office. Check in when you reach the office.');
         }
         $typed = $values['action'] === 'in' ? $this->typeMissedOut($user, $values['missed_out'] ?? null) : null;
-        $selfie = isset($values['selfie']) ? $this->selfieImage($values['selfie']) : null;
+        // Check in / out is by location only: a photo sent by an older app is not kept
+        $selfie = null;
         $located = isset($values['lat'], $values['lng']);
         abort_if($values['action'] === 'in' && ! $located && blank($values['note'] ?? null), 422, 'Allow the location, or write where you are working today.');
         // Away from the office (or no location) a check in is a site visit; working from home is asked for instead
@@ -110,8 +117,9 @@ class AttendanceController extends Controller
         }
         if ($side === 'out' && ($early = $this->book->earlyBy($row))) {
             $end = HrSetting::values()['office_end'];
+            $reason = trim((string) ($values['note'] ?? ''));
             AdminAlert::send('team_early', "{$user->name} left early: out at {$time}",
-                ($early >= 60 ? intdiv($early, 60).' h '.($early % 60).' min' : "{$early} min").' before '.$end, ['user_id' => $user->id], $user->id);
+                ($early >= 60 ? intdiv($early, 60).' h '.($early % 60).' min' : "{$early} min").' before '.$end.($reason !== '' ? " · Reason: {$reason}" : ''), ['user_id' => $user->id], $user->id);
         }
         if ($typed) {
             AdminAlert::send('team_missed', "{$user->name} typed a missed check out",
@@ -250,5 +258,16 @@ class AttendanceController extends Controller
             'decided_by' => $c->relationLoaded('decider') ? $c->decider?->name : null,
             'created_at' => $c->created_at?->toIso8601String(),
         ];
+    }
+
+    /** The office end time ("HH:mm") when today is a working day without leave for the user, else null */
+    private function officeEndToday(int $userId, string $today): ?string
+    {
+        $day = $this->book->days([$userId], $today, $today)[$userId][$today] ?? null;
+        if (! $day || $day['off'] !== null || $day['leave'] !== null) {
+            return null;
+        }
+
+        return HrSetting::values()['office_end'] ?? '19:00';
     }
 }

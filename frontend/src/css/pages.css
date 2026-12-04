@@ -1283,3 +1283,45 @@
   .proposal-preview { height: 70vh; }
 }
 @media (max-width: 760px) { .proposal-editor-head { grid-template-columns: 1fr !important; } .proposal-editor-head > * { justify-self: center !important; } }
+
+/* ===== Documents ===== */
+.docs-page { position: relative; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+.docs-folders { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 2px; max-height: calc(100vh - 120px); padding: 12px !important; overflow-y: auto; }
+.docs-folders__head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
+.docs-folder { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--gray-700); font: inherit; font-size: 0.86rem; text-align: left; cursor: pointer; }
+.docs-folder > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-folder > small { color: var(--gray-400); font-size: 0.72rem; }
+.docs-folder > svg { flex: none; color: var(--gray-500); }
+.docs-folder:hover { background: var(--gray-50); }
+.docs-folder.active { background: var(--color-primary-tint); color: var(--color-primary); font-weight: 600; }
+.docs-folder.active > svg { color: var(--color-primary); }
+.docs-main { min-width: 0; }
+.docs-main__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.docs-name { display: flex; align-items: flex-start; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.docs-name > svg { flex: none; margin-top: 2px; }
+.docs-name > span { display: flex; flex-direction: column; min-width: 0; }
+.docs-name strong { color: var(--gray-900); font-size: 0.88rem; }
+.docs-name:hover strong { color: var(--color-primary); text-decoration: underline; }
+.docs-name small { color: var(--gray-500); font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; max-width: 380px; white-space: nowrap; }
+.docs-tags { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.docs-tags > span { padding: 1px 7px; border-radius: 999px; background: var(--gray-100); color: var(--gray-700); font-size: 0.72rem; }
+.docs-drop { position: fixed; inset: 0; z-index: 900; display: grid; place-content: center; justify-items: center; gap: 10px; background: rgba(37, 99, 235, 0.12); border: 3px dashed var(--color-primary); color: var(--color-primary); font-size: 1.05rem; pointer-events: none; }
+.docs-dropzone { display: grid; justify-items: center; gap: 4px; padding: 26px 16px; border: 2px dashed var(--gray-200); border-radius: 12px; background: var(--gray-50); color: var(--gray-600); text-align: center; cursor: pointer; }
+.docs-dropzone:hover, .docs-dropzone.over { border-color: var(--color-primary); background: var(--color-primary-tint); color: var(--color-primary); }
+.docs-dropzone small { color: var(--gray-500); }
+.docs-upload-list { display: flex; flex-direction: column; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; max-height: 240px; overflow-y: auto; }
+.docs-upload-list li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid var(--color-border-light); border-radius: 8px; }
+.docs-upload-list input { flex: 1; min-width: 0; min-height: 30px; padding: 4px 8px; font-size: 0.84rem; }
+.docs-upload-list small { flex: none; color: var(--gray-500); font-size: 0.74rem; }
+.docs-upload-status { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.74rem; font-weight: 600; }
+.docs-upload-status--done { color: #15803d; }
+.docs-upload-status--failed { color: #b91c1c; }
+.docs-upload-status--uploading { color: var(--color-primary); }
+.docs-preview { display: flex; align-items: center; justify-content: center; min-height: 60vh; background: var(--gray-50); border-radius: 10px; overflow: hidden; }
+.docs-preview img { max-width: 100%; max-height: 72vh; object-fit: contain; }
+.docs-preview iframe { width: 100%; height: 72vh; border: 0; background: #fff; }
+.docs-preview__none { display: grid; justify-items: center; gap: 8px; color: var(--gray-600); }
+@media (max-width: 900px) {
+  .docs-page { grid-template-columns: minmax(0, 1fr); }
+  .docs-folders { position: static; max-height: none; }
+}

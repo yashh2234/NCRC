@@ -1,7 +1,7 @@
-import {
-  Briefcase, FlaskConical, Hammer, Search, Clock
-} from 'lucide-react'
-import { useState } from 'react'
+import { Briefcase, FlaskConical, Hammer, Search, Clock } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 /*
  * Standard job types from the Namotech Job Tracker Excel.
@@ -39,12 +39,14 @@ export function JobTypesPage() {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
 
-  const filtered = JOB_TYPES.filter((jt) => {
+  const filtered = useMemo(() => JOB_TYPES.filter((jt) => {
     const matchSearch = !search.trim() ||
       [jt.code, jt.name, jt.category].join(' ').toLowerCase().includes(search.toLowerCase())
     const matchCat = category === 'All' || jt.category === category
     return matchSearch && matchCat
-  })
+  }), [search, category])
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => filtered.map((j) => j.code), [filtered]))
 
   return (
     <div className="surface">
@@ -53,7 +55,14 @@ export function JobTypesPage() {
           <p className="section-label">Master Data</p>
           <h2>Job Types & Services</h2>
         </div>
-        <span className="sync-pill">{filtered.length} types</span>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span className="sync-pill">{filtered.length} types</span>
+          <ExportMenu title="Job Types" filename="job-types" rows={filtered} rowKey={(j) => j.code} selection={ticks}
+            columns={[
+              { label: 'Code', value: (j) => j.code }, { label: 'Job Type / Service Name', value: (j) => j.name },
+              { label: 'Category', value: (j) => j.category }, { label: 'Standard Days', value: (j) => j.stdDays },
+            ]} />
+        </div>
       </div>
 
       {/* Filters */}
@@ -86,6 +95,7 @@ export function JobTypesPage() {
           <table>
             <thead>
               <tr>
+                <th className="tick-col"><SelectAllBox selection={ticks} /></th>
                 <th>Code</th>
                 <th>Job Type / Service Name</th>
                 <th>Category</th>
@@ -95,7 +105,7 @@ export function JobTypesPage() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={4}>
+                  <td colSpan={5}>
                     <div className="empty-state">No job types match your search.</div>
                   </td>
                 </tr>
@@ -104,7 +114,8 @@ export function JobTypesPage() {
                   const catStyle = getCategoryColor(jt.category)
                   const CatIcon = getCategoryIcon(jt.category)
                   return (
-                    <tr key={jt.code}>
+                    <tr key={jt.code} className={ticks.isTicked(jt.code) ? 'row-ticked' : undefined}>
+                      <td className="tick-col"><RowBox selection={ticks} rowKey={jt.code} /></td>
                       <td>
                         <span className="uid-cell">{jt.code}</span>
                       </td>

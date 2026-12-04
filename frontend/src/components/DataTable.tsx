@@ -1,7 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 
-import { Download, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { Pagination } from './Pagination'
+import { ExportMenu, RowBox, SelectAllBox } from './ExportMenu'
+import { cellText } from '../lib/nodeText'
+import { useRowSelection, type RowSelection } from '../lib/useRowSelection'
 
 interface DataTableColumn {
   key: string
@@ -20,6 +23,8 @@ interface DataTableProps {
   searchable?: boolean
   showHeader?: boolean
   filename?: string
+  /** Heading of the exported Word file / Excel sheet (default: the file name) */
+  exportTitle?: string
   onRowClick?: (row: Record<string, ReactNode>) => void
   /** Whenever this value changes (e.g. outside filters change), the table jumps back to page 1. */
   resetPageKey?: string | number
@@ -37,6 +42,8 @@ interface DataTableProps {
   showCount?: boolean
   /** Text when there are no rows (e.g. "Loading..."). */
   emptyText?: string
+  /** Ticks kept by the page (its own Export button); rows are matched by their `id` */
+  selection?: RowSelection
 }
 
 export function DataTable({
@@ -47,6 +54,7 @@ export function DataTable({
   searchable = true,
   showHeader = true,
   filename = 'export',
+  exportTitle,
   onRowClick,
   resetPageKey,
   toolbarStart,
@@ -56,6 +64,7 @@ export function DataTable({
   tableHeader,
   showCount = true,
   emptyText = 'No records found.',
+  selection: outerSelection,
 }: DataTableProps) {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -65,35 +74,30 @@ export function DataTable({
     setPage(1)
   }
 
+  // Each row's key: its `id` when it has one, else its place in the list
+  const keyed = useMemo(() => rows.map((row, i) => ({ row, key: row.id != null && row.id !== '' ? String(row.id) : `#${i}` })), [rows])
+
   const filtered = useMemo(() => {
-    if (!search.trim()) return rows
+    if (!search.trim()) return keyed
     const q = search.toLowerCase()
-    return rows.filter((row) =>
+    return keyed.filter(({ row }) =>
       String(row.searchText ?? '').toLowerCase().includes(q) ||
-      columns.some((col) => {
-        const val = row[col.key]
-        return val != null && String(val).toLowerCase().includes(q)
-      }),
+      columns.some((col) => cellText(row[col.key]).toLowerCase().includes(q)),
     )
-  }, [rows, search, columns])
+  }, [keyed, search, columns])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const safePage = Math.min(page, totalPages)
   const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
-  const exportCsv = () => {
-    const header = columns.map((c) => c.label).join(',')
-    const body = filtered
-      .map((row) => columns.map((col) => `"${String(row[col.key] ?? '').replaceAll('"', '""')}"`).join(','))
-      .join('\n')
-    const blob = new Blob([`${header}\n${body}`], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${filename}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
+  // Tick rows to export only those; none ticked = all rows after the search
+  const filteredKeys = useMemo(() => filtered.map((r) => r.key), [filtered])
+  const ownSelection = useRowSelection(filteredKeys)
+  const selection = outerSelection ?? ownSelection
+  const exportColumns = useMemo(() => columns
+    .filter((c) => c.key !== 'actions' && c.label.trim() !== '')
+    .map((c) => ({ label: c.label, value: (r: { row: Record<string, ReactNode> }) => cellText(r.row[c.key]) })), [columns])
+  const tickCol = exportable || Boolean(outerSelection)
 
   return (
     <div className="dt">
@@ -118,6 +122,9 @@ export function DataTable({
 
           <div className="dt-toolbar__meta">
             {toolbarEnd}
+            {tickCol && selection.selected.size ? (
+              <span className="tick-count">{selection.selected.size} ticked <button type="button" className="link-button" onClick={selection.clear}>Clear</button></span>
+            ) : null}
             {showCount ? (
               <span className="sync-pill">
                 {filtered.length} {filtered.length === 1 ? 'record' : 'records'}
@@ -125,9 +132,8 @@ export function DataTable({
             ) : null}
 
             {exportable ? (
-              <button className="btn btn-outline btn-sm" onClick={exportCsv} type="button">
-                <Download size={14} /> Export CSV
-              </button>
+              <ExportMenu title={exportTitle ?? filename.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} filename={filename}
+                columns={exportColumns} rows={filtered} rowKey={(r) => r.key} selection={selection} />
             ) : null}
             {toolbarAfterExport}
           </div>
@@ -147,6 +153,7 @@ export function DataTable({
           <table>
             <thead>
               <tr>
+                {tickCol ? <th className="tick-col"><SelectAllBox selection={selection} label="Tick all rows (every page)" /></th> : null}
                 {columns.map((col) => (
                   <th key={col.key} style={col.align || col.width ? { textAlign: col.align, width: col.width, minWidth: col.width, maxWidth: col.width, whiteSpace: col.width ? 'normal' : undefined } : undefined}>{col.label}</th>
                 ))}
@@ -155,17 +162,18 @@ export function DataTable({
             <tbody>
               {pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={columns.length} className="dt-empty">
+                  <td colSpan={columns.length + (tickCol ? 1 : 0)} className="dt-empty">
                     {emptyText}
                   </td>
                 </tr>
               ) : (
-                pageRows.map((row, idx) => (
+                pageRows.map(({ row, key }) => (
                   <tr
-                    key={row.id ? String(row.id) : idx}
+                    key={key}
                     onClick={() => onRowClick?.(row)}
-                    className={onRowClick ? 'dt-row-clickable' : undefined}
+                    className={[onRowClick ? 'dt-row-clickable' : '', tickCol && selection.isTicked(key) ? 'row-ticked' : ''].filter(Boolean).join(' ') || undefined}
                   >
+                    {tickCol ? <td className="tick-col"><RowBox selection={selection} rowKey={key} /></td> : null}
                     {columns.map((col) => (
                       <td key={col.key} style={col.align || col.width ? { textAlign: col.align, width: col.width, minWidth: col.width, maxWidth: col.width } : undefined}>{row[col.key]}</td>
                     ))}

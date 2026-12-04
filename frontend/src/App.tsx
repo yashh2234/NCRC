@@ -7,6 +7,9 @@ import { ReportsPage } from './pages/ReportsPage'
 import { RolesPage } from './pages/RolesPage'
 import { ExpensesPage } from './pages/ExpensesPage'
 import { PurchaseOrdersPage } from './pages/PurchaseOrdersPage'
+import { DocumentsPage } from './pages/DocumentsPage'
+import { EquipmentPage } from './pages/EquipmentPage'
+import { HrLettersPage } from './pages/HrLettersPage'
 import { DueReportsPage } from './pages/DueReportsPage'
 import { FinalReportsPage } from './pages/FinalReportsPage'
 import { UlrLinkPage } from './pages/UlrLinkPage'
@@ -47,7 +50,7 @@ import { HomeDashboard } from './components/HomeDashboard'
 import { AttendanceHub } from './pages/AttendanceHub'
 import { SalaryHub } from './pages/SalaryHub'
 import { isAttendanceTab, isSalaryTab } from './lib/hubs'
-import { ClipboardList, FlaskConical, Users, ReceiptText, IndianRupee, ClipboardCheck, FileClock, FileMinus, CalendarCheck, Wallet, type LucideIcon } from 'lucide-react'
+import { Briefcase, ClipboardList, FlaskConical, Users, ReceiptText, CalendarCheck, type LucideIcon } from 'lucide-react'
 
 interface NavItem {
   key: string
@@ -98,71 +101,37 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       ],
     },
     {
-      label: 'Manage ULR',
-      icon: ClipboardList,
-      items: [
-        { key: 'ulr_add', label: 'ADD ULR' },
-        { key: 'ulr_register', label: 'Manage ULR Register' },
-      ],
-    },
-    {
-      label: 'Lab Reports',
+      label: 'Reports',
       icon: FlaskConical,
       items: [
-        { key: 'reports', label: 'All Lab Reports' },
-      ],
-    },
-    {
-      label: 'Final Reports',
-      icon: ClipboardCheck,
-      items: [
+        { key: 'ulr_add', label: 'Add ULR' },
+        { key: 'ulr_register', label: 'Manage ULR Register' },
+        { key: 'reports', label: 'Lab Reports' },
         { key: 'final_reports', label: 'Final Reports' },
-      ],
-    },
-    {
-      label: 'Invoice',
-      icon: ReceiptText,
-      items: [
-        { key: 'billing', label: 'Invoice' },
-      ],
-    },
-    {
-      label: 'Performa Invoice',
-      icon: FileClock,
-      items: [
-        { key: 'performa', label: 'Performa Invoice' },
-      ],
-    },
-    {
-      label: 'Credit Note',
-      icon: FileMinus,
-      items: [
-        { key: 'credit_notes', label: 'Credit Note' },
-      ],
-    },
-    {
-      label: 'UID w/o Report',
-      icon: ClipboardList,
-      items: [
         { key: 'due_reports', label: 'UID w/o Report' },
       ],
     },
     {
-      label: 'Daily Expenses',
-      icon: IndianRupee,
+      label: 'Billing',
+      icon: ReceiptText,
+      items: [
+        { key: 'billing', label: 'Invoice' },
+        { key: 'performa', label: 'Performa Invoice' },
+        { key: 'credit_notes', label: 'Credit Note' },
+      ],
+    },
+    {
+      label: 'Office',
+      icon: Briefcase,
       items: [
         { key: 'expenses', label: 'Daily Expenses' },
-      ],
-    },
-    {
-      label: 'Purchase Order',
-      icon: IndianRupee,
-      items: [
         { key: 'purchase_orders', label: 'Purchase Order' },
+        { key: 'documents', label: 'Documents' },
+        { key: 'equipment', label: 'Equipment Log' },
       ],
     },
     {
-      label: 'Attendance & Leave',
+      label: 'HR',
       icon: CalendarCheck,
       items: [
         { key: 'my_attendance', label: 'My Attendance' },
@@ -170,15 +139,10 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'holidays', label: 'Holiday Calendar' },
         { key: 'team', label: 'Team Attendance' },
         { key: 'attendance_edit', label: 'Edit Attendance' },
-      ],
-    },
-    {
-      label: 'Salary',
-      icon: Wallet,
-      items: [
         { key: 'salary', label: 'Salary Sheet' },
         { key: 'salary_advances', label: 'Advances' },
         { key: 'salary_ctc', label: 'Fixed CTC' },
+        { key: 'hr_letters', label: 'HR Letters' },
       ],
     },
     {
@@ -201,12 +165,15 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, trackerRole])
 
-  // Computer menu: Attendance & Leave and Salary are one entry each; their pages are tabs inside
-  const deskGroups = useMemo(() => groups.map((group) => (
-    group.label === 'Attendance & Leave' ? { ...group, items: [{ key: 'attendance', label: 'Attendance & Leave' }] }
-      : group.label === 'Salary' ? { ...group, items: [{ key: 'salary', label: 'Salary' }] }
-        : group
-  )), [groups])
+  // Computer menu: Attendance & Leave and Salary are one entry each under HR; their pages are tabs inside
+  const deskGroups = useMemo(() => groups.map((group) => {
+    if (group.label !== 'HR') return group
+    const items: NavGroup['items'] = []
+    if (group.items.some((i) => isAttendanceTab(i.key))) items.push({ key: 'attendance', label: 'Attendance & Leave' })
+    if (group.items.some((i) => isSalaryTab(i.key))) items.push({ key: 'salary', label: 'Salary' })
+    items.push(...group.items.filter((i) => !isAttendanceTab(i.key) && !isSalaryTab(i.key)))
+    return { ...group, items }
+  }), [groups])
   const deskActive = activeModule === 'attendance' || isAttendanceTab(activeModule) ? 'attendance'
     : isSalaryTab(activeModule) ? 'salary' : activeModule
 
@@ -271,6 +238,9 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'credit_notes': return <BillingPage mode="credit_notes" />
       case 'expenses': return <ExpensesPage />
       case 'purchase_orders': return <PurchaseOrdersPage />
+      case 'documents': return <DocumentsPage />
+      case 'equipment': return <EquipmentPage />
+      case 'hr_letters': return <HrLettersPage />
       case 'due_reports': return <DueReportsPage />
       case 'final_reports': return <FinalReportsPage />
       case 'outsource': return <OutsourcePage />

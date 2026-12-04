@@ -120,7 +120,8 @@ class MailController extends Controller
     public function messages(Request $request): JsonResponse
     {
         $request->validate(['folder' => 'nullable|string', 'page' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:200', 'filter' => 'nullable|in:unread,starred']);
-        $folder = $this->folder($this->client(), $request->input('folder', 'INBOX'));
+        $client = $this->client();
+        $folder = $this->folder($client, $request->input('folder', 'INBOX'));
         $page = (int) $request->input('page', 1);
 
         $query = $folder->query()->setFetchOrder('desc')->setFetchBody(false)->leaveUnread();
@@ -133,10 +134,21 @@ class MailController extends Controller
 
         $total = $query->count();
         $messages = $total > 0 ? $query->limit(self::PER_PAGE, $page)->get() : collect();
+        $rows = collect($messages)->map(fn (Message $m) => $this->summary($m));
+
+        // A line of each mail's text, as Gmail shows after the subject; the list still opens without it
+        $snippets = [];
+        if ($rows->isNotEmpty()) {
+            try {
+                $snippets = (new MailReader($client, $folder->path))->snippets($rows->pluck('uid')->all());
+            } catch (Throwable) {
+            }
+        }
+        $rows = $rows->map(fn ($r) => $r + ['snippet' => $snippets[$r['uid']] ?? '']);
 
         return response()->json([
             // Newest first, like Thunderbird sorted by date (the IMAP library hands each page back oldest-first).
-            'data' => collect($messages)->map(fn (Message $m) => $this->summary($m))
+            'data' => $rows
                 ->sortBy([
                     fn ($a, $b) => strtotime($b['date'] ?? '1970-01-01') <=> strtotime($a['date'] ?? '1970-01-01'),
                     fn ($a, $b) => $b['uid'] <=> $a['uid'],
@@ -144,7 +156,7 @@ class MailController extends Controller
             'total' => $total,
             'page' => $page,
             'per_page' => self::PER_PAGE,
-        ]);
+        ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function show(Request $request, int $uid): JsonResponse

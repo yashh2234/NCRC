@@ -49,7 +49,7 @@ const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
       'reports', 'ulr_add', 'ulr_register', 'ulr_links', 'final_reports', 'billing', 'due_reports',
       'admin', 'users', 'user_tracking', 'expenses', 'purchase_orders',
       'lab', 'documents', 'roles', 'permissions', 'settings', 'analytics',
-      'workflow_templates', 'clients', 'job_types', 'help_guide',
+      'workflow_templates', 'clients', 'job_types', 'help_guide', 'equipment', 'hr_letters',
     ],
     dashboardWidgets: [
       'welcome', 'my_tasks', 'role_queue_counts', 'job_metrics',
@@ -79,7 +79,7 @@ const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
     bgColor: '#ecfdf5',
     description: 'Stages 2 (Field/Site Work) & 3 (Lab Testing) — Field work, sample collection, lab testing',
     allowedModules: [
-      'dashboard', 'tenders', 'jobs', 'lab', 'outsource', 'ulr_add', 'ulr_register', 'ulr_links', 'reports', 'help_guide',
+      'dashboard', 'tenders', 'jobs', 'lab', 'outsource', 'ulr_add', 'ulr_register', 'ulr_links', 'reports', 'equipment', 'help_guide',
     ],
     dashboardWidgets: [
       'welcome', 'my_queue', 'my_tasks', 'job_metrics',
@@ -190,9 +190,12 @@ export const FEATURES: Array<{ key: string; label: string; group: string }> = [
   { key: 'ulr_register', label: 'ULR Register', group: 'Reports' },
   { key: 'final_reports', label: 'Final Reports', group: 'Reports' },
   { key: 'due_reports', label: 'UID w/o Report', group: 'Reports' },
-  { key: 'billing', label: 'Invoice', group: 'Accounts' },
-  { key: 'expenses', label: 'Daily Expenses', group: 'Accounts' },
-  { key: 'purchase_orders', label: 'Purchase Order', group: 'Accounts' },
+  { key: 'billing', label: 'Invoice', group: 'Billing' },
+  { key: 'expenses', label: 'Daily Expenses', group: 'Office' },
+  { key: 'purchase_orders', label: 'Purchase Order', group: 'Office' },
+  { key: 'documents', label: 'Documents (office files)', group: 'Office' },
+  { key: 'equipment', label: 'Equipment Log Sheet', group: 'Office' },
+  { key: 'hr_letters', label: 'HR Letters & Salary Slips', group: 'HR' },
   { key: 'admin', label: 'Administration (manage users)', group: 'Admin' },
 ]
 

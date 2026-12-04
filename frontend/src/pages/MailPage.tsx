@@ -1,31 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft, Inbox, Send, FileText, Archive, AlertOctagon, Trash2, Folder, PenSquare, RefreshCw, UserPlus,
-  Search, Reply, ReplyAll, Forward, Paperclip, Download, X, Mail, Star, CheckCircle2, AlertTriangle, Loader2, ChevronDown, ChevronLeft, ChevronRight,
-  Columns2, Rows2, Filter, CornerUpLeft, Circle,
+  ArrowLeft, Inbox, Send, FileText, Archive, AlertOctagon, Trash2, Folder, Pencil, RefreshCw, UserPlus,
+  Search, Reply, ReplyAll, Forward, Paperclip, Download, X, Mail, MailOpen, Star, CheckCircle2, AlertTriangle, Loader2,
+  ChevronLeft, ChevronRight, Menu, FolderInput, Square, CheckSquare, MinusSquare,
 } from 'lucide-react'
 import { MailAccountDialog, MailAccountMenu } from '../components/MailAccounts'
 import { MailCompose, type MailDraft } from '../components/MailCompose'
 import { useAuth } from '../lib/auth'
 import {
-  mailApi, defaultBcc, formatAddress, formatListDate, formatSize, setOpenMailAccount,
-  type MailAccount, type MailFilter, type MailFolder, type MailMessage, type MailSummary, type OutboxMail,
+  mailApi, defaultBcc, formatAddress, formatMailDate, formatSize, setOpenMailAccount,
+  type MailAccount, type MailAddress, type MailFilter, type MailFolder, type MailMessage, type MailSummary, type OutboxMail,
 } from '../lib/mail'
 import { MAIL_COMPOSE } from '../lib/mailTab'
 import { draftHtml, forwardHtml, newMailHtml, replyHtml } from '../lib/mailCompose'
-import { Select } from '../components/Select'
 import { dateTimeOf } from '../lib/time'
-
-type Layout = 'classic' | 'vertical'
 
 const FOLDER_ICONS: Record<MailFolder['role'], typeof Inbox> = {
   inbox: Inbox, sent: Send, drafts: FileText, archive: Archive, junk: AlertOctagon, trash: Trash2, other: Folder,
 }
 const FOLDER_LABELS: Partial<Record<MailFolder['role'], string>> = {
-  inbox: 'Inbox', sent: 'Sent', drafts: 'Drafts', archive: 'Archives', junk: 'Junk', trash: 'Trash',
+  inbox: 'Inbox', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', junk: 'Spam', trash: 'Trash',
 }
-const LAYOUT_KEY = 'ncrc_mail_layout'
+const MAIN_ROLES: MailFolder['role'][] = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash']
 const AUTO_CHECK_MS = 2 * 60 * 1000
+const AVATAR_COLORS = ['#1a73e8', '#d93025', '#188038', '#e37400', '#9334e6', '#c5221f', '#007b83', '#5f6368', '#b31412', '#1967d2']
 
 function folderLabel(f: MailFolder) {
   return (f.depth === 0 || f.role !== 'other') && FOLDER_LABELS[f.role] ? FOLDER_LABELS[f.role]! : f.name
@@ -36,9 +34,57 @@ function isTyping(target: EventTarget | null) {
   return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
 }
 
+function avatarColor(seed: string) {
+  let h = 0
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0
+  return AVATAR_COLORS[h % AVATAR_COLORS.length]
+}
+
+function Avatar({ who, size = 40 }: { who: MailAddress | null | undefined; size?: number }) {
+  const label = who?.name || who?.email || '?'
+  return (
+    <span className="gm-avatar" style={{ width: size, height: size, background: avatarColor((who?.email || label).toLowerCase()), fontSize: size * 0.42 }} aria-hidden>
+      {label.replace(/^["'\s]+/, '').charAt(0).toUpperCase()}
+    </span>
+  )
+}
+
+/** "Re: Fwd: Offer" → "offer": mails with the same subject are one conversation, as in Gmail */
+function threadKey(subject: string) {
+  const k = subject.replace(/^\s*((re|fwd?|aw|wg)\s*(\[\d+\])?\s*:\s*)+/i, '').trim().toLowerCase()
+  return k && k !== '(no subject)' ? k : ''
+}
+
+interface Thread {
+  key: string
+  /** Newest first */
+  items: MailSummary[]
+  latest: MailSummary
+  uids: number[]
+  unread: boolean
+  starred: boolean
+  attach: boolean
+}
+
+function groupThreads(list: MailSummary[]): Thread[] {
+  const map = new Map<string, MailSummary[]>()
+  for (const m of list) {
+    const key = threadKey(m.subject) || `#${m.uid}`
+    const items = map.get(key)
+    if (items) items.push(m)
+    else map.set(key, [m])
+  }
+  return [...map.entries()].map(([key, items]) => ({
+    key, items, latest: items[0], uids: items.map((i) => i.uid),
+    unread: items.some((i) => !i.seen), starred: items.some((i) => i.flagged), attach: items.some((i) => i.has_attachment),
+  }))
+}
+
 interface MailboxProps {
   account: MailAccount
-  appbar: React.ReactNode
+  /** Back to NCRC, and the account menu, at the right of the top bar */
+  backButton: React.ReactNode
+  accountMenu: React.ReactNode
   /** A dialog of the account menu is open: no keyboard shortcuts */
   blocked: boolean
   /** Grows when a mail has gone out, so the open folder is loaded again */
@@ -49,8 +95,8 @@ interface MailboxProps {
   onPreparedOpened: () => void
 }
 
-/** One account: folders, messages, reading and writing */
-function Mailbox({ account, appbar, blocked, sentCount, onQueued, prepared, onPreparedOpened }: MailboxProps) {
+/** One account, laid out like Gmail: folders on the left, the list, and a mail opened in place of the list */
+function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueued, prepared, onPreparedOpened }: MailboxProps) {
   const [folders, setFolders] = useState<MailFolder[]>([])
   const [folder, setFolder] = useState('INBOX')
   const [page, setPage] = useState(1)
@@ -63,26 +109,26 @@ function Mailbox({ account, appbar, blocked, sentCount, onQueued, prepared, onPr
   const [perPage, setPerPage] = useState(25)
   const [listLoading, setListLoading] = useState(false)
   const [listError, setListError] = useState('')
-  const [selectedUid, setSelectedUid] = useState<number | null>(null)
-  const [message, setMessage] = useState<MailMessage | null>(null)
-  const [messageLoading, setMessageLoading] = useState(false)
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [cursor, setCursor] = useState(-1)
+  /** The conversation that is open: its key and its mails, oldest first */
+  const [open, setOpen] = useState<{ key: string; items: MailSummary[] } | null>(null)
+  const [bodies, setBodies] = useState<Record<number, MailMessage>>({})
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [draft, setDraft] = useState<MailDraft | null>(null)
   const [checking, setChecking] = useState(false)
-  const [layout, setLayout] = useState<Layout>(() => {
-    try { return localStorage.getItem(LAYOUT_KEY) === 'vertical' ? 'vertical' : 'classic' } catch { return 'classic' }
-  })
+  const [working, setWorking] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
+  const [navMini, setNavMini] = useState(false)
+  const [moveFor, setMoveFor] = useState<number[] | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!prepared) return
-    setDraft((open) => open ?? { ...prepared, bcc: defaultBcc(account, prepared.to) })
+    setDraft((current) => current ?? { ...prepared, bcc: defaultBcc(account, prepared.to) })
     onPreparedOpened()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prepared])
-
-  const changeLayout = (next: Layout) => {
-    setLayout(next)
-    try { localStorage.setItem(LAYOUT_KEY, next) } catch { /* ignore */ }
-  }
 
   const loadFolders = useCallback(() => mailApi.folders().then(({ data }) => setFolders(data)).catch(() => undefined), [])
 
@@ -104,7 +150,7 @@ function Mailbox({ account, appbar, blocked, sentCount, onQueued, prepared, onPr
     setChecking(false)
   }, [loadFolders, loadList])
 
-  // Check for new mail every couple of minutes while the page is visible, like Thunderbird's auto-check
+  // Look for new mail every couple of minutes while the page is visible
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void getMessages()
@@ -118,94 +164,163 @@ function Mailbox({ account, appbar, blocked, sentCount, onQueued, prepared, onPr
   useEffect(() => { if (sentCount > 0) void refresh.current() }, [sentCount])
 
   const visibleList = useMemo(() => onlyAttachments ? list.filter((m) => m.has_attachment) : list, [list, onlyAttachments])
+  const threads = useMemo(() => groupThreads(visibleList), [visibleList])
   const currentFolder = folders.find((f) => f.path === folder)
-  const isDrafts = currentFolder?.role === 'drafts'
-  const isSentLike = currentFolder?.role === 'sent' || currentFolder?.role === 'drafts'
+  const role = currentFolder?.role ?? (folder === 'INBOX' ? 'inbox' : 'other')
+  const isDrafts = role === 'drafts'
+  const isSentLike = role === 'sent' || role === 'drafts'
+  const ownEmail = account.email.toLowerCase()
+  const isMe = (a: MailAddress | null | undefined) => a?.email?.toLowerCase() === ownEmail
+  const shortName = (a: MailAddress | null | undefined) => isMe(a) ? 'me' : (a?.name || a?.email?.split('@')[0] || '(unknown)')
+
+  const tickedThreads = threads.filter((t) => ticked.has(t.key))
+  const tickedUids = tickedThreads.flatMap((t) => t.uids)
+  const allTicked = threads.length > 0 && tickedThreads.length === threads.length
 
   const adjustUnread = (path: string, delta: number) => {
     setFolders((all) => all.map((f) => f.path === path && f.unread !== null ? { ...f, unread: Math.max(0, f.unread + delta) } : f))
   }
 
-  const openMessage = (uid: number) => {
-    setSelectedUid(uid)
-    setMessage(null)
-    setMessageLoading(true)
+  // ---------------------------------------------------------------- reading
+
+  const loadBody = (uid: number) => {
+    if (bodies[uid]) return
     const wasUnread = list.find((m) => m.uid === uid)?.seen === false
     mailApi.message(folder, uid)
       .then(({ data }) => {
-        setMessage(data)
+        setBodies((b) => ({ ...b, [uid]: data }))
         if (wasUnread) {
           setList((items) => items.map((m) => m.uid === uid ? { ...m, seen: true } : m))
           adjustUnread(folder, -1)
         }
       })
       .catch((e: Error) => window.alert(e.message))
-      .finally(() => setMessageLoading(false))
   }
 
-  const changeFolder = (path: string) => {
+  const editDraft = (message: MailMessage) => setDraft({
+    title: 'Draft',
+    to: message.to.map(formatAddress).join(', '),
+    cc: message.cc.map(formatAddress).join(', '),
+    bcc: message.bcc.map(formatAddress).join(', '),
+    subject: message.subject === '(no subject)' ? '' : message.subject,
+    html: draftHtml(message),
+    kept: message.attachments.map((a) => ({ ...a, folder, uid: message.uid })),
+    draftUid: message.uid,
+  })
+
+  const openThread = (t: Thread) => {
+    // A draft opens in the writing window, as in Gmail
+    if (isDrafts) {
+      mailApi.message(folder, t.latest.uid).then(({ data }) => editDraft(data)).catch((e: Error) => window.alert(e.message))
+      return
+    }
+    const items = [...t.items].reverse()
+    const show = new Set(items.filter((m) => !m.seen).map((m) => m.uid))
+    show.add(t.latest.uid)
+    setOpen({ key: t.key, items })
+    setExpanded(show)
+    show.forEach(loadBody)
+    setCursor(threads.findIndex((x) => x.key === t.key))
+  }
+  const closeThread = () => setOpen(null)
+
+  const toggleExpanded = (uid: number) => {
+    if (!expanded.has(uid)) loadBody(uid)
+    setExpanded((s) => {
+      const next = new Set(s)
+      if (next.has(uid)) next.delete(uid)
+      else next.add(uid)
+      return next
+    })
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  const changeFolder = (path: string, nextFilter: MailFilter = '') => {
     setFolder(path)
+    setFilter(nextFilter)
     setPage(1)
-    setSelectedUid(null)
-    setMessage(null)
+    setOpen(null)
+    setTicked(new Set())
+    setCursor(-1)
+    setNavOpen(false)
   }
 
   const runSearch = (e: React.FormEvent) => {
     e.preventDefault()
     setPage(1)
+    setOpen(null)
     setSearch(searchInput.trim())
   }
 
-  /** Drop a mail from the list after it was moved/deleted and select the next one, as Thunderbird does. */
-  const removeFromList = (uid: number) => {
-    const index = visibleList.findIndex((m) => m.uid === uid)
-    const next = visibleList[index + 1] ?? visibleList[index - 1]
-    const removed = list.find((m) => m.uid === uid)
-    if (removed && !removed.seen) adjustUnread(folder, -1)
-    setList((items) => items.filter((m) => m.uid !== uid))
-    setTotal((t) => Math.max(0, t - 1))
-    if (next) openMessage(next.uid)
-    else { setSelectedUid(null); setMessage(null) }
+  /** Mails moved away or deleted: out of the list, and the open conversation closes */
+  const dropUids = (uids: number[]) => {
+    const gone = new Set(uids)
+    const unreadGone = list.filter((m) => gone.has(m.uid) && !m.seen).length
+    if (unreadGone) adjustUnread(folder, -unreadGone)
+    setList((items) => items.filter((m) => !gone.has(m.uid)))
+    setTotal((t) => Math.max(0, t - uids.length))
+    setTicked(new Set())
+    if (open && open.items.some((m) => gone.has(m.uid))) setOpen(null)
   }
 
-  const deleteSelected = async () => {
-    if (!selectedUid) return
+  /** One after the other: every request opens its own connection to the mail server */
+  const each = async (uids: number[], run: (uid: number) => Promise<unknown>) => {
+    if (!uids.length) return
+    setWorking(true)
+    const done: number[] = []
     try {
-      await mailApi.remove(folder, selectedUid)
-      removeFromList(selectedUid)
-      void loadFolders()
-    } catch (e) { window.alert((e as Error).message) }
-  }
-
-  const moveSelected = async (to: 'archive' | 'junk') => {
-    if (!selectedUid) return
-    try {
-      await mailApi.move(folder, selectedUid, to)
-      removeFromList(selectedUid)
-      void loadFolders()
-    } catch (e) { window.alert((e as Error).message) }
-  }
-
-  const toggleFlag = async (uid: number, key: 'seen' | 'flagged') => {
-    const item = list.find((m) => m.uid === uid)
-    if (!item) return
-    const value = !item[key]
-    setList((items) => items.map((m) => m.uid === uid ? { ...m, [key]: value } : m))
-    if (message?.uid === uid) setMessage({ ...message, [key]: value })
-    if (key === 'seen') adjustUnread(folder, value ? -1 : 1)
-    try {
-      await mailApi.setFlags(folder, uid, { [key]: value })
+      for (const uid of uids) { await run(uid); done.push(uid) }
     } catch (e) {
-      setList((items) => items.map((m) => m.uid === uid ? { ...m, [key]: !value } : m))
-      if (key === 'seen') adjustUnread(folder, value ? 1 : -1)
       window.alert((e as Error).message)
+    } finally {
+      dropUids(done)
+      setWorking(false)
+      void loadFolders()
+      void loadList(true)
+    }
+  }
+  const remove = (uids: number[]) => each(uids, (uid) => mailApi.remove(folder, uid))
+  const moveTo = (uids: number[], to: string) => each(uids, (uid) => mailApi.move(folder, uid, to))
+
+  const setSeen = async (uids: number[], value: boolean) => {
+    const change = list.filter((m) => uids.includes(m.uid) && m.seen !== value).map((m) => m.uid)
+    if (!change.length) return
+    setList((items) => items.map((m) => change.includes(m.uid) ? { ...m, seen: value } : m))
+    adjustUnread(folder, value ? -change.length : change.length)
+    try {
+      for (const uid of change) await mailApi.setFlags(folder, uid, { seen: value })
+    } catch (e) {
+      window.alert((e as Error).message)
+      void getMessages()
     }
   }
 
-  const ownEmail = account.email.toLowerCase()
-  const newMail = () => setDraft({ title: 'Write', to: '', cc: '', bcc: defaultBcc(account), subject: '', html: newMailHtml(), kept: [] })
-  const reply = (all: boolean) => {
-    if (!message) return
+  const setStar = async (uids: number[], value: boolean) => {
+    setList((items) => items.map((m) => uids.includes(m.uid) ? { ...m, flagged: value } : m))
+    try {
+      for (const uid of uids) await mailApi.setFlags(folder, uid, { flagged: value })
+    } catch (e) {
+      window.alert((e as Error).message)
+      void getMessages()
+    }
+  }
+  /** Gmail: a star on a conversation goes on its newest mail; taking it off clears them all */
+  const toggleThreadStar = (t: Thread) => t.starred
+    ? void setStar(t.items.filter((m) => m.flagged).map((m) => m.uid), false)
+    : void setStar([t.latest.uid], true)
+
+  const toggleTick = (key: string) => setTicked((s) => {
+    const next = new Set(s)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
+
+  // ---------------------------------------------------------------- writing
+
+  const newMail = () => setDraft({ title: 'New Message', to: '', cc: '', bcc: defaultBcc(account), subject: '', html: newMailHtml(), kept: [] })
+  const reply = (message: MailMessage, all: boolean) => {
     const primary = message.reply_to[0] ?? message.from
     const others = all
       ? [...message.to, ...message.cc].filter((a) => a.email.toLowerCase() !== ownEmail && a.email !== primary?.email)
@@ -224,55 +339,50 @@ function Mailbox({ account, appbar, blocked, sentCount, onQueued, prepared, onPr
       replyFolder: folder,
     })
   }
-  const forward = () => {
-    if (!message) return
-    setDraft({
-      title: 'Forward', to: '', cc: '', bcc: defaultBcc(account),
-      subject: /^fwd?:/i.test(message.subject) ? message.subject : `Fwd: ${message.subject}`,
-      html: forwardHtml(message),
-      kept: message.attachments.map((a) => ({ ...a, folder, uid: message.uid })),
-    })
-  }
-  const editDraft = () => {
-    if (!message) return
-    setDraft({
-      title: 'Draft',
-      to: message.to.map(formatAddress).join(', '),
-      cc: message.cc.map(formatAddress).join(', '),
-      bcc: message.bcc.map(formatAddress).join(', '),
-      subject: message.subject === '(no subject)' ? '' : message.subject,
-      html: draftHtml(message),
-      kept: message.attachments.map((a) => ({ ...a, folder, uid: message.uid })),
-      draftUid: message.uid,
-    })
-  }
+  const forward = (message: MailMessage) => setDraft({
+    title: 'Forward', to: '', cc: '', bcc: defaultBcc(account),
+    subject: /^fwd?:/i.test(message.subject) ? message.subject : `Fwd: ${message.subject}`,
+    html: forwardHtml(message),
+    kept: message.attachments.map((a) => ({ ...a, folder, uid: message.uid })),
+  })
   /** A draft gets a new number every time it is saved, and is gone once sent */
-  const draftsChanged = () => {
-    if (isDrafts) { setSelectedUid(null); setMessage(null) }
-    void getMessages()
-  }
+  const draftsChanged = () => { void getMessages() }
 
-  // Thunderbird keyboard shortcuts
+  const openUids = open?.items.map((m) => m.uid) ?? []
+  const lastOpen = open ? [...open.items].reverse().map((m) => bodies[m.uid]).find(Boolean) ?? null : null
+  const openIndex = open ? threads.findIndex((t) => t.key === open.key) : -1
+
+  // ---------------------------------------------------------------- Gmail keyboard shortcuts
+
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined)
   keyHandler.current = (e: KeyboardEvent) => {
-    if (blocked || draft || isTyping(e.target)) return
-    const ctrl = e.ctrlKey || e.metaKey
-    const key = e.key.toLowerCase()
-    const index = visibleList.findIndex((m) => m.uid === selectedUid)
+    if (blocked || draft || moveFor || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+    const key = e.key
     const handled = () => e.preventDefault()
+    const target = open ? openUids : (threads[cursor]?.uids ?? [])
+    const step = (by: number) => {
+      if (open) { const t = threads[openIndex + by]; if (t) openThread(t) }
+      else setCursor((c) => Math.max(0, Math.min(threads.length - 1, c + by)))
+    }
 
-    if (e.key === 'ArrowDown' && !ctrl) { handled(); const next = visibleList[index + 1] ?? (index < 0 ? visibleList[0] : null); if (next) openMessage(next.uid) }
-    else if (e.key === 'ArrowUp' && !ctrl) { handled(); const prev = visibleList[index - 1]; if (prev) openMessage(prev.uid) }
-    else if (e.key === 'Delete') { handled(); void deleteSelected() }
-    else if (e.key === 'F5') { handled(); void getMessages() }
-    else if (ctrl && e.shiftKey && key === 'r') { handled(); reply(true) }
-    else if (ctrl && key === 'r') { handled(); reply(false) }
-    else if (ctrl && key === 'l') { handled(); forward() }
-    else if (ctrl && key === 'm') { handled(); newMail() }
-    else if (!ctrl && !e.altKey && key === 'a' && selectedUid) { handled(); void moveSelected('archive') }
-    else if (!ctrl && !e.altKey && key === 'j' && selectedUid) { handled(); void moveSelected('junk') }
-    else if (!ctrl && !e.altKey && key === 's' && selectedUid) { handled(); void toggleFlag(selectedUid, 'flagged') }
-    else if (!ctrl && !e.altKey && key === 'm' && selectedUid) { handled(); void toggleFlag(selectedUid, 'seen') }
+    if (key === 'c') { handled(); newMail() }
+    else if (key === '/') { handled(); searchRef.current?.focus() }
+    else if (key === 'j' || (!open && key === 'ArrowDown')) { handled(); step(1) }
+    else if (key === 'k' || (!open && key === 'ArrowUp')) { handled(); step(-1) }
+    else if ((key === 'o' || key === 'Enter') && !open && threads[cursor]) { handled(); openThread(threads[cursor]) }
+    else if ((key === 'u' || key === 'Escape') && open) { handled(); closeThread() }
+    else if (key === 'x' && !open && threads[cursor]) { handled(); toggleTick(threads[cursor].key) }
+    else if (key === 'F5') { handled(); void getMessages() }
+    else if (!target.length) return
+    else if (key === 'e' && role !== 'archive') { handled(); void moveTo(target, 'archive') }
+    else if (key === '#' || key === 'Delete') { handled(); void remove(target) }
+    else if (key === '!' && role !== 'junk') { handled(); void moveTo(target, 'junk') }
+    else if (key === 'I') { handled(); void setSeen(target, true) }
+    else if (key === 'U') { handled(); void setSeen(target, false); if (open) closeThread() }
+    else if (key === 's') { handled(); const t = open ? threads[openIndex] : threads[cursor]; if (t) toggleThreadStar(t) }
+    else if (open && lastOpen && key === 'r') { handled(); reply(lastOpen, false) }
+    else if (open && lastOpen && key === 'a') { handled(); reply(lastOpen, true) }
+    else if (open && lastOpen && key === 'f') { handled(); forward(lastOpen) }
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => keyHandler.current(e)
@@ -280,216 +390,292 @@ function Mailbox({ account, appbar, blocked, sentCount, onQueued, prepared, onPr
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Keep the selected row in view when moving with the arrow keys
   useEffect(() => {
-    if (selectedUid) document.querySelector(`[data-mail-uid="${selectedUid}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [selectedUid])
+    if (cursor >= 0 && !open) document.querySelector(`[data-thread-index="${cursor}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [cursor, open])
+
+  // ---------------------------------------------------------------- render
 
   const totalPages = Math.max(1, Math.ceil(total / perPage))
   const firstShown = total === 0 ? 0 : (page - 1) * perPage + 1
   const lastShown = Math.min(page * perPage, total)
-  const totalUnread = folders.reduce((sum, f) => sum + (f.role === 'inbox' ? f.unread ?? 0 : 0), 0)
+  const byRole = (r: MailFolder['role']) => folders.find((f) => f.role === r && f.depth === 0) ?? folders.find((f) => f.role === r)
+  const mainFolders = MAIN_ROLES.map(byRole).filter((f): f is MailFolder => Boolean(f))
+  const otherFolders = folders.filter((f) => !mainFolders.includes(f))
+  const inboxPath = byRole('inbox')?.path ?? 'INBOX'
+  const starredView = filter === 'starred'
+  const placeLabel = starredView ? 'Starred' : currentFolder ? folderLabel(currentFolder) : 'Inbox'
 
-  // ---------------------------------------------------------------- render
+  const navItem = (key: string, Icon: typeof Inbox, label: string, active: boolean, onClick: () => void, count?: number | null, strong = false) => (
+    <button key={key} type="button" className={`gm-navitem${active ? ' active' : ''}${strong && count ? ' strong' : ''}`} onClick={onClick} title={label}>
+      <Icon size={18} /> <span className="gm-navitem__label">{label}</span>
+      {count ? <span className="gm-navitem__count">{count}</span> : null}
+    </button>
+  )
+
+  const moveTargets = folders.filter((f) => f.path !== folder && f.role !== 'drafts')
+
+  const actionButtons = (uids: number[]) => (
+    <>
+      {role !== 'archive' ? <button type="button" className="gm-iconbtn" title="Archive (e)" aria-label="Archive" onClick={() => void moveTo(uids, 'archive')}><Archive size={18} /></button> : null}
+      {role === 'junk'
+        ? <button type="button" className="gm-iconbtn" title="Not spam: move to Inbox" aria-label="Not spam" onClick={() => void moveTo(uids, inboxPath)}><Inbox size={18} /></button>
+        : <button type="button" className="gm-iconbtn" title="Report spam (!)" aria-label="Report spam" onClick={() => void moveTo(uids, 'junk')}><AlertOctagon size={18} /></button>}
+      <button type="button" className="gm-iconbtn" title={role === 'trash' ? 'Delete forever (#)' : 'Delete (#)'} aria-label="Delete" onClick={() => void remove(uids)}><Trash2 size={18} /></button>
+      <span className="gm-sep" />
+      <button type="button" className="gm-iconbtn" title="Move to" aria-label="Move to" onClick={() => setMoveFor(uids)}><FolderInput size={18} /></button>
+    </>
+  )
 
   return (
-    <div className="tb-app">
-      {appbar}
-
-      <div className="tb-toolbar" role="toolbar" aria-label="Mail toolbar">
-        <button type="button" className="tb-tool" onClick={() => void getMessages()} title="Get Messages (F5)" disabled={checking}>
-          <RefreshCw size={16} className={checking ? 'tb-spin' : undefined} /> <span>Get Messages</span>
-        </button>
-        <button type="button" className="tb-tool tb-tool--primary" onClick={newMail} title="Write a new message (Ctrl+M)">
-          <PenSquare size={16} /> <span>Write</span>
-        </button>
-        <span className="tb-spacer" />
-        <form className="tb-search" onSubmit={runSearch} role="search">
-          <Search size={15} />
-          <input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search messages…" aria-label="Search messages" />
-          {search ? <button type="button" aria-label="Clear search" onClick={() => { setSearchInput(''); setSearch(''); setPage(1) }}><X size={14} /></button> : null}
-        </form>
-        <div className="tb-layout" role="group" aria-label="Message pane layout">
-          <button type="button" className={layout === 'classic' ? 'active' : ''} onClick={() => changeLayout('classic')} title="Classic view: message below the list"><Rows2 size={16} /></button>
-          <button type="button" className={layout === 'vertical' ? 'active' : ''} onClick={() => changeLayout('vertical')} title="Vertical view: message beside the list"><Columns2 size={16} /></button>
+    <div className={`gm-app${navMini ? ' gm-app--mini' : ''}${navOpen ? ' gm-app--navopen' : ''}`}>
+      <header className="gm-top">
+        <button type="button" className="gm-iconbtn gm-top__menu" aria-label="Main menu" title="Main menu"
+          onClick={() => (window.matchMedia('(max-width: 900px)').matches ? setNavOpen(!navOpen) : setNavMini(!navMini))}><Menu size={20} /></button>
+        <div className="gm-brand">
+          <img className="gm-logo" src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech Consultancy" />
+          <span className="gm-appname">Mail</span>
         </div>
-      </div>
+        <form className="gm-search" onSubmit={runSearch} role="search">
+          <button type="submit" className="gm-iconbtn" aria-label="Search"><Search size={19} /></button>
+          <input ref={searchRef} value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search mail" aria-label="Search mail" />
+          {searchInput || search ? <button type="button" className="gm-iconbtn" aria-label="Clear search" onClick={() => { setSearchInput(''); setSearch(''); setPage(1) }}><X size={18} /></button> : null}
+        </form>
+        <div className="gm-top__end">
+          {backButton}
+          {accountMenu}
+        </div>
+      </header>
 
-      <div className={`tb-main${selectedUid ? ' has-selection' : ''}`}>
-        <aside className="tb-folders" aria-label="Folders">
-          <div className="tb-account"><ChevronDown size={14} /> <Mail size={15} /> <span title={account.email}>{account.email}</span></div>
-          {(folders.length ? folders : [{ path: 'INBOX', name: 'Inbox', depth: 0, role: 'inbox', unread: null, total: null } as MailFolder]).map((f) => {
-            const Icon = FOLDER_ICONS[f.role]
-            return (
-              <button
-                key={f.path}
-                type="button"
-                className={`tb-folder${f.path === folder ? ' active' : ''}${f.unread ? ' has-unread' : ''}`}
-                style={{ paddingLeft: 22 + Math.min(f.depth, 3) * 14 }}
-                onClick={() => changeFolder(f.path)}
-                title={f.path}
-              >
-                <Icon size={15} /> <span className="tb-folder__name">{folderLabel(f)}</span>
-                {f.unread ? <span className="tb-folder__count">{f.unread}</span> : null}
-              </button>
-            )
-          })}
-          <Select className="tb-folder-select" value={folder} onChange={(e) => changeFolder(e.target.value)} aria-label="Folder">
-            {(folders.length ? folders : [{ path: 'INBOX', name: 'Inbox', role: 'inbox' } as MailFolder]).map((f) => (
-              <option key={f.path} value={f.path}>{folderLabel(f)}{f.unread ? ` (${f.unread})` : ''}</option>
-            ))}
-          </Select>
+      <div className="gm-body">
+        {navOpen ? <div className="gm-scrim" onClick={() => setNavOpen(false)} /> : null}
+        <aside className="gm-nav" aria-label="Folders">
+          <button type="button" className="gm-composebtn" onClick={() => { setNavOpen(false); newMail() }} title="Compose (c)">
+            <Pencil size={20} /> <span>Compose</span>
+          </button>
+          <nav className="gm-navlist">
+            {(mainFolders.length ? mainFolders : [{ path: 'INBOX', name: 'Inbox', depth: 0, role: 'inbox', unread: null, total: null } as MailFolder]).flatMap((f) => {
+              const item = navItem(f.path, FOLDER_ICONS[f.role], folderLabel(f), f.path === folder && !starredView, () => changeFolder(f.path),
+                f.role === 'drafts' ? f.total : f.role === 'sent' || f.role === 'trash' || f.role === 'archive' ? null : f.unread, f.role === 'inbox')
+              return f.role === 'inbox'
+                ? [item, navItem('__starred', Star, 'Starred', starredView && folder === inboxPath, () => changeFolder(inboxPath, 'starred'))]
+                : [item]
+            })}
+            {otherFolders.length ? <div className="gm-navhead">Folders</div> : null}
+            {otherFolders.map((f) => navItem(f.path, Folder, folderLabel(f), f.path === folder && !starredView, () => changeFolder(f.path), f.unread))}
+          </nav>
+          <p className="gm-nav__who" title={account.email}>{account.email}</p>
         </aside>
 
-        <div className={`tb-content tb-content--${layout}`}>
-          <section className="tb-threads" aria-label="Messages">
-            <div className="tb-quickfilter">
-              <Filter size={14} className="tb-muted" />
-              <button type="button" className={filter === 'unread' ? 'active' : ''} onClick={() => { setFilter(filter === 'unread' ? '' : 'unread'); setPage(1) }}><Circle size={10} /> Unread</button>
-              <button type="button" className={filter === 'starred' ? 'active' : ''} onClick={() => { setFilter(filter === 'starred' ? '' : 'starred'); setPage(1) }}><Star size={12} /> Starred</button>
-              <button type="button" className={onlyAttachments ? 'active' : ''} onClick={() => setOnlyAttachments(!onlyAttachments)}><Paperclip size={12} /> Attachment</button>
-              <span className="tb-spacer" />
-              <span className="tb-muted">{search ? `Search: “${search}” · ` : ''}{total} {total === 1 ? 'message' : 'messages'}</span>
-            </div>
-
-            <div className="tb-threadtable" role="grid" aria-rowcount={visibleList.length}>
-              <div className="tb-row tb-row--head" role="row">
-                <span className="tb-col tb-col--icon" title="Read status"><Circle size={9} /></span>
-                <span className="tb-col tb-col--icon" title="Starred"><Star size={13} /></span>
-                <span className="tb-col tb-col--icon" title="Attachments"><Paperclip size={13} /></span>
-                <span className="tb-col tb-col--subject">Subject</span>
-                <span className="tb-col tb-col--corr">{isSentLike ? 'Recipient' : 'Correspondents'}</span>
-                <span className="tb-col tb-col--date">Date</span>
+        <main className="gm-main">
+          {open ? (
+            <section className="gm-read" aria-label="Conversation">
+              <div className="gm-bar">
+                <button type="button" className="gm-iconbtn" title={`Back to ${placeLabel} (u)`} aria-label="Back" onClick={closeThread}><ArrowLeft size={18} /></button>
+                <span className="gm-sep" />
+                {actionButtons(openUids)}
+                <button type="button" className="gm-iconbtn" title="Mark as unread (U)" aria-label="Mark as unread" onClick={() => { void setSeen(openUids, false); closeThread() }}><Mail size={18} /></button>
+                {working ? <Loader2 size={16} className="tb-spin gm-muted" /> : null}
+                <span className="tb-spacer" />
+                {threads.length && openIndex >= 0 ? (
+                  <span className="gm-pager">
+                    <span>{openIndex + 1} of {threads.length}</span>
+                    <button type="button" className="gm-iconbtn" disabled={openIndex <= 0} aria-label="Newer (k)" title="Newer (k)" onClick={() => openThread(threads[openIndex - 1])}><ChevronLeft size={18} /></button>
+                    <button type="button" className="gm-iconbtn" disabled={openIndex >= threads.length - 1} aria-label="Older (j)" title="Older (j)" onClick={() => openThread(threads[openIndex + 1])}><ChevronRight size={18} /></button>
+                  </span>
+                ) : null}
               </div>
-              <div className="tb-rows">
-                {listLoading ? <p className="tb-note">Loading…</p>
-                  : listError ? <p className="tb-note tb-error">{listError}</p>
-                    : visibleList.length === 0 ? <p className="tb-note">{filter || onlyAttachments || search ? 'No messages match.' : 'This folder is empty.'}</p>
-                      : visibleList.map((m) => {
-                        const who = isSentLike ? m.to_first : m.from
+
+              <div className="gm-read__scroll">
+                <h1 className="gm-subject">
+                  {open.items[open.items.length - 1]?.subject}
+                  <span className="gm-chip">{placeLabel}</span>
+                </h1>
+
+                {open.items.map((m) => {
+                  const full = bodies[m.uid]
+                  const isOpen = expanded.has(m.uid)
+                  const starred = list.find((x) => x.uid === m.uid)?.flagged ?? m.flagged
+                  const people = full ? [...full.to, ...full.cc] : []
+                  return (
+                    <article key={m.uid} className={`gm-msg${isOpen ? ' open' : ''}`}>
+                      <div className="gm-msg__head" onClick={() => (open.items.length > 1 ? toggleExpanded(m.uid) : undefined)}>
+                        <Avatar who={m.from} />
+                        <div className="gm-msg__who">
+                          <div className="gm-msg__from">
+                            <strong>{m.from?.name || m.from?.email || '(unknown)'}</strong>
+                            {m.from?.name && isOpen ? <span className="gm-muted"> &lt;{m.from.email}&gt;</span> : null}
+                          </div>
+                          {isOpen ? (
+                            <div className="gm-muted gm-msg__to" title={people.map(formatAddress).join(', ') || undefined}>
+                              to {full ? people.map(shortName).join(', ') || '—' : shortName(m.to_first)}
+                            </div>
+                          ) : <div className="gm-muted gm-msg__snip">{m.snippet || ''}</div>}
+                        </div>
+                        <span className="gm-msg__date" title={m.date ? dateTimeOf(m.date) : undefined}>{m.date ? (isOpen ? dateTimeOf(m.date) : formatMailDate(m.date)) : ''}</span>
+                        {isOpen ? (
+                          <span className="gm-msg__tools" onClick={(e) => e.stopPropagation()}>
+                            <button type="button" className={`gm-iconbtn gm-star${starred ? ' on' : ''}`} aria-label={starred ? 'Remove star' : 'Star'} title={starred ? 'Remove star' : 'Star'} onClick={() => void setStar([m.uid], !starred)}><Star size={18} fill={starred ? 'currentColor' : 'none'} /></button>
+                            <button type="button" className="gm-iconbtn" aria-label="Reply" title="Reply" disabled={!full} onClick={() => full && reply(full, false)}><Reply size={18} /></button>
+                            <button type="button" className="gm-iconbtn" aria-label="Forward" title="Forward" disabled={!full} onClick={() => full && forward(full)}><Forward size={18} /></button>
+                          </span>
+                        ) : null}
+                      </div>
+                      {isOpen ? (
+                        <div className="gm-msg__body">
+                          {!full ? <p className="gm-muted">Loading…</p> : (
+                            <>
+                              <MessageBody message={full} />
+                              {full.attachments.length ? (
+                                <div className="gm-attach">
+                                  <div className="gm-attach__head">
+                                    <strong>{full.attachments.length} {full.attachments.length === 1 ? 'attachment' : 'attachments'}</strong>
+                                    <span className="gm-muted"> · {formatSize(full.attachments.reduce((s, a) => s + a.size, 0))}</span>
+                                    {full.attachments.length > 1 ? (
+                                      <button type="button" className="gm-link" onClick={() => full.attachments.forEach((a) => void mailApi.downloadAttachment(folder, full.uid, a.part, a.name).catch(() => undefined))}>
+                                        <Download size={14} /> Download all
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                  <div className="gm-attach__list">
+                                    {full.attachments.map((a) => (
+                                      <button key={a.part} type="button" className="gm-attcard" title={`Download ${a.name}`}
+                                        onClick={() => void mailApi.downloadAttachment(folder, full.uid, a.part, a.name).catch((e: Error) => window.alert(e.message))}>
+                                        <span className="gm-attcard__icon"><Paperclip size={18} /></span>
+                                        <span className="gm-attcard__name">{a.name}</span>
+                                        <small>{formatSize(a.size)}</small>
+                                        <Download size={15} className="gm-attcard__dl" />
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
+                      ) : null}
+                    </article>
+                  )
+                })}
+
+                <div className="gm-replybar">
+                  <button type="button" className="gm-pill" disabled={!lastOpen} onClick={() => lastOpen && reply(lastOpen, false)}><Reply size={16} /> Reply</button>
+                  <button type="button" className="gm-pill" disabled={!lastOpen} onClick={() => lastOpen && reply(lastOpen, true)}><ReplyAll size={16} /> Reply all</button>
+                  <button type="button" className="gm-pill" disabled={!lastOpen} onClick={() => lastOpen && forward(lastOpen)}><Forward size={16} /> Forward</button>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <section className="gm-listview" aria-label="Messages">
+              <div className="gm-bar">
+                <button type="button" className="gm-iconbtn gm-tick" aria-label={allTicked ? 'Untick all' : 'Tick all'} title={allTicked ? 'Untick all' : 'Tick all'}
+                  onClick={() => setTicked(allTicked || tickedThreads.length ? new Set() : new Set(threads.map((t) => t.key)))}>
+                  {allTicked ? <CheckSquare size={18} /> : tickedThreads.length ? <MinusSquare size={18} /> : <Square size={18} />}
+                </button>
+                {tickedThreads.length ? (
+                  <>
+                    {actionButtons(tickedUids)}
+                    <button type="button" className="gm-iconbtn" title="Mark as read (I)" aria-label="Mark as read" onClick={() => void setSeen(tickedUids, true)}><MailOpen size={18} /></button>
+                    <button type="button" className="gm-iconbtn" title="Mark as unread (U)" aria-label="Mark as unread" onClick={() => void setSeen(tickedUids, false)}><Mail size={18} /></button>
+                    <button type="button" className="gm-iconbtn" title="Star" aria-label="Star" onClick={() => void setStar(tickedThreads.map((t) => t.latest.uid), true)}><Star size={18} /></button>
+                    <span className="gm-muted gm-bar__count">{tickedThreads.length} selected</span>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="gm-iconbtn" onClick={() => void getMessages()} title="Refresh" aria-label="Refresh" disabled={checking}>
+                      <RefreshCw size={18} className={checking ? 'tb-spin' : undefined} />
+                    </button>
+                    <span className="gm-chips">
+                      {!starredView ? (
+                        <button type="button" className={`gm-fchip${filter === 'unread' ? ' on' : ''}`} onClick={() => { setFilter(filter === 'unread' ? '' : 'unread'); setPage(1) }}>Unread</button>
+                      ) : null}
+                      <button type="button" className={`gm-fchip${onlyAttachments ? ' on' : ''}`} onClick={() => setOnlyAttachments(!onlyAttachments)}><Paperclip size={13} /> Has attachment</button>
+                    </span>
+                  </>
+                )}
+                {working ? <Loader2 size={16} className="tb-spin gm-muted" /> : null}
+                <span className="tb-spacer" />
+                <span className="gm-pager">
+                  <span>{total ? `${firstShown}–${lastShown} of ${total}` : ''}</span>
+                  <button type="button" className="gm-iconbtn" disabled={page <= 1} onClick={() => { setPage(page - 1); setTicked(new Set()) }} aria-label="Newer" title="Newer"><ChevronLeft size={18} /></button>
+                  <button type="button" className="gm-iconbtn" disabled={page >= totalPages} onClick={() => { setPage(page + 1); setTicked(new Set()) }} aria-label="Older" title="Older"><ChevronRight size={18} /></button>
+                </span>
+              </div>
+
+              {search ? <div className="gm-searchnote">Results for “{search}” in {placeLabel}</div> : null}
+
+              <div className="gm-rows" role="list">
+                {listLoading ? <p className="gm-note"><Loader2 size={18} className="tb-spin" /> Loading…</p>
+                  : listError ? <p className="gm-note tb-error">{listError}</p>
+                    : threads.length === 0 ? <p className="gm-note">{filter || onlyAttachments || search ? 'No mails match.' : `No mail in ${placeLabel}.`}</p>
+                      : threads.map((t, i) => {
+                        const m = t.latest
+                        const people = isSentLike
+                          ? `To: ${shortName(m.to_first)}`
+                          : [...new Set([...t.items].reverse().map((x) => shortName(x.from)))].join(', ')
+                        const on = ticked.has(t.key)
                         return (
-                          <div
-                            key={m.uid}
-                            data-mail-uid={m.uid}
-                            role="row"
-                            aria-selected={m.uid === selectedUid}
-                            tabIndex={-1}
-                            className={`tb-row${m.seen ? '' : ' unread'}${m.uid === selectedUid ? ' selected' : ''}`}
-                            onClick={() => openMessage(m.uid)}
-                          >
-                            <button type="button" className="tb-col tb-col--icon tb-readdot" onClick={(e) => { e.stopPropagation(); void toggleFlag(m.uid, 'seen') }} title={m.seen ? 'Mark as unread (M)' : 'Mark as read (M)'} aria-label={m.seen ? 'Mark as unread' : 'Mark as read'}>
-                              <Circle size={9} fill={m.seen ? 'none' : 'currentColor'} />
-                            </button>
-                            <button type="button" className={`tb-col tb-col--icon tb-star${m.flagged ? ' on' : ''}`} onClick={(e) => { e.stopPropagation(); void toggleFlag(m.uid, 'flagged') }} title={m.flagged ? 'Remove star (S)' : 'Star (S)'} aria-label={m.flagged ? 'Remove star' : 'Star'}>
-                              <Star size={14} fill={m.flagged ? 'currentColor' : 'none'} />
-                            </button>
-                            <span className="tb-col tb-col--icon">{m.has_attachment ? <Paperclip size={13} aria-label="Has attachments" /> : null}</span>
-                            <span className="tb-col tb-col--subject" title={m.subject}>
-                              {m.answered ? <CornerUpLeft size={12} className="tb-answered" aria-label="Replied" /> : null}
-                              {m.subject}
+                          <div key={t.key} role="listitem" data-thread-index={i}
+                            className={`gm-row${t.unread ? ' unread' : ''}${on ? ' ticked' : ''}${i === cursor ? ' cursor' : ''}`}
+                            onClick={() => openThread(t)}>
+                            <span className="gm-row__lead" onClick={(e) => e.stopPropagation()}>
+                              <button type="button" className="gm-iconbtn gm-tick" aria-label={on ? 'Untick' : 'Tick'} onClick={() => toggleTick(t.key)}>
+                                {on ? <CheckSquare size={18} /> : <Square size={18} />}
+                              </button>
+                              <button type="button" className={`gm-iconbtn gm-star${t.starred ? ' on' : ''}`} aria-label={t.starred ? 'Remove star' : 'Star'} title={t.starred ? 'Starred' : 'Not starred'} onClick={() => toggleThreadStar(t)}>
+                                <Star size={18} fill={t.starred ? 'currentColor' : 'none'} />
+                              </button>
                             </span>
-                            <span className="tb-col tb-col--corr" title={who?.email}>{who?.name || who?.email || '(unknown)'}</span>
-                            <span className="tb-col tb-col--date">{formatListDate(m.date)}</span>
+                            <span className="gm-row__avatar"><Avatar who={isSentLike ? m.to_first : m.from} size={36} /></span>
+                            <span className="gm-row__who" title={isSentLike ? m.to_first?.email : m.from?.email}>
+                              {people}{t.items.length > 1 ? <span className="gm-row__n"> {t.items.length}</span> : null}
+                            </span>
+                            <span className="gm-row__text">
+                              <span className="gm-row__subject">{m.subject}</span>
+                              {m.snippet ? <span className="gm-row__snip"><span className="gm-row__dash"> – </span>{m.snippet}</span> : null}
+                            </span>
+                            <span className="gm-row__end">
+                              {t.attach ? <Paperclip size={14} className="gm-row__clip" aria-label="Has attachments" /> : null}
+                              <span className="gm-row__date">{formatMailDate(m.date)}</span>
+                            </span>
+                            <span className="gm-row__hover" onClick={(e) => e.stopPropagation()}>
+                              {role !== 'archive' ? <button type="button" className="gm-iconbtn" title="Archive" aria-label="Archive" onClick={() => void moveTo(t.uids, 'archive')}><Archive size={18} /></button> : null}
+                              <button type="button" className="gm-iconbtn" title="Delete" aria-label="Delete" onClick={() => void remove(t.uids)}><Trash2 size={18} /></button>
+                              {t.unread
+                                ? <button type="button" className="gm-iconbtn" title="Mark as read" aria-label="Mark as read" onClick={() => void setSeen(t.uids, true)}><MailOpen size={18} /></button>
+                                : <button type="button" className="gm-iconbtn" title="Mark as unread" aria-label="Mark as unread" onClick={() => void setSeen(t.uids, false)}><Mail size={18} /></button>}
+                            </span>
                           </div>
                         )
                       })}
               </div>
-            </div>
-          </section>
-
-          <section className="tb-messagepane" aria-label="Message">
-            {!selectedUid ? (
-              <div className="tb-placeholder">
-                <Mail size={36} />
-                <p>{total ? 'Select a message to read it.' : 'No messages.'}</p>
-                <small>Tip: ↑ ↓ to move, Ctrl+R reply, Ctrl+L forward, A archive, Delete to delete.</small>
-              </div>
-            ) : messageLoading || !message ? (
-              <div className="tb-placeholder"><p>Loading…</p></div>
-            ) : (
-              <>
-                <div className="tb-msghead">
-                  <div className="tb-msghead__top">
-                    <button type="button" className="tb-msghead__back" onClick={() => { setSelectedUid(null); setMessage(null) }} aria-label="Back to message list"><ChevronLeft size={18} /></button>
-                    <span className="tb-avatar">{(message.from?.name || message.from?.email || '?').charAt(0).toUpperCase()}</span>
-                    <div className="tb-msghead__from">
-                      <strong>{message.from?.name || message.from?.email}</strong>
-                      {message.from?.name ? <span className="tb-muted"> &lt;{message.from.email}&gt;</span> : null}
-                    </div>
-                    <div className="tb-msgactions">
-                      {isDrafts ? <button type="button" onClick={editDraft} title="Continue writing this draft"><PenSquare size={15} /> <span>Edit draft</span></button> : null}
-                      <button type="button" onClick={() => reply(false)} title="Reply (Ctrl+R)"><Reply size={15} /> <span>Reply</span></button>
-                      <button type="button" onClick={() => reply(true)} title="Reply All (Ctrl+Shift+R)"><ReplyAll size={15} /> <span>Reply All</span></button>
-                      <button type="button" onClick={forward} title="Forward (Ctrl+L)"><Forward size={15} /> <span>Forward</span></button>
-                      <button type="button" onClick={() => void moveSelected('archive')} title="Archive (A)"><Archive size={15} /> <span>Archive</span></button>
-                      <button type="button" onClick={() => void moveSelected('junk')} title="Junk (J)"><AlertOctagon size={15} /> <span>Junk</span></button>
-                      <button type="button" onClick={() => void deleteSelected()} title="Delete (Del)"><Trash2 size={15} /> <span>Delete</span></button>
-                      <button type="button" className={message.flagged ? 'tb-star on' : 'tb-star'} onClick={() => void toggleFlag(message.uid, 'flagged')} title={message.flagged ? 'Remove star (S)' : 'Star (S)'} aria-label="Star"><Star size={15} fill={message.flagged ? 'currentColor' : 'none'} /></button>
-                      <button type="button" onClick={() => void toggleFlag(message.uid, 'seen')} title="Mark as unread (M)" aria-label="Mark as unread"><Circle size={12} /></button>
-                    </div>
-                  </div>
-                  <div className="tb-msghead__fields">
-                    <div><span className="tb-label">To</span> {message.to.map(formatAddress).join(', ') || '-'}</div>
-                    {message.cc.length ? <div><span className="tb-label">Cc</span> {message.cc.map(formatAddress).join(', ')}</div> : null}
-                    {message.bcc.length ? <div><span className="tb-label">Bcc</span> {message.bcc.map(formatAddress).join(', ')}</div> : null}
-                    <div className="tb-msghead__subject">
-                      <span className="tb-label">Subject</span> <strong>{message.subject}</strong>
-                      <span className="tb-msghead__date">{message.date ? dateTimeOf(message.date) : ''}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="tb-msgbody">
-                  <MessageBody message={message} />
-                </div>
-
-                {message.attachments.length ? (
-                  <div className="tb-attachbar">
-                    <div className="tb-attachbar__head">
-                      <Paperclip size={14} /> <strong>{message.attachments.length} {message.attachments.length === 1 ? 'attachment' : 'attachments'}</strong>
-                      <span className="tb-muted">{formatSize(message.attachments.reduce((s, a) => s + a.size, 0))}</span>
-                      <span className="tb-spacer" />
-                      {message.attachments.length > 1 ? (
-                        <button type="button" className="tb-tool" onClick={() => message.attachments.forEach((a) => void mailApi.downloadAttachment(folder, message.uid, a.part, a.name).catch(() => undefined))}>
-                          <Download size={14} /> <span>Save All</span>
-                        </button>
-                      ) : null}
-                    </div>
-                    <div className="tb-attachbar__list">
-                      {message.attachments.map((a) => (
-                        <button key={a.part} type="button" className="tb-attachment" onClick={() => void mailApi.downloadAttachment(folder, message.uid, a.part, a.name).catch((e: Error) => window.alert(e.message))} title={`Save ${a.name}`}>
-                          <Paperclip size={13} /> <span>{a.name}</span> <small>{formatSize(a.size)}</small> <Download size={13} />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </section>
-        </div>
+            </section>
+          )}
+        </main>
       </div>
 
-      <footer className="tb-statusbar">
-        <span>{checking ? 'Checking for new messages…' : listError ? 'Not connected' : `Connected · ${account.email}`}</span>
-        <span className="tb-spacer" />
-        {totalPages > 1 ? (
-          <span className="tb-pager">
-            <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Newer messages"><ChevronLeft size={14} /></button>
-            {firstShown}–{lastShown} of {total}
-            <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} aria-label="Older messages"><ChevronRight size={14} /></button>
-          </span>
-        ) : null}
-        <span>Unread: <strong>{currentFolder?.unread ?? (folder === 'INBOX' ? totalUnread : 0)}</strong></span>
-        <span>Total: <strong>{currentFolder?.total ?? total}</strong></span>
-      </footer>
+      {moveFor ? (
+        <div className="gm-sheet-backdrop" onClick={() => setMoveFor(null)}>
+          <div className="gm-movemenu" role="dialog" aria-label="Move to" onClick={(e) => e.stopPropagation()}>
+            <div className="gm-movemenu__title">Move to</div>
+            {moveTargets.length ? moveTargets.map((f) => {
+              const Icon = FOLDER_ICONS[f.role]
+              return (
+                <button key={f.path} type="button" onClick={() => { const uids = moveFor; setMoveFor(null); void moveTo(uids, f.path) }}>
+                  <Icon size={16} /> {folderLabel(f)}
+                </button>
+              )
+            }) : <p className="gm-muted" style={{ padding: '8px 12px' }}>No other folders.</p>}
+          </div>
+        </div>
+      ) : null}
 
       {draft ? (
         <MailCompose
           draft={draft}
           from={account.email}
           onClose={() => setDraft(null)}
-          onQueued={(mail) => { setDraft(null); if (isDrafts) { setSelectedUid(null); setMessage(null) } onQueued(mail) }}
+          onQueued={(mail) => { setDraft(null); onQueued(mail) }}
           onDraftSaved={draftsChanged}
         />
       ) : null}
@@ -607,30 +793,29 @@ export function MailPage({ onBack }: { onBack: () => void }) {
   // Leaving the site while a mail is still being handed over: the server sends it, but the result would not be seen
   const sending = sends.some((m) => m.status === 'queued' || m.status === 'sending')
 
-  const appbar = (
-    <header className="tb-appbar">
-      <button type="button" className="tb-back" onClick={onBack}>
-        <ArrowLeft size={16} /> Back to NCRC
-      </button>
-      <div className="tb-brand">
-        <img className="tb-logo" src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech Consultancy" />
-        <span className="tb-appname"><Mail size={16} /> Mail</span>
-      </div>
-      <div className="tb-appbar__end">
-        {accounts && current ? (
-          <MailAccountMenu accounts={accounts} current={current} onSwitch={open} onAdd={() => setDialog('new')} onSettings={() => setDialog(current.id)} />
-        ) : null}
-      </div>
-    </header>
+  const backButton = (
+    <button type="button" className="gm-back" onClick={onBack} title="Back to NCRC">
+      <ArrowLeft size={16} /> <span>NCRC</span>
+    </button>
   )
+  const accountMenu = accounts && current ? (
+    <MailAccountMenu accounts={accounts} current={current} onSwitch={open} onAdd={() => setDialog('new')} onSettings={() => setDialog(current.id)} />
+  ) : null
 
   return (
     <>
       {current ? (
-        <Mailbox key={current.id} account={current} appbar={appbar} blocked={dialog !== null} sentCount={sentCount} onQueued={(mail) => void sendNow(mail)} prepared={prepared} onPreparedOpened={preparedOpened} />
+        <Mailbox key={current.id} account={current} backButton={backButton} accountMenu={accountMenu} blocked={dialog !== null} sentCount={sentCount} onQueued={(mail) => void sendNow(mail)} prepared={prepared} onPreparedOpened={preparedOpened} />
       ) : (
-        <div className="tb-app">
-          {appbar}
+        <div className="gm-app">
+          <header className="gm-top">
+            <div className="gm-brand">
+              <img className="gm-logo" src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech Consultancy" />
+              <span className="gm-appname">Mail</span>
+            </div>
+            <span className="tb-spacer" />
+            <div className="gm-top__end">{backButton}</div>
+          </header>
           <div className="tb-setup">
             <Mail size={40} />
             {loadError ? <p>{loadError}</p> : !accounts ? <p>Loading…</p> : (

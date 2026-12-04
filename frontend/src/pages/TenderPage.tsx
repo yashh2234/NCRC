@@ -13,7 +13,10 @@ import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
+import { nodeText } from '../lib/nodeText'
 import { TimeWheel } from '../components/TimeWheel'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 type TenderField = keyof TenderInput
 type ColumnKey = TenderField | 'daysLeft' | 'dates' | 'contact'
@@ -194,6 +197,9 @@ export function TenderPage() {
   const showPast = !status || status === '__past' || PAST_STATUSES.includes(status)
   const activeTenders = searched.filter((t) => !PAST_STATUSES.includes(t.submissionStatus) && matchesStatus(t))
   const pastTenders = searched.filter((t) => PAST_STATUSES.includes(t.submissionStatus) && matchesStatus(t))
+  const shownTenders = useMemo(() => [...(showActive ? activeTenders : []), ...(showPast ? pastTenders : [])], [showActive, showPast, activeTenders, pastTenders])
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => shownTenders.map((t) => String(t.id)), [shownTenders]))
   const upcoming = tenders.filter((tender) => tender.closingDate && !isClosed(tender) && tender.submissionStatus !== 'Submitted').length
   const yellowCount = tenders.filter((t) => tenderUrgency(t) === 'yellow').length
   const redCount = tenders.filter((t) => tenderUrgency(t) === 'red').length
@@ -418,11 +424,12 @@ export function TenderPage() {
   const renderTable = (list: Tender[], emptyMessage: string, statusAt: 'start' | 'end') => (
     <div style={{ overflowX: 'auto' }}>
       <table className="data-table" style={{ minWidth: 1800 }}>
-        <thead><tr>{statusAt === 'start' ? <th style={{ textAlign: 'center' }}>Result</th> : null}<th>Tender Sr. No.</th>{tableColumns.map(([key, label]) => <th key={label} style={key === 'title' ? { paddingLeft: 16 } : key === 'responsible' || key === 'tenderLink' || key === 'driveLink' ? { textAlign: 'center' } : undefined}>{label}</th>)}{statusAt === 'end' ? <th style={{ textAlign: 'center' }}>Submission Status</th> : null}<th>Actions</th></tr></thead>
-        <tbody>{list.length === 0 ? <tr><td colSpan={tableColumns.length + 3} className="empty-state">{emptyMessage}</td></tr> : list.map((tender) => {
+        <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th>{statusAt === 'start' ? <th style={{ textAlign: 'center' }}>Result</th> : null}<th>Tender Sr. No.</th>{tableColumns.map(([key, label]) => <th key={label} style={key === 'title' ? { paddingLeft: 16 } : key === 'responsible' || key === 'tenderLink' || key === 'driveLink' ? { textAlign: 'center' } : undefined}>{label}</th>)}{statusAt === 'end' ? <th style={{ textAlign: 'center' }}>Submission Status</th> : null}<th>Actions</th></tr></thead>
+        <tbody>{list.length === 0 ? <tr><td colSpan={tableColumns.length + 4} className="empty-state">{emptyMessage}</td></tr> : list.map((tender) => {
           const urgency = tenderUrgency(tender)
           return (
-            <tr key={tender.id} className={urgency ? `tender-row--${urgency}` : undefined}>
+            <tr key={tender.id} className={[urgency ? `tender-row--${urgency}` : '', ticks.isTicked(String(tender.id)) ? 'row-ticked' : ''].filter(Boolean).join(' ') || undefined}>
+              <td className="tick-col"><RowBox selection={ticks} rowKey={String(tender.id)} /></td>
               {statusAt === 'start' ? <td style={{ textAlign: 'center' }}><StatusBadge status={tender.submissionStatus} /></td> : null}
               <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open tender" onClick={() => openEditForm(tender)}>{tender.srNo}</NoLink></td>
               {/* An empty remark's dash sits in the middle; a written one reads from the left */}
@@ -511,6 +518,12 @@ export function TenderPage() {
           <div><p className="section-label">Tender Tracker</p><h2>Active tenders ({activeTenders.length})</h2></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-outline tender-analyse-head" onClick={() => setShowAnalyse(true)} title="Upload a tender PDF: the AI reads it and fills in the tender"><Sparkles size={16} /> Analyse tender</button>
+            <ExportMenu className="btn btn-outline" title="Tenders" filename="tenders" rows={shownTenders} rowKey={(t) => String(t.id)} selection={ticks}
+              columns={[
+                { label: 'Tender Sr. No.', value: (t) => t.srNo },
+                ...tableColumns.map(([key, label]) => ({ label, value: (t: Tender) => (key in emptyTender ? t[key as TenderField] : nodeText(renderCell(t, key))) })),
+                { label: 'Submission Status', value: (t) => t.submissionStatus },
+              ]} />
             <button type="button" className="btn btn-primary" onClick={openAddForm}><Plus size={16} /> Add tender</button>
           </div>
         </div>

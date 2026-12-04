@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, ClipboardCheck, Download, Eye, Mail, Pencil, Plus, Printer, Search, Stamp, Trash2 } from 'lucide-react'
+import { ClipboardCheck, Eye, Mail, Pencil, Plus, Printer, Search, Stamp, Trash2, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { Modal } from '../components/Modal'
 import { QuotationEditor } from '../components/QuotationEditor'
@@ -18,6 +18,8 @@ import { useTracking } from '../lib/useTracking'
 import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { NoLink } from '../components/NoLink'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 type Editing = { id: number | null; form: QuotationInput; approval: QuotationApproval | null; remark?: string | null; createdBy?: string | null }
 
@@ -123,16 +125,8 @@ export default function QuotationsPage() {
     return () => window.removeEventListener('focus', reload)
   }, [reload])
 
-  const exportCsv = () => {
-    const head = ['Date', 'Quotation No', 'Company', 'Client', 'Subject', 'Site / Location', 'Sub Total', 'Discount', 'GST', 'Transport', 'Total', 'Status']
-    const rows = filtered.map((r) => [dotDate(r.date), r.quotation_no, COMPANIES[r.company].short, r.client_name, r.subject, r.location, r.total_amount, r.discount, r.tax_amount, r.transport, r.net_amount, r.status])
-    const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n')
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }))
-    a.download = `quotations-${new Date().toISOString().slice(0, 10)}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => filtered.map((r) => String(r.id)), [filtered]))
 
   if (editing) {
     return (
@@ -172,7 +166,14 @@ export default function QuotationsPage() {
           <div><p className="section-label">Clients</p><h2>Quotations ({filtered.length})</h2></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {waiting || onlyWaiting ? <button type="button" className={`btn ${onlyWaiting ? 'btn-primary' : 'btn-outline'}`} onClick={() => setOnlyWaiting((v) => !v)}><ClipboardCheck size={16} /> Not approved ({waiting})</button> : null}
-            <button type="button" className="btn btn-outline" onClick={exportCsv} disabled={!filtered.length}><Download size={16} /> Export</button>
+            <ExportMenu className="btn btn-outline" title="Quotations" filename="quotations" rows={filtered} rowKey={(r) => String(r.id)} selection={ticks}
+              columns={[
+                { label: 'Date', value: (r) => dotDate(r.date) }, { label: 'Quotation No', value: (r) => r.quotation_no },
+                { label: 'Company', value: (r) => COMPANIES[r.company]?.short }, { label: 'Client', value: (r) => r.client_name },
+                { label: 'Subject', value: (r) => r.subject }, { label: 'Site / Location', value: (r) => r.location },
+                { label: 'Sub Total', value: (r) => r.total_amount }, { label: 'Discount', value: (r) => r.discount }, { label: 'GST', value: (r) => r.tax_amount },
+                { label: 'Transport', value: (r) => r.transport }, { label: 'Total', value: (r) => r.net_amount }, { label: 'Status', value: (r) => r.status },
+              ]} />
             <button type="button" className="btn btn-primary" onClick={() => setChoosing(true)}><Plus size={16} /> Create Quotation</button>
           </div>
         </div>
@@ -180,13 +181,14 @@ export default function QuotationsPage() {
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table data-table--tight" style={{ minWidth: 1000 }}>
             <thead>
-              <tr><th>Date</th><th>Quotation No</th><th>Company</th><th>Client</th><th>Subject</th><th style={{ textAlign: 'right' }}>Total</th><th>Status</th><th>Actions</th></tr>
+              <tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Date</th><th>Quotation No</th><th>Company</th><th>Client</th><th>Subject</th><th style={{ textAlign: 'right' }}>Total</th><th>Status</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={8} className="empty-state">{loading ? 'Loading quotations…' : list.length === 0 ? 'No quotations yet. Click “Create Quotation” to make the first one.' : 'No quotations match the filters.'}</td></tr>
+                <tr><td colSpan={9} className="empty-state">{loading ? 'Loading quotations…' : list.length === 0 ? 'No quotations yet. Click “Create Quotation” to make the first one.' : 'No quotations match the filters.'}</td></tr>
               ) : filtered.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.id} className={ticks.isTicked(String(r.id)) ? 'row-ticked' : undefined}>
+                  <td className="tick-col"><RowBox selection={ticks} rowKey={String(r.id)} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dotDate(r.date)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <NoLink title="Open quotation" onClick={() => openEditor(r)}>{r.quotation_no}</NoLink>
@@ -209,7 +211,7 @@ export default function QuotationsPage() {
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {r.approval !== 'approved' ? (
                       <>
-                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === r.id} onClick={() => void approve(r)}><Check size={16} /></button> : null}
+                        {canApprove ? <button className="icon-button" type="button" title="Approve" disabled={approving === r.id} onClick={() => void approve(r)}><CheckCircle2 size={16} /></button> : null}
                         <button className="icon-button" type="button" title={canApprove ? 'Preview, see changes, send back' : 'Preview'} onClick={() => (canApprove ? setReviewing(r) : setPreviewing(r))}><Eye size={16} /></button>
                       </>
                     ) : (

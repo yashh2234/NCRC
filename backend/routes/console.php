@@ -23,9 +23,9 @@ Schedule::command('mail:outbox')->everyMinute()->withoutOverlapping(30);
 // Mail accounts: bell notifications for new mail (the top-bar poll also does this while people are online).
 Schedule::command('mail:check')->everyFiveMinutes()->withoutOverlapping();
 
-// Attendance: check outs that were forgotten; the admins' summary at 11:00 (Indian time)
+// Attendance: check outs that were forgotten; the admins' summary at 10:00 and "not in" at 11:00 (Indian time)
 Schedule::command('attendance:close')->hourly()->withoutOverlapping();
-Schedule::command('attendance:summary')->dailyAt('11:00')->timezone('Asia/Kolkata');
+Schedule::command('attendance:summary')->dailyAt('10:00')->timezone('Asia/Kolkata');
 Schedule::command('attendance:not-in')->dailyAt('11:00')->timezone('Asia/Kolkata');
 
 // Morning reminders: follow-ups due, tenders closing, unpaid invoices, pending reports and approvals

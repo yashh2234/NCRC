@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileText, Paperclip, X } from 'lucide-react'
+import { Loader2, Maximize2, Minimize2, Minus, Paperclip, Save, Send, Trash2, X } from 'lucide-react'
 import { formatSize, mailApi, type MailAttachment, type OutboxMail } from '../lib/mail'
 import { MailEditor, type MailEditorHandle } from './MailEditor'
-import { Modal } from './Modal'
-import { Req } from './ui'
 
 /** An attachment that stays on the mail server: carried over from a forwarded mail or a saved draft */
 export interface KeptAttachment extends MailAttachment { folder: string; uid: number }
@@ -163,68 +161,97 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
     else onClose()
   }
 
-  const footer = asking ? (
-    <>
-      <div className="ui-modal__footer-left"><strong>Save this mail as a draft?</strong></div>
-      <button type="button" className="btn btn-outline" onClick={() => setAsking(false)} disabled={Boolean(busy)}>Keep writing</button>
-      <button type="button" className="btn btn-outline" style={{ color: '#b91c1c' }} onClick={onClose} disabled={Boolean(busy)}>Discard</button>
-      <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => void saveDraft().then((ok) => { if (ok) onClose(); else setAsking(false) })}>{busy === 'draft' ? 'Saving…' : 'Save draft'}</button>
-    </>
-  ) : (
-    <>
-      <div className="ui-modal__footer-left" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer' }}>
-          <Paperclip size={14} /> Attach
-          <input type="file" multiple hidden onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
-        </label>
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => void saveDraft()} disabled={Boolean(busy)}><FileText size={14} /> {busy === 'draft' ? `Saving… ${progress < 100 ? `${progress}%` : ''}` : 'Save draft'}</button>
-        {notice ? <span className="tb-muted">{notice}</span> : null}
-      </div>
-      <button type="button" className="btn btn-outline" onClick={close} disabled={Boolean(busy)}>Cancel</button>
-      <button type="submit" className="btn btn-primary" disabled={Boolean(busy)}>{busy === 'send' ? (progress < 100 ? `Uploading ${progress}%` : 'Almost done…') : 'Send'}</button>
-    </>
-  )
+  const discard = () => {
+    if (busy) return
+    if (dirty && !window.confirm('Discard this mail?')) return
+    onClose()
+  }
 
-  const row = (id: 'to' | 'cc' | 'bcc' | 'subject', label: React.ReactNode, props: React.InputHTMLAttributes<HTMLInputElement> = {}, after?: React.ReactNode) => (
-    <div className="tb-compose__row">
-      <label className="tb-label" htmlFor={`tb-${id}`}>{label}</label>
-      <input id={`tb-${id}`} className="input" value={form[id]} onChange={(e) => set(id, e.target.value)} {...props} />
+  const [mode, setMode] = useState<'normal' | 'min' | 'max'>('normal')
+  const title = form.subject.trim() || draft.title
+  const field = (id: 'to' | 'cc' | 'bcc', label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, after?: React.ReactNode) => (
+    <div className="gm-compose__field">
+      <label htmlFor={`gm-${id}`}>{label}</label>
+      <input id={`gm-${id}`} value={form[id]} onChange={(e) => set(id, e.target.value)} autoComplete="off" {...props} />
       {after}
     </div>
   )
 
   return (
-    <Modal title={form.subject ? `${draft.title}: ${form.subject}` : draft.title} subtitle="Mail" onClose={close} size="lg" onSubmit={send} footer={footer}>
-      <div className="tb-compose">
-        {error ? <p className="tb-error" role="alert" style={{ margin: 0 }}>{error}</p> : null}
-        <div className="tb-compose__row"><span className="tb-label">From</span><span className="tb-compose__from">{from}</span></div>
-        {row('to', <>To<Req /></>, { required: true, placeholder: 'name@example.com, another@example.com', autoFocus: !draft.to }, (
-          <span className="tb-compose__toggles">
-            {!showCc ? <button type="button" onClick={() => setShowCc(true)}>Cc</button> : null}
-            {!showBcc ? <button type="button" onClick={() => setShowBcc(true)}>Bcc</button> : null}
-          </span>
-        ))}
-        {showCc ? row('cc', 'Cc') : null}
-        {showBcc ? row('bcc', 'Bcc') : null}
-        {row('subject', 'Subject')}
-        <MailEditor ref={editor} initialHtml={draft.html} autoFocus={Boolean(draft.to)} onChange={touch} />
-        {files.length || kept.length ? (
-          <div className="tb-attachbar__list">
-            {kept.map((a) => (
-              <span key={`${a.uid}-${a.part}`} className="tb-attachment">
-                <Paperclip size={13} /> <span>{a.name}</span> <small>{formatSize(a.size)}</small>
-                <button type="button" aria-label={`Remove ${a.name}`} onClick={() => { setKept(kept.filter((k) => k !== a)); touch() }}><X size={13} /></button>
-              </span>
-            ))}
-            {files.map((file, i) => (
-              <span key={`${file.name}-${i}`} className="tb-attachment">
-                <Paperclip size={13} /> <span>{file.name}</span> <small>{formatSize(file.size)}</small>
-                <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setFiles(files.filter((_, j) => j !== i)); touch() }}><X size={13} /></button>
-              </span>
-            ))}
+    <>
+      {mode === 'max' ? <div className="gm-compose-backdrop" onClick={() => setMode('normal')} /> : null}
+      <form className={`gm-compose gm-compose--${mode}`} onSubmit={send} role="dialog" aria-label={title}>
+        <header className="gm-compose__head" onClick={() => setMode(mode === 'min' ? 'normal' : 'min')}>
+          <span className="gm-compose__title">{title}</span>
+          <button type="button" aria-label={mode === 'min' ? 'Open' : 'Minimise'} title={mode === 'min' ? 'Open' : 'Minimise'}
+            onClick={(e) => { e.stopPropagation(); setMode(mode === 'min' ? 'normal' : 'min') }}><Minus size={16} /></button>
+          <button type="button" aria-label={mode === 'max' ? 'Exit full screen' : 'Full screen'} title={mode === 'max' ? 'Exit full screen' : 'Full screen'}
+            onClick={(e) => { e.stopPropagation(); setMode(mode === 'max' ? 'normal' : 'max') }}>{mode === 'max' ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
+          <button type="button" aria-label="Close" title="Save & close"
+            onClick={(e) => { e.stopPropagation(); setMode('normal'); close() }}><X size={16} /></button>
+        </header>
+
+        <div className="gm-compose__body">
+          {asking ? (
+            <div className="gm-compose__ask" role="alert">
+              <strong>Save this mail as a draft?</strong>
+              <span className="tb-spacer" />
+              <button type="button" className="gm-pill" onClick={() => setAsking(false)} disabled={Boolean(busy)}>Keep writing</button>
+              <button type="button" className="gm-pill gm-pill--danger" onClick={onClose} disabled={Boolean(busy)}>Discard</button>
+              <button type="button" className="gm-pill gm-pill--primary" disabled={Boolean(busy)}
+                onClick={() => void saveDraft().then((ok) => { if (ok) onClose(); else setAsking(false) })}>{busy === 'draft' ? 'Saving…' : 'Save draft'}</button>
+            </div>
+          ) : null}
+          {error ? <p className="gm-compose__error" role="alert">{error}</p> : null}
+          <div className="gm-compose__field gm-compose__field--from"><label>From</label><span>{from}</span></div>
+          {field('to', 'To', { required: true, placeholder: 'Recipients', autoFocus: !draft.to }, (
+            <span className="gm-compose__toggles">
+              {!showCc ? <button type="button" onClick={() => setShowCc(true)}>Cc</button> : null}
+              {!showBcc ? <button type="button" onClick={() => setShowBcc(true)}>Bcc</button> : null}
+            </span>
+          ))}
+          {showCc ? field('cc', 'Cc') : null}
+          {showBcc ? field('bcc', 'Bcc') : null}
+          <div className="gm-compose__field">
+            <input aria-label="Subject" placeholder="Subject" value={form.subject} onChange={(e) => set('subject', e.target.value)} />
           </div>
-        ) : null}
-      </div>
-    </Modal>
+          <div className="gm-compose__editor">
+            <MailEditor ref={editor} initialHtml={draft.html} autoFocus={Boolean(draft.to)} onChange={touch} />
+          </div>
+          {files.length || kept.length ? (
+            <div className="gm-compose__files">
+              {kept.map((a) => (
+                <span key={`${a.uid}-${a.part}`} className="gm-filechip">
+                  <Paperclip size={13} /> <span>{a.name}</span> <small>{formatSize(a.size)}</small>
+                  <button type="button" aria-label={`Remove ${a.name}`} onClick={() => { setKept(kept.filter((k) => k !== a)); touch() }}><X size={13} /></button>
+                </span>
+              ))}
+              {files.map((file, i) => (
+                <span key={`${file.name}-${i}`} className="gm-filechip">
+                  <Paperclip size={13} /> <span>{file.name}</span> <small>{formatSize(file.size)}</small>
+                  <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setFiles(files.filter((_, j) => j !== i)); touch() }}><X size={13} /></button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <footer className="gm-compose__foot">
+          <button type="submit" className="gm-send" disabled={Boolean(busy)}>
+            {busy === 'send' ? (progress < 100 ? `Uploading ${progress}%` : 'Sending…') : <><Send size={15} /> Send</>}
+          </button>
+          <label className="gm-iconbtn" title="Attach files" aria-label="Attach files">
+            <Paperclip size={18} />
+            <input type="file" multiple hidden onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+          </label>
+          <button type="button" className="gm-iconbtn" title="Save draft" aria-label="Save draft" onClick={() => void saveDraft()} disabled={Boolean(busy)}>
+            {busy === 'draft' ? <Loader2 size={18} className="tb-spin" /> : <Save size={18} />}
+          </button>
+          <span className="gm-compose__notice">{busy === 'draft' && progress < 100 ? `Saving… ${progress}%` : notice}</span>
+          <span className="tb-spacer" />
+          <button type="button" className="gm-iconbtn" title="Discard" aria-label="Discard" onClick={discard} disabled={Boolean(busy)}><Trash2 size={18} /></button>
+        </footer>
+      </form>
+    </>
   )
 }

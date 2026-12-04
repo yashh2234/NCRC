@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, Download, House, LogOut, MapPin, Printer, X } from 'lucide-react'
 import { DateInput } from '../components/DateInput'
-import { Pill, Place, RequestPill, SelfieThumb, SpellLine } from '../components/HrBits'
+import { Pill, Place, RequestPill, SpellLine } from '../components/HrBits'
 import { Modal } from '../components/Modal'
 import { useTracking } from '../lib/useTracking'
 import {
@@ -107,8 +107,8 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
         <div className="hr-scroll">
           <table className="data-table hr-today" style={{ minWidth: 1080 }}>
             {/* Fixed shares, so the check in column does not take the spare width and the times never wrap */}
-            <colgroup><col style={{ width: '13%' }} /><col style={{ width: '9%' }} /><col style={{ width: '14%' }} /><col style={{ width: '11%' }} /><col style={{ width: '7%' }} /><col style={{ width: '11%' }} /><col style={{ width: '8%' }} /><col style={{ width: '8%' }} /><col style={{ width: '7%' }} /><col style={{ width: '12%' }} /></colgroup>
-            <thead><tr><th>Name</th><th>Status</th><th>Check in</th><th>Check out</th><th>Photo</th><th>Location</th><th>Hours</th><th>Active</th><th>Idle</th><th>Last seen</th></tr></thead>
+            <colgroup><col style={{ width: '13%' }} /><col style={{ width: '9%' }} /><col style={{ width: '14%' }} /><col style={{ width: '11%' }} /><col style={{ width: '18%' }} /><col style={{ width: '8%' }} /><col style={{ width: '8%' }} /><col style={{ width: '7%' }} /><col style={{ width: '12%' }} /></colgroup>
+            <thead><tr><th>Name</th><th>Status</th><th className="hr-c">Check in</th><th className="hr-c">Check out</th><th>Location</th><th>Hours</th><th>Active</th><th>Idle</th><th>Last seen</th></tr></thead>
             <tbody>
               {users.map((u) => {
                 const s = DAY_STATUS[u.day.status]
@@ -116,23 +116,17 @@ function Today({ onUser, onWaiting }: { onUser: (id: number) => void; onWaiting:
                   <tr key={u.user_id}>
                     <td style={{ whiteSpace: 'nowrap' }}><span title={u.online ? 'Online' : 'Offline'} style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 9, marginRight: 8, background: isToday && u.online ? '#16a34a' : '#cbd5e1' }} /><NameButton id={u.user_id} name={u.name} onUser={onUser} /></td>
                     <td><Pill color={s.color} background={s.background}>{s.label || '-'}</Pill>{u.day.wfh ? <span className="hr-muted" style={{ display: 'block' }}>WFH approved{u.day.wfh.by ? ` by ${u.day.wfh.by}` : ''}: {u.day.wfh.reason}</span> : null}{u.day.leave ? <span className="hr-muted" style={{ display: 'block' }}>{u.day.leave.name}{u.day.leave.half ? ` (${u.day.leave.half} half)` : ''}</span> : null}</td>
-                    <td>{u.spells.length ? u.spells.map((x, i) => (
+                    <td className="hr-c">{u.spells.length ? u.spells.map((x, i) => (
                       <div key={x.id} className="hr-cell-line">
                         <strong>{clock(x.check_in_at)}</strong>
                         {i === 0 && u.day.late ? <Pill color="#b91c1c" background="#fee2e2">Late {lateText(u.day.late)}</Pill> : null}
                         {x.corrected ? <Pill color="#6d28d9" background="#ede9fe">corrected</Pill> : null}
                       </div>
                     )) : <span className="hr-muted">-</span>}</td>
-                    <td>{u.spells.length ? u.spells.map((x) => (
+                    <td className="hr-c">{u.spells.length ? u.spells.map((x) => (
                       <div key={x.id} className="hr-cell-line">
                         {x.check_out_at ? <strong>{clock(x.check_out_at)}</strong> : <span className="hr-muted">-</span>}
                         {x.auto_closed ? <Pill color="#b45309" background="#fef3c7">no check out</Pill> : x.out_entered ? <Pill color="#1d4ed8" background="#dbeafe">entered later</Pill> : null}
-                      </div>
-                    )) : <span className="hr-muted">-</span>}</td>
-                    <td>{u.spells.some((x) => x.in.selfie || x.out?.selfie) ? u.spells.map((x) => (
-                      <div key={x.id} className="hr-cell-line">
-                        {x.in.selfie ? <SelfieThumb spellId={x.id} side="in" at={x.check_in_at} /> : null}
-                        {x.out?.selfie && x.check_out_at ? <SelfieThumb spellId={x.id} side="out" at={x.check_out_at} /> : null}
                       </div>
                     )) : <span className="hr-muted">-</span>}</td>
                     <td>{u.spells.length ? u.spells.map((x) => (
@@ -465,7 +459,6 @@ export function Corrections({ onWaiting }: { onWaiting: (n: number) => void }) {
 
 // ─── Settings ────────────────────────────────────────────────────────────
 
-const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const toggle = (list: number[], n: number) => (list.includes(n) ? list.filter((x) => x !== n) : [...list, n])
 
 function Settings() {
@@ -492,28 +485,41 @@ function Settings() {
       <div className="surface-heading"><div><p className="section-label">Attendance</p><h2>Settings</h2></div><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button></div>
       {error ? <p className="hr-error">{error}</p> : null}
       {notice ? <p style={{ color: '#15803d' }}>{notice}</p> : null}
-      <h3>Weekly off</h3>
-      <div className="hr-bar">{WEEK.map((d, i) => <label key={d} className="checkbox-label"><input type="checkbox" checked={form.weekly_off.includes(i)} onChange={() => set({ weekly_off: toggle(form.weekly_off, i) })} /> {d}</label>)}</div>
-      <div className="hr-bar"><span className="hr-muted">Saturdays off:</span>{['1st', '2nd', '3rd', '4th', '5th'].map((d, i) => <label key={d} className="checkbox-label"><input type="checkbox" checked={form.saturdays_off.includes(i + 1)} onChange={() => set({ saturdays_off: toggle(form.saturdays_off, i + 1) })} /> {d}</label>)}</div>
-      <h3>Optional holidays</h3>
-      <div className="hr-bar"><label>A user can choose <input className="input" style={{ width: 80 }} type="number" min={0} max={30} value={form.optional_limit} onChange={(e) => set({ optional_limit: Number(e.target.value) })} /> in a year</label></div>
-      <h3>Office location</h3>
-      <p className="hr-muted" style={{ margin: '0 0 8px' }}>With it, check ins show “At office” or how far away they were. Nobody is stopped from checking in elsewhere.</p>
-      <div className="hr-bar">
-        <label>Latitude <input className="input" style={{ width: 140 }} type="number" step="any" value={form.office_lat ?? ''} onChange={(e) => set({ office_lat: number(e.target.value) })} /></label>
-        <label>Longitude <input className="input" style={{ width: 140 }} type="number" step="any" value={form.office_lng ?? ''} onChange={(e) => set({ office_lng: number(e.target.value) })} /></label>
-        <label>Within (m) <input className="input" style={{ width: 100 }} type="number" min={20} max={10000} value={form.office_radius} onChange={(e) => set({ office_radius: Number(e.target.value) })} /></label>
-        <button type="button" className="btn btn-outline" onClick={() => void here()}><MapPin size={15} /> I am at the office now</button>
+      <p className="hr-note hr-note--warn" style={{ margin: '0 0 14px' }}>Weekly off: Sunday. Holidays are set in the Holiday Calendar.</p>
+      <div className="hr-set-grid">
+        <section className="hr-set-card">
+          <h3>Office time</h3>
+          <div className="hr-set-row">
+            <label>Starts at <TimeWheel ariaLabel="Office starts at" required style={{ width: 150 }} value={form.office_start ?? '10:00'} onChange={(office_start) => set({ office_start })} /></label>
+            <label>Ends at <TimeWheel ariaLabel="Office ends at" required style={{ width: 150 }} value={form.office_end ?? '19:00'} onChange={(office_end) => set({ office_end })} /></label>
+          </div>
+          <p className="hr-muted">Checking in after the start tells the admins “late”; checking out before the end, “left early”.</p>
+        </section>
+
+        <section className="hr-set-card">
+          <h3>Office location</h3>
+          <div className="hr-set-row">
+            <label>Latitude <input className="input" style={{ width: 130 }} type="number" step="any" value={form.office_lat ?? ''} onChange={(e) => set({ office_lat: number(e.target.value) })} /></label>
+            <label>Longitude <input className="input" style={{ width: 130 }} type="number" step="any" value={form.office_lng ?? ''} onChange={(e) => set({ office_lng: number(e.target.value) })} /></label>
+            <label>Within <input className="input" style={{ width: 80 }} type="number" min={20} max={10000} value={form.office_radius} onChange={(e) => set({ office_radius: Number(e.target.value) })} /> m</label>
+          </div>
+          <div className="hr-set-row">
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => void here()}><MapPin size={15} /> I am at the office now</button>
+          </div>
+          <p className="hr-muted">Check ins show “At office” or how far away they were.</p>
+        </section>
+
+        <section className="hr-set-card">
+          <h3>Daily summary</h3>
+          <label className="checkbox-label"><input type="checkbox" checked={form.daily_summary} onChange={(e) => set({ daily_summary: e.target.checked })} /> At 10:00 am on working days, notify admins who is in, on leave and not in</label>
+        </section>
+
+        <section className="hr-set-card">
+          <h3>Users without attendance</h3>
+          <p className="hr-muted">Ticked users have no Check In button and are left out of all lists here.</p>
+          <div className="hr-checks">{users.map((u) => <label key={u.id} className="checkbox-label"><input type="checkbox" checked={form.hidden_users.includes(u.id)} onChange={() => set({ hidden_users: toggle(form.hidden_users, u.id) })} /> {u.name}</label>)}</div>
+        </section>
       </div>
-      <h3>Office time</h3>
-      <div className="hr-bar"><label>Office starts at <TimeWheel ariaLabel="Office starts at" required style={{ width: 150, display: 'inline-block' }} value={form.office_start ?? '10:00'} onChange={(office_start) => set({ office_start })} /></label>
-        <label>ends at <TimeWheel ariaLabel="Office ends at" required style={{ width: 150, display: 'inline-block' }} value={form.office_end ?? '19:00'} onChange={(office_end) => set({ office_end })} /></label>
-        <span className="hr-muted">Checking in after the start tells the admins “late”; checking out before the end, “left early”.</span></div>
-      <h3>Daily summary</h3>
-      <label className="checkbox-label"><input type="checkbox" checked={form.daily_summary} onChange={(e) => set({ daily_summary: e.target.checked })} /> At 11:00 am on working days, notify admins who is in, on leave and not in</label>
-      <h3 style={{ marginTop: 16 }}>Users without attendance</h3>
-      <p className="hr-muted" style={{ margin: '0 0 8px' }}>Ticked users have no Check In button and are left out of all lists here.</p>
-      <div className="hr-checks">{users.map((u) => <label key={u.id} className="checkbox-label"><input type="checkbox" checked={form.hidden_users.includes(u.id)} onChange={() => set({ hidden_users: toggle(form.hidden_users, u.id) })} /> {u.name}</label>)}</div>
     </form>
   )
 }

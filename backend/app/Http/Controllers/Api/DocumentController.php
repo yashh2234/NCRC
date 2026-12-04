@@ -8,6 +8,7 @@ use App\Models\DocumentVersion;
 use App\Models\DocumentDownload;
 use App\Services\RegistrationAttachments;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class DocumentController extends Controller
@@ -31,6 +32,30 @@ class DocumentController extends Controller
         if ($request->filled('file_type')) {
             $query->where('file_type', 'like', $request->file_type . '%');
         }
+        // Documents page filters: who uploaded, when, and what kind of file
+        if ($request->filled('created_by')) {
+            $query->where('created_by', (int) $request->created_by);
+        }
+        if ($request->filled('from')) {
+            $query->whereDate('created_at', '>=', $request->from);
+        }
+        if ($request->filled('to')) {
+            $query->whereDate('created_at', '<=', $request->to);
+        }
+        if ($request->filled('kind')) {
+            $kinds = [
+                'pdf' => ['pdf'], 'image' => ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'heic'],
+                'word' => ['doc', 'docx', 'odt', 'rtf', 'txt'], 'excel' => ['xls', 'xlsx', 'csv', 'ods'],
+                'slides' => ['ppt', 'pptx', 'odp'], 'zip' => ['zip', 'rar', '7z'],
+            ];
+            $known = array_merge(...array_values($kinds));
+            $kind = (string) $request->kind;
+            if (isset($kinds[$kind])) {
+                $query->whereIn(DB::raw('LOWER(file_extension)'), $kinds[$kind]);
+            } elseif ($kind === 'other') {
+                $query->where(fn ($q) => $q->whereNull('file_extension')->orWhereNotIn(DB::raw('LOWER(file_extension)'), $known));
+            }
+        }
         if ($request->filled('tags')) {
             $tags = explode(',', $request->tags);
             $query->where(function ($q) use ($tags) {
@@ -42,8 +67,12 @@ class DocumentController extends Controller
         if ($request->filled('linked_job_id')) {
             $query->where('linked_job_id', $request->linked_job_id);
         }
+        // Documents page: office files only, not the attachments of registrations and jobs
+        if ($request->boolean('office') && ! $request->filled('category_id')) {
+            $query->whereNull('linked_model_type')->whereNull('linked_job_id');
+        }
 
-        $perPage = $request->input('per_page', 30);
+        $perPage = min(500, max(1, (int) $request->input('per_page', 30)));
         return response()->json($query->orderBy('created_at', 'desc')->paginate($perPage));
     }
 
@@ -61,7 +90,8 @@ class DocumentController extends Controller
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'tags' => 'nullable|string|max:500',
-            'file' => 'required|file|max:51200',
+            'file' => ['required', 'file', 'max:51200', $this->allowedFile()],
+            'private' => 'nullable|boolean',
             'linked_job_id' => 'nullable|integer|exists:jobs,id',
             'linked_model_type' => 'nullable|string|max:255',
             'linked_model_id' => 'nullable|integer',
@@ -73,8 +103,11 @@ class DocumentController extends Controller
         $mimeType = $file->getMimeType();
         $size = $file->getSize();
 
-        $storagePath = 'documents/' . date('Y/m');
-        $storedPath = $file->store($storagePath, 'public');
+        // Files uploaded on the Documents page are private: opened only through the app, with a login
+        $private = $request->boolean('private');
+        $storedPath = $private
+            ? $file->store('office-documents/' . date('Y/m'), 'local')
+            : $file->store('documents/' . date('Y/m'), 'public');
 
         $document = Document::create([
             'category_id' => $validated['category_id'] ?? null,
@@ -165,8 +198,13 @@ class DocumentController extends Controller
         return response()->json($document->fresh()->load(['category', 'createdBy']));
     }
 
-    public function destroy(Document $document)
+    public function destroy(Request $request, Document $document)
     {
+        // An office file (Documents page) is deleted only by the person who uploaded it or a full admin
+        $office = $document->linked_model_type === null && $document->linked_job_id === null;
+        $user = $request->user();
+        abort_if($office && ! ($user?->isFullAdmin() || (int) $document->created_by === (int) $user?->id), 403, 'Only the person who uploaded this file or an administrator can delete it.');
+
         // A registration attachment also disappears from that registration's Files tab.
         RegistrationAttachments::clearColumns((string) $document->file_path);
 
@@ -186,7 +224,7 @@ class DocumentController extends Controller
     public function uploadVersion(Request $request, Document $document)
     {
         $validated = $request->validate([
-            'file' => 'required|file|max:51200',
+            'file' => ['required', 'file', 'max:51200', $this->allowedFile()],
             'change_notes' => 'nullable|string|max:1000',
         ]);
 
@@ -194,8 +232,10 @@ class DocumentController extends Controller
         $latestVersion = $document->versions()->max('version_number') ?? 0;
         $newVersion = $latestVersion + 1;
 
-        $storagePath = 'documents/' . date('Y/m');
-        $storedPath = $file->store($storagePath, 'public');
+        // A new version stays where the document is kept (private or public)
+        $storedPath = $this->diskFor((string) $document->file_path) === 'local'
+            ? $file->store('office-documents/' . date('Y/m'), 'local')
+            : $file->store('documents/' . date('Y/m'), 'public');
 
         $version = DocumentVersion::create([
             'document_id' => $document->id,
@@ -254,7 +294,7 @@ class DocumentController extends Controller
             return response()->download(public_path($filePath), $displayName);
         }
 
-        return Storage::disk('public')->download($filePath, $displayName);
+        return Storage::disk($this->diskFor($filePath))->download($filePath, $displayName);
     }
 
     /**
@@ -269,11 +309,14 @@ class DocumentController extends Controller
         $mime = $document->file_type;
         $content = $this->isPublicAssetPath($document->file_path)
             ? file_get_contents(public_path($document->file_path))
-            : Storage::disk('public')->get($document->file_path);
+            : Storage::disk($this->diskFor($document->file_path))->get($document->file_path);
 
         return response($content, 200, [
-            'Content-Type' => $mime,
-            'Content-Disposition' => 'inline; filename="' . $document->file_name . '"',
+            'Content-Type' => $mime ?: 'application/octet-stream',
+            'Content-Disposition' => 'inline; filename="' . str_replace(['"', "\r", "\n"], '', (string) $document->file_name) . '"',
+            'X-Content-Type-Options' => 'nosniff',
+            // A preview never runs scripts (an uploaded HTML or SVG file)
+            'Content-Security-Policy' => "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
         ]);
     }
 
@@ -320,7 +363,24 @@ class DocumentController extends Controller
     {
         return $this->isPublicAssetPath($path)
             ? is_file(public_path(ltrim($path, '/')))
-            : Storage::disk('public')->exists($path);
+            : Storage::disk($this->diskFor($path))->exists($path);
+    }
+
+    /** Private office files are on the local disk; registration and job files on the public one */
+    private function diskFor(string $path): string
+    {
+        return str_starts_with($path, 'office-documents/') && Storage::disk('local')->exists($path) ? 'local' : 'public';
+    }
+
+    /** Program and web-page files are not taken */
+    private function allowedFile(): \Closure
+    {
+        return function (string $attribute, $value, \Closure $fail): void {
+            $ext = strtolower((string) $value?->getClientOriginalExtension());
+            if (in_array($ext, ['php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'exe', 'msi', 'bat', 'cmd', 'com', 'scr', 'sh', 'ps1', 'vbs', 'js', 'jar', 'html', 'htm', 'svg', 'xhtml'], true)) {
+                $fail('This kind of file cannot be uploaded (.'.$ext.').');
+            }
+        };
     }
 
     private function deleteFile(string $path): void
@@ -333,6 +393,6 @@ class DocumentController extends Controller
             return;
         }
 
-        Storage::disk('public')->delete($path);
+        Storage::disk($this->diskFor($path))->delete($path);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Bill;
+use App\Models\Equipment;
 use App\Models\Inquiry;
 use App\Models\LeaveRequest;
 use App\Models\Notification;
@@ -20,7 +21,7 @@ use Illuminate\Support\Collection;
 /**
  * Morning reminders on working days (bell + phone; each kind has its own switch in Phone alerts):
  * enquiry follow-ups due, tenders closing in 3 days or today, invoices unpaid 30 / 60 / 90 days after their date,
- * lab reports pending more than 2 days, and approvals waiting more than a day.
+ * lab reports pending more than 2 days, approvals waiting more than a day, and equipment calibration due.
  */
 class SendDailyRemindersCommand extends Command
 {
@@ -54,6 +55,7 @@ class SendDailyRemindersCommand extends Command
         $this->invoices($admins);
         $this->reports($admins);
         $this->approvals();
+        $this->calibrations($admins);
 
         return self::SUCCESS;
     }
@@ -152,6 +154,30 @@ class SendDailyRemindersCommand extends Command
                 $this->send([(int) $user->id], 'remind_approval', "{$total} waiting for your approval more than a day", implode(' · ', $parts));
             }
         }
+    }
+
+    /**
+     * Instruments whose calibration is due in 15 days or is over: one reminder per due date
+     * (and again each Monday while it is overdue).
+     *
+     * @param  int[]  $admins
+     */
+    private function calibrations(array $admins): void
+    {
+        $in15 = Carbon::parse($this->today)->addDays(15)->toDateString();
+        $monday = Carbon::parse($this->today)->isMonday();
+        $due = Equipment::query()->where('status', '!=', 'out_of_service')->whereNotNull('calibration_due_date')
+            ->where('calibration_due_date', '<=', $in15)->orderBy('calibration_due_date')->get()
+            ->filter(fn (Equipment $e) => $e->due_reminded_on === null
+                || ($monday && $e->calibration_due_date->toDateString() < $this->today && $e->due_reminded_on->toDateString() < $this->today));
+        if ($due->isEmpty()) {
+            return;
+        }
+        $line = fn (Equipment $e) => trim(($e->code ? "{$e->code} " : '').$e->name).' – '
+            .($e->calibration_due_date->toDateString() < $this->today ? 'overdue since ' : 'due ').$e->calibration_due_date->format('d M');
+        $this->send($admins, 'remind_calibration', $due->count().' instrument'.($due->count() > 1 ? 's' : '').' due for calibration',
+            $due->take(8)->map($line)->implode(' · ').($due->count() > 8 ? ' · …' : ''));
+        Equipment::query()->whereIn('id', $due->pluck('id'))->update(['due_reminded_on' => $this->today]);
     }
 
     /** @param  int[]  $userIds */

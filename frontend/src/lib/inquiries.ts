@@ -59,6 +59,8 @@ export interface Inquiry {
   source_detail: string
   location: string
   budget: string
+  company: InquiryCompany
+  gst: InquiryGst
   work_categories: string[]
   notes: string
   status: InquiryStatus
@@ -72,6 +74,21 @@ export interface Inquiry {
   activities?: InquiryActivity[]
 }
 
+/** Which company the enquiry is for */
+export type InquiryCompany = 'llp' | 'pvt'
+/** Whether the rate / budget includes GST */
+export type InquiryGst = 'excluded' | 'included'
+export const INQUIRY_COMPANIES: { value: InquiryCompany; label: string; short: string }[] = [
+  { value: 'llp', label: 'NCS LLP', short: 'LLP' },
+  { value: 'pvt', label: 'NCRC Pvt Ltd', short: 'Pvt Ltd' },
+]
+export const INQUIRY_GST: { value: InquiryGst; label: string; short: string }[] = [
+  { value: 'excluded', label: 'GST Excluded', short: 'excl. GST' },
+  { value: 'included', label: 'GST Included', short: 'incl. GST' },
+]
+export const companyShort = (c: InquiryCompany | undefined) => INQUIRY_COMPANIES.find((x) => x.value === c)?.short ?? 'LLP'
+export const gstShort = (g: InquiryGst | undefined) => INQUIRY_GST.find((x) => x.value === g)?.short ?? 'excl. GST'
+
 export interface InquiryInput {
   client_name: string
   mobile_no: string
@@ -80,6 +97,8 @@ export interface InquiryInput {
   source_detail: string
   location: string
   budget: string
+  company: InquiryCompany
+  gst: InquiryGst
   work_categories: string[]
   notes: string
   assigned_to: number | null

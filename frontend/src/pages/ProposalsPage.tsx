@@ -6,6 +6,8 @@ import { HistoryButton } from '../components/History'
 import { NoLink } from '../components/NoLink'
 import { dateTimeOf } from '../lib/time'
 import { ProposalEditor } from './ProposalEditor'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 /** Each opened editor gets a fresh key, so it starts from the loaded data. */
 let editorKey = 0
@@ -36,6 +38,8 @@ export function ProposalsPage() {
     const q = search.trim().toLowerCase()
     return q ? list.filter((p) => `${p.ref_no} ${p.title} ${p.project_name} ${p.submitted_to}`.toLowerCase().includes(q)) : list
   }, [list, search])
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => filtered.map((p) => String(p.id)), [filtered]))
 
   const load = async (id: number) => {
     const { data } = await proposalApi.get(id)
@@ -119,17 +123,26 @@ export function ProposalsPage() {
       <section className="surface">
         <div className="surface-heading">
           <div><p className="section-label">Clients</p><h2>Proposals ({filtered.length})</h2></div>
-          <button type="button" className="btn btn-primary" disabled={opening} onClick={() => void startNew()}><Plus size={16} /> New proposal</button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <ExportMenu className="btn btn-outline" title="Proposals" filename="proposals" rows={filtered} rowKey={(p) => String(p.id)} selection={ticks}
+              columns={[
+                { label: 'Ref. No.', value: (p) => p.ref_no }, { label: 'Date', value: (p) => (p.proposal_date ? longDate(p.proposal_date) : '') },
+                { label: 'Title', value: (p) => p.title }, { label: 'Project / Site', value: (p) => p.project_name }, { label: 'Submitted To', value: (p) => p.submitted_to },
+                { label: 'Fee', value: (p) => p.total }, { label: 'Last updated', value: (p) => [fmtUpdated(p.updated_at), p.updated_by].filter(Boolean).join(' · ') },
+              ]} />
+            <button type="button" className="btn btn-primary" disabled={opening} onClick={() => void startNew()}><Plus size={16} /> New proposal</button>
+          </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 900 }}>
-            <thead><tr><th>Ref. No.</th><th>Date</th><th>Title</th><th>Project / Site</th><th>Submitted To</th><th style={{ textAlign: 'right' }}>Fee</th><th>Last updated</th><th>Actions</th></tr></thead>
+            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Ref. No.</th><th>Date</th><th>Title</th><th>Project / Site</th><th>Submitted To</th><th style={{ textAlign: 'right' }}>Fee</th><th>Last updated</th><th>Actions</th></tr></thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={8} className="empty-state">{loading ? 'Loading proposals…' : list.length === 0 ? 'No proposals yet. Click “New proposal” to write the first one.' : 'No proposals match your search.'}</td></tr>
+                <tr><td colSpan={9} className="empty-state">{loading ? 'Loading proposals…' : list.length === 0 ? 'No proposals yet. Click “New proposal” to write the first one.' : 'No proposals match your search.'}</td></tr>
               ) : filtered.map((p) => (
-                <tr key={p.id}>
+                <tr key={p.id} className={ticks.isTicked(String(p.id)) ? 'row-ticked' : undefined}>
+                  <td className="tick-col"><RowBox selection={ticks} rowKey={String(p.id)} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open proposal" onClick={() => { if (!opening) void openEditor(p.id) }}>{p.ref_no || 'Open'}</NoLink></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{p.proposal_date ? longDate(p.proposal_date) : '-'}</td>
                   <td style={{ minWidth: 260, maxWidth: 380, whiteSpace: 'normal' }}>{p.title}</td>

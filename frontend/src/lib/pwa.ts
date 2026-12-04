@@ -185,7 +185,7 @@ export function moduleForNotification(type: string, isAdmin: boolean): string | 
   if (type.startsWith('team_')) return 'team'
   if (type.startsWith('activity_')) return type.slice('activity_'.length)
   // Morning reminders
-  const reminder: Record<string, string> = { remind_followup: 'inquiries', remind_tender: 'tenders', remind_invoice: 'billing', remind_report: 'reports' }
+  const reminder: Record<string, string> = { remind_followup: 'inquiries', remind_tender: 'tenders', remind_invoice: 'billing', remind_report: 'reports', remind_calibration: 'equipment' }
   if (reminder[type]) return reminder[type]
   if (type.startsWith('vendor_')) return 'outsource'
   return map[type] ?? null

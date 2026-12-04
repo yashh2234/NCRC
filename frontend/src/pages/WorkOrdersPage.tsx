@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import { Pencil, Trash2, Search } from 'lucide-react';
 import { request } from '../lib/api';
 import { softTone } from '../lib/utils'
@@ -8,6 +8,8 @@ import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
+import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { useRowSelection } from '../lib/useRowSelection'
 
 type Registration = {
   iClientId?: number;
@@ -167,6 +169,9 @@ export default function WorkOrdersPage() {
     return reg?.uid_no || '-';
   };
 
+  // Tick rows to export only those
+  const ticks = useRowSelection(useMemo(() => workOrders.map((w) => String(w.id)), [workOrders]))
+
   return (
     <div className="page-container">
 
@@ -188,6 +193,13 @@ export default function WorkOrdersPage() {
             </Select>
         </div>
         <div className="dt-toolbar__meta">
+          <ExportMenu className="btn btn-outline btn-sm" title="Work Orders" filename="work-orders" rows={workOrders} rowKey={(w) => String(w.id)} selection={ticks}
+            columns={[
+              { label: 'WO No', value: (w) => w.work_order_no }, { label: 'UID', value: (w) => getUidForRegistration(w.registration_id) },
+              { label: 'Client', value: (w) => w.client_name }, { label: 'Amount', value: (w) => Number(w.total_amount) },
+              { label: 'Advance', value: (w) => Number(w.advance_payment) }, { label: 'Remaining', value: (w) => Number(w.balance_dues) },
+              { label: 'Status', value: (w) => w.status }, { label: 'Due Date', value: (w) => w.due_date },
+            ]} />
           <button className="btn btn-primary btn-sm" type="button" onClick={openCreate}>+ New Work Order</button>
         </div>
       </div>
@@ -196,6 +208,7 @@ export default function WorkOrdersPage() {
         <table className="data-table">
           <thead>
             <tr>
+              <th className="tick-col"><SelectAllBox selection={ticks} /></th>
               <th>WO No</th>
               <th>UID</th>
               <th>Client</th>
@@ -209,11 +222,12 @@ export default function WorkOrdersPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={9}>Loading...</td></tr>
+              <tr><td colSpan={10}>Loading...</td></tr>
             ) : workOrders.length === 0 ? (
-              <tr><td colSpan={9}>No work orders found</td></tr>
+              <tr><td colSpan={10}>No work orders found</td></tr>
             ) : workOrders.map((wo) => (
-              <tr key={wo.id}>
+              <tr key={wo.id} className={ticks.isTicked(String(wo.id)) ? 'row-ticked' : undefined}>
+                <td className="tick-col"><RowBox selection={ticks} rowKey={String(wo.id)} /></td>
                 <td><NoLink title="Open work order" onClick={() => openEdit(wo)}>{wo.work_order_no}</NoLink></td>
                 <td>
                   <span className="badge" style={softTone('#8b5cf6')}>

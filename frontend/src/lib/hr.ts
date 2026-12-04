@@ -1,6 +1,7 @@
 /** Attendance, time in the software, leave and the holiday calendar: types, API calls and formatting. */
 import { request } from './api'
 import { timeOf } from './time'
+import { downloadTable } from './exportFiles'
 
 const ZONE = 'Asia/Kolkata'
 
@@ -63,6 +64,8 @@ export interface AttendanceStatus {
   office?: { lat: number; lng: number; radius: number } | null
   /** Job role Staff: location only (no photo, note, site visit or work from home); check in at the office only */
   gps_only?: boolean
+  /** "HH:mm" office end on a working day without leave: checking out before it asks for a reason */
+  office_end?: string | null
 }
 
 export interface WfhRequest {
@@ -353,12 +356,13 @@ export function locate(): Promise<DevicePlace> {
 
 // ─── Excel (CSV) ─────────────────────────────────────────────────────────
 
+/** A real Excel file (.xlsx): the first row is the heading row. */
 export function downloadCsv(name: string, rows: Array<Array<string | number>>): void {
-  // A leading = + - @ would be run as a formula by Excel
-  const cell = (v: string | number) => `"${(typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : String(v)).replace(/"/g, '""')}"`
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([`${String.fromCharCode(0xfeff)}${rows.map((r) => r.map(cell).join(',')).join('\r\n')}`], { type: 'text/csv' }))
-  a.download = `${name}.csv`
-  a.click()
-  URL.revokeObjectURL(a.href)
+  const [head = [], ...body] = rows
+  downloadTable('xlsx', {
+    title: name,
+    filename: name,
+    headers: head.map((v) => String(v ?? '')),
+    rows: body.map((r) => r.map((v) => (v === null || v === undefined ? '' : String(v)))),
+  })
 }

@@ -142,6 +142,9 @@
 .hr-today .hr-cell-line--place { white-space: nowrap; }
 .hr-cell-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 42px; white-space: nowrap; }
 .hr-cell-line + .hr-cell-line { border-top: 1px dashed #e2e8f0; }
+/* Team attendance: check in and check out sit in the middle of their columns */
+.hr-today .hr-c { text-align: center; }
+.hr-today .hr-c .hr-cell-line { justify-content: center; }
 .hr-cell-line strong { font-variant-numeric: tabular-nums; }
 .hr-cell-line--place { white-space: normal; max-width: 220px; }
 .hr-thumb { display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 9px; background: #f1f5f9; color: #94a3b8; cursor: zoom-in; }
@@ -216,3 +219,22 @@
 .m-install__head > div { display: grid; gap: 2px; min-width: 0; }
 .m-install__actions { display: flex; gap: 8px; }
 .m-install__actions > * { flex: 1; justify-content: center; }
+
+/* HR Letters: the kinds of letter as cards */
+.hr-new-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.hr-new-card { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 4px 8px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 12px; background: #fff; color: var(--gray-800); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.hr-new-card > svg { margin-top: 2px; color: var(--color-primary); }
+.hr-new-card strong { font-size: 0.88rem; }
+.hr-new-card small { grid-column: 2; color: var(--gray-500); font-size: 0.76rem; line-height: 1.35; }
+.hr-new-card:hover { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-ring); }
+
+/* Attendance settings: one card per setting, two per row on a computer */
+.hr-set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.hr-set-card { padding: 16px 18px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.hr-set-card h3 { margin: 0 0 10px; font-size: 0.98rem; }
+.hr-set-card .hr-muted { margin: 8px 0 0; font-size: 0.8rem; }
+.hr-set-card .hr-checks { margin-top: 10px; }
+.hr-set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.hr-set-row + .hr-set-row { margin-top: 10px; }
+.hr-set-row > label { display: inline-flex; align-items: center; gap: 8px; font-size: 0.86rem; color: #334155; }
+@media (max-width: 900px) { .hr-set-grid { grid-template-columns: minmax(0, 1fr); } }

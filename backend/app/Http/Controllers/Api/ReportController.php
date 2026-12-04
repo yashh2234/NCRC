@@ -206,7 +206,7 @@ class ReportController extends Controller
         $statusFilter = $request->query('status');
         $assignedToMe = $request->query('assigned_to_me');
         $search = trim((string) $request->query('search', ''));
-        $perPage = 50;
+        $perPage = max(1, min(500, (int) $request->query('per_page', 50)));
         $page = max(1, (int) $request->query('page', 1));
 
         $query = $this->typeQuery($type)

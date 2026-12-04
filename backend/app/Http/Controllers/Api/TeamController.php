@@ -275,6 +275,10 @@ class TeamController extends Controller
         $values['optional_limit'] = (int) $values['optional_limit'];
         $values['office_radius'] = (int) $values['office_radius'];
         $values['daily_summary'] = (bool) $values['daily_summary'];
+        // The office is off on Sundays only: no Saturday offs and no optional holidays to choose
+        $values['weekly_off'] = [0];
+        $values['saturdays_off'] = [];
+        $values['optional_limit'] = 0;
         HrSetting::put($values);
 
         return response()->json(['data' => HrSetting::values()]);
