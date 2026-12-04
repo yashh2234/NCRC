@@ -38,7 +38,6 @@ export const MAX_PDF_MB = 50
 export const tenderAnalysesApi = {
   list: () => request<{ data: TenderAnalysis[] }>('/tender-analyses').then((r) => r.data),
   get: (id: number) => request<{ data: TenderAnalysisResult }>(`/tender-analyses/${id}`).then((r) => r.data),
-  run: (id: number) => request<{ data: TenderAnalysis }>(`/tender-analyses/${id}/run`, { method: 'POST' }).then((r) => r.data),
   retry: (id: number) => request<{ data: TenderAnalysis }>(`/tender-analyses/${id}/retry`, { method: 'POST' }).then((r) => r.data),
   attach: (id: number, tenderId: number) => request<{ data: Tender }>(`/tender-analyses/${id}/attach`, { method: 'POST', body: JSON.stringify({ tender_id: tenderId }) }).then((r) => r.data),
   close: (id: number) => request<{ message: string }>(`/tender-analyses/${id}`, { method: 'DELETE' }),

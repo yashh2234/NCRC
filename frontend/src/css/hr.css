@@ -142,9 +142,10 @@
 .hr-today .hr-cell-line--place { white-space: nowrap; }
 .hr-cell-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 42px; white-space: nowrap; }
 .hr-cell-line + .hr-cell-line { border-top: 1px dashed #e2e8f0; }
-/* Team attendance: check in and check out sit in the middle of their columns */
+/* Team attendance: check in, check out and location sit in the middle of their columns */
 .hr-today .hr-c { text-align: center; }
 .hr-today .hr-c .hr-cell-line { justify-content: center; }
+.hr-today .hr-c .hr-cell-line--place { margin-inline: auto; }
 .hr-cell-line strong { font-variant-numeric: tabular-nums; }
 .hr-cell-line--place { white-space: normal; max-width: 220px; }
 .hr-thumb { display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 9px; background: #f1f5f9; color: #94a3b8; cursor: zoom-in; }

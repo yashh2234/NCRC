@@ -7,9 +7,10 @@ import {
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { canUserAccess, getRoleConfig, isStaffUser } from '../lib/roleConfig'
-import { useUsageClock } from '../lib/useTracking'
-import { duration, hrApi, type AttendanceStatus } from '../lib/hr'
-import { PUNCH_EVENT } from '../components/PunchButton'
+import { usePresence } from '../lib/useTracking'
+import { useAttendanceStatus } from '../lib/attendanceStatus'
+import { loadNotificationFeed } from '../lib/notificationFeed'
+import { duration } from '../lib/hr'
 import { iconMap } from '../components/navIcons'
 import { HomeDashboard } from '../components/HomeDashboard'
 import { InstallButton } from '../components/InstallButton'
@@ -57,7 +58,7 @@ interface Props {
 
 export function MobileApp({ groups, extras, canMail, activeModule, setActiveModule, renderPage, onOpenAnalysis, onUseDesktop }: Props) {
   const { user, logout } = useAuth()
-  useUsageClock(activeModule === 'dashboard' ? 'mobile' : activeModule)
+  usePresence()
   const online = useOnline()
   const [tab, setTab] = useState<Tab>(() => readDeepLink().tab || 'home')
   const [punchOpen, setPunchOpen] = useState(() => readDeepLink().punch)
@@ -66,12 +67,13 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
   // ─── Notifications (bell) ───
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unread, setUnread] = useState(0)
-  const loadNotifs = useCallback(async () => {
+  /** `fresh` after marking something: do not reuse a request that was already on its way */
+  const loadNotifs = useCallback(async (fresh = false) => {
     try {
-      const [n, u] = await Promise.all([api.notifications(), api.unreadCount()])
-      setNotifications(n.data)
-      setUnread(u.count)
-      setAppBadge(u.count)
+      const feed = await loadNotificationFeed(fresh)
+      setNotifications(feed.data)
+      setUnread(feed.count)
+      setAppBadge(feed.count)
     } catch { /* keep the last list */ }
   }, [])
 
@@ -109,7 +111,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
     if (link.notificationId) {
       await api.markNotificationRead(link.notificationId).catch(() => undefined)
       if (!link.type || !openForType(link.type)) setActiveModule('m_notifications')
-      void loadNotifs()
+      void loadNotifs(true)
     }
   }, [openForType, setActiveModule, loadNotifs])
 
@@ -150,7 +152,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
   }
 
   const tapNotification = (n: NotificationItem) => {
-    if (!n.read) api.markNotificationRead(n.id).then(loadNotifs).catch(() => undefined)
+    if (!n.read) api.markNotificationRead(n.id).then(() => loadNotifs(true)).catch(() => undefined)
     openForType(n.type, n.data)
   }
 
@@ -171,8 +173,8 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
           <main className={`m-content${activeModule.startsWith('m_') ? '' : ' m-content--module'}`}>
             {activeModule === 'm_notifications' ? (
               <NotificationsScreen items={notifications} unread={unread} onTap={tapNotification} onSettings={() => setActiveModule('m_push')}
-                onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(loadNotifs)}
-                onSpam={(n, spam) => void api.markNotificationSpam(n.id, spam).then(loadNotifs).catch((e: Error) => window.alert(e.message))} />
+                onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(() => loadNotifs(true))}
+                onSpam={(n, spam) => void api.markNotificationSpam(n.id, spam).then(() => loadNotifs(true)).catch((e: Error) => window.alert(e.message))} />
             ) : activeModule === 'm_push' ? (
               <PushSettingsScreen />
             ) : activeModule === 'm_tabs' ? (
@@ -200,8 +202,8 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
           <main className={`m-content${tabChoices.some((c) => c.key === tab) && !BUILTIN_TABS.some((b) => b.key === tab) ? ' m-content--tabmodule' : ''}`}>
             {tab === 'alerts' ? (
               <NotificationsScreen items={notifications} unread={unread} onTap={tapNotification} onSettings={() => setActiveModule('m_push')}
-                onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(loadNotifs)}
-                onSpam={(n, spam) => void api.markNotificationSpam(n.id, spam).then(loadNotifs).catch((e: Error) => window.alert(e.message))} />
+                onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(() => loadNotifs(true))}
+                onSpam={(n, spam) => void api.markNotificationSpam(n.id, spam).then(() => loadNotifs(true)).catch((e: Error) => window.alert(e.message))} />
             ) : tab === 'mail' && canMail ? (
               <MailPage onBack={() => setTab('home')} />
             ) : tab !== 'home' && tab !== 'more' && !BUILTIN_TABS.some((b) => b.key === tab) && allModules.some((m) => m.key === tab) ? (
@@ -293,20 +295,15 @@ function TabButton({ icon: Icon, label, active, onClick, badge = 0 }: { icon: Lu
 
 // ─── Attendance ──────────────────────────────────────────────────────
 
+/** The shared check-in status (one request for all the cards and sheets), asked again when the app comes back on screen */
 function useAttendance() {
-  const [status, setStatus] = useState<AttendanceStatus | null>(null)
-  const [loadedAt, setLoadedAt] = useState(0)
+  const { status, loadedAt } = useAttendanceStatus({ whenShown: true })
   const [now, setNow] = useState(0)
-  const load = useCallback(() => hrApi.status().then((s) => { setStatus(s); setLoadedAt(Date.now()); setNow(Date.now()) }).catch(() => undefined), [])
   useEffect(() => {
-    void load()
     const tick = window.setInterval(() => setNow(Date.now()), 30000)
-    const changed = () => void load()
-    window.addEventListener(PUNCH_EVENT, changed)
-    document.addEventListener('visibilitychange', changed)
-    return () => { window.clearInterval(tick); window.removeEventListener(PUNCH_EVENT, changed); document.removeEventListener('visibilitychange', changed) }
-  }, [load])
-  const seconds = status ? status.seconds + (status.checked_in ? Math.max(0, Math.round((now - loadedAt) / 1000)) : 0) : 0
+    return () => window.clearInterval(tick)
+  }, [])
+  const seconds = status ? status.seconds + (status.checked_in ? Math.max(0, Math.round((Math.max(now, loadedAt) - loadedAt) / 1000)) : 0) : 0
   return { status, seconds }
 }
 

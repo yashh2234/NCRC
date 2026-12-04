@@ -92,6 +92,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return payload as T
 }
 
+export interface BootPart { status: number; body: unknown }
+export interface ApiNotification { id: number; type: string; title: string; message: string | null; data: Record<string, unknown> | null; read: boolean; created_at: string | null; time_ago: string | null; category?: NotifCategory; can_mark?: boolean }
+export interface NotificationFeed { data: ApiNotification[]; count: number }
+
 export const api = {
   forgotPassword(email: string): Promise<{ message: string }> {
     return request('/forgot-password', {
@@ -290,12 +294,22 @@ export const api = {
     return request('/auth/change-password', { method: 'POST', body: JSON.stringify(data) })
   },
 
-  notifications(): Promise<{ data: Array<{ id: number; type: string; title: string; message: string | null; data: Record<string, unknown> | null; read: boolean; created_at: string | null; time_ago: string | null; category?: NotifCategory; can_mark?: boolean }> }> {
+  notifications(): Promise<{ data: ApiNotification[] }> {
     return request('/notifications')
   },
 
   unreadCount(): Promise<{ count: number }> {
     return request('/notifications/unread-count')
+  },
+
+  /** The list and the unread count in one request */
+  notificationFeed(): Promise<NotificationFeed> {
+    return request('/notifications/feed')
+  },
+
+  /** Opening the page: each part as the single request would have answered it (status 403: not for this user) */
+  bootstrap(): Promise<{ parts: Record<'me' | 'summary' | 'roles' | 'users' | 'registrations' | 'billing_due' | 'sessions' | 'notifications' | 'attendance', BootPart> }> {
+    return request('/bootstrap')
   },
 
   markNotificationRead(id: number): Promise<{ message: string }> {
@@ -312,8 +326,8 @@ export const api = {
     return request(`/notifications/${id}/spam`, { method: 'POST', body: JSON.stringify({ spam }) })
   },
 
-  trackPing(usage: { state: 'active' | 'idle'; seconds: number; module: string }): Promise<{ ok: boolean }> {
-    return request('/track/ping', { method: 'POST', body: JSON.stringify(usage) })
+  trackPing(): Promise<{ ok: boolean }> {
+    return request('/track/ping', { method: 'POST' })
   },
 
   trackPage(page: string): Promise<{ ok: boolean }> {

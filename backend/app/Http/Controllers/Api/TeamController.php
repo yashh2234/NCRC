@@ -8,7 +8,6 @@ use App\Models\AttendanceCorrection;
 use App\Models\FailedLogin;
 use App\Models\HrSetting;
 use App\Models\LoginSession;
-use App\Models\UsageDay;
 use App\Models\User;
 use App\Models\UserActivity;
 use App\Services\AttendanceBook;
@@ -77,32 +76,6 @@ class TeamController extends Controller
         ]]);
     }
 
-    /** Time in the software per user, with the modules it was spent in */
-    public function usage(Request $request): JsonResponse
-    {
-        $this->admin($request);
-        [$from, $to] = $this->range($request);
-        $people = $this->book->people();
-        $rows = UsageDay::query()->whereBetween('date', [$from, $to])->get()->groupBy('user_id');
-        $modules = DB::table('usage_modules')->whereBetween('date', [$from, $to])
-            ->selectRaw('user_id, module, sum(active_seconds) as seconds')->groupBy('user_id', 'module')->orderByDesc('seconds')->get()->groupBy('user_id');
-        $attendance = Attendance::query()->whereBetween('date', [$from, $to])->get()->groupBy('user_id');
-
-        return response()->json(['data' => $people->map(function (User $u) use ($rows, $modules, $attendance): array {
-            $days = $rows->get($u->id) ?? collect();
-
-            return [
-                'user_id' => $u->id, 'name' => $u->name,
-                'active' => (int) $days->sum('active_seconds'),
-                'idle' => (int) $days->sum('idle_seconds'),
-                'days' => $days->filter(fn (UsageDay $d) => $d->active_seconds > 0)->count(),
-                'worked' => $this->book->worked($attendance->get($u->id) ?? collect()),
-                'last_active_at' => $days->max('last_active_at')?->toIso8601String(),
-                'modules' => ($modules->get($u->id) ?? collect())->map(fn ($m) => ['module' => $m->module, 'seconds' => (int) $m->seconds])->values(),
-            ];
-        })]);
-    }
-
     /** One user, day by day */
     public function user(Request $request, User $user): JsonResponse
     {
@@ -110,18 +83,12 @@ class TeamController extends Controller
         [$from, $to] = $this->range($request);
         [$start, $end] = WorkCalendar::bounds($from, $to);
         $days = $this->book->days([$user->id], $from, $to)[$user->id];
-        $usage = UsageDay::query()->where('user_id', $user->id)->whereBetween('date', [$from, $to])->get()->keyBy(fn (UsageDay $d) => $d->date->toDateString());
 
         return response()->json(['data' => [
             'user_id' => $user->id,
             'name' => $user->name,
-            'days' => collect($days)->reverse()->map(fn (array $d) => $d + [
-                'first_at' => $usage->get($d['date'])?->first_at?->toIso8601String(),
-                'last_active_at' => $usage->get($d['date'])?->last_active_at?->toIso8601String(),
-            ])->values(),
+            'days' => collect($days)->reverse()->values(),
             'spells' => Attendance::query()->where('user_id', $user->id)->whereBetween('date', [$from, $to])->orderByDesc('check_in_at')->get()->map(fn (Attendance $a) => $this->book->present($a)),
-            'modules' => DB::table('usage_modules')->where('user_id', $user->id)->whereBetween('date', [$from, $to])
-                ->selectRaw('module, sum(active_seconds) as seconds')->groupBy('module')->orderByDesc('seconds')->get()->map(fn ($m) => ['module' => $m->module, 'seconds' => (int) $m->seconds]),
             'actions' => UserActivity::query()->where('user_id', $user->id)->where('action', '!=', 'page_visit')->where('created_at', '>=', $start)->where('created_at', '<', $end)
                 ->orderByDesc('id')->limit(200)->get()->map(fn (UserActivity $a) => ['id' => $a->id, 'action' => $a->action, 'module' => $a->module, 'details' => $a->details, 'created_at' => $a->created_at?->toIso8601String()]),
         ]]);

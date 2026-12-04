@@ -12,15 +12,11 @@ use Illuminate\Support\Facades\DB;
 
 class TrackingController extends Controller
 {
-    /** The browser's clock: how long the user was active or idle since its last ping, and in which module */
+    /** The browser says the user is here: "online" and "last seen" (no time is counted) */
     public function ping(Request $request, UsageClock $clock): JsonResponse
     {
-        $values = $request->validate([
-            'state' => ['nullable', 'in:active,idle'],
-            'seconds' => ['nullable', 'integer', 'between:0,3600'],
-            'module' => ['nullable', 'string', 'max:60', 'regex:/^[\w-]+$/'],
-        ]);
-        $clock->ping($request->user(), $values['state'] ?? 'active', (int) ($values['seconds'] ?? 0), $values['module'] ?? null, $request->user()->currentAccessToken()?->id);
+        // Older pages still send state, seconds and module: they are no longer used
+        $clock->ping($request->user(), $request->user()->currentAccessToken()?->id);
 
         return response()->json(['ok' => true]);
     }

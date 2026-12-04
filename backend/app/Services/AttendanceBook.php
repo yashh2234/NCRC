@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrection;
 use App\Models\Notification;
-use App\Models\UsageDay;
 use App\Models\User;
 use App\Models\WfhRequest;
 use Illuminate\Support\Carbon;
@@ -45,15 +44,15 @@ class AttendanceBook
         });
     }
 
-    /** A check out that was forgotten ends with the last activity of that day. */
+    /** A check out that was forgotten ends at the office closing time of that day (or at the check in, if that was later). */
     public function closeForgotten(?int $userId = null): int
     {
         $open = Attendance::query()->whereNull('check_out_at')->where('date', '<', WorkCalendar::today())
             ->when($userId, fn ($q) => $q->where('user_id', $userId))->get();
+        $officeEnd = $this->calendar->settings()['office_end'] ?? '19:00';
         foreach ($open as $row) {
-            $last = UsageDay::query()->where('user_id', $row->user_id)->where('date', $row->date->toDateString())->value('last_active_at');
-            $last = $last ? Carbon::parse($last) : null;
-            $row->update(['check_out_at' => $last && $last->gt($row->check_in_at) ? $last : $row->check_in_at, 'auto_closed' => true]);
+            $end = Carbon::parse($row->date->toDateString().' '.$officeEnd, WorkCalendar::ZONE);
+            $row->update(['check_out_at' => $end->gt($row->check_in_at) ? $end : $row->check_in_at, 'auto_closed' => true]);
         }
 
         return $open->count();
@@ -89,8 +88,6 @@ class AttendanceBook
 
         $spells = Attendance::query()->whereIn('user_id', $userIds)->whereBetween('date', [$from, $to])->orderBy('check_in_at')->get()
             ->groupBy(fn (Attendance $a) => $a->user_id.'|'.$a->date->toDateString());
-        $usage = UsageDay::query()->whereIn('user_id', $userIds)->whereBetween('date', [$from, $to])->get()
-            ->keyBy(fn (UsageDay $u) => $u->user_id.'|'.$u->date->toDateString());
         $holidays = $this->calendar->holidays($from, $to);
         $picks = $this->calendar->optionalPicks($from, $to);
         $leaves = $this->leaves->approvedByDay($from, $to);
@@ -104,7 +101,6 @@ class AttendanceBook
             $joined = isset($since[$id]) ? Carbon::parse($since[$id])->setTimezone(WorkCalendar::ZONE)->toDateString() : null;
             foreach (WorkCalendar::dates($from, $to) as $date) {
                 $rows = $spells->get("{$id}|{$date}", collect());
-                $used = $usage->get("{$id}|{$date}");
                 $leave = $leaves[$id][$date] ?? null;
                 $closed = $holidays[$date] ?? $picks[$id][$date] ?? null;
                 $off = $closed !== null ? 'holiday' : ($this->calendar->isWeeklyOff($date) ? 'weekly_off' : null);
@@ -130,14 +126,6 @@ class AttendanceBook
                 }
 
                 $worked = $this->worked($rows);
-                // Days kept before the checked-in time was counted: the whole day, capped at the hours
-                $active = $used ? ($used->in_active_seconds ?? min($used->active_seconds, $worked)) : 0;
-                $idle = $used ? ($used->in_idle_seconds ?? min($used->idle_seconds, max(0, $worked - $active))) : 0;
-                if ($home) {
-                    // Not checked in: all the time in the software that day is the work done from home
-                    $active = $used?->active_seconds ?? 0;
-                    $idle = $used?->idle_seconds ?? 0;
-                }
                 $firstIn = $rows->first()?->check_in_at;
                 $late = null;
                 if ($firstIn && $off === null && $officeStart) {
@@ -159,8 +147,6 @@ class AttendanceBook
                     'out_entered' => $rows->contains('out_entered', true),
                     'corrected' => $rows->contains(fn (Attendance $a) => $a->correction_id !== null),
                     'no_location' => $rows->contains(fn (Attendance $a) => $a->in_lat === null && $a->correction_id === null),
-                    'active' => $active,
-                    'idle' => $idle,
                     'wfh' => $home ? ['by' => $home->decider?->name, 'reason' => $home->reason] : null,
                 ];
             }

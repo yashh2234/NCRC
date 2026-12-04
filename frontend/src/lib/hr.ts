@@ -25,8 +25,6 @@ export interface AttendanceDay {
   out_entered?: boolean
   corrected: boolean
   no_location: boolean
-  active: number
-  idle: number
   /** Urgent work from home approved for the day (no check in) */
   wfh?: { by: string | null; reason: string } | null
 }
@@ -174,13 +172,11 @@ export interface HolidayYear {
 
 export interface TeamUserDay { user_id: number; name: string; online: boolean; last_seen: string | null; day: AttendanceDay; spells: Spell[] }
 export interface RegisterUser { user_id: number; name: string; days: AttendanceDay[] }
-export interface UsageUser { user_id: number; name: string; active: number; idle: number; days: number; worked: number; last_active_at: string | null; modules: Array<{ module: string; seconds: number }> }
 export interface UserDetail {
   user_id: number
   name: string
-  days: Array<AttendanceDay & { first_at: string | null; last_active_at: string | null }>
+  days: AttendanceDay[]
   spells: Spell[]
-  modules: Array<{ module: string; seconds: number }>
   actions: Array<{ id: number; action: string; module: string | null; details: string | null; created_at: string | null }>
 }
 export interface LoginRow { id: number; user_id: number; name: string; device: string; ip: string | null; logged_in_at: string | null; last_seen_at: string | null; logged_out_at: string | null; signed_in: boolean; this_one: boolean }
@@ -227,7 +223,6 @@ export const hrApi = {
 
   today: (date: string) => data(request<{ data: { date: string; users: TeamUserDay[]; corrections: number } }>(`/team/today${date ? `?date=${date}` : ''}`)),
   register: (month: string) => data(request<{ data: { from: string; to: string; users: RegisterUser[] } }>(`/team/register?month=${month}`)),
-  usage: (from: string, to: string) => data(request<{ data: UsageUser[] }>(`/team/usage?from=${from}&to=${to}`)),
   work: (from: string, to: string) => data(request<{ data: { columns: string[]; users: Array<{ user_id: number; name: string; attendance: boolean; counts: Record<string, number> }> } }>(`/team/work?from=${from}&to=${to}`)),
   user: (id: number, from: string, to: string) => data(request<{ data: UserDetail }>(`/team/users/${id}?from=${from}&to=${to}`)),
   logins: (from: string, to: string) => data(request<{ data: { sessions: LoginRow[]; failed: FailedLoginRow[] } }>(`/team/logins?from=${from}&to=${to}`)),

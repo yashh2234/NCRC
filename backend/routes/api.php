@@ -86,6 +86,8 @@ Route::get('/public/reports/{token}', [\App\Http\Controllers\Api\PublicReportCon
 // Job role Staff is held to attendance, leave and holidays by LimitAttendanceStaff
 Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::class])->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
+    // Opening the page: me, lists, notifications and attendance in one request
+    Route::get('/bootstrap', \App\Http\Controllers\Api\BootstrapController::class);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
     Route::get('/sessions', [AuthController::class, 'sessions']);
@@ -171,6 +173,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
 
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::get('/notifications/feed', [NotificationController::class, 'feed']);
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
     Route::post('/notifications/{notification}/spam', [NotificationController::class, 'spam']);
@@ -243,7 +246,6 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::prefix('team')->group(function (): void {
         Route::get('today', [TeamController::class, 'today']);
         Route::get('register', [TeamController::class, 'register']);
-        Route::get('usage', [TeamController::class, 'usage']);
         Route::get('work', [TeamController::class, 'work']);
         Route::get('logins', [TeamController::class, 'logins']);
         Route::post('sessions/{session}/sign-out', [TeamController::class, 'signOut']);

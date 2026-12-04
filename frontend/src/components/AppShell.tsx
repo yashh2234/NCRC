@@ -4,7 +4,8 @@ import { Bell, Mail, LogOut, LayoutDashboard, FileText, Check, ChevronDown, Chev
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
-import { useUsageClock } from '../lib/useTracking'
+import { usePresence } from '../lib/useTracking'
+import { loadNotificationFeed } from '../lib/notificationFeed'
 import { PunchButton } from './PunchButton'
 import { InstallButton } from './InstallButton'
 import type { ModuleKey } from '../lib/types'
@@ -79,7 +80,7 @@ const STANDALONE_TITLES: Record<string, string> = {
 export function AppShell({ groups, showInquiries, showProposals, showTenders, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
   const { user, logout, error } = useAuth()
   const staff = isStaffUser(user)
-  useUsageClock(activeModule)
+  usePresence()
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unread, setUnread] = useState(0)
   const [showNotifs, setShowNotifs] = useState(false)
@@ -148,11 +149,12 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
     })
   }
 
-  const loadNotifs = useCallback(async () => {
+  /** `fresh` after marking something: do not reuse a request that was already on its way */
+  const loadNotifs = useCallback(async (fresh = false) => {
     try {
-      const [nData, uData] = await Promise.all([api.notifications(), api.unreadCount()])
-      setNotifications(nData.data)
-      setUnread(uData.count)
+      const feed = await loadNotificationFeed(fresh)
+      setNotifications(feed.data)
+      setUnread(feed.count)
     } catch { }
   }, [])
 
@@ -180,7 +182,7 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
     try {
       const res = await mailApi.unread(fresh)
       setMailUnread((previous) => {
-        if (res.unread !== null && previous !== null && res.unread > previous) void loadNotifs()
+        if (res.unread !== null && previous !== null && res.unread > previous) void loadNotifs(true)
         return res.unread
       })
     } catch { /* keep the last count */ }
@@ -232,7 +234,7 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
     const open = (href: string) => {
       const link = readDeepLink(href)
       if (!link.notificationId && !link.type) return
-      if (link.notificationId) void api.markNotificationRead(link.notificationId).then(loadNotifs).catch(() => undefined)
+      if (link.notificationId) void api.markNotificationRead(link.notificationId).then(() => loadNotifs(true)).catch(() => undefined)
       const target = link.tab ?? (link.type ? moduleForNotification(link.type, Boolean(user?.is_admin)) : null)
       if (target) navigate(target as ModuleKey)
       clearDeepLink()
@@ -246,27 +248,27 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
     try {
       const res = await api.markNotificationSpam(n.id, spam)
       showSaved(res.message)
-      await loadNotifs()
+      await loadNotifs(true)
     } catch (e) { window.alert(e instanceof Error ? e.message : 'Could not change it') }
   }
 
   const handleMarkRead = async (id: number) => {
     try {
       await api.markNotificationRead(id)
-      await loadNotifs()
+      await loadNotifs(true)
     } catch { }
   }
 
   /** Opening Mail is seeing the new mail: its notifications no longer count */
   const openMail = () => {
     onOpenMail?.()
-    api.markAllNotificationsRead('new_mail').then(loadNotifs).catch(() => undefined)
+    api.markAllNotificationsRead('new_mail').then(() => loadNotifs(true)).catch(() => undefined)
   }
 
   const handleMarkAllRead = async () => {
     try {
       await api.markAllNotificationsRead(undefined, notifTab === 'all' ? undefined : notifTab)
-      await loadNotifs()
+      await loadNotifs(true)
     } catch { }
   }
 

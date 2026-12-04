@@ -3,6 +3,10 @@ import type { ReactNode } from 'react'
 import type { LoginSession, User } from './types'
 import { api, getToken, setToken } from './api'
 import { forgetPushDevice } from './pwa'
+import { primeNotificationFeed } from './notificationFeed'
+import { primeAttendanceStatus } from './attendanceStatus'
+import type { AttendanceStatus } from './hr'
+import type { NotificationFeed } from './api'
 import type { BillingItem, DashboardResponse, Registration, RoleSummary, UserRecord } from './types'
 
 interface AuthState {
@@ -47,7 +51,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     setStatus('Syncing')
     try {
-      const results = await Promise.allSettled([
+      // One request for all of it (each request takes a process on the server, which allows 25 at once).
+      // Should it fail (not signed in, or an older server), the parts are asked one by one as before.
+      const boot = await api.bootstrap().catch((e: Error) => e)
+      if (boot instanceof Error && !getToken()) {
+        setTokenState(null)
+        setUser(null)
+        setLoading(false)
+        return
+      }
+      const oneByOne = () => Promise.allSettled([
         api.me(),
         api.dashboardSummary(),
         api.roles(),
@@ -56,6 +69,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         api.billingDue(),
         api.sessions(),
       ])
+      const results = boot instanceof Error ? await oneByOne() : (['me', 'summary', 'roles', 'users', 'registrations', 'billing_due', 'sessions'] as const).map((name) => {
+        const part = boot.parts[name]
+        return part && part.status >= 200 && part.status < 300
+          ? { status: 'fulfilled' as const, value: part.body }
+          : { status: 'rejected' as const, reason: (part?.body as { message?: string } | null)?.message ?? `Request failed (${part?.status})` }
+      }) as unknown as Awaited<ReturnType<typeof oneByOne>>
+      if (!(boot instanceof Error)) {
+        if (boot.parts.notifications?.status === 200) primeNotificationFeed(boot.parts.notifications.body as NotificationFeed)
+        if (boot.parts.attendance?.status === 200) primeAttendanceStatus((boot.parts.attendance.body as { data?: AttendanceStatus } | null)?.data)
+      }
 
       const [meRes, summaryRes, roleRes, userRes, registrationRes, billingRes, sessionRes] = results
 

@@ -32,7 +32,7 @@ import { HolidaysPage } from './pages/HolidaysPage'
 import { TeamPage } from './pages/TeamPage'
 import { SalaryPage } from './pages/SalaryPage'
 import { AttendanceEditPage } from './pages/AttendanceEditPage'
-import { useUsageClock } from './lib/useTracking'
+import { usePresence } from './lib/useTracking'
 import { AdministrationPage } from './pages/AdministrationPage'
 import { AppShell } from './components/AppShell'
 import { TenderAnalysesDock, TenderAnalysesProvider } from './components/TenderAnalyses'
@@ -319,7 +319,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
 /** Mail in its own browser tab (#mail) */
 function MailTab() {
   const { user } = useAuth()
-  useUsageClock('mail')
+  usePresence()
   useEffect(() => { document.title = 'Mail · Namotech Software' }, [])
   if (!user) return <LoadingScreen />
   if (!canUserAccess(user, 'mail')) return <div className="loading-screen"><p>You do not have access to Mail.</p></div>

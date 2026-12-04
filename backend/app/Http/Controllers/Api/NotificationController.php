@@ -39,6 +39,15 @@ class NotificationController extends Controller
         ]);
     }
 
+    /** The bell in one request: the list and the unread count (the page used to ask twice every minute) */
+    public function feed(Request $request): JsonResponse
+    {
+        $list = $this->index($request)->getData(true);
+        $list['count'] = $this->unreadCount($request)->getData(true)['count'];
+
+        return response()->json($list);
+    }
+
     /** Unread, without spam (it does not ring the bell) */
     public function unreadCount(Request $request): JsonResponse
     {

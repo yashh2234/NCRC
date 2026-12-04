@@ -33,7 +33,7 @@ export function MyAttendancePage() {
   const today = todayIso()
   const shown = days.filter((d) => d.date <= today || d.leave || d.off === 'holiday').reverse()
   const count = (...statuses: AttendanceDay['status'][]) => days.filter((d) => d.date <= today && statuses.includes(d.status)).length
-  const sum = (key: 'seconds' | 'active' | 'idle') => days.reduce((total, d) => total + d[key], 0)
+  const sum = (key: 'seconds') => days.reduce((total, d) => total + d[key], 0)
   const leaveDays = days.filter((d) => d.date <= today).reduce((t, d) => t + (d.status === 'leave' ? 1 : d.leave?.half && !d.leave.counts_present ? 0.5 : 0), 0)
 
   return (
@@ -49,7 +49,6 @@ export function MyAttendancePage() {
         <div className="hr-tile"><span>Days on leave</span><strong>{leaveDays}</strong></div>
         <div className="hr-tile"><span>Absent</span><strong>{count('absent')}</strong></div>
         <div className="hr-tile"><span>Hours (check in to out)</span><strong>{duration(sum('seconds'))}</strong></div>
-        <div className="hr-tile"><span>Active in software</span><strong>{duration(sum('active'))}</strong><small>Idle {duration(sum('idle'))}</small></div>
       </div>
 
       {corrections.length ? (
@@ -71,10 +70,10 @@ export function MyAttendancePage() {
       <section className="surface">
         <div className="surface-heading"><div><p className="section-label">Attendance</p><h2>Day by day</h2></div></div>
         <div className="hr-scroll">
-          <table className="data-table" style={{ minWidth: 820 }}>
-            <thead><tr><th>Date</th><th>Status</th><th>Check in / out</th><th>Hours</th><th>Active</th><th>Idle</th><th /></tr></thead>
+          <table className="data-table" style={{ minWidth: 640 }}>
+            <thead><tr><th>Date</th><th>Status</th><th>Check in / out</th><th>Hours</th><th /></tr></thead>
             <tbody>
-              {shown.length === 0 ? <tr><td colSpan={7} className="empty-state">Nothing recorded in this month.</td></tr> : shown.map((d) => {
+              {shown.length === 0 ? <tr><td colSpan={5} className="empty-state">Nothing recorded in this month.</td></tr> : shown.map((d) => {
                 const s = DAY_STATUS[d.status]
                 const waiting = corrections.some((c) => c.date === d.date && c.status === 'pending')
                 return (
@@ -86,8 +85,6 @@ export function MyAttendancePage() {
                     </td>
                     <td>{spells.filter((x) => x.date === d.date).map((x, i) => <SpellLine key={x.id} spell={x} late={i === 0 ? d.late : null} />)}</td>
                     <td style={{ fontWeight: 700 }}>{d.seconds ? duration(d.seconds) : '-'}</td>
-                    <td>{d.active ? duration(d.active) : '-'}</td>
-                    <td>{d.idle ? duration(d.idle) : '-'}</td>
                     <td>{d.date <= today && !waiting ? <button type="button" className="icon-button" title="Ask for a correction" onClick={() => setCorrecting(d)}><Pencil size={15} /></button> : null}</td>
                   </tr>
                 )

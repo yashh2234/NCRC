@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Download, House, LogOut, MapPin, Printer, X } from 'lucide-react'
+import { Check, Download, House, MapPin, Printer, X } from 'lucide-react'
 import { DateInput } from '../components/DateInput'
 import { Pill, Place, RequestPill, SpellLine } from '../components/HrBits'
 import { Modal } from '../components/Modal'
 import { useTracking } from '../lib/useTracking'
 import { useAuth } from '../lib/auth'
 import {
-  DAY_STATUS, addDays, clock, dayCode, dmy, downloadCsv, duration, hrApi, locate, moduleName, monthName, stamp, thisMonth, todayIso, weekday,
-  type AttendanceDay, type Correction, type FailedLoginRow, type HrSettings, type LoginRow, type RegisterUser, type TeamUserDay, type UsageUser, type UserDetail, type WfhRequest,
+  DAY_STATUS, addDays, clock, dayCode, dmy, downloadCsv, duration, hrApi, locate, monthName, stamp, thisMonth, todayIso, weekday,
+  type AttendanceDay, type Correction, type HrSettings, type RegisterUser, type TeamUserDay, type UserDetail, type WfhRequest,
 } from '../lib/hr'
 import { showSaved } from '../lib/toast'
 import { TimeWheel } from '../components/TimeWheel'
 
-const TABS = [['today', 'Today'], ['register', 'Monthly register'], ['usage', 'Time in software'], ['work', 'Work done'], ['logins', 'Logins'], ['corrections', 'Corrections'], ['settings', 'Settings']] as const
+const TABS = [['today', 'Today'], ['register', 'Monthly register'], ['work', 'Work done'], ['corrections', 'Corrections'], ['settings', 'Settings']] as const
 type Tab = (typeof TABS)[number][0]
 
 interface Range { from: string; to: string }
 const hours = (seconds: number) => Math.round((seconds / 3600) * 100) / 100
 
-/** Attendance and software use of all users (full admins). */
+/** Attendance of all users (full admins). */
 export function TeamPage() {
   useTracking('team')
   const { user } = useAuth()
@@ -36,9 +36,7 @@ export function TeamPage() {
       </div>
       {tab === 'today' ? <Today onUser={setUserId} onWaiting={setWaiting} watcher={watcher} /> : null}
       {tab === 'register' ? <Register onUser={setUserId} /> : null}
-      {tab === 'usage' ? <Usage onUser={setUserId} /> : null}
       {tab === 'work' ? <Work onUser={setUserId} /> : null}
-      {tab === 'logins' ? <Logins /> : null}
       {tab === 'corrections' ? <Corrections onWaiting={setWaiting} /> : null}
       {tab === 'settings' ? <Settings /> : null}
       {userId !== null ? <UserModal id={userId} onClose={() => setUserId(null)} /> : null}
@@ -110,10 +108,10 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
       </div>
       <section className="surface">
         <div className="hr-scroll">
-          <table className="data-table hr-today" style={{ minWidth: 1080 }}>
+          <table className="data-table hr-today" style={{ minWidth: 960 }}>
             {/* Fixed shares, so the check in column does not take the spare width and the times never wrap */}
-            <colgroup><col style={{ width: '13%' }} /><col style={{ width: '9%' }} /><col style={{ width: '14%' }} /><col style={{ width: '11%' }} /><col style={{ width: '18%' }} /><col style={{ width: '8%' }} /><col style={{ width: '8%' }} /><col style={{ width: '7%' }} /><col style={{ width: '12%' }} /></colgroup>
-            <thead><tr><th>Name</th><th>Status</th><th className="hr-c">Check in</th><th className="hr-c">Check out</th><th>Location</th><th>Hours</th><th>Active</th><th>Idle</th><th>Last seen</th></tr></thead>
+            <colgroup><col style={{ width: '16%' }} /><col style={{ width: '14%' }} /><col style={{ width: '14%' }} /><col style={{ width: '14%' }} /><col style={{ width: '18%' }} /><col style={{ width: '10%' }} /><col style={{ width: '14%' }} /></colgroup>
+            <thead><tr><th>Name</th><th>Status</th><th className="hr-c">Check in</th><th className="hr-c">Check out</th><th className="hr-c">Location</th><th>Hours</th><th>Last seen</th></tr></thead>
             <tbody>
               {users.map((u) => {
                 const s = DAY_STATUS[u.day.status]
@@ -134,14 +132,12 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
                         {x.auto_closed ? <Pill color="#b45309" background="#fef3c7">no check out</Pill> : x.out_entered ? <Pill color="#1d4ed8" background="#dbeafe">entered later</Pill> : null}
                       </div>
                     )) : <span className="hr-muted">-</span>}</td>
-                    <td>{u.spells.length ? u.spells.map((x) => (
+                    <td className="hr-c">{u.spells.length ? u.spells.map((x) => (
                       <div key={x.id} className="hr-cell-line hr-cell-line--place">
                         {x.corrected ? <span className="hr-muted">-</span> : <Place place={x.check_out_at && x.out && !x.auto_closed && !x.out_entered ? x.out : x.in} />}
                       </div>
                     )) : <span className="hr-muted">-</span>}</td>
                     <td style={{ fontWeight: 700 }}>{u.day.seconds ? duration(u.day.seconds) : '-'}</td>
-                    <td>{u.day.active ? duration(u.day.active) : '-'}</td>
-                    <td>{u.day.idle ? duration(u.day.idle) : '-'}</td>
                     <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{stamp(u.last_seen)}</td>
                   </tr>
                 )
@@ -211,7 +207,6 @@ function totals(u: RegisterUser) {
     leave: past.reduce((t, d) => t + (d.status === 'leave' ? 1 : half(d) ? 0.5 : 0), 0),
     absent: past.filter((d) => d.status === 'absent').length,
     seconds: u.days.reduce((t, d) => t + d.seconds, 0),
-    active: u.days.reduce((t, d) => t + d.active, 0),
   }
 }
 
@@ -228,7 +223,7 @@ function Register({ onUser }: { onUser: (id: number) => void }) {
     downloadCsv(`Attendance ${monthName(month)}`, [
       ['Date', 'Day', ...users.flatMap((u) => [u.name, `${u.name} hours`])],
       ...days.map((d, i) => [dmy(d.date), weekday(d.date), ...users.flatMap((u) => [dayCode(u.days[i]), u.days[i].seconds ? hours(u.days[i].seconds) : ''])]),
-      total('Present', (t) => t.present), total('Leave', (t) => t.leave), total('Absent', (t) => t.absent), total('Hours', (t) => hours(t.seconds)), total('Active hours', (t) => hours(t.active)),
+      total('Present', (t) => t.present), total('Leave', (t) => t.leave), total('Absent', (t) => t.absent), total('Hours', (t) => hours(t.seconds)),
     ])
   }
 
@@ -275,55 +270,12 @@ function Register({ onUser }: { onUser: (id: number) => void }) {
             ))}
           </tbody>
           <tfoot>
-            {([['Present', (t) => t.present], ['Leave', (t) => t.leave], ['Absent', (t) => t.absent], ['Hours', (t) => duration(t.seconds)], ['Active in software', (t) => duration(t.active)]] as Array<[string, (t: ReturnType<typeof totals>) => React.ReactNode]>).map(([label, value]) => (
+            {([['Present', (t) => t.present], ['Leave', (t) => t.leave], ['Absent', (t) => t.absent], ['Hours', (t) => duration(t.seconds)]] as Array<[string, (t: ReturnType<typeof totals>) => React.ReactNode]>).map(([label, value]) => (
               <tr key={label}><td className="date" colSpan={2}>{label}</td>{users.map((u) => <td key={u.user_id}>{value(totals(u))}</td>)}</tr>
             ))}
           </tfoot>
         </table>
-        <p className="hr-muted" style={{ marginTop: 10 }}>P present · A absent · H holiday · WO weekly off · ½ half day leave · OD on duty · P/H, P/WO worked on a holiday or weekly off · * no check out, ended with the last activity · dot: attendance not kept yet. Beside it: hours.</p>
-      </div>
-    </section>
-  )
-}
-
-// ─── Time in software ────────────────────────────────────────────────────
-
-function Usage({ onUser }: { onUser: (id: number) => void }) {
-  const [range, setRange] = useState<Range>(() => ({ from: todayIso(), to: todayIso() }))
-  const [users, setUsers] = useState<UsageUser[]>([])
-  const [error, setError] = useState('')
-  useEffect(() => { hrApi.usage(range.from, range.to).then((d) => { setUsers([...d].sort((a, b) => b.active - a.active)); setError('') }).catch((e: Error) => setError(e.message)) }, [range])
-  const most = Math.max(1, ...users.map((u) => u.active + u.idle))
-
-  const excel = () => downloadCsv(`Time in software ${dmy(range.from)} to ${dmy(range.to)}`, [
-    ['Name', 'Days used', 'Active hours', 'Idle hours', 'Total hours', 'Attendance hours', 'Last active', 'Modules'],
-    ...users.map((u) => [u.name, u.days, hours(u.active), hours(u.idle), hours(u.active + u.idle), hours(u.worked), stamp(u.last_active_at), u.modules.map((m) => `${moduleName(m.module)} ${duration(m.seconds)}`).join(', ')]),
-  ])
-
-  return (
-    <section className="surface">
-      <RangeBar range={range} onChange={setRange}><button type="button" className="btn btn-outline" onClick={excel}><Download size={15} /> Excel</button></RangeBar>
-      <p className="hr-muted" style={{ margin: '0 0 12px' }}>Active: mouse, keyboard or touch within the last 10 minutes. Idle: software open without them, counted up to an hour.</p>
-      {error ? <p className="hr-error">{error}</p> : null}
-      <div className="hr-scroll">
-        <table className="data-table" style={{ minWidth: 980 }}>
-          <thead><tr><th>Name</th><th>Days used</th><th>Active</th><th>Idle</th><th>Total</th><th /><th>Attendance hours</th><th>Where the time went</th><th>Last active</th></tr></thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.user_id}>
-                <td><NameButton id={u.user_id} name={u.name} onUser={onUser} /></td>
-                <td>{u.days}</td>
-                <td style={{ fontWeight: 700, color: '#15803d' }}>{duration(u.active)}</td>
-                <td>{duration(u.idle)}</td>
-                <td>{duration(u.active + u.idle)}</td>
-                <td><div className="hr-meter" title={`Active ${duration(u.active)}, idle ${duration(u.idle)}`}><i style={{ width: `${(u.active / most) * 100}%` }} /><i style={{ width: `${(u.idle / most) * 100}%` }} /></div></td>
-                <td>{duration(u.worked)}</td>
-                <td style={{ fontSize: '0.8rem', maxWidth: 260 }}>{u.modules.slice(0, 4).map((m) => `${moduleName(m.module)} ${duration(m.seconds)}`).join(' · ') || '-'}</td>
-                <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{stamp(u.last_active_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <p className="hr-muted" style={{ marginTop: 10 }}>P present · A absent · H holiday · WO weekly off · ½ half day leave · OD on duty · P/H, P/WO worked on a holiday or weekly off · * no check out, ended at the office closing time · dot: attendance not kept yet. Beside it: hours.</p>
       </div>
     </section>
   )
@@ -356,64 +308,6 @@ function Work({ onUser }: { onUser: (id: number) => void }) {
         </table>
       </div>
     </section>
-  )
-}
-
-// ─── Logins ──────────────────────────────────────────────────────────────
-
-function Logins() {
-  const [range, setRange] = useState<Range>(() => ({ from: todayIso(), to: todayIso() }))
-  const [sessions, setSessions] = useState<LoginRow[]>([])
-  const [failed, setFailed] = useState<FailedLoginRow[]>([])
-  const [error, setError] = useState('')
-  const load = useCallback(() => hrApi.logins(range.from, range.to).then((d) => { setSessions(d.sessions); setFailed(d.failed); setError('') }).catch((e: Error) => setError(e.message)), [range])
-  useEffect(() => { void load() }, [load])
-
-  const act = async (text: string, action: () => Promise<unknown>) => {
-    if (!window.confirm(text)) return
-    try { await action() } catch (e) { window.alert((e as Error).message) }
-    await load()
-  }
-
-  return (
-    <>
-      <RangeBar range={range} onChange={setRange} />
-      {error ? <p className="hr-error">{error}</p> : null}
-      <section className="surface" style={{ marginBottom: 16 }}>
-        <div className="surface-heading"><div><p className="section-label">Security</p><h2>Logins ({sessions.length})</h2></div></div>
-        <div className="hr-scroll">
-          <table className="data-table" style={{ minWidth: 900 }}>
-            <thead><tr><th>Name</th><th>Device</th><th>IP</th><th>Logged in</th><th>Last seen</th><th>Logged out</th><th /></tr></thead>
-            <tbody>
-              {sessions.length === 0 ? <tr><td colSpan={7} className="empty-state">No logins in these days.</td></tr> : sessions.map((s) => (
-                <tr key={s.id}>
-                  <td><strong>{s.name}</strong></td><td>{s.device}</td><td>{s.ip ?? '-'}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{stamp(s.logged_in_at)}</td><td style={{ whiteSpace: 'nowrap' }}>{stamp(s.last_seen_at)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{s.signed_in ? <Pill color="#15803d" background="#dcfce7">Signed in</Pill> : stamp(s.logged_out_at)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{s.this_one ? <span className="hr-muted">This is you</span> : s.signed_in ? <>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => void act(`Sign ${s.name} out on ${s.device}? Unsaved work there is lost.`, () => hrApi.signOutSession(s.id))}><LogOut size={14} /> Sign out</button>{' '}
-                    <button type="button" className="ghost-button" onClick={() => void act(`Sign ${s.name} out everywhere? Unsaved work is lost.`, () => hrApi.signOutUser(s.user_id))}>Everywhere</button>
-                  </> : null}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <section className="surface">
-        <div className="surface-heading"><div><p className="section-label">Security</p><h2>Wrong passwords ({failed.length})</h2></div></div>
-        <div className="hr-scroll">
-          <table className="data-table" style={{ minWidth: 700 }}>
-            <thead><tr><th>Time</th><th>Email typed</th><th>User</th><th>Device</th><th>IP</th></tr></thead>
-            <tbody>
-              {failed.length === 0 ? <tr><td colSpan={5} className="empty-state">None in these days.</td></tr> : failed.map((f) => (
-                <tr key={f.id}><td style={{ whiteSpace: 'nowrap' }}>{stamp(f.created_at)}</td><td>{f.email}</td><td>{f.name ?? <span className="hr-muted">No such user</span>}</td><td>{f.device}</td><td>{f.ip ?? '-'}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </>
   )
 }
 
@@ -536,21 +430,18 @@ function UserModal({ id, onClose }: { id: number; onClose: () => void }) {
   const [data, setData] = useState<UserDetail | null>(null)
   const [error, setError] = useState('')
   useEffect(() => { hrApi.user(id, range.from, range.to).then((d) => { setData(d); setError('') }).catch((e: Error) => setError(e.message)) }, [id, range])
-  const sum = (key: 'seconds' | 'active' | 'idle') => data?.days.reduce((t, d) => t + d[key], 0) ?? 0
-  const most = Math.max(1, data?.modules[0]?.seconds ?? 0)
+  const sum = (key: 'seconds') => data?.days.reduce((t, d) => t + d[key], 0) ?? 0
 
   return (
-    <Modal title={data?.name ?? 'User'} subtitle="Attendance and software use" size="xl" onClose={onClose}>
+    <Modal title={data?.name ?? 'User'} subtitle="Attendance" size="xl" onClose={onClose}>
       <RangeBar range={range} onChange={setRange} />
       {error ? <p className="hr-error">{error}</p> : null}
       <div className="hr-tiles">
         <div className="hr-tile"><span>Attendance hours</span><strong>{duration(sum('seconds'))}</strong></div>
-        <div className="hr-tile"><span>Active in software</span><strong>{duration(sum('active'))}</strong></div>
-        <div className="hr-tile"><span>Idle</span><strong>{duration(sum('idle'))}</strong></div>
       </div>
       <div className="hr-scroll">
         <table className="data-table" style={{ minWidth: 900 }}>
-          <thead><tr><th>Date</th><th>Status</th><th>Check in / out and place</th><th>Hours</th><th>Active</th><th>Idle</th><th>In software</th></tr></thead>
+          <thead><tr><th>Date</th><th>Status</th><th>Check in / out and place</th><th>Hours</th></tr></thead>
           <tbody>
             {data?.days.filter((d) => d.status !== 'future').map((d) => {
               const s = DAY_STATUS[d.status]
@@ -560,20 +451,13 @@ function UserModal({ id, onClose }: { id: number; onClose: () => void }) {
                   <td><Pill color={s.color} background={s.background}>{s.label}</Pill>{d.leave || d.off_name ? <span className="hr-muted" style={{ display: 'block' }}>{d.leave?.name ?? d.off_name}</span> : null}</td>
                   <td>{data.spells.filter((x) => x.date === d.date).map((x, i) => <SpellLine key={x.id} spell={x} late={i === 0 ? d.late : null} />)}</td>
                   <td style={{ fontWeight: 700 }}>{d.seconds ? duration(d.seconds) : '-'}</td>
-                  <td>{d.active ? duration(d.active) : '-'}</td>
-                  <td>{d.idle ? duration(d.idle) : '-'}</td>
-                  <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{d.first_at ? `${clock(d.first_at)} – ${clock(d.last_active_at)}` : '-'}</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-      <div className="hr-split" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', marginTop: 18 }}>
-        <div>
-          <h3>Time per module</h3>
-          {data?.modules.length ? <ul className="hr-list">{data.modules.map((m) => <li key={m.module}><span style={{ minWidth: 150 }}>{moduleName(m.module)}</span><div className="hr-meter"><i style={{ width: `${(m.seconds / most) * 100}%` }} /></div><strong>{duration(m.seconds)}</strong></li>)}</ul> : <p className="hr-muted">Nothing in these days.</p>}
-        </div>
+      <div style={{ marginTop: 18 }}>
         <div>
           <h3>Actions</h3>
           {data?.actions.length ? <ul className="hr-list" style={{ maxHeight: 320, overflowY: 'auto' }}>{data.actions.map((a) => <li key={a.id}><span style={{ minWidth: 150 }}>{stamp(a.created_at)}</span><span>{a.action.replace(/_/g, ' ')}{a.details ? <span className="hr-muted"> · {a.details}</span> : null}</span></li>)}</ul> : <p className="hr-muted">Nothing in these days.</p>}

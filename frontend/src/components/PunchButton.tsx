@@ -5,31 +5,25 @@ import { Req } from './ui'
 import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
 import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from './WfhBits'
 import { TimeWheel } from './TimeWheel'
+import { PUNCH_EVENT, useAttendanceStatus } from '../lib/attendanceStatus'
 
 /** Other parts of the page (My Attendance) reload when this is fired */
-export const PUNCH_EVENT = 'attendance-changed'
+export { PUNCH_EVENT }
 
 /** Check In / Check Out in the top bar. */
 export function PunchButton() {
-  const [status, setStatus] = useState<AttendanceStatus | null>(null)
-  const [loadedAt, setLoadedAt] = useState(0)
+  // Shared with the rest of the page; asked again every 5 minutes on screen (checked in on another computer, a new day)
+  const { status, loadedAt } = useAttendanceStatus({ pollMs: 5 * 60000 })
   const [now, setNow] = useState(0)
   const [open, setOpen] = useState(false)
 
-  const load = useCallback(() => hrApi.status().then((s) => { setStatus(s); setLoadedAt(Date.now()); setNow(Date.now()) }).catch(() => undefined), [])
-
   useEffect(() => {
-    void load()
     const tick = window.setInterval(() => setNow(Date.now()), 30000)
-    // Checked in on another computer, or a new day
-    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, 5 * 60000)
-    const changed = () => void load()
-    window.addEventListener(PUNCH_EVENT, changed)
-    return () => { window.clearInterval(tick); window.clearInterval(poll); window.removeEventListener(PUNCH_EVENT, changed) }
-  }, [load])
+    return () => window.clearInterval(tick)
+  }, [])
 
   if (!status?.kept) return null
-  const seconds = status.seconds + (status.checked_in ? Math.max(0, Math.round((now - loadedAt) / 1000)) : 0)
+  const seconds = status.seconds + (status.checked_in ? Math.max(0, Math.round((Math.max(now, loadedAt) - loadedAt) / 1000)) : 0)
   // First open on a working day: check in before anything else
   const must = Boolean(status.must_check_in && !status.checked_in)
 

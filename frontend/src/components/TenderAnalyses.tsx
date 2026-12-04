@@ -15,8 +15,6 @@ export function TenderAnalysesProvider({ enabled, onOpen, children }: { enabled:
   const [uploads, setUploads] = useState<TenderUpload[]>([])
   const [openId, setOpenId] = useState<number | null>(null)
   const nextKey = useRef(1)
-  /** Asked to run from here and not answered yet */
-  const asked = useRef(new Set<number>())
 
   const refresh = useCallback(async () => {
     if (!enabled) return
@@ -25,16 +23,6 @@ export function TenderAnalysesProvider({ enabled, onOpen, children }: { enabled:
 
   useEffect(() => { void refresh() }, [refresh])
 
-  const run = useCallback((id: number) => {
-    if (asked.current.has(id)) return
-    asked.current.add(id)
-    // The answer comes when the PDF is read, or never when the line breaks; the list tells what really happened
-    tenderAnalysesApi.run(id).catch(() => undefined).finally(() => {
-      asked.current.delete(id)
-      void refresh()
-    })
-  }, [refresh])
-
   const working = analyses.some((a) => a.status === 'running' || (a.status === 'queued' && a.due))
   const waiting = analyses.some((a) => a.status === 'queued')
   useEffect(() => {
@@ -42,10 +30,6 @@ export function TenderAnalysesProvider({ enabled, onOpen, children }: { enabled:
     const timer = window.setInterval(() => void refresh(), working ? POLL_MS : SLOW_POLL_MS)
     return () => window.clearInterval(timer)
   }, [working, waiting, refresh])
-
-  useEffect(() => {
-    analyses.filter((a) => a.status === 'queued' && a.due).forEach((a) => run(a.id))
-  }, [analyses, run])
 
   const upload = useCallback(async (item: TenderUpload) => {
     const patch = (changes: Partial<TenderUpload>) => setUploads((list) => list.map((u) => (u.key === item.key ? { ...u, ...changes } : u)))

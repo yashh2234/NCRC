@@ -22,7 +22,10 @@ class TenderAnalysisController extends Controller
         return response()->json(['data' => $rows->map(fn (TenderAnalysis $row) => $row->toApi())]);
     }
 
-    /** Takes the PDF; run() then reads it. With a tender the result becomes its summary, without one a new tender. */
+    /**
+     * Takes the PDF; the scheduler (tender:analyse, every minute) then reads it, one PDF at a time, so a long
+     * reading never holds a web process. With a tender the result becomes its summary, without one a new tender.
+     */
     public function store(Request $request): JsonResponse
     {
         $request->validate([
@@ -52,28 +55,30 @@ class TenderAnalysisController extends Controller
             $row->delete();
             throw $e;
         }
+        $this->startLocally($row);
 
         return response()->json(['data' => $row->refresh()->toApi()], 201);
     }
 
-    /** Reads it within this request; the browser does not have to wait for the answer. */
-    public function run(Request $request, TenderAnalysis $analysis, TenderAnalysisRunner $runner): JsonResponse
+    /**
+     * Pages opened before the scheduler took over still call this. It no longer reads the PDF here (that held a
+     * web process for many minutes); the scheduler does.
+     */
+    public function run(Request $request, TenderAnalysis $analysis): JsonResponse
     {
         $this->own($request, $analysis);
 
-        // The local development server handles one request at a time and would be stuck until it is read
-        if (PHP_SAPI === 'cli-server') {
-            $command = escapeshellarg(PHP_BINARY).' '.escapeshellarg(base_path('artisan')).' tender:analyse '.(int) $analysis->id;
-            pclose(popen(PHP_OS_FAMILY === 'Windows' ? "start \"\" /B {$command} > NUL 2>&1" : "{$command} > /dev/null 2>&1 &", 'r'));
+        return response()->json(['data' => $analysis->toApi()]);
+    }
 
-            return response()->json(['data' => $analysis->toApi()]);
+    /** The local development server has no scheduler running: read it in a separate process at once. */
+    private function startLocally(TenderAnalysis $analysis): void
+    {
+        if (PHP_SAPI !== 'cli-server') {
+            return;
         }
-
-        ini_set('memory_limit', '512M');
-        @set_time_limit(900);
-        ignore_user_abort(true);
-
-        return response()->json(['data' => $runner->run($analysis)->toApi()]);
+        $command = escapeshellarg(PHP_BINARY).' '.escapeshellarg(base_path('artisan')).' tender:analyse '.(int) $analysis->id;
+        pclose(popen(PHP_OS_FAMILY === 'Windows' ? "start \"\" /B {$command} > NUL 2>&1" : "{$command} > /dev/null 2>&1 &", 'r'));
     }
 
     public function show(Request $request, TenderAnalysis $analysis): JsonResponse
@@ -88,6 +93,7 @@ class TenderAnalysisController extends Controller
         $this->own($request, $analysis);
         abort_unless($analysis->status === 'failed' && is_file($analysis->path()), 422, 'This PDF cannot be tried again. Please upload it again.');
         $analysis->update(['status' => 'queued', 'attempts' => 0, 'error' => null, 'next_try_at' => null, 'finished_at' => null, 'closed_at' => null]);
+        $this->startLocally($analysis);
 
         return response()->json(['data' => $analysis->toApi()]);
     }

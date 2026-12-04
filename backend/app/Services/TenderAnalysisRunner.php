@@ -83,9 +83,9 @@ class TenderAnalysisRunner
             ->each(fn (TenderAnalysis $row) => $this->failed($row, $row->attempts, 'Reading the PDF was interrupted.', true));
 
         $done = 0;
+        // Every PDF is read here (the browser no longer starts it), so a new one is taken at once
         $waiting = TenderAnalysis::query()->where('status', 'queued')->whereNull('closed_at')
-            ->where(fn ($q) => $q->where('next_try_at', '<=', now())
-                ->orWhere(fn ($q) => $q->whereNull('next_try_at')->where('updated_at', '<', now()->subSeconds(45))))
+            ->where(fn ($q) => $q->whereNull('next_try_at')->orWhere('next_try_at', '<=', now()))
             ->orderBy('id')->limit(3)->get();
         foreach ($waiting as $row) {
             $done += $this->run($row)->status === 'done' ? 1 : 0;
