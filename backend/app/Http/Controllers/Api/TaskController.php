@@ -215,6 +215,7 @@ class TaskController extends Controller
             'created_by_name' => $t->creator?->name,
             'assigned_to' => $t->assigned_to,
             'assigned_to_name' => $t->assignee?->name,
+            'repeat_id' => $t->repeat_id,
             'files_count' => (int) ($t->files_count ?? $t->files()->count()),
             'created_at' => $t->created_at?->toIso8601String(),
             'updated_at' => $t->updated_at?->toIso8601String(),

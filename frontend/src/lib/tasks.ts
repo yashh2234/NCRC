@@ -28,6 +28,8 @@ export interface Task {
   created_by_name: string | null
   assigned_to: number
   assigned_to_name: string | null
+  /** Made by a repeating task */
+  repeat_id?: number | null
   files_count: number
   created_at: string
   updated_at: string
@@ -38,6 +40,59 @@ export interface Task {
   can_run: boolean
   events?: TaskEvent[]
   files?: TaskFile[]
+}
+
+export type RepeatFrequency = 'daily' | 'weekly' | 'monthly'
+
+/** A task an admin gives again and again; a new task is made each morning it falls on */
+export interface TaskRepeat {
+  id: number
+  title: string
+  details: string
+  priority: TaskPriority
+  assigned_to: number
+  assigned_to_name: string | null
+  created_by_name: string | null
+  frequency: RepeatFrequency
+  /** 0 = Sunday … 6 = Saturday */
+  weekdays: number[]
+  month_day: number | null
+  /** "HH:mm" Indian time */
+  due_time: string | null
+  starts_on: string
+  active: boolean
+  last_made_on: string | null
+  made: number
+  done: number
+}
+
+export interface TaskRepeatInput {
+  title: string
+  details: string
+  priority: TaskPriority
+  assigned_to: number
+  frequency: RepeatFrequency
+  weekdays: number[]
+  month_day: number | null
+  due_time: string | null
+}
+
+export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
+
+/** "Every working day", "Every Mon, Thu", "Every month on the 5th" */
+export function repeatText(r: Pick<TaskRepeat, 'frequency' | 'weekdays' | 'month_day'>) {
+  if (r.frequency === 'daily') return 'Every working day'
+  if (r.frequency === 'weekly') return `Every ${[...r.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => WEEKDAY_SHORT[d]).join(', ')}`
+  return `Every month on the ${ordinal(r.month_day ?? 1)}`
+}
+
+/** "18:30" → "6:30 pm" */
+export function hmText(hm: string | null) {
+  if (!hm) return ''
+  const [h, m] = hm.split(':').map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`
 }
 
 export interface TaskInput { title: string; details: string; priority: TaskPriority; due_at: string; assigned_to: number | '' }
@@ -118,6 +173,10 @@ export const tasksApi = {
     return postForm<{ data: Task }>(`/tasks/${id}/act`, form)
   },
   remove: (id: number) => request<{ message: string }>(`/tasks/${id}`, { method: 'DELETE' }),
+  repeats: () => request<{ data: TaskRepeat[] }>('/tasks/repeats'),
+  createRepeat: (input: TaskRepeatInput) => request<{ data: TaskRepeat; made_today: number | null }>('/tasks/repeats', { method: 'POST', body: JSON.stringify(input) }),
+  setRepeatActive: (id: number, active: boolean) => request<{ data: TaskRepeat }>(`/tasks/repeats/${id}`, { method: 'PUT', body: JSON.stringify({ active }) }),
+  removeRepeat: (id: number) => request<{ message: string }>(`/tasks/repeats/${id}`, { method: 'DELETE' }),
   /** Files are private: fetched with the login, then saved */
   async download(file: TaskFile) {
     const token = getToken()

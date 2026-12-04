@@ -28,6 +28,9 @@ Schedule::command('attendance:close')->hourly()->withoutOverlapping();
 Schedule::command('attendance:summary')->dailyAt('10:00')->timezone('Asia/Kolkata');
 Schedule::command('attendance:not-in')->dailyAt('11:00')->timezone('Asia/Kolkata');
 
+// Repeating tasks: today's copy for each user, at 09:00 (not on Sundays, holidays or leave)
+Schedule::command('tasks:repeat')->dailyAt('09:00')->timezone('Asia/Kolkata')->withoutOverlapping();
+
 // Morning reminders: follow-ups due, tenders closing, unpaid invoices, pending reports and approvals
 Schedule::command('notify:reminders')->dailyAt('09:30')->timezone('Asia/Kolkata');
 

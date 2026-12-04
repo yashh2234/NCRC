@@ -539,6 +539,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::prefix('tasks')->group(function (): void {
         Route::get('/', [TaskController::class, 'index']);
         Route::post('/', [TaskController::class, 'store']);
+        Route::get('repeats', [\App\Http\Controllers\Api\TaskRepeatController::class, 'index']);
+        Route::post('repeats', [\App\Http\Controllers\Api\TaskRepeatController::class, 'store']);
+        Route::put('repeats/{repeat}', [\App\Http\Controllers\Api\TaskRepeatController::class, 'update']);
+        Route::delete('repeats/{repeat}', [\App\Http\Controllers\Api\TaskRepeatController::class, 'destroy']);
         Route::get('files/{file}', [TaskController::class, 'file']);
         Route::get('{task}', [TaskController::class, 'show']);
         Route::put('{task}', [TaskController::class, 'update']);
