@@ -27,6 +27,8 @@ export interface Block {
   heading?: string
   head?: Row[]
   rows?: Row[]
+  /** Printed column widths in % (as on the lab's Excel sheet); left out, the browser sizes them */
+  widths?: number[]
   /** What the add / delete icons of each row act on (null: no icons). Left out: a fixed table, see labRows */
   refs?: Array<RowRef | null>
   /** Name of a fixed table (set by layoutBlocks) */
@@ -267,7 +269,7 @@ const cube: LabFormat = {
       const strengths = cubeIds(v, s).map((j) => {
         const l = num(v[`s${s}_${j}_l`]), b = num(v[`s${s}_${j}_b`]), load = num(v[`s${s}_${j}_load`])
         const area = l !== null && b !== null ? l * b : null
-        out[`s${s}_${j}_area`] = fx(area)
+        out[`s${s}_${j}_area`] = fx(area, 0)
         const strength = area && load !== null ? (load / area) * 1000 : null
         out[`s${s}_${j}_str`] = fx(strength)
         return strength
@@ -278,7 +280,9 @@ const cube: LabFormat = {
   },
   blocks: (v) => [{
     title: CUBE_KINDS[cubeKind(v)].title,
-    head: [[t('S. N'), t('Sample Identification Mark'), t('Size of cubes (mm)', { cs: 2 }), t('Area of cubes mm2'), t('Date of Casting'), t('Date of testing'), t('Weight of Cube in gm'), t('Load (KN)'), t('Comp. Strength (N/mm2)'), t('Avg. comp. strength (N/mm2)'), t('As per IS Code comp. strength (N/mm2)')]],
+    // Column widths of the Excel report (S. N … As per IS Code)
+    widths: [5, 12, 6.2, 6.2, 6.7, 10.7, 10.5, 7.5, 6.2, 8.4, 8.1, 12.7],
+    head: [[t('S. N'), t('Sample Identification Mark'), t('Size of cubes', { cs: 2 }), t('Area of cubes mm2'), t('Date of Casting'), t('Date of testing'), t('Weight of Cube in gm'), t('Load (KN)'), t('Comp. Strength (N/mm2)'), t('Avg. comp. strength (N/mm2)'), t('As per IS Code comp. strength (N/mm2)')]],
     refs: rowIds(v, 'n_sets', 1).flatMap((s): RowRef[] => [{ list: { key: 'n_sets', id: s, fallback: 1 } }, ...listRefs(cubeIds(v, s), `s${s}_n`, 3)]),
     rows: rowIds(v, 'n_sets', 1).flatMap((s, n) => [
       [group(`s${s}_group`, 12, n + 1)],

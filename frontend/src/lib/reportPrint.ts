@@ -53,7 +53,8 @@ function table(block: Block, values: Values, calc: Values, ulrLabel = ''): strin
     const cls = c.wide ? ' class="grp"' : c.left ? ' class="l"' : ''
     return `<td${attrs}${cls}>${c.prefix ? esc(c.prefix) : ''}${text(values[c.in], !c.prefix)}</td>`
   }
-  let html = pre + '<table class="res">'
+  const widths = block.widths?.length === cols ? `<colgroup>${block.widths.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>` : ''
+  let html = pre + `<table class="res${widths ? ' fixed' : ''}">${widths}`
   for (const row of block.head ?? []) html += `<tr>${row.map((c) => cell(c, 'th')).join('')}</tr>`
   for (const row of rows) html += `<tr>${row.map((c) => cell(c, 'td')).join('')}</tr>`
   if (block.footKey && str(values[block.footKey])) html += `<tr><td colspan="${cols}" class="grp">${text(values[block.footKey])}</td></tr>`
@@ -132,6 +133,9 @@ export function buildReportHtml(type: string, report: Rec, details: Rec[], opts:
       value = text(str(values[field]) || (fallback ? report[fallback] : ''))
     } else if (field === 'sample_date' || field === 'sample_tested_date' || field === 'dispatch_date') {
       value = text(showDate(report[field]) ? `Dt. ${showDate(report[field])}` : '')
+    } else if (field === 'work_order_no' && /\sDt\.?\s*\S/i.test(str(report[field]))) {
+      const [, no, dt] = str(report[field]).match(/^(.*?)\s+(Dt\.?\s*.*)$/i) ?? []
+      value = `<div class="wo"><span>${esc(no)}</span><span>${esc(dt)}</span></div>`
     } else {
       value = text(report[field])
     }
@@ -158,9 +162,13 @@ body{margin:0;color:#000;background:#fff;font-family:Arial,"Nirmala UI","Mangal"
 .doc{border:5px double #000;padding:2px;background:#fff}
 table{width:100%;border-collapse:collapse}
 td,th{border:1px solid #000;padding:4px 6px;vertical-align:middle;word-wrap:break-word}
-.info th{width:38%;text-align:left;font-weight:bold}
-.info .title{font-size:16pt;font-weight:bold;text-align:center;padding:6px;letter-spacing:.5px}
-.meta .row{display:flex;justify-content:space-between;margin-top:2px}
+.info th{width:36%;text-align:left;font-weight:bold}
+.info td,.info th{padding:6px 7px}.info th{font-size:10pt}
+.info .title{position:relative;font-size:14pt;font-weight:bold;text-align:center;padding:6px 7px;letter-spacing:.3px}.info .title.has-fmt{padding-bottom:22px}
+.title .fmt{position:absolute;left:7px;bottom:3px;font-size:10.5pt;letter-spacing:0}
+.title .subtitle + .fmt{position:static;text-align:left;margin-top:4px}
+.meta .row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.wo{display:flex;gap:0}.wo span:first-child{min-width:60%;padding-right:12px}
 .env{display:flex;gap:40px}.env span:first-child{min-width:90px}
 .info td.cells{padding:0}.parts{display:flex;font-size:9pt}.parts span{padding:4px 5px;white-space:nowrap;border-left:1px solid #000}.parts span:first-child{border-left:0;flex:1}
 .b{font-weight:bold}
@@ -175,31 +183,33 @@ td,th{border:1px solid #000;padding:4px 6px;vertical-align:middle;word-wrap:brea
 .chart{text-align:center;padding:8px 6px;break-inside:avoid;page-break-inside:avoid}
 @media screen{.pg-break{border-top:2px dashed #94a3b8;margin-top:8px}}
 .res + .blk-head,.res + .para{border-top:0}
-.res{font-size:10.5pt;page-break-inside:auto}.res td,.res th{padding:6px 5px}.res tr{page-break-inside:avoid}
-.res th{font-weight:bold;text-align:center}
-.res td{text-align:center}.res td.l,.res th.l{text-align:left}.res td.grp{text-align:left;font-weight:bold}
+.res{font-size:10.5pt;page-break-inside:auto}.res td,.res th{padding:7px 4px}
+.res.fixed{table-layout:fixed}.res tr{page-break-inside:avoid}
+.res th{font-weight:normal;text-align:center;word-wrap:normal;overflow-wrap:normal}
+.res.fixed{font-size:10pt}.res.fixed td{word-wrap:normal;overflow-wrap:normal}
+.res td{text-align:center}.res td.l,.res th.l{text-align:left}.res td.grp{text-align:left;font-weight:normal}
 .foot{padding:8px 6px 4px;page-break-inside:avoid}
 .space{height:42px}
 .sign{display:flex;justify-content:space-between;align-items:flex-end}
 .foot-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .qr{text-align:center;font-size:7pt;line-height:1.2}.qr svg{display:block;margin:0 auto 1px}
-.notes{font-size:8pt;line-height:1.35;margin-top:8px}.notes p{margin:1px 0}
+.notes{font-size:8pt;line-height:1.35;margin-top:8px}.notes p{margin:1px 0}.notes .note-h{font-size:12pt;margin-bottom:3px}
 .end{text-align:center;font-weight:bold;font-size:9.5pt;margin-top:6px}
 @media screen{body{background:#e5e7eb;padding:16px}.sheet{max-width:210mm;margin:0 auto;background:#fff;padding:10mm;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
 ${draft ? DRAFT_CSS : ''}</style></head><body>${draft ? '<div class="draft" aria-hidden="true">DRAFT</div>' : ''}<div class="sheet"><div class="doc">
 <table class="info">
-<tr><td colspan="2" class="title">TEST REPORT${format?.subtitle ? `<div class="subtitle">${esc(format.subtitle(values))}</div>` : ''}</td></tr>
-<tr><td colspan="2" class="meta">${format?.header ? '' : '<div class="b">Format No: NCS/TR/09</div>'}<div class="row"><span class="b">${ulrLabel}</span><span class="b">Date: ${esc(date)}</span></div></td></tr>
+<tr><td colspan="2" class="title${format?.header ? '' : ' has-fmt'}">TEST REPORT${format?.subtitle ? `<div class="subtitle">${esc(format.subtitle(values))}</div>` : ''}${format?.header ? '' : '<div class="fmt">Format No:NCS/TR/09</div>'}</td></tr>
+<tr><td colspan="2" class="meta"><div class="row"><span class="b">${ulrLabel}</span><span class="b">Date:- ${esc(date)}</span></div></td></tr>
 ${header}
 </table>
 ${results}
 <div class="foot">
 <div class="foot-top"><div>
 <div class="b">For Namotech Consultancy Services LLP</div><div class="space"></div>
-<div>Omendra Gupta - Managing Director</div>
+<div>Omendra Gupta-Managing Director</div>
 <div class="sign"><span class="b">Authorized Signatory</span></div>
 </div>${opts.qr === false ? '' : qrBlock(report)}</div>
-<div class="notes"><p class="b">Note:-</p>
+<div class="notes"><p class="b note-h">Note:</p>
 <p>1. ${esc(format?.note1 ?? 'Results related only to the sample (s) under test in as received condition and applicable parameter(s).')}</p>
 <p>2. This Test Report shall not reproduce wholly or in part and cannot be used as evidence in the court of law without written approval of Namotech Consultancy LLP.</p>
 <p>3. The sample will be stored up to one month from the date of issue of Test Report unless otherwise specified.</p></div>

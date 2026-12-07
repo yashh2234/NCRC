@@ -5,6 +5,7 @@
  * With / without sign is chosen before opening; the print dialog opens by itself.
  */
 import { BILL_CSS, esc, fmtQty } from './billPrint'
+import { qrSvg, upiLink } from './qrSvg'
 import { COMPANIES, SERVICES, dotDate, money2 } from './bills'
 import { calcQuotation, itemNumbers, itemUsed, quotationItemAmount, quotationLines, type QuotationInput, type QuotationSection } from './quotations'
 import { addPrintBackBar } from './printBack'
@@ -171,7 +172,7 @@ function sourceHtml(q: QuotationInput): string {
       <hr class="rule">
     </div>`
 
-  const ids: [string, string][] = [['Attn.', q.contact_person], ['Phone', q.mobile_no], ['Email', q.email], ['GSTIN', q.client_gstin]]
+  const ids: [string, string][] = [['Contact Person', q.contact_person], ['Phone', q.mobile_no], ['Email', q.email], ['GSTIN', q.client_gstin]]
   const idRows = ids.filter(([, v]) => v.trim()).map(([k, v]) => `<div><b>${k}</b> ${esc(v)}</div>`).join('')
   const details = [
     q.location.trim() ? `<tr><td class="k">Site / Location</td><td class="v" colspan="2">${esc(q.location)}</td></tr>` : '',
@@ -220,6 +221,16 @@ function sourceHtml(q: QuotationInput): string {
     </div>`
 
   const bank = co.bank
+  // Scan to pay, as on the invoice: the companies with a UPI ID (NCS LLP), the quotation total filled in
+  const upiBlock = co.upi ? `
+        <div class="upi">
+          ${qrSvg(upiLink(co.upi, t.grand, `Quotation ${q.quotation_no}`), 24)}
+          <div class="t">
+            <b>Scan &amp; pay with any UPI app</b>
+            ${t.grand > 0 ? `Amount ₹ ${money2(t.grand)} is filled in.<br>` : ''}
+            UPI ID: <span class="id">${esc(co.upi.id)}</span>
+          </div>
+        </div>` : ''
   const commercial: [string, string][] = [
     ['GSTIN', co.gstin], ['PAN', co.pan], ['Payment Terms', q.payment_terms.trim()],
   ]
@@ -237,6 +248,7 @@ function sourceHtml(q: QuotationInput): string {
           ${bank.swift ? `<tr><td class="k">SWIFT</td><td class="v">${esc(bank.swift)}</td></tr>` : ''}
           <tr><td class="k">Branch</td><td class="v">${esc(bank.branch)}</td></tr>
         </table>
+        ${upiBlock}
       </div>
     </div>`
 
