@@ -27,6 +27,8 @@ interface ModalProps {
   footerLeft?: ReactNode
   /** Replace the default footer completely; pass null for no footer. */
   footer?: ReactNode | null
+  /** Small buttons in the header, left of the ✕ (e.g. open in a new tab) */
+  headerActions?: ReactNode
   /** Must be done: no close button, no Cancel, Escape does nothing (e.g. the daily check in) */
   locked?: boolean
 }
@@ -35,7 +37,7 @@ const SIZES = { sm: 480, md: 640, lg: 900, xl: 1100 }
 
 export function Modal({
   title, subtitle, onClose, children, size = 'md', onSubmit, onSave,
-  saveLabel = 'Save', saving = false, saveDisabled = false, cancelLabel = 'Cancel', footerLeft, footer, locked = false,
+  saveLabel = 'Save', saving = false, saveDisabled = false, cancelLabel = 'Cancel', footerLeft, footer, locked = false, headerActions,
 }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !locked) onClose() }
@@ -70,7 +72,10 @@ export function Modal({
           {subtitle ? <p className="ui-modal__subtitle">{subtitle}</p> : null}
           <h2>{title}</h2>
         </div>
-        {locked ? null : <button type="button" className="ui-modal__close" onClick={onClose} title="Close" aria-label="Close"><X size={20} /></button>}
+        <div className="ui-modal__head-actions">
+          {headerActions}
+          {locked ? null : <button type="button" className="ui-modal__close" onClick={onClose} title="Close" aria-label="Close"><X size={20} /></button>}
+        </div>
       </div>
       <div className="ui-modal__body">{children}</div>
       {footerContent ? <div className="ui-modal__footer">{footerContent}</div> : null}

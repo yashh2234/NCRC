@@ -127,6 +127,7 @@
   cursor: pointer;
 }
 .ui-modal__close:hover { background: var(--gray-100, #f1f5f9); color: var(--gray-900, #0f172a); }
+.ui-modal__head-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .ui-modal__body {
   flex: 1 1 auto;
   min-height: 0;

@@ -38,6 +38,8 @@ import { AppShell } from './components/AppShell'
 import { TenderAnalysesDock, TenderAnalysesProvider } from './components/TenderAnalyses'
 import { useTenderAnalyses } from './lib/tenderAnalyses'
 import { MailPage } from './pages/MailPage'
+import { TenderSummaryTab } from './pages/TenderSummaryTab'
+import { TENDER_SUMMARY_TAB } from './lib/tenderTab'
 import { MobileApp } from './mobile/MobileApp'
 import { useMobileLayout } from './mobile/useMobile'
 import { useCallback, useEffect, useState, useMemo } from 'react'
@@ -331,6 +333,14 @@ function MailTab() {
   return <MailPage onBack={leaveMailTab} />
 }
 
+/** One tender summary in its own browser tab (#tender-summary?id=12) */
+function TenderSummaryOnly({ id }: { id: number }) {
+  const { user } = useAuth()
+  if (!user) return <LoadingScreen />
+  if (!canUserAccess(user, 'tenders')) return <div className="loading-screen"><p>You do not have access to Tenders.</p></div>
+  return <TenderSummaryTab id={id} />
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -353,5 +363,6 @@ function AppInner() {
     return <LoginPage />
   }
 
+  if (TENDER_SUMMARY_TAB) return <TenderSummaryOnly id={TENDER_SUMMARY_TAB} />
   return IS_MAIL_TAB ? <MailTab /> : <AuthenticatedApp />
 }

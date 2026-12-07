@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertOctagon, AlertTriangle, CalendarDays, CheckSquare, FileText, Printer, RefreshCw, Sparkles, Upload, X } from 'lucide-react'
+import { AlertOctagon, AlertTriangle, CalendarDays, CheckSquare, FileText, Maximize2, Printer, RefreshCw, Sparkles, Upload, X } from 'lucide-react'
 import { Modal } from './Modal'
 import { MAX_PDF_MB, MAX_PDFS_PER_TENDER, useTenderAnalyses } from '../lib/tenderAnalyses'
 import {
@@ -8,6 +8,7 @@ import {
 } from '../lib/tenders'
 import { printTenderSummary } from '../lib/tenderSummaryPrint'
 import { dateTimeOf } from '../lib/time'
+import { openTenderSummaryTab } from '../lib/tenderTab'
 
 const LIST_SECTIONS: Array<{ key: keyof TenderSummary; title: string; checklist?: boolean }> = [
   { key: 'eligibility', title: 'Eligibility criteria' },
@@ -119,12 +120,14 @@ interface SummaryProps {
   /** Who ticked each document; without it (tender not saved yet) the list cannot be ticked */
   checks?: Array<DocumentCheck | null>
   onCheck?: (document: string, checked: boolean) => void
+  /** Two columns: the reading on the left, the facts and dates on the right (the summary in its own tab) */
+  wide?: boolean
 }
 
-export function TenderSummaryView({ summary: s, checks, onCheck }: SummaryProps) {
+export function TenderSummaryView({ summary: s, checks, onCheck, wide = false }: SummaryProps) {
   const done = (checks ?? []).filter(Boolean).length
 
-  return (
+  const head = (
     <>
       {s.title ? <h3 className="ts-title">{s.title}</h3> : null}
       {s.overview ? <p className="ts-overview">{s.overview}</p> : null}
@@ -143,14 +146,18 @@ export function TenderSummaryView({ summary: s, checks, onCheck }: SummaryProps)
           <ul>{s.points_to_watch.map((item, i) => <li key={i}>{item}</li>)}</ul>
         </section>
       ) : null}
+    </>
+  )
 
+  const facts = (
       <div className="ts-facts">
         {FACTS.filter(([key]) => s[key]).map(([key, label]) => (
           <div key={key} className="ts-fact"><span>{label}</span><strong>{expandAmounts(s[key] as string)}</strong></div>
         ))}
       </div>
+  )
 
-      {s.dates.length ? (
+  const dates = s.dates.length ? (
         <section className="ts-section">
           <h4><CalendarDays size={15} /> Key dates</h4>
           <table className="ts-dates">
@@ -170,9 +177,9 @@ export function TenderSummaryView({ summary: s, checks, onCheck }: SummaryProps)
             </tbody>
           </table>
         </section>
-      ) : null}
+      ) : null
 
-      {LIST_SECTIONS.map(({ key, title, checklist }) => {
+  const lists = LIST_SECTIONS.map(({ key, title, checklist }) => {
         const items = s[key] as string[]
         if (!items.length) return null
         const canTick = checklist && checks && onCheck
@@ -202,12 +209,40 @@ export function TenderSummaryView({ summary: s, checks, onCheck }: SummaryProps)
             ) : <ul className={checklist ? 'ts-checklist' : undefined}>{items.map((item, i) => <li key={i}>{item}</li>)}</ul>}
           </section>
         )
-      })}
-    </>
-  )
+      })
+
+  if (wide) {
+    return (
+      <div className="ts-wide">
+        <div className="ts-wide__main">{head}{lists}</div>
+        <aside className="ts-wide__side">{facts}{dates}</aside>
+      </div>
+    )
+  }
+  return <>{head}{facts}{dates}{lists}</>
 }
 
 export function TenderSummaryModal({ tender, onClose, onChanged }: { tender: Tender; onClose: () => void; onChanged: (tender: Tender) => void }) {
+  return (
+    <Modal title="Tender summary" subtitle={`${tender.srNo} · ${tender.tenderId || tender.title.slice(0, 60)}`} onClose={onClose} size={920}
+      headerActions={(
+        <button type="button" className="ui-modal__close" onClick={() => openTenderSummaryTab(tender.id)} title="Open full size in a new tab" aria-label="Open full size in a new tab">
+          <Maximize2 size={18} />
+        </button>
+      )}>
+      <TenderSummaryBody tender={tender} onChanged={onChanged} onMinimise={onClose} />
+    </Modal>
+  )
+}
+
+/** The summary of a saved tender with its upload and re-analyse controls: in the window, or full size in its own tab */
+export function TenderSummaryBody({ tender, onChanged, onMinimise, wide = false }: {
+  tender: Tender
+  onChanged: (tender: Tender) => void
+  /** The window can be closed while the PDF is read */
+  onMinimise?: () => void
+  wide?: boolean
+}) {
   const { analyses, uploads, start, retry, dismiss } = useTenderAnalyses()
   const [saved, setSaved] = useState<SavedTenderSummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -255,8 +290,7 @@ export function TenderSummaryModal({ tender, onClose, onChanged }: { tender: Ten
   }
 
   return (
-    <Modal title="Tender summary" subtitle={`${tender.srNo} · ${tender.tenderId || tender.title.slice(0, 60)}`} onClose={onClose} size={920}>
-      <div className="ts">
+      <div className={`ts${wide ? ' ts--page' : ''}`}>
         {loading ? <p className="ts-muted">Loading…</p> : null}
         {error ? <p className="ts-error">{error}</p> : null}
 
@@ -264,7 +298,7 @@ export function TenderSummaryModal({ tender, onClose, onChanged }: { tender: Ten
           <div className="ts-reading">
             <RefreshCw size={16} className="ts-spin" />
             <span>{uploading ? 'Uploading the document…' : reading?.retrying && !reading.due ? `${reading.error ?? 'The AI is busy.'} It is tried again automatically.` : 'Reading the document… usually under a minute.'}</span>
-            <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>Minimise</button>
+            {onMinimise ? <button type="button" className="btn btn-outline btn-sm" onClick={onMinimise}>Minimise</button> : null}
           </div>
         ) : null}
         {failed && !reading && !uploading ? (
@@ -296,10 +330,9 @@ export function TenderSummaryModal({ tender, onClose, onChanged }: { tender: Ten
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowUpload(true)} disabled={uploading || Boolean(reading)}><RefreshCw size={14} /> Re-analyse</button>
               </span>
             </div>
-            <TenderSummaryView summary={saved.summary} checks={saved.checks} onCheck={(document, checked) => void tick(document, checked)} />
+            <TenderSummaryView summary={saved.summary} checks={saved.checks} onCheck={(document, checked) => void tick(document, checked)} wide={wide} />
           </>
         ) : null}
       </div>
-    </Modal>
   )
 }
