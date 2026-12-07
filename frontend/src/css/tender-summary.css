@@ -143,8 +143,9 @@
 .tf-person.is-on { border-color: #2563eb; background: #2563eb; color: #fff; font-weight: 600; }
 .tf-nav { display: flex; gap: 8px; }
 /* Analyse tender: the AI button, purple */
-.btn.btn-ai { border-color: #7c3aed; background: #7c3aed; color: #fff; }
-.btn.btn-ai:hover { border-color: #6d28d9; background: #6d28d9; color: #fff; }
+.btn.btn-ai { border-color: #ddd6fe; background: #f3f0ff; color: var(--gray-800, #1e293b); }
+.btn.btn-ai svg { color: #7c3aed; }
+.btn.btn-ai:hover { border-color: #c4b5fd; background: #ede9fe; color: var(--gray-900, #0f172a); }
 @media (max-width: 640px) {
   .tf-steps { grid-template-columns: repeat(4, auto); overflow-x: auto; }
   .tf-step__label { display: none; }

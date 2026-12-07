@@ -945,9 +945,9 @@ body:has(:is(.ui-modal-overlay, .modal-overlay, .history-overlay, .m-sheet-backd
   position: fixed; z-index: 800;
   bottom: calc(18px + env(safe-area-inset-bottom));
   width: 52px; height: 52px;
-  border: 1px solid #f0abfc; border-radius: 16px;
-  background: #fdf4ff; color: #a21caf;
-  box-shadow: 0 8px 24px rgba(162, 28, 175, 0.25);
+  border: 1px solid #ddd6fe; border-radius: 16px;
+  background: #f3f0ff; color: #7c3aed;
+  box-shadow: 0 8px 24px rgba(124, 58, 237, 0.22);
   cursor: pointer;
 }
 .m-content--tabmodule .m-module .tender-analyse-fab.is-shown { bottom: calc(var(--m-bottom) + 14px); }
