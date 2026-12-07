@@ -27,6 +27,7 @@ import { TenderPage } from './pages/TenderPage'
 import { InquiriesPage } from './pages/InquiriesPage'
 import { MyAttendancePage } from './pages/MyAttendancePage'
 import { TasksPage } from './pages/TasksPage'
+import { MeetingsPage } from './pages/MeetingsPage'
 import { LeavePage } from './pages/LeavePage'
 import { HolidaysPage } from './pages/HolidaysPage'
 import { TeamPage } from './pages/TeamPage'
@@ -127,6 +128,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'expenses', label: 'Daily Expenses' },
         { key: 'purchase_orders', label: 'Purchase Order' },
         { key: 'documents', label: 'Documents' },
+        { key: 'meetings', label: 'Meetings' },
         { key: 'equipment', label: 'Equipment Log' },
       ],
     },
@@ -226,6 +228,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'work_orders': return <WorkOrdersPage />
       case 'inquiries': return <InquiriesPage />
       case 'tasks': return <TasksPage />
+      case 'meetings': return <MeetingsPage />
       case 'my_attendance': return <MyAttendancePage />
       case 'leave': return <LeavePage />
       case 'holidays': return <HolidaysPage />

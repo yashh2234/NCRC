@@ -39,10 +39,11 @@ class TenderAnalysisRunner
 
         try {
             if (empty($row->summary)) {
-                if (! is_file($row->path())) {
+                $paths = $row->paths();
+                if ($paths === []) {
                     throw new RuntimeException('The uploaded PDF is no longer on the server. Please upload it again.');
                 }
-                $summary = $this->analyzer->analyze($row->path());
+                $summary = $this->analyzer->analyze($paths);
                 // Kept at once, so a later problem does not mean reading the PDF again
                 if (! $mine()->update(['summary' => json_encode($summary), 'model' => $this->analyzer->model(), 'updated_at' => now()])) {
                     return $row->refresh();
@@ -90,6 +91,13 @@ class TenderAnalysisRunner
         foreach ($waiting as $row) {
             $done += $this->run($row)->status === 'done' ? 1 : 0;
         }
+
+        // An upload whose request died before every part was saved
+        TenderAnalysis::query()->where('status', 'uploading')->where('created_at', '<', now()->subHour())->get()
+            ->each(function (TenderAnalysis $row): void {
+                $row->deleteFile();
+                $row->delete();
+            });
 
         // The PDFs are not kept; a failed one stays a week so it can be tried again
         TenderAnalysis::query()->where('status', 'failed')->whereNull('closed_at')->where('updated_at', '<', now()->subDays(7))->get()

@@ -155,10 +155,18 @@ class AttendanceBook
         return $result;
     }
 
-    /** Seconds between check in and check out; a spell still open counts till now */
+    /** Work after this time (Indian time) of the day does not count: the worked hours stop at 7 pm */
+    public const DAY_ENDS_AT = '19:00';
+
+    /** Seconds between check in and check out, up to 7 pm of that day; a spell still open counts till now */
     public function worked(Collection $spells): int
     {
-        return (int) $spells->sum(fn (Attendance $a) => max(0, ($a->check_out_at ?? now())->getTimestamp() - $a->check_in_at->getTimestamp()));
+        return (int) $spells->sum(function (Attendance $a): int {
+            $end = ($a->check_out_at ?? now())->getTimestamp();
+            $cap = Carbon::parse($a->date->toDateString().' '.self::DAY_ENDS_AT, WorkCalendar::ZONE)->getTimestamp();
+
+            return max(0, min($end, $cap) - $a->check_in_at->getTimestamp());
+        });
     }
 
     public function present(Attendance $a): array

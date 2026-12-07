@@ -538,6 +538,15 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::post('performa-invoices/{performa}/approval', [PerformaInvoiceController::class, 'decide']);
     Route::apiResource('performa-invoices', PerformaInvoiceController::class)->parameters(['performa-invoices' => 'performa']);
 
+    Route::prefix('meetings')->group(function (): void {
+        Route::get('/', [\App\Http\Controllers\Api\MeetingController::class, 'index']);
+        Route::post('/', [\App\Http\Controllers\Api\MeetingController::class, 'store']);
+        Route::get('link-options', [\App\Http\Controllers\Api\MeetingController::class, 'linkOptions']);
+        Route::get('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'show']);
+        Route::put('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'update']);
+        Route::delete('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'destroy']);
+    });
+
     Route::prefix('tasks')->group(function (): void {
         Route::get('/', [TaskController::class, 'index']);
         Route::post('/', [TaskController::class, 'store']);

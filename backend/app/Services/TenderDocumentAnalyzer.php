@@ -85,21 +85,35 @@ TXT;
     }
 
     /** @return array<string, mixed> normalised summary */
-    public function analyze(string $pdfPath): array
+    /** @param string|string[] $pdfPaths one PDF, or the PDFs of one tender (NIT, bid document, corrigendum …) read as one */
+    public function analyze(string|array $pdfPaths): array
     {
         if (blank($this->apiKey)) {
             throw new RuntimeException('Tender analysis is not set up yet: the AI API key is missing on the server. Please ask the admin to add it.');
         }
 
-        $size = filesize($pdfPath) ?: 0;
-        $document = $size <= self::INLINE_LIMIT
-            ? ['inlineData' => ['mimeType' => 'application/pdf', 'data' => base64_encode((string) file_get_contents($pdfPath))]]
-            : ['fileData' => ['mimeType' => 'application/pdf', 'fileUri' => $this->uploadFile($pdfPath, $size)]];
+        // Sent inside the request while they fit together; a larger one goes through the Files API
+        $parts = [];
+        $inline = 0;
+        foreach ((array) $pdfPaths as $pdfPath) {
+            $size = filesize($pdfPath) ?: 0;
+            if ($inline + $size <= self::INLINE_LIMIT) {
+                $inline += $size;
+                $parts[] = ['inlineData' => ['mimeType' => 'application/pdf', 'data' => base64_encode((string) file_get_contents($pdfPath))]];
+            } else {
+                $parts[] = ['fileData' => ['mimeType' => 'application/pdf', 'fileUri' => $this->uploadFile($pdfPath, $size)]];
+            }
+        }
+        $prompt = count($parts) > 1
+            ? 'The '.count($parts)." attached PDFs are parts of ONE tender (for example the NIT, the bid document and a corrigendum). Read all of them and treat them as one document: one summary for the tender; where a later corrigendum changes a date or amount, use the changed value. In page references name the file as well, e.g. \"PDF 2, p. 4\".
+
+".self::PROMPT
+            : self::PROMPT;
 
         $body = [
             'contents' => [[
                 'role' => 'user',
-                'parts' => [$document, ['text' => self::PROMPT]],
+                'parts' => [...$parts, ['text' => $prompt]],
             ]],
             'generationConfig' => [
                 'responseMimeType' => 'application/json',

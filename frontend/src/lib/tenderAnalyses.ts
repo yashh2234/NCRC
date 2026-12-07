@@ -27,13 +27,19 @@ export interface TenderAnalysisResult extends TenderAnalysis {
 /** A PDF still on its way to the server */
 export interface TenderUpload {
   key: number
-  file: File
+  /** One PDF, or the PDFs of one tender read together */
+  files: File[]
   tenderId: number | null
   progress: number
   error: string
 }
 
 export const MAX_PDF_MB = 50
+/** PDFs of one tender that can be read together (as on the server) */
+export const MAX_PDFS_PER_TENDER = 5
+
+/** "NIT.pdf" or "NIT.pdf + BOQ.pdf" */
+export const uploadName = (files: File[]) => files.map((f) => f.name).join(' + ')
 
 export const tenderAnalysesApi = {
   list: () => request<{ data: TenderAnalysis[] }>('/tender-analyses').then((r) => r.data),
@@ -44,10 +50,10 @@ export const tenderAnalysesApi = {
 }
 
 /** fetch() cannot tell how much of a big PDF is already sent, so XMLHttpRequest. */
-export function uploadTenderPdf(file: File, tenderId: number | null, onProgress: (percent: number) => void): Promise<TenderAnalysis> {
+export function uploadTenderPdf(files: File[], tenderId: number | null, onProgress: (percent: number) => void): Promise<TenderAnalysis> {
   return new Promise((resolve, reject) => {
     const form = new FormData()
-    form.append('document', file)
+    files.forEach((file) => form.append('documents[]', file))
     if (tenderId !== null) form.append('tender_id', String(tenderId))
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${BASE_URL}/tender-analyses`)
@@ -69,8 +75,8 @@ export function uploadTenderPdf(file: File, tenderId: number | null, onProgress:
 export interface TenderAnalysesState {
   analyses: TenderAnalysis[]
   uploads: TenderUpload[]
-  /** Uploads the PDF and has it read; returns at once. */
-  start: (file: File, tenderId: number | null) => void
+  /** Uploads the PDFs of one tender and has them read together; returns at once. */
+  start: (files: File[], tenderId: number | null) => void
   retry: (analysis: TenderAnalysis) => void
   retryUpload: (upload: TenderUpload) => void
   dismiss: (id: number) => void

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Notification;
 use App\Models\Tender;
 use App\Models\TenderAnalysis;
 use App\Models\User;
@@ -46,15 +47,34 @@ class TenderController extends Controller
 
             return $tender;
         });
+        $this->tellResponsible($tender, $tender->responsibleUserIds(), $request->user()?->id, 'New tender for you');
 
         return response()->json(['data' => $tender->toApi()], 201);
     }
 
     public function update(Request $request, Tender $tender): JsonResponse
     {
+        $before = $tender->responsibleUserIds();
         $tender->update($this->validated($request) + ['updated_by' => $request->user()?->id]);
+        // Only those newly made responsible are told
+        $added = array_values(array_diff($tender->responsibleUserIds(), $before));
+        $this->tellResponsible($tender, $added, $request->user()?->id, 'Tender given to you');
 
         return response()->json(['data' => $tender->toApi()]);
+    }
+
+    /** Bell (and phone) to the responsible people; not to the one who made the change */
+    private function tellResponsible(Tender $tender, array $userIds, ?int $by, string $title): void
+    {
+        $closing = $tender->closing_date ? ' · closes '.date('d M Y', strtotime((string) $tender->closing_date)).($tender->closing_time ? ' at '.substr((string) $tender->closing_time, 0, 5) : '') : '';
+        foreach (array_diff($userIds, [$by]) as $userId) {
+            Notification::create([
+                'user_id' => $userId, 'type' => 'tender_responsible',
+                'title' => mb_strimwidth($title.': '.($tender->tender_id ?: $tender->sr_no), 0, 250, '…'),
+                'message' => mb_strimwidth(implode(' · ', array_filter([$tender->title, $tender->department])).$closing, 0, 400, '…'),
+                'data' => ['id' => $tender->id], 'created_at' => now(),
+            ]);
+        }
     }
 
     /** Saved AI summary of the tender document. */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertOctagon, AlertTriangle, CalendarDays, CheckSquare, FileText, Printer, RefreshCw, Sparkles, Upload } from 'lucide-react'
+import { AlertOctagon, AlertTriangle, CalendarDays, CheckSquare, FileText, Printer, RefreshCw, Sparkles, Upload, X } from 'lucide-react'
 import { Modal } from './Modal'
-import { MAX_PDF_MB, useTenderAnalyses } from '../lib/tenderAnalyses'
+import { MAX_PDF_MB, MAX_PDFS_PER_TENDER, useTenderAnalyses } from '../lib/tenderAnalyses'
 import {
   checkTenderDocument, daysLeft, expandAmounts, fetchTenderSummary, formatDate, formatTime,
   type DocumentCheck, type SavedTenderSummary, type Tender, type TenderSummary,
@@ -29,17 +29,47 @@ function showDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(value) : value || '-'
 }
 
-/** Choose a PDF and start the analysis in the background. */
-export function TenderPdfPicker({ title, text, onStart, onCancel }: { title: string; text: string; onStart: (file: File) => void; onCancel?: () => void }) {
-  const [file, setFile] = useState<File | null>(null)
+/**
+ * Choose one or more PDFs and start the analysis in the background. With several PDFs and `canSplit`, the user says
+ * whether they are parts of one tender (read together) or different tenders (one analysis each).
+ */
+export function TenderPdfPicker({ title, text, onStart, onCancel, canSplit = false }: {
+  title: string
+  text: string
+  /** groups: each inner list is read together as one tender */
+  onStart: (groups: File[][]) => void
+  onCancel?: () => void
+  canSplit?: boolean
+}) {
+  const [files, setFiles] = useState<File[]>([])
+  const [together, setTogether] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
 
-  const choose = (chosen: File | null) => {
+  const add = (chosen: File[]) => {
     setError('')
-    if (chosen && !/\.pdf$/i.test(chosen.name)) return setError('Choose a PDF file.')
-    if (chosen && chosen.size > MAX_PDF_MB * 1024 * 1024) return setError(`The PDF is larger than ${MAX_PDF_MB} MB.`)
-    setFile(chosen)
+    const bad = chosen.find((f) => !/\.pdf$/i.test(f.name))
+    if (bad) return setError(`${bad.name} is not a PDF.`)
+    const big = chosen.find((f) => f.size > MAX_PDF_MB * 1024 * 1024)
+    if (big) return setError(`${big.name} is larger than ${MAX_PDF_MB} MB.`)
+    setFiles((list) => {
+      const next = [...list, ...chosen.filter((f) => !list.some((l) => l.name === f.name && l.size === f.size))]
+      if (next.length > MAX_PDFS_PER_TENDER && (!canSplit || together !== false)) {
+        setError(`At most ${MAX_PDFS_PER_TENDER} PDFs can be read together as one tender.`)
+      }
+      return next
+    })
+  }
+  const remove = (i: number) => { setFiles((list) => list.filter((_, j) => j !== i)); setError('') }
+
+  const several = files.length > 1
+  // On a tender that is already saved, several PDFs are always parts of that tender
+  const mustChoose = canSplit && several && together === null
+  const asOne = !canSplit || together !== false
+  const tooMany = asOne && files.length > MAX_PDFS_PER_TENDER
+  const go = () => {
+    if (!files.length || mustChoose || tooMany) return
+    onStart(asOne ? [files] : files.map((f) => [f]))
   }
 
   return (
@@ -47,16 +77,36 @@ export function TenderPdfPicker({ title, text, onStart, onCancel }: { title: str
       <Sparkles size={28} />
       <h3>{title}</h3>
       <p className="ts-muted">{text}</p>
-      <input ref={input} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { choose(e.target.files?.[0] ?? null); e.target.value = '' }} />
+      <input ref={input} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { add(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+      {files.length ? (
+        <ul className="ts-files">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${f.size}`} className="ts-file">
+              <FileText size={14} /> <span>{f.name}</span> <small>({(f.size / 1024 / 1024).toFixed(1)} MB)</small>
+              <button type="button" className="ts-file__x" onClick={() => remove(i)} aria-label={`Remove ${f.name}`} title="Remove"><X size={13} /></button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className="ts-upload__row">
         <button type="button" className="btn btn-outline" onClick={() => input.current?.click()}>
-          <Upload size={15} /> {file ? 'Change PDF' : 'Choose PDF'}
+          <Upload size={15} /> {files.length ? 'Add another PDF' : 'Choose PDF(s)'}
         </button>
-        {file ? <span className="ts-file"><FileText size={14} /> {file.name} <small>({(file.size / 1024 / 1024).toFixed(1)} MB)</small></span> : null}
       </div>
-      {error ? <p className="ts-error">{error}</p> : null}
+      {canSplit && several ? (
+        <div className="ts-choice" role="radiogroup" aria-label="What are these PDFs?">
+          <span>These {files.length} PDFs are:</span>
+          <button type="button" role="radio" aria-checked={together === true} className={`ts-choice__opt${together === true ? ' is-on' : ''}`} onClick={() => { setTogether(true); setError('') }}>
+            <strong>One tender</strong><small>e.g. NIT + bid document: read together, one tender is made</small>
+          </button>
+          <button type="button" role="radio" aria-checked={together === false} className={`ts-choice__opt${together === false ? ' is-on' : ''}`} onClick={() => { setTogether(false); setError('') }}>
+            <strong>{files.length} different tenders</strong><small>each PDF is read on its own; you check and save each one</small>
+          </button>
+        </div>
+      ) : !canSplit && several ? <p className="ts-muted">The {files.length} PDFs are read together as parts of this tender.</p> : null}
+      {error || tooMany ? <p className="ts-error">{error || `At most ${MAX_PDFS_PER_TENDER} PDFs can be read together as one tender.`}</p> : null}
       <div className="ts-upload__row">
-        <button type="button" className="btn btn-primary" onClick={() => { if (file) onStart(file) }} disabled={!file}><Sparkles size={15} /> Analyse</button>
+        <button type="button" className="btn btn-primary" onClick={go} disabled={!files.length || mustChoose || tooMany}><Sparkles size={15} /> {canSplit && together === false && several ? `Analyse ${files.length} tenders` : 'Analyse'}</button>
         {onCancel ? <button type="button" className="btn btn-outline" onClick={onCancel}>Cancel</button> : null}
       </div>
       <p className="ts-muted">It is read in the background. You can close this window and keep working; a box at the bottom right tells you when it is ready.</p>
@@ -199,8 +249,8 @@ export function TenderSummaryModal({ tender, onClose, onChanged }: { tender: Ten
     }
   }
 
-  const begin = (file: File) => {
-    start(file, tender.id)
+  const begin = (groups: File[][]) => {
+    start(groups.flat(), tender.id)
     setShowUpload(false)
   }
 

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronRight, ClipboardCheck, Mail, RefreshCw, Settings2, Table2, BarChart3 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, ClipboardCheck, Mail, RefreshCw, Settings2, Table2, BarChart3, Video } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { homeDashboardApi, QUICK_PAGES, type DashCardData, type DashCardInfo, type DashRange, type HomeDashboardData, type TrendMonth } from '../lib/homeDashboard'
+import { homeDashboardApi, isEmptyCard, QUICK_PAGES, type DashCardData, type DashItem, type DashCardInfo, type DashRange, type HomeDashboardData, type TrendMonth } from '../lib/homeDashboard'
 import { Bars, Change, Donut, Funnel, HBars, People, Spark, Stack } from './DashCharts'
 import { PeriodPicker } from './PeriodPicker'
 import { showToast } from '../lib/toast'
 import { iconMap } from './navIcons'
 import { Modal } from './Modal'
 import { MyTasksStrip } from './MyTasksStrip'
+import { OPEN_TASK_KEY } from '../lib/tasks'
+import { OPEN_MEETING_KEY } from '../lib/meetings'
 
 interface Props {
   /** Open a page of the app */
@@ -83,6 +85,8 @@ export function HomeDashboard({ onOpen, modules, phone = false, onApprovals }: P
   const twoCols = useWide() && !phone
   const quick = QUICK_PAGES.map((k) => modules.find((m) => m.key === k)).filter((m): m is { key: string; label: string } => Boolean(m))
   const info = (key: string) => dash?.cards.find((c) => c.key === key)
+  // Cards with nothing in them are left out (Edit dashboard still lists them)
+  const shown = dash ? dash.layout.filter((key) => info(key) && (key === 'quick_actions' || !isEmptyCard(dash.data[key]))) : []
 
   return (
     <div className={`hd${phone ? ' hd--phone' : ''}`}>
@@ -106,7 +110,8 @@ export function HomeDashboard({ onOpen, modules, phone = false, onApprovals }: P
           </div>
         ) : (
           <div className="hd-flow">
-            {blocks(dash.layout.filter((key) => info(key)), (key) => Boolean(info(key)?.wide)).map((block, i) => {
+            {shown.length === 0 ? <div className="hd-card hd-empty-all"><p>Nothing needs you right now.</p></div> : null}
+            {blocks(shown, (key) => Boolean(info(key)?.wide)).map((block, i) => {
               const render = (key: string) => {
                 const card = info(key)!
                 return key === 'quick_actions'
@@ -142,6 +147,13 @@ function CardHead({ title, onOpenAll }: { title: string; onOpenAll?: () => void 
 
 function DataCard({ card, data, onOpen, onApprovals, phone, compare }: { card: DashCardInfo; data: DashCardData; onOpen: (m: string) => void; onApprovals?: () => void; phone: boolean; compare: string }) {
   const openAll = data.approvals && onApprovals ? onApprovals : data.module ? () => onOpen(data.module!) : undefined
+  // A line about one task or meeting opens that one
+  const openItem = (item: DashItem) => {
+    if (!item.module) return
+    if (item.open?.task) sessionStorage.setItem(OPEN_TASK_KEY, String(item.open.task))
+    if (item.open?.meeting) sessionStorage.setItem(OPEN_MEETING_KEY, String(item.open.meeting))
+    onOpen(item.module)
+  }
   return (
     <section className={`hd-card${card.wide ? ' hd-card--wide' : ''}`}>
       <CardHead title={card.title} onOpenAll={openAll} />
@@ -168,10 +180,11 @@ function DataCard({ card, data, onOpen, onApprovals, phone, compare }: { card: D
         <ul className="hd-list">
           {data.list.map((item, i) => (
             <li key={i}>
-              <button type="button" className={item.tone ? `hd-list--${item.tone}` : undefined} disabled={!item.module} onClick={() => item.module && onOpen(item.module)}>
+              <button type="button" className={item.tone ? `hd-list--${item.tone}` : undefined} disabled={!item.module} onClick={() => openItem(item)}>
                 <span className="hd-list__title">{item.title}</span>
                 {item.detail ? <span className="hd-list__detail">{item.detail}</span> : null}
               </button>
+              {item.link ? <a className="hd-join" href={item.link} target="_blank" rel="noopener noreferrer"><Video size={14} /> Join</a> : null}
             </li>
           ))}
         </ul>

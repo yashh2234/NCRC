@@ -20,7 +20,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Morning reminders on working days (bell + phone; each kind has its own switch in Phone alerts):
- * enquiry follow-ups due, tenders closing in 3 days or today, invoices unpaid 30 / 60 / 90 days after their date,
+ * enquiry follow-ups due, tenders closing in 4 days or today (to admins, whoever added it and the responsible people), invoices unpaid 30 / 60 / 90 days after their date,
  * lab reports pending more than 2 days, approvals waiting more than a day, and equipment calibration due.
  */
 class SendDailyRemindersCommand extends Command
@@ -83,13 +83,14 @@ class SendDailyRemindersCommand extends Command
     /** @param  int[]  $admins */
     private function tenders(array $admins): void
     {
-        $in3 = Carbon::parse($this->today)->addDays(3)->toDateString();
-        $closing = Tender::query()->whereIn('closing_date', [$this->today, $in3])
+        // 4 days before (the day it turns red on the list) and on the day
+        $in4 = Carbon::parse($this->today)->addDays(4)->toDateString();
+        $closing = Tender::query()->whereIn('closing_date', [$this->today, $in4])
             ->where(fn ($q) => $q->whereNull('submission_status')->orWhereNotIn('submission_status', self::TENDER_CLOSED))->get();
         foreach ($closing as $t) {
-            $when = substr((string) $t->closing_date, 0, 10) === $this->today ? 'closes today' : 'closes in 3 days';
+            $when = substr((string) $t->closing_date, 0, 10) === $this->today ? 'closes today' : 'closes in 4 days';
             $time = $t->closing_time ? ' at '.substr((string) $t->closing_time, 0, 5) : '';
-            $to = array_merge($admins, $t->created_by ? [(int) $t->created_by] : []);
+            $to = array_values(array_unique(array_merge($admins, $t->created_by ? [(int) $t->created_by] : [], $t->responsibleUserIds())));
             $this->send($to, 'remind_tender', 'Tender '.($t->tender_id ?: $t->sr_no)." {$when}{$time}",
                 mb_strimwidth(implode(' · ', array_filter([$t->title, $t->department, $t->submission_status ? "status: {$t->submission_status}" : 'not submitted yet'])), 0, 380, '…'), ['id' => $t->id]);
         }

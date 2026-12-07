@@ -21,6 +21,17 @@
 .ts-upload__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
 .ts-file { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .ts-file small { color: var(--gray-500, #64748b); font-weight: 400; }
+.ts-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 520px; }
+.ts-files .ts-file { display: flex; padding: 7px 10px; background: #fff; border: 1px solid #e9e3fb; border-radius: 8px; text-align: left; }
+.ts-files .ts-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-file__x { display: inline-flex; padding: 3px; border: none; border-radius: 6px; background: none; color: #64748b; cursor: pointer; }
+.ts-file__x:hover { background: #f1f5f9; color: #b91c1c; }
+.ts-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 520px; text-align: left; }
+.ts-choice > span { grid-column: 1 / -1; font-size: 0.82rem; font-weight: 600; color: #334155; }
+.ts-choice__opt { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: #fff; border: 1.5px solid #e2e8f0; border-radius: 10px; cursor: pointer; text-align: left; font: inherit; }
+.ts-choice__opt small { color: #64748b; font-size: 0.75rem; line-height: 1.35; }
+.ts-choice__opt.is-on { border-color: #7c3aed; background: #f5f3ff; box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12); }
+@media (max-width: 520px) { .ts-choice { grid-template-columns: 1fr; } }
 
 .ts-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--gray-500, #64748b); }
 .ts-meta strong { color: var(--gray-800, #1e293b); }
@@ -111,3 +122,31 @@
 .ta-review__row > span { flex: 1; }
 .ta-review__summary { max-height: 45vh; margin-top: 10px; padding: 14px; overflow-y: auto; border-radius: 8px; background: #fff; }
 .ta-duplicate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid #fde68a; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 0.84rem; }
+
+/* Tender form: one step at a time */
+.tf-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 16px; padding: 0; list-style: none; }
+.tf-step { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #475569; font: inherit; font-size: 0.84rem; font-weight: 600; cursor: pointer; text-align: left; }
+.tf-step__n { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: #f1f5f9; font-size: 0.75rem; }
+.tf-step__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-step.is-on { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+.tf-step.is-on .tf-step__n { background: #2563eb; color: #fff; }
+.tf-step.is-done .tf-step__n { background: #dcfce7; color: #15803d; }
+.tf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.tf-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tf-field > span { font-size: 0.84rem; font-weight: 600; color: #334155; }
+.tf-field--wide { grid-column: 1 / -1; }
+.tf-field input, .tf-field select, .tf-field textarea { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.tf-field--key { padding: 10px 12px; border: 1px solid #fecaca; border-radius: 10px; background: #fff7f7; }
+.tf-hint { font-weight: 400; color: #64748b; font-size: 0.75rem; }
+.tf-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.tf-person { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; color: #334155; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.tf-person.is-on { border-color: #2563eb; background: #2563eb; color: #fff; font-weight: 600; }
+.tf-nav { display: flex; gap: 8px; }
+.tender-red-box { border: 1px solid #fecaca; }
+.tender-sort { display: inline-flex; align-items: center; gap: 6px; color: #475569; }
+@media (max-width: 640px) {
+  .tf-steps { grid-template-columns: repeat(4, auto); overflow-x: auto; }
+  .tf-step__label { display: none; }
+  .tf-step.is-on .tf-step__label { display: inline; }
+  .tf-grid { grid-template-columns: 1fr; }
+}

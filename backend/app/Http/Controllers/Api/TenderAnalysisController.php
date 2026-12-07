@@ -17,7 +17,7 @@ class TenderAnalysisController extends Controller
     /** Waiting, running, and finished ones the user has not looked at yet */
     public function index(Request $request): JsonResponse
     {
-        $rows = TenderAnalysis::query()->where('user_id', $request->user()->id)->whereNull('closed_at')->orderBy('id')->get();
+        $rows = TenderAnalysis::query()->where('user_id', $request->user()->id)->whereNull('closed_at')->where('status', '!=', 'uploading')->orderBy('id')->get();
 
         return response()->json(['data' => $rows->map(fn (TenderAnalysis $row) => $row->toApi())]);
     }
@@ -28,30 +28,43 @@ class TenderAnalysisController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        // One PDF ("document") or the parts of one tender ("documents[]", e.g. the NIT and the bid document), read together
         $request->validate([
-            'document' => ['required', 'file', 'mimes:pdf', 'max:51200'],
+            'document' => ['required_without:documents', 'file', 'mimes:pdf', 'max:51200'],
+            'documents' => ['required_without:document', 'array', 'min:1', 'max:'.TenderAnalysis::MAX_FILES],
+            'documents.*' => ['file', 'mimes:pdf', 'max:51200'],
             'tender_id' => ['nullable', 'integer', 'exists:tenders,id'],
         ], [
             'document.mimes' => 'Upload the tender document as a PDF.',
+            'documents.*.mimes' => 'Upload the tender documents as PDFs.',
             'document.max' => 'The PDF is larger than 50 MB.',
+            'documents.*.max' => 'A PDF is larger than 50 MB.',
+            'documents.max' => 'Choose at most '.TenderAnalysis::MAX_FILES.' PDFs for one tender.',
             'document.uploaded' => 'The PDF could not be uploaded. It may be larger than the server allows.',
+            'documents.*.uploaded' => 'A PDF could not be uploaded. It may be larger than the server allows.',
         ]);
 
         $tenderId = $request->integer('tender_id') ?: null;
         abort_if($tenderId && TenderAnalysis::query()->where('tender_id', $tenderId)->whereIn('status', ['queued', 'running'])->exists(),
             422, 'A document of this tender is already being analysed.');
 
-        $file = $request->file('document');
+        $files = $request->hasFile('documents') ? array_values($request->file('documents')) : [$request->file('document')];
+        $names = array_map(fn ($file) => $file->getClientOriginalName(), $files);
+        // Saved as "uploading", so the scheduler does not start before every part is on the server
         $row = TenderAnalysis::create([
             'user_id' => $request->user()->id,
             'tender_id' => $tenderId,
-            'file_name' => mb_substr($file->getClientOriginalName(), 0, 250),
-            'status' => 'queued',
+            'file_name' => mb_strimwidth(implode(' + ', $names), 0, 250, '…'),
+            'status' => 'uploading',
         ]);
         try {
             File::ensureDirectoryExists(dirname($row->path()));
-            $file->move(dirname($row->path()), basename($row->path()));
+            foreach ($files as $i => $file) {
+                $file->move(dirname($row->path($i)), basename($row->path($i)));
+            }
+            $row->update(['status' => 'queued']);
         } catch (\Throwable $e) {
+            $row->deleteFile();
             $row->delete();
             throw $e;
         }
@@ -91,7 +104,7 @@ class TenderAnalysisController extends Controller
     public function retry(Request $request, TenderAnalysis $analysis): JsonResponse
     {
         $this->own($request, $analysis);
-        abort_unless($analysis->status === 'failed' && is_file($analysis->path()), 422, 'This PDF cannot be tried again. Please upload it again.');
+        abort_unless($analysis->status === 'failed' && $analysis->paths() !== [], 422, 'This PDF cannot be tried again. Please upload it again.');
         $analysis->update(['status' => 'queued', 'attempts' => 0, 'error' => null, 'next_try_at' => null, 'finished_at' => null, 'closed_at' => null]);
         $this->startLocally($analysis);
 

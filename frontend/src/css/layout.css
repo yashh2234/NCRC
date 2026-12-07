@@ -822,6 +822,10 @@
 .hd-list--good { border-left-color: #16a34a !important; }
 .hd-list--warn { border-left-color: #f59e0b !important; }
 .hd-list--bad { border-left-color: #dc2626 !important; }
+.hd-list li { display: flex; align-items: center; gap: 8px; }
+.hd-list li > button { flex: 1; min-width: 0; }
+.hd-join { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 5px 10px; border-radius: 8px; background: #16a34a; color: #fff; font-size: 0.78rem; font-weight: 600; text-decoration: none; }
+.hd-join:hover { background: #15803d; }
 
 /* Quick actions */
 .hd-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }

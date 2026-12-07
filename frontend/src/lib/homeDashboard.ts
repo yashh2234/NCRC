@@ -14,7 +14,24 @@ export interface DashTile {
 export type DashColor = 'c1' | 'c2' | 'c3' | 'good' | 'warn' | 'bad' | 'muted' | 'age1' | 'age2' | 'age3' | 'age4'
 export interface DashSlice { label: string; value: number; color: DashColor; module?: string | null; text?: string }
 export interface DashBar { label: string; value: number; max: number; text: string; tone?: Tone; module?: string | null }
-export interface DashItem { title: string; detail?: string | null; tone?: Tone; module?: string | null }
+export interface DashItem {
+  title: string; detail?: string | null; tone?: Tone; module?: string | null
+  /** A web link of its own (a meeting's Join link) */
+  link?: string | null
+  /** The record to open on that page */
+  open?: { task?: number; meeting?: number } | null
+}
+
+/** A card with nothing to show: an empty message, or only zeros and no lines, charts or tables */
+export function isEmptyCard(data: DashCardData | undefined): boolean {
+  if (!data || data.error) return false
+  if (data.list?.length || data.chart?.length || data.table?.rows.length || data.hbars?.length || data.people?.rows.length) return false
+  if (data.bars?.some((b) => b.value > 0) || data.funnel?.some((f) => f.value > 0) || data.stack?.parts.some((p) => p.value > 0) || data.donut?.slices.some((s) => s.value > 0)) return false
+  if (data.empty) return true
+  const tiles = data.tiles ?? []
+  // A tile that is not a number (a date, a name) is something to show
+  return !tiles.some((t) => typeof t.value === 'string' ? !/^[\s₹0.,%-]*$/.test(t.value) : t.value !== 0)
+}
 export interface TrendMonth { month: string; enquiries: number; quotations: number; billed: number; received: number }
 export interface DashTable { columns: Array<{ key: string; label: string }>; rows: Array<Record<string, string | number>> }
 
@@ -77,4 +94,4 @@ export const homeDashboardApi = {
 }
 
 /** Pages offered as quick actions, in this order (only those the user can open) */
-export const QUICK_PAGES = ['tasks', 'inquiries', 'quotations', 'billing', 'registrations', 'reports', 'expenses', 'leave', 'my_attendance', 'tenders', 'work_orders', 'holidays', 'mail']
+export const QUICK_PAGES = ['tasks', 'meetings', 'inquiries', 'quotations', 'billing', 'registrations', 'reports', 'expenses', 'leave', 'my_attendance', 'tenders', 'work_orders', 'holidays', 'mail']

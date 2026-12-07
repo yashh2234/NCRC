@@ -34,6 +34,7 @@ export const iconMap: Record<string, LucideIcon> = {
   my_attendance: CalendarCheck,
   attendance: CalendarCheck,
   tasks: ListTodo,
+  meetings: CalendarDays,
   leave: CalendarOff,
   holidays: CalendarDays,
   team: UsersRound,

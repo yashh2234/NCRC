@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-/** A tender PDF being read in the background: queued → running → done, or failed. */
+/** A tender PDF (or the PDFs of one tender) read in the background: uploading → queued → running → done, or failed. */
 class TenderAnalysis extends Model
 {
     protected $fillable = [
@@ -23,16 +23,34 @@ class TenderAnalysis extends Model
         'closed_at' => 'datetime',
     ];
 
-    /** The uploaded PDF; kept only until it has been read. */
-    public function path(): string
+    /** PDFs of one tender that can be read together */
+    public const MAX_FILES = 5;
+
+    /** The uploaded PDF (or its n-th part: 12.pdf, 12-2.pdf, 12-3.pdf …); kept only until it has been read. */
+    public function path(int $part = 0): string
     {
-        return storage_path('app/private/tender-analyses/'.(int) $this->id.'.pdf');
+        return storage_path('app/private/tender-analyses/'.(int) $this->id.($part > 0 ? '-'.($part + 1) : '').'.pdf');
+    }
+
+    /** @return string[] the uploaded PDFs still on the server, in the order they were chosen */
+    public function paths(): array
+    {
+        $paths = [];
+        for ($part = 0; $part < self::MAX_FILES; $part++) {
+            if (is_file($this->path($part))) {
+                $paths[] = $this->path($part);
+            }
+        }
+
+        return $paths;
     }
 
     public function deleteFile(): void
     {
-        if (is_file($this->path())) {
-            @unlink($this->path());
+        for ($part = 0; $part < self::MAX_FILES; $part++) {
+            if (is_file($this->path($part))) {
+                @unlink($this->path($part));
+            }
         }
     }
 
@@ -47,7 +65,7 @@ class TenderAnalysis extends Model
             'retrying' => $this->status === 'queued' && $this->attempts > 0,
             // The browser starts it when nobody else has
             'due' => $this->status === 'queued' && ($this->next_try_at === null || $this->next_try_at->isPast()),
-            'canRetry' => $this->status === 'failed' && is_file($this->path()),
+            'canRetry' => $this->status === 'failed' && $this->paths() !== [],
             'createdAt' => $this->created_at?->toIso8601String(),
             'finishedAt' => $this->finished_at?->toIso8601String(),
         ];

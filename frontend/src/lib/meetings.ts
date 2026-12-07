@@ -1,0 +1,99 @@
+/** The office calendar: meetings and visits */
+import { request } from './api'
+
+export type MeetingKind = 'online' | 'office' | 'visit'
+export type MeetingLinkType = 'client' | 'inquiry' | 'tender'
+
+export interface Meeting {
+  id: number
+  title: string
+  kind: MeetingKind
+  allDay: boolean
+  /** ISO, Indian time */
+  start: string
+  end: string
+  /** YYYY-MM-DD of the first day, and of the last day (inclusive) */
+  date: string
+  endDate: string
+  /** HH:mm; '' when all day */
+  startTime: string
+  endTime: string
+  /** "Thu 10 Dec, 11:00 – 12:00" */
+  when: string
+  location: string
+  meetLink: string
+  agenda: string
+  guests: string
+  linkType: MeetingLinkType | null
+  linkId: number | null
+  linkLabel: string | null
+  attendees: Array<{ id: number; name: string }>
+  createdBy: { id: number; name: string }
+  canEdit: boolean
+}
+
+export interface MeetingInput {
+  title: string
+  kind: MeetingKind
+  allDay: boolean
+  date: string
+  endDate: string
+  startTime: string
+  endTime: string
+  location: string
+  meetLink: string
+  agenda: string
+  guests: string
+  linkType: MeetingLinkType | null
+  linkId: number | null
+  attendees: number[]
+  /** Email the calendar invite */
+  email: boolean
+}
+
+export interface LinkOption { type: MeetingLinkType; id: number; label: string }
+
+export const MEETING_KINDS: Array<[MeetingKind, string]> = [['online', 'Online meeting'], ['office', 'Office meeting'], ['visit', 'Site / outstation visit']]
+
+/** Colours of the kinds, as on the calendar */
+export const KIND_COLORS: Record<MeetingKind, { bg: string; fg: string; dot: string }> = {
+  online: { bg: '#e0f2fe', fg: '#075985', dot: '#0284c7' },
+  office: { bg: '#ede9fe', fg: '#5b21b6', dot: '#7c3aed' },
+  visit: { bg: '#fef3c7', fg: '#92400e', dot: '#d97706' },
+}
+
+/** A meeting to open when the Meetings page shows (from a notification or the dashboard) */
+export const OPEN_MEETING_KEY = 'open_meeting'
+
+export const meetingsApi = {
+  list: (from: string, to: string) => request<{ data: Meeting[] }>(`/meetings?from=${from}&to=${to}`).then((r) => r.data),
+  get: (id: number) => request<{ data: Meeting }>(`/meetings/${id}`).then((r) => r.data),
+  create: (data: MeetingInput) => request<{ data: Meeting; note: string | null }>('/meetings', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: number, data: MeetingInput) => request<{ data: Meeting; note: string | null }>(`/meetings/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  cancel: (id: number) => request<{ message: string }>(`/meetings/${id}`, { method: 'DELETE' }),
+  linkOptions: (q: string) => request<{ data: LinkOption[] }>(`/meetings/link-options?q=${encodeURIComponent(q)}`).then((r) => r.data),
+}
+
+// ─── Dates (all as local YYYY-MM-DD strings; the office is in India) ───
+
+export const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const fromYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
+export const addDays = (s: string, n: number) => { const d = fromYmd(s); d.setDate(d.getDate() + n); return ymd(d) }
+export const todayYmd = () => ymd(new Date())
+/** Monday of the week of the day */
+export const weekStart = (s: string) => { const d = fromYmd(s); const back = (d.getDay() + 6) % 7; d.setDate(d.getDate() - back); return ymd(d) }
+export const monthStart = (s: string) => `${s.slice(0, 7)}-01`
+export const addMonths = (s: string, n: number) => { const d = fromYmd(monthStart(s)); d.setMonth(d.getMonth() + n); return ymd(d) }
+
+/** Does the meeting fall on this day? */
+export const onDay = (m: Meeting, day: string) => m.date <= day && m.endDate >= day
+
+/** "09:30" → minutes since midnight */
+export const minutes = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
+
+/** "14:30" → "2:30 pm" */
+export function time12(hhmm: string): string {
+  if (!hhmm) return ''
+  const [h, m] = hhmm.split(':').map(Number)
+  return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`
+}

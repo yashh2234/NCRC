@@ -99,6 +99,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
     }
     const target = moduleForNotification(type, Boolean(user?.is_admin))
     if (type === 'task' && Number(data?.task_id)) sessionStorage.setItem('open_task', String(data?.task_id))
+    if (type === 'meeting' && Number(data?.meeting_id)) sessionStorage.setItem('open_meeting', String(data?.meeting_id))
     if (!target || (target === 'mail' ? !canMail : !canUserAccess(user, target))) return false
     setActiveModule(target)
     return true

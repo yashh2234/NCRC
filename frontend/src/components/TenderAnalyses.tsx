@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, RefreshCw, Sparkles, X } from 'lucide-react'
 import {
-  TenderAnalysesContext, tenderAnalysesApi, uploadTenderPdf, useTenderAnalyses,
+  TenderAnalysesContext, tenderAnalysesApi, uploadName, uploadTenderPdf, useTenderAnalyses,
   type TenderAnalysesState, type TenderAnalysis, type TenderUpload,
 } from '../lib/tenderAnalyses'
 
@@ -35,7 +35,7 @@ export function TenderAnalysesProvider({ enabled, onOpen, children }: { enabled:
     const patch = (changes: Partial<TenderUpload>) => setUploads((list) => list.map((u) => (u.key === item.key ? { ...u, ...changes } : u)))
     patch({ progress: 0, error: '' })
     try {
-      const analysis = await uploadTenderPdf(item.file, item.tenderId, (progress) => patch({ progress }))
+      const analysis = await uploadTenderPdf(item.files, item.tenderId, (progress) => patch({ progress }))
       setUploads((list) => list.filter((u) => u.key !== item.key))
       setAnalyses((list) => [...list.filter((a) => a.id !== analysis.id), analysis])
     } catch (e) {
@@ -43,8 +43,8 @@ export function TenderAnalysesProvider({ enabled, onOpen, children }: { enabled:
     }
   }, [])
 
-  const start = useCallback((file: File, tenderId: number | null) => {
-    const item: TenderUpload = { key: nextKey.current++, file, tenderId, progress: 0, error: '' }
+  const start = useCallback((files: File[], tenderId: number | null) => {
+    const item: TenderUpload = { key: nextKey.current++, files, tenderId, progress: 0, error: '' }
     setUploads((list) => [...list, item])
     void upload(item)
   }, [upload])
@@ -130,7 +130,7 @@ export function TenderAnalysesDock() {
           <div key={`u${u.key}`} className={`ta-item${u.error ? ' ta-item--failed' : ''}`}>
             {u.error ? <AlertTriangle size={17} /> : <RefreshCw size={17} className="ts-spin" />}
             <div className="ta-item__body">
-              <strong title={u.file.name}>{u.file.name}</strong>
+              <strong title={uploadName(u.files)}>{uploadName(u.files)}</strong>
               <small>{u.error || (u.progress >= 100 ? 'Saving the file…' : `Uploading… ${u.progress}%`)}</small>
               {u.error ? <span className="ta-item__actions"><button type="button" className="btn btn-outline btn-xs" onClick={() => retryUpload(u)}>Try again</button></span>
                 : <span className="ta-bar"><i style={{ width: `${u.progress}%` }} /></span>}

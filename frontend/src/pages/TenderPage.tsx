@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles } from 'lucide-react'
+import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ArrowUpDown, ChevronLeft, ChevronRight, Check } from 'lucide-react'
 import {
   type Tender, type TenderInput, DATE_FIELDS, URGENCY_STYLES,
   fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees, parseAmount, expandAmounts,
@@ -95,16 +95,63 @@ function isPlainAmount(text: string) {
   return rest === '' && /\d/.test(text)
 }
 
-// Form field order
-const formFields: Array<[TenderField, string]> = [
-  ['tenderId', 'Tender ID / Bid No.'], ['title', 'Tender Title / Work Description'],
-  ['department', 'Department / Client'], ['portal', 'Portal'], ['location', 'Location'],
-  ['contactName', 'Contact Person (tender side)'], ['contactDesignation', 'Contact Designation'], ['contactPhone', 'Contact Number'],
-  ['value', 'Tender Value (₹)'], ['bidValue', 'Our Bid Value'], ['emd', 'EMD (₹)'], ['emdDeposited', 'EMD Deposited?'], ['fee', 'Tender Fee (₹)'],
-  ...(DATE_FIELDS as Array<[TenderField, string]>),
-  ['eligibility', 'Eligibility Checked?'], ['decision', 'Decision'], ['submissionStatus', 'Submission Status'],
-  ['responsible', 'Responsible Person'], ['requirements', 'Documents / Requirements'], ['remarks', 'Remarks / Next Action'],
+/** The form, one step at a time; `wide` fields take the whole row */
+const FORM_STEPS: Array<{ label: string; fields: Array<[TenderField, string]>; wide?: TenderField[] }> = [
+  {
+    label: 'Basic',
+    fields: [['tenderId', 'Tender ID / Bid No.'], ['department', 'Department / Client'], ['title', 'Tender Title / Work Description'],
+      ['portal', 'Portal'], ['location', 'Location'], ['tenderLink', 'Tender Link'], ['driveLink', 'Tender Document Drive Link']],
+    wide: ['title'],
+  },
+  {
+    label: 'Contact & money',
+    fields: [['contactName', 'Contact Person (tender side)'], ['contactDesignation', 'Contact Designation'], ['contactPhone', 'Contact Number'],
+      ['value', 'Tender Value (₹)'], ['bidValue', 'Our Bid Value'], ['emd', 'EMD (₹)'], ['emdDeposited', 'EMD Deposited?'], ['fee', 'Tender Fee (₹)']],
+  },
+  {
+    label: 'Dates',
+    fields: [['closingDate', 'Bid Submission Closing Date & Time'], ...(DATE_FIELDS.filter(([key]) => key !== 'closingDate') as Array<[TenderField, string]>)],
+    wide: ['closingDate'],
+  },
+  {
+    label: 'Our work',
+    fields: [['responsible', 'Responsible People'], ['eligibility', 'Eligibility Checked?'], ['decision', 'Decision'], ['submissionStatus', 'Submission Status'],
+      ['requirements', 'Documents / Requirements'], ['remarks', 'Remarks / Next Action']],
+    wide: ['responsible', 'requirements', 'remarks'],
+  },
 ]
+
+/** Ticked as responsible on a new tender (by first name); more can be ticked, these can be unticked */
+const DEFAULT_RESPONSIBLE = ['pawan', 'rohit']
+const firstName = (name: string) => name.trim().split(/\s+/)[0].toLowerCase()
+const joinNames = (names: string[]) => names.join(', ')
+const splitNames = (value: string) => Array.from(new Set((value || '').split(',').map((n) => n.trim()).filter(Boolean)))
+
+type SortKey = 'closing' | 'department' | 'value' | 'newest' | 'oldest'
+const SORTS: Array<[SortKey, string]> = [
+  ['closing', 'Closing date (soonest first)'], ['department', 'Department / Client (A–Z)'], ['value', 'Tender value (highest first)'],
+  ['newest', 'Date added (newest first)'], ['oldest', 'Date added (oldest first)'],
+]
+const SORT_STORE = 'tender_sort'
+
+function sortTenders(list: Tender[], by: SortKey): Tender[] {
+  const copy = [...list]
+  if (by === 'newest') return copy.sort((a, b) => b.id - a.id)
+  if (by === 'oldest') return copy.sort((a, b) => a.id - b.id)
+  if (by === 'department') return copy.sort((a, b) => (a.department || '~').localeCompare(b.department || '~', undefined, { sensitivity: 'base' }) || (daysLeft(a.closingDate) ?? 9e9) - (daysLeft(b.closingDate) ?? 9e9))
+  if (by === 'value') return copy.sort((a, b) => (parseAmount(b.value || '') ?? -1) - (parseAmount(a.value || '') ?? -1))
+  // Closing: still to come, soonest first; then the ones already closed, latest first; then those without a date
+  const rank = (t: Tender) => {
+    const days = daysLeft(t.closingDate)
+    if (days === null) return [2, 0]
+    return isClosed(t) ? [1, -days] : [0, days]
+  }
+  return copy.sort((a, b) => {
+    const [ga, va] = rank(a)
+    const [gb, vb] = rank(b)
+    return ga - gb || va - vb || (a.closingTime || '').localeCompare(b.closingTime || '')
+  })
+}
 
 export function TenderPage() {
   const [tenders, setTenders] = useState<Tender[]>([])
@@ -113,6 +160,9 @@ export function TenderPage() {
   const [saving, setSaving] = useState(false)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [sortBy, setSortBy] = useState<SortKey>(() => (localStorage.getItem(SORT_STORE) as SortKey | null) ?? 'closing')
+  useEffect(() => { localStorage.setItem(SORT_STORE, sortBy) }, [sortBy])
+  const [step, setStep] = useState(0)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState(emptyTender)
@@ -150,6 +200,12 @@ export function TenderPage() {
   const finished = analyses.filter((a) => a.status === 'done' && a.tenderId !== null).map((a) => a.id).join(',')
   useEffect(() => { if (finished) void reload() }, [finished])
 
+  const [userNames, setUserNames] = useState<string[]>([])
+  useEffect(() => {
+    api.assignableUsers().then(({ data }) => setUserNames(data.map((u) => u.name))).catch(() => setUserNames([]))
+  }, [])
+  const defaultResponsible = () => joinNames(userNames.filter((name) => DEFAULT_RESPONSIBLE.includes(firstName(name))))
+
   // "Check & save" / "Open summary" of the floating box or the notification
   useEffect(() => {
     if (openId === null || loading) return
@@ -162,7 +218,8 @@ export function TenderPage() {
       } else if (result.status === 'done') {
         const known = Object.fromEntries(Object.entries(result.fields).filter(([key, value]) => key in emptyTender && value)) as Partial<TenderInput>
         setEditingId(null)
-        setForm({ ...emptyTender, ...known })
+        setForm({ ...emptyTender, responsible: defaultResponsible(), ...known })
+        setStep(0)
         setReview(result)
         setShowReviewSummary(false)
         setShowForm(true)
@@ -173,10 +230,6 @@ export function TenderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId, loading])
 
-  const [userNames, setUserNames] = useState<string[]>([])
-  useEffect(() => {
-    api.assignableUsers().then(({ data }) => setUserNames(data.map((u) => u.name))).catch(() => setUserNames([]))
-  }, [])
 
   const deleteTender = async (tender: Tender) => {
     if (!window.confirm(`Delete tender ${tender.srNo} (${tender.tenderId})?`)) return
@@ -192,12 +245,22 @@ export function TenderPage() {
     return !search || text.includes(search.toLowerCase())
   }), [tenders, search])
   // Status filter: '' = everything, '__active' / '__past' = one whole table, otherwise one exact status
-  const matchesStatus = (t: Tender) => !status || status === '__active' || status === '__past' || t.submissionStatus === status
   const showActive = !status || status === '__active' || (!PAST_STATUSES.includes(status) && status !== '__past')
   const showPast = !status || status === '__past' || PAST_STATUSES.includes(status)
-  const activeTenders = searched.filter((t) => !PAST_STATUSES.includes(t.submissionStatus) && matchesStatus(t))
-  const pastTenders = searched.filter((t) => PAST_STATUSES.includes(t.submissionStatus) && matchesStatus(t))
-  const shownTenders = useMemo(() => [...(showActive ? activeTenders : []), ...(showPast ? pastTenders : [])], [showActive, showPast, activeTenders, pastTenders])
+  const { redTenders, otherActive, pastTenders, shownTenders } = useMemo(() => {
+    const sorted = sortTenders(searched, sortBy)
+    const matches = (t: Tender) => !status || status === '__active' || status === '__past' || t.submissionStatus === status
+    const active = sorted.filter((t) => !PAST_STATUSES.includes(t.submissionStatus) && matches(t))
+    const past = sorted.filter((t) => PAST_STATUSES.includes(t.submissionStatus) && matches(t))
+    return {
+      activeTenders: active,
+      // Closing in 4 days or less: a box of their own at the top
+      redTenders: active.filter((t) => tenderUrgency(t) === 'red'),
+      otherActive: active.filter((t) => tenderUrgency(t) !== 'red'),
+      pastTenders: past,
+      shownTenders: [...(showActive ? active : []), ...(showPast ? past : [])],
+    }
+  }, [searched, sortBy, status, showActive, showPast])
   // Tick rows to export only those
   const ticks = useRowSelection(useMemo(() => shownTenders.map((t) => String(t.id)), [shownTenders]))
   const upcoming = tenders.filter((tender) => tender.closingDate && !isClosed(tender) && tender.submissionStatus !== 'Submitted').length
@@ -208,7 +271,8 @@ export function TenderPage() {
   const openAddForm = () => {
     setEditingId(null)
     setReview(null)
-    setForm(emptyTender)
+    setForm({ ...emptyTender, responsible: defaultResponsible() })
+    setStep(0)
     setShowForm(true)
   }
 
@@ -217,11 +281,18 @@ export function TenderPage() {
     setEditingId(id)
     setReview(null)
     setForm({ ...emptyTender, ...values })
+    setStep(0)
     setShowForm(true)
   }
 
   const saveTender = async (event: React.FormEvent) => {
     event.preventDefault()
+    // The required fields are on the first step, which may not be the one open
+    if (!form.tenderId.trim() || !form.title.trim()) {
+      setStep(0)
+      window.alert('Fill in the Tender ID and the Tender Title first.')
+      return
+    }
     setSaving(true)
     try {
       if (editingId !== null) {
@@ -343,6 +414,10 @@ export function TenderPage() {
         </span>
       )
     }
+    if (key === 'responsible') {
+      const names = splitNames(tender.responsible)
+      return names.length ? <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>{names.map((n) => <span key={n} style={{ whiteSpace: 'nowrap' }}>{n}</span>)}</span> : '-'
+    }
     if (key === 'tenderLink' || key === 'driveLink') {
       const url = fullUrl(tender[key])
       return url ? (
@@ -361,7 +436,7 @@ export function TenderPage() {
       return (
         <div style={{ display: 'flex', gap: 6 }}>
           <input className="input" style={{ flex: 1, minWidth: 0 }} type="date" value={form.closingDate} onChange={(e) => update('closingDate', e.target.value)} />
-          <TimeWheel ariaLabel="Closing time" style={{ width: 150 }} value={form.closingTime} onChange={(v) => update('closingTime', v)} />
+          <TimeWheel ariaLabel="Closing time" style={{ width: 150, flexShrink: 0 }} value={form.closingTime} onChange={(v) => update('closingTime', v)} />
         </div>
       )
     }
@@ -370,15 +445,24 @@ export function TenderPage() {
     if (key === 'decision') return <Select searchable={false} className="input" value={form[key]} onChange={(e) => update(key, e.target.value)}><option>Bid</option><option>No Bid</option><option>Under Review</option></Select>
     if (key === 'submissionStatus') return <Select searchable={false} className="input" value={form[key]} onChange={(e) => update(key, e.target.value)}><option>Not Started</option><option>In Progress</option><option>Submitted</option><option>Won</option><option>Lost</option><option>Not Participated</option></Select>
     if (key === 'responsible') {
-      // An older free-text name stays selectable, so editing a tender does not drop it
-      const names = form.responsible && !userNames.includes(form.responsible) ? [form.responsible, ...userNames] : userNames
+      const picked = splitNames(form.responsible)
+      // An older free-text name stays, so editing a tender does not drop it
+      const names = [...picked.filter((n) => !userNames.includes(n)), ...userNames]
+      const toggle = (name: string) => update('responsible', joinNames(picked.includes(name) ? picked.filter((n) => n !== name) : [...picked, name]))
       return (
-        <Select searchable={false} className="input" value={form.responsible} onChange={(e) => update('responsible', e.target.value)}>
-          <option value="">-- Select user --</option>
-          {names.map((name) => <option key={name} value={name}>{name}</option>)}
-        </Select>
+        <div className="tf-people" role="group" aria-label="Responsible people">
+          {names.map((name) => {
+            const on = picked.includes(name)
+            return <button key={name} type="button" className={`tf-person${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => toggle(name)}>{on ? <Check size={13} /> : null}{name}</button>
+          })}
+          {names.length === 0 ? <span className="tf-hint">No users to choose from.</span> : null}
+        </div>
       )
     }
+    if (key === 'title' || key === 'requirements' || key === 'remarks') {
+      return <textarea className="input" rows={key === 'title' ? 2 : 3} required={key === 'title'} value={form[key]} onChange={(e) => update(key, e.target.value)} style={{ resize: 'vertical' }} />
+    }
+    if (key === 'tenderLink' || key === 'driveLink') return <input className="input" type="url" value={form[key]} onChange={(e) => update(key, e.target.value)} placeholder="https://" />
     if (key === 'bidValue') {
       const amount = bidAmount(form)
       return (
@@ -417,7 +501,7 @@ export function TenderPage() {
         </div>
       )
     }
-    return <input className="input" required={key === 'tenderId' || key === 'title'} value={form[key]} onChange={(e) => update(key, e.target.value)} />
+    return <input className="input" required={key === 'tenderId'} value={form[key]} onChange={(e) => update(key, e.target.value)} />
   }
 
   // statusAt: 'start' puts the status column before Sr. No. (past tenders), 'end' puts it before Actions (active tenders)
@@ -500,6 +584,12 @@ export function TenderPage() {
             <option>Not Participated</option>
           </optgroup>
         </Select>
+        <div className="tender-sort" title="Sort the tenders">
+          <ArrowUpDown size={15} />
+          <Select searchable={false} className="input" style={{ width: 250 }} value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)} aria-label="Sort by">
+            {SORTS.map(([key, label]) => <option key={key} value={key}>Sort: {label}</option>)}
+          </Select>
+        </div>
         <span className="filter-key" style={{ display: 'inline-flex', gap: 12, fontSize: '0.75rem', color: '#475569' }}>
           <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: URGENCY_STYLES.yellow.background, border: `1px solid ${URGENCY_STYLES.yellow.border}`, marginRight: 4 }} />5–7 days left</span>
           <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: URGENCY_STYLES.red.background, border: `1px solid ${URGENCY_STYLES.red.border}`, marginRight: 4 }} />≤ 4 days left</span>
@@ -513,9 +603,18 @@ export function TenderPage() {
             onClick={() => setShowAnalyse(true)} title="Analyse tender" aria-label="Analyse tender"><Sparkles size={22} /></button>
         ) : null}
       </div>
+      {showActive && redTenders.length ? (
+        <section className="surface tender-red-box" style={{ marginBottom: 16 }}>
+          <div className="surface-heading">
+            <div><p className="section-label" style={{ color: URGENCY_STYLES.red.color }}>Closing in 4 days or less</p><h2 style={{ color: URGENCY_STYLES.red.color }}>Urgent tenders ({redTenders.length})</h2></div>
+          </div>
+          {renderTable(redTenders, '', 'end')}
+        </section>
+      ) : null}
+
       <section className="surface" style={showActive ? undefined : { display: 'none' }}>
         <div className="surface-heading">
-          <div><p className="section-label">Tender Tracker</p><h2>Active tenders ({activeTenders.length})</h2></div>
+          <div><p className="section-label">Tender Tracker</p><h2>{redTenders.length ? 'Other active tenders' : 'Active tenders'} ({otherActive.length})</h2></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-outline tender-analyse-head" onClick={() => setShowAnalyse(true)} title="Upload a tender PDF: the AI reads it and fills in the tender"><Sparkles size={16} /> Analyse tender</button>
             <ExportMenu className="btn btn-outline" title="Tenders" filename="tenders" rows={shownTenders} rowKey={(t) => String(t.id)} selection={ticks}
@@ -528,7 +627,7 @@ export function TenderPage() {
           </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
-        {renderTable(activeTenders, loading ? 'Loading tenders…' : tenders.length === 0 ? 'No tenders logged. Add the first tender to start the pipeline.' : 'No active tenders match your filters.', 'end')}
+        {renderTable(otherActive, loading ? 'Loading tenders…' : tenders.length === 0 ? 'No tenders logged. Add the first tender to start the pipeline.' : redTenders.length ? 'No other active tenders.' : 'No active tenders match your filters.', 'end')}
       </section>
 
       <section className="surface" style={showPast ? { marginTop: showActive ? 16 : 0 } : { display: 'none' }}>
@@ -562,9 +661,10 @@ export function TenderPage() {
 
       {showAnalyse ? <Modal title="Analyse tender" subtitle="Tender Tracker" onClose={() => setShowAnalyse(false)} size="md">
           <TenderPdfPicker
+            canSplit
             title="Add a tender from its PDF"
-            text="Upload the tender PDF (NIT, RFP or bid document), scanned or not. The AI reads it, makes the summary and fills in the tender details for you to check and save."
-            onStart={(file) => { start(file, null); setShowAnalyse(false) }}
+            text="Upload the tender PDF (NIT, RFP or bid document), scanned or not. You can pick several PDFs: the parts of one tender, or different tenders. The AI reads them, makes the summary and fills in the tender details for you to check and save."
+            onStart={(groups) => { groups.forEach((files) => start(files, null)); setShowAnalyse(false) }}
           />
       </Modal> : null}
 
@@ -572,7 +672,13 @@ export function TenderPage() {
           <p style={{ margin: 0, color: '#1e293b', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{titleFor.title}</p>
       </Modal> : null}
 
-      {showForm ? <Modal title={editingId !== null ? 'Edit tender' : review ? 'Check and save the analysed tender' : 'Add tender'} subtitle={`Tender Tracker · ${editingId !== null ? tenders.find((t) => t.id === editingId)?.srNo ?? '' : nextSrNo(tenders)}`} onClose={() => setShowForm(false)} size="lg" onSubmit={saveTender} saving={saving} saveLabel={editingId !== null ? 'Update tender' : 'Save tender'}>
+      {showForm ? <Modal title={editingId !== null ? 'Edit tender' : review ? 'Check and save the analysed tender' : 'Add tender'} subtitle={`Tender Tracker · ${editingId !== null ? tenders.find((t) => t.id === editingId)?.srNo ?? '' : nextSrNo(tenders)}`} onClose={() => setShowForm(false)} size="lg" onSubmit={saveTender} saving={saving} saveLabel={editingId !== null ? 'Update tender' : 'Save tender'}
+          footerLeft={(
+            <div className="tf-nav">
+              <button type="button" className="btn btn-outline" onClick={() => setStep((n) => n - 1)} disabled={step === 0}><ChevronLeft size={16} /> Back</button>
+              {step < FORM_STEPS.length - 1 ? <button type="button" className="btn btn-outline" onClick={() => setStep((n) => n + 1)}>Next <ChevronRight size={16} /></button> : null}
+            </div>
+          )}>
           {review ? (
             <div className="ta-review">
               <div className="ta-review__row">
@@ -589,8 +695,27 @@ export function TenderPage() {
               {review ? <button type="button" className="btn btn-outline btn-sm" disabled={saving} onClick={() => void attachToDuplicate()}>Put the summary on {duplicate.srNo} instead</button> : null}
             </p>
           ) : null}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>{formFields.map(([key, label]) => <label key={key}><span>{label}{key === 'tenderId' || key === 'title' ? <Req /> : null}</span>{renderInput(key)}</label>)}</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}><label>Tender Link<input className="input" type="url" value={form.tenderLink} onChange={(e) => update('tenderLink', e.target.value)} /></label><label>Tender Document Drive Link<input className="input" type="url" value={form.driveLink} onChange={(e) => update('driveLink', e.target.value)} /></label></div>
+          <ol className="tf-steps">
+            {FORM_STEPS.map(({ label }, i) => (
+              <li key={label}>
+                <button type="button" className={`tf-step${i === step ? ' is-on' : ''}${i < step ? ' is-done' : ''}`} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
+                  <span className="tf-step__n">{i < step ? <Check size={13} /> : i + 1}</span><span className="tf-step__label">{label}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div className="tf-grid">
+            {FORM_STEPS[step].fields.map(([key, label]) => {
+              const wide = FORM_STEPS[step].wide?.includes(key)
+              const Wrap = key === 'responsible' ? 'div' : 'label'
+              return (
+                <Wrap key={key} className={`tf-field${wide ? ' tf-field--wide' : ''}${key === 'closingDate' ? ' tf-field--key' : ''}`}>
+                  <span>{label}{key === 'tenderId' || key === 'title' ? <Req /> : null}{key === 'responsible' ? <small className="tf-hint"> · tap to tick or untick; they get a notification</small> : null}</span>
+                  {renderInput(key)}
+                </Wrap>
+              )
+            })}
+          </div>
       </Modal> : null}
     </div>
   )

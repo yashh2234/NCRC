@@ -218,7 +218,7 @@ export type BoxFeature = (typeof BOX_FEATURES)[number]['key']
 const FEATURE_KEYS = new Set(FEATURES.map((f) => f.key))
 
 /** Always available to every signed-in user. */
-const ALWAYS_ALLOWED = ['dashboard', 'help_guide', 'tasks', 'attendance', 'my_attendance', 'leave', 'holidays']
+const ALWAYS_ALLOWED = ['dashboard', 'help_guide', 'tasks', 'meetings', 'attendance', 'my_attendance', 'leave', 'holidays']
 
 /** Job roles selectable per user (admin is the separate "Full admin access" switch). */
 export const JOB_ROLES: Array<{ key: Exclude<TrackerRole, 'admin' | 'staff'>; label: string }> = [

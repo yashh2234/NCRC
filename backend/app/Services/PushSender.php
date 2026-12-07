@@ -20,7 +20,7 @@ class PushSender
     /** Kinds the user can turn on or off, in the order the settings screen shows them */
     public const CATEGORIES = [
         'approvals' => 'Approvals waiting for me, and decisions on what I sent',
-        'assignments' => 'Jobs assigned to me, stage changes, due dates and SLA',
+        'assignments' => 'Jobs and tasks assigned to me, meetings, stage changes, due dates and SLA',
         'enquiries' => 'Enquiries handed to me and finished tender analyses',
         'mail' => 'New mail in my mail accounts',
         'security' => 'New logins and password changes',
@@ -37,7 +37,7 @@ class PushSender
         'team_missed' => ['Missed check outs typed later', 'Attendance', true],
         'team_late' => ['Late check ins', 'Attendance', true],
         'team_early' => ['Early check outs', 'Attendance', true],
-        'team_not_in' => ['Not checked in by 11:00', 'Attendance', true],
+        'team_not_in' => ['Not checked in by 10:00', 'Attendance', true],
         'activity_inquiries' => ['New enquiries', 'New work', true],
         'activity_quotations' => ['Quotation sent / accepted / rejected', 'New work', true],
         'activity_work_orders' => ['New work orders', 'New work', true],
@@ -82,17 +82,24 @@ class PushSender
             str_starts_with($type, 'vendor_') => 'approvals',
             in_array($type, ['job', 'job_assigned', 'stage_transition', 'auto_transition', 'due_date_overdue', 'report', 'registration', 'task'], true),
             str_starts_with($type, 'sla_') => 'assignments',
-            in_array($type, ['inquiry_handover', 'tender_analysis'], true) => 'enquiries',
+            in_array($type, ['inquiry_handover', 'tender_analysis', 'tender_responsible'], true) => 'enquiries',
+            $type === 'meeting' => 'assignments',
             in_array($type, ['new_mail', 'mail_failed'], true) => 'mail',
             $type === 'login_alert' => 'security',
             default => 'other',
         };
     }
 
-    /** The user's settings with defaults filled in: everything on, no quiet time */
+    /** Quiet hours a user has until they change them; admins have none and get everything at any time */
+    public const DEFAULT_QUIET_FROM = '19:15';
+
+    public const DEFAULT_QUIET_TO = '09:30';
+
+    /** The user's settings with defaults filled in: everything on; quiet 19:15 – 09:30 for users, none for admins */
     public static function prefs(?User $user): array
     {
         $saved = is_array($user?->push_prefs) ? $user->push_prefs : [];
+        $admin = (bool) $user?->isFullAdmin();
         $categories = [];
         foreach (array_keys(self::CATEGORIES) as $key) {
             $categories[$key] = (bool) ($saved['categories'][$key] ?? true);
@@ -106,8 +113,9 @@ class PushSender
         return [
             'categories' => $categories,
             'kinds' => $kinds,
-            'quiet_from' => $saved['quiet_from'] ?? null,
-            'quiet_to' => $saved['quiet_to'] ?? null,
+            // Saved settings win, even "no quiet hours" (saved as null)
+            'quiet_from' => array_key_exists('quiet_from', $saved) ? $saved['quiet_from'] : ($admin ? null : self::DEFAULT_QUIET_FROM),
+            'quiet_to' => array_key_exists('quiet_to', $saved) ? $saved['quiet_to'] : ($admin ? null : self::DEFAULT_QUIET_TO),
         ];
     }
 

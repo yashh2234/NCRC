@@ -59,6 +59,25 @@ class Tender extends Model
         'document_checks' => 'array',
     ];
 
+    /** "Pawan, Rohit Shah" → ["Pawan", "Rohit Shah"]: the responsible people are kept as names, comma separated */
+    public static function responsibleNames(?string $responsible): array
+    {
+        return array_values(array_unique(array_filter(array_map('trim', explode(',', (string) $responsible)))));
+    }
+
+    /** @return int[] ids of the active users named as responsible (a name no longer in the users list is skipped) */
+    public function responsibleUserIds(): array
+    {
+        $wanted = array_map('mb_strtolower', self::responsibleNames($this->responsible));
+        if ($wanted === []) {
+            return [];
+        }
+
+        return User::query()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))->get()
+            ->filter(fn (User $u) => in_array(mb_strtolower($u->name), $wanted, true))
+            ->map(fn (User $u) => (int) $u->id)->values()->all();
+    }
+
     /** Next free Sr. No. for the given year, e.g. NCS/TENDER/2026/007. */
     public static function nextSrNo(?int $year = null): string
     {

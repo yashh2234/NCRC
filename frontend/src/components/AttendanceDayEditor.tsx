@@ -45,6 +45,7 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
     setError('')
     let call: Promise<unknown>
     if (mode === 'mark') {
+      if (!code) { setError('Choose what to mark the day as.'); return }
       call = attendanceEditApi.mark(userId, { date: day.date, code: code || null, reason: reason.trim() })
     } else if (mode === 'times') {
       if (!checkIn) { setError('Enter the check in time.'); return }
@@ -83,16 +84,13 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
 
       {mode === 'mark' ? (
         <div className="salary-codes">
-          {PAY_CODES.map((c) => (
+          {/* Week off comes from the calendar; a day is changed by picking another code (no going back to the app's own) */}
+          {PAY_CODES.filter((c) => c.code !== 'WO').map((c) => (
             <label key={c.code} className={`salary-code-pick${code === c.code ? ' active' : ''}`}>
               <input type="radio" name="code" checked={code === c.code} onChange={() => setCode(c.code)} />
               <b style={{ color: c.color, background: c.background }}>{c.code}</b> <span>{c.label} · {c.pay}</span>
             </label>
           ))}
-          <label className={`salary-code-pick${code === '' ? ' active' : ''}`}>
-            <input type="radio" name="code" checked={code === ''} onChange={() => setCode('')} />
-            <b>Auto</b> <span>As the app works it out from check in, leave and holidays</span>
-          </label>
         </div>
       ) : null}
 

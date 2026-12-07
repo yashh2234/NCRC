@@ -19,10 +19,10 @@ use Illuminate\Support\Facades\Log;
  * A month's salary from attendance, by the rules of the office salary sheet:
  *   P  present (checked in) or On Duty / Site ........ paid
  *   H  half day leave ................................ half paid
- *   EL extra leave: approved leave, first 2 a month .. paid (unused ones are lost)
+ *   EL extra leave: approved leave or an absent day, first 2 a month .. paid (unused ones are lost)
  *   EH extra holiday: the holiday calendar ........... paid
  *   WO weekly off (Sundays) .......................... paid
- *   A  absent, work from home, leave beyond 2, LWP ... not paid
+ *   A  absent beyond the 2, work from home, leave beyond 2, LWP ... not paid
  * Earned = CTC / days in the month x pay days, split Basic / HRA / Variable; the advance cut comes off it.
  */
 class Payroll
@@ -235,13 +235,20 @@ class Payroll
             return 'EL';
         }
 
+        // An absent day takes one of the month's 2 extra leaves while any is left (in date order, shared with approved leave)
+        if ($day['status'] === 'absent' && $elUsed < self::EL_PER_MONTH) {
+            $elUsed++;
+
+            return 'EL';
+        }
+
         return match ($day['status']) {
             'present' => $halfLeave ? 'H' : 'P',
             'on_duty' => 'P',
             'half_leave' => 'H',
             'holiday' => 'EH',
             'weekly_off' => 'WO',
-            // absent, work from home, and days before the user was added
+            // work from home, and days before the user was added
             default => 'A',
         };
     }

@@ -47,6 +47,9 @@ class HomeDashboard
         'approvals' => ['Waiting for my approval', 'For me', false],
         'my_work' => ['My work', 'For me', false],
         'my_tasks' => ['My tasks', 'For me', false],
+        'meetings' => ['My meetings: today & tomorrow', 'For me', false],
+        'tasks_given' => ['Tasks I gave others', 'For me', false],
+        'tenders_closing' => ['Tenders closing soon', 'Business', false],
         'quick_actions' => ['Quick actions', 'For me', false],
         'team_today' => ['Team today', 'Admin', false],
         'sales' => ['Sales', 'Business', false],
@@ -184,6 +187,9 @@ class HomeDashboard
                 || $user->canApproveSalary() || $user->canEditAttendance(),
             'my_work' => true,
             'my_tasks' => true,
+            'meetings' => true,
+            'tasks_given' => true,
+            'tenders_closing' => $user->canOpen('tenders'),
             'quick_actions' => true,
             'team_today' => $admin,
             'sales' => $user->canOpen('inquiries') || $user->canOpen('quotations'),
@@ -379,6 +385,101 @@ class HomeDashboard
             ],
             'list' => $list,
             'empty' => $count ? null : 'No open tasks with you.',
+        ];
+    }
+
+    /** My meetings and visits today and tomorrow (not the ones already over) */
+    private function cardMeetings(User $user): array
+    {
+        $now = Carbon::now(WorkCalendar::ZONE);
+        $until = $now->copy()->addDays(2)->startOfDay()->utc();
+        $rows = \App\Models\Meeting::query()->whereNull('cancelled_at')
+            ->where(fn ($q) => $q->where('created_by', $user->id)->orWhereExists(fn ($s) => $s->selectRaw('1')->from('meeting_user')->whereColumn('meeting_user.meeting_id', 'meetings.id')->where('meeting_user.user_id', $user->id)))
+            ->where('ends_at', '>', now())->where('starts_at', '<', $until)->orderBy('starts_at')->limit(8)->get();
+        $today = $rows->filter(fn ($m) => $m->starts_at->copy()->setTimezone(WorkCalendar::ZONE)->toDateString() <= $this->today)->count();
+        $list = $rows->map(function ($m) use ($now) {
+            $start = $m->starts_at->copy()->setTimezone(WorkCalendar::ZONE);
+            $day = $start->toDateString() <= $this->today ? 'Today' : 'Tomorrow';
+            $live = ! $m->all_day && $m->starts_at->lte(now()) && $m->ends_at->gt(now());
+
+            return [
+                'title' => $m->title,
+                'detail' => ($live ? 'Now' : $day.($m->all_day ? ' · all day' : ' '.$start->format('H:i'))).' · '.(\App\Models\Meeting::KINDS[$m->kind] ?? $m->kind).($m->location ? ' · '.$m->location : ''),
+                'tone' => $live ? 'bad' : ($day === 'Today' ? 'warn' : null),
+                'module' => 'meetings',
+                'link' => $m->meet_link ?: null,
+                'open' => ['meeting' => $m->id],
+            ];
+        })->values()->all();
+
+        return [
+            'tiles' => [
+                ['label' => 'Today', 'value' => $today, 'module' => 'meetings'],
+                ['label' => 'Tomorrow', 'value' => $rows->count() - $today, 'module' => 'meetings'],
+            ],
+            'list' => $list,
+            'module' => 'meetings',
+            'empty' => $rows->isEmpty() ? 'No meetings today or tomorrow.' : null,
+        ];
+    }
+
+    /** Tasks I gave to others that are not done yet, overdue first */
+    private function cardTasksGiven(User $user): array
+    {
+        $now = now();
+        $open = \App\Models\Task::query()->with('assignee')->where('created_by', $user->id)->where('assigned_to', '!=', $user->id)->whereIn('status', ['open', 'in_progress']);
+        $count = (clone $open)->count();
+        $overdue = (clone $open)->whereNotNull('due_at')->where('due_at', '<', $now)->count();
+        $list = (clone $open)->orderByRaw('due_at is null')->orderBy('due_at')->limit(5)->get()->map(fn ($t) => [
+            'title' => $t->title,
+            'detail' => ($t->assignee?->name ?? '?').' · '.($t->due_at ? ($t->due_at->lt($now) ? 'overdue since ' : 'due ').$t->due_at->setTimezone(WorkCalendar::ZONE)->format('d M, H:i') : 'no due date').($t->status === 'in_progress' ? ' · in progress' : ''),
+            'tone' => $t->due_at && $t->due_at->lt($now) ? 'bad' : null,
+            'module' => 'tasks',
+            'open' => ['task' => $t->id],
+        ])->all();
+
+        return [
+            'tiles' => [
+                ['label' => 'Pending with others', 'value' => $count, 'module' => 'tasks'],
+                ['label' => 'Overdue', 'value' => $overdue, 'tone' => $overdue ? 'bad' : 'good', 'module' => 'tasks'],
+            ],
+            'list' => $list,
+            'module' => 'tasks',
+            'empty' => $count ? null : 'Nothing pending with others.',
+        ];
+    }
+
+    /** Open tenders closing in the next 7 days: red (4 days or less) and yellow; mine (responsible) first */
+    private function cardTendersClosing(User $user): array
+    {
+        $week = Tender::query()->where('closing_date', '>=', $this->today)->where('closing_date', '<=', Carbon::parse($this->today)->addDays(7)->toDateString())
+            ->where(fn ($q) => $q->whereNull('submission_status')->orWhereNotIn('submission_status', self::TENDER_CLOSED))
+            ->orderBy('closing_date')->orderBy('closing_time')->get();
+        $me = mb_strtolower($user->name);
+        $mine = fn (Tender $t) => in_array($me, array_map('mb_strtolower', Tender::responsibleNames($t->responsible)), true);
+        $days = fn (Tender $t) => Carbon::parse($this->today)->diffInDays(Carbon::parse(substr((string) $t->closing_date, 0, 10)));
+        $red = $week->filter(fn (Tender $t) => $days($t) <= 4);
+        $list = $week->sortBy(fn (Tender $t) => [$mine($t) ? 0 : 1, (string) $t->closing_date])->take(6)->map(function (Tender $t) use ($days, $mine) {
+            $d = $days($t);
+
+            return [
+                'title' => ($t->tender_id ?: $t->sr_no).' · '.mb_strimwidth((string) $t->title, 0, 60, '…'),
+                'detail' => ($d === 0 ? 'Closes today' : ($d === 1 ? 'Closes tomorrow' : "Closes in {$d} days")).($t->closing_time ? ' '.substr((string) $t->closing_time, 0, 5) : '')
+                    .($t->department ? ' · '.$t->department : '').($mine($t) ? ' · yours' : ''),
+                'tone' => $d <= 4 ? 'bad' : 'warn',
+                'module' => 'tenders',
+            ];
+        })->values()->all();
+
+        return [
+            'tiles' => [
+                ['label' => '4 days or less', 'value' => $red->count(), 'tone' => $red->isNotEmpty() ? 'bad' : 'good', 'module' => 'tenders'],
+                ['label' => '5–7 days', 'value' => $week->count() - $red->count(), 'tone' => $week->count() > $red->count() ? 'warn' : null, 'module' => 'tenders'],
+                ['label' => 'Mine', 'value' => $week->filter($mine)->count(), 'module' => 'tenders'],
+            ],
+            'list' => $list,
+            'module' => 'tenders',
+            'empty' => $week->isEmpty() ? 'No tender closes in the next 7 days.' : null,
         ];
     }
 
