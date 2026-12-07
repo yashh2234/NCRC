@@ -29,6 +29,6 @@ export async function quotationDraft(id: number, withSign: boolean): Promise<Mai
 
   return {
     title: 'Write', to: q.email, cc: '', bcc: '', html, kept: [], files: [file], quotationId: id,
-    subject: `Quotation ${q.quotation_no}${subject ? ` - ${subject}` : ''}`.slice(0, 480),
+    subject: `Quotation ${q.quotation_no}${subject ? ` - ${subject}` : ''}`,
   }
 }

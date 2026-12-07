@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { File as FileIcon, Upload, Search, Trash2, Download, Eye, X, MoreHorizontal } from 'lucide-react'
+import { File as FileIcon, Upload, Search, Trash2, Download, Eye, X, Stamp, Combine, ArrowUp, ArrowDown } from 'lucide-react'
 import { DataTable } from '../components/DataTable'
 import { Modal } from '../components/Modal'
 import { Dropdown } from '../components/Dropdown'
@@ -8,6 +8,8 @@ import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { showSaved } from '../lib/toast'
 import { docsApi, humanSize, type DocFile, type DocFilters } from '../lib/documents'
+import { SEAL_URL, choicePages, mergePdfs, pdfPageCount, signPdf, type PageChoice } from '../lib/pdfSign'
+import { useRowSelection } from '../lib/useRowSelection'
 
 const EXT_COLORS: Record<string, string> = {
   pdf: '#dc2626', doc: '#2563eb', docx: '#2563eb', xls: '#15803d', xlsx: '#15803d', csv: '#15803d',
@@ -27,6 +29,20 @@ const KINDS = [
 type UploadRow = { file: File; title: string; status: 'waiting' | 'uploading' | 'done' | 'failed'; error?: string }
 
 /** Documents: office files. Upload, search and filter; each file can be previewed or downloaded. */
+/** All pages / last / first / these pages, for putting the company sign */
+function PageChoiceField({ kind, list, onKind, onList, name }: { kind: PageChoice['kind']; list: string; onKind: (k: PageChoice['kind']) => void; onList: (v: string) => void; name: string }) {
+  return (
+    <>
+      {([['all', 'All pages'], ['last', 'Last page'], ['first', 'First page'], ['list', 'These pages']] as Array<[PageChoice['kind'], string]>).map(([k, label]) => (
+        <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+          <input type="radio" name={name} checked={kind === k} onChange={() => onKind(k)} /> {label}
+          {k === 'list' ? <input className="input" style={{ flex: 1 }} placeholder="e.g. 1, 3-5" value={list} onFocus={() => onKind('list')} onChange={(e) => { onList(e.target.value); onKind('list') }} /> : null}
+        </label>
+      ))}
+    </>
+  )
+}
+
 export function DocumentsPage() {
   const { user } = useAuth()
   const [docs, setDocs] = useState<DocFile[]>([])
@@ -44,7 +60,15 @@ export function DocumentsPage() {
   const fileInput = useRef<HTMLInputElement>(null)
 
   const [preview, setPreview] = useState<{ doc: DocFile; url: string | null; error?: string } | null>(null)
-  const [options, setOptions] = useState<DocFile | null>(null)
+  // Sign: the company seal at the bottom right of the chosen pages of a PDF, saved as its new version
+  const [signing, setSigning] = useState<{ doc: DocFile; bytes: ArrayBuffer | null; pages: number; error?: string } | null>(null)
+  const [pageKind, setPageKind] = useState<PageChoice['kind']>('all')
+  const [pageList, setPageList] = useState('')
+  const [signBusy, setSignBusy] = useState(false)
+  // Merge: tick PDFs in the list, put them in order, and save them as one new PDF (optionally with the sign)
+  const ticks = useRowSelection(docs.map((d) => String(d.id)))
+  const [merge, setMerge] = useState<{ docs: DocFile[]; title: string; sign: boolean } | null>(null)
+  const [mergeBusy, setMergeBusy] = useState(false)
 
   const loadDocs = useCallback(async () => {
     setLoading(true)
@@ -136,9 +160,85 @@ export function DocumentsPage() {
   }
   // Delete: only the person who uploaded the file, or an admin (the server checks it too)
   const canDelete = (doc: DocFile) => Boolean(user?.is_admin || (doc.created_by?.id && doc.created_by.id === user?.id))
+  const isPdf = (doc: DocFile) => doc.file_extension?.toLowerCase() === 'pdf' || doc.file_type === 'application/pdf'
+  const openSign = async (doc: DocFile) => {
+    setPageKind('all')
+    setPageList('')
+    setSigning({ doc, bytes: null, pages: 0 })
+    try {
+      const bytes = await (await docsApi.previewBlob(doc.id)).arrayBuffer()
+      setSigning({ doc, bytes, pages: await pdfPageCount(bytes.slice(0)) })
+    } catch (e) {
+      setSigning({ doc, bytes: null, pages: 0, error: e instanceof Error ? e.message : 'Could not open the file' })
+    }
+  }
+  const saveSigned = async () => {
+    if (!signing?.bytes) return
+    const choice: PageChoice = pageKind === 'list' ? { kind: 'list', text: pageList } : { kind: pageKind }
+    let pages: number[]
+    try { pages = choicePages(choice, signing.pages) } catch (e) { window.alert((e as Error).message); return }
+    setSignBusy(true)
+    try {
+      const out = await signPdf(signing.bytes.slice(0), choice)
+      const name = signing.doc.file_name.toLowerCase().endsWith('.pdf') ? signing.doc.file_name : `${signing.doc.file_name}.pdf`
+      const which = pages.length === signing.pages ? 'all pages' : `page${pages.length === 1 ? '' : 's'} ${pages.map((i) => i + 1).join(', ')}`
+      await docsApi.newVersion(signing.doc.id, new File([out as BlobPart], name, { type: 'application/pdf' }), `Signed with the company seal on ${which}`)
+      setSigning(null)
+      showSaved('Signed · saved as a new version')
+      await loadDocs()
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Could not sign the file')
+    } finally {
+      setSignBusy(false)
+    }
+  }
+  const openMerge = () => {
+    const picked = docs.filter((d) => ticks.isTicked(String(d.id)))
+    const notPdf = picked.filter((d) => !isPdf(d))
+    if (notPdf.length) { window.alert(`Only PDF files can be merged. Untick: ${notPdf.map((d) => d.title).join(', ')}`); return }
+    if (picked.length < 2) { window.alert('Tick at least two PDFs to merge.'); return }
+    setPageKind('last')
+    setPageList('')
+    setMerge({ docs: picked, title: `Merged - ${picked[0].title}`.slice(0, 255), sign: false })
+  }
+  const moveMerge = (i: number, by: number) => setMerge((m) => {
+    if (!m) return m
+    const list = [...m.docs]
+    const j = i + by
+    if (j < 0 || j >= list.length) return m
+    ;[list[i], list[j]] = [list[j], list[i]]
+    return { ...m, docs: list }
+  })
+  const saveMerge = async () => {
+    if (!merge) return
+    if (!merge.title.trim()) { window.alert('Give the merged file a name.'); return }
+    const choice: PageChoice = pageKind === 'list' ? { kind: 'list', text: pageList } : { kind: pageKind }
+    setMergeBusy(true)
+    try {
+      const files = await Promise.all(merge.docs.map(async (d) => (await docsApi.previewBlob(d.id)).arrayBuffer()))
+      let out = await mergePdfs(files)
+      if (merge.sign) {
+        const bytes = out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer
+        choicePages(choice, await pdfPageCount(bytes.slice(0)))
+        out = await signPdf(bytes, choice)
+      }
+      const title = merge.title.trim()
+      const name = `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'merged'}.pdf`
+      await docsApi.upload(new File([out as BlobPart], name, { type: 'application/pdf' }), { title, folderId: merge.docs[0].category_id ?? null,
+        description: `Merged from: ${merge.docs.map((d) => d.title).join(', ')}${merge.sign ? ' · with the company sign' : ''}` })
+      setMerge(null)
+      ticks.stop()
+      showSaved('Merged PDF saved')
+      await loadDocs()
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Could not merge the files')
+    } finally {
+      setMergeBusy(false)
+    }
+  }
   const removeDoc = async (doc: DocFile) => {
     if (!window.confirm(`Delete “${doc.title}”? This cannot be undone.`)) return
-    try { await docsApi.remove(doc.id); setOptions(null); showSaved('File deleted'); await loadDocs() }
+    try { await docsApi.remove(doc.id); showSaved('File deleted'); await loadDocs() }
     catch (e) { window.alert(e instanceof Error ? e.message : 'Could not delete') }
   }
 
@@ -152,6 +252,7 @@ export function DocumentsPage() {
         exportTitle="Documents"
         searchable={false}
         showCount={false}
+        selection={ticks}
         resetPageKey={JSON.stringify(filters)}
         emptyText={loading ? 'Loading…' : filtersOn ? 'No file matches.' : 'No files yet. Click Upload, or drop files on this page.'}
         toolbarTop={
@@ -175,7 +276,13 @@ export function DocumentsPage() {
             <input type="search" placeholder="Search files…" value={search} aria-label="Search files" onChange={(e) => setSearch(e.target.value)} />
           </div>
         }
-        toolbarAfterExport={<button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload()}><Upload size={14} /> Upload</button>}
+        toolbarAfterExport={<div style={{ display: 'flex', gap: 8 }}>
+          {ticks.on ? <>
+            <button type="button" className="btn btn-primary btn-sm" onClick={openMerge} disabled={ticks.selected.size < 2} title={ticks.selected.size < 2 ? 'Tick at least two PDFs' : undefined}><Combine size={14} /> Merge {ticks.selected.size || ''} PDFs</button>
+            <button type="button" className="icon-button" title="Stop merging (hide the tick boxes)" aria-label="Stop merging" onClick={ticks.stop}><X size={15} /></button>
+          </> : <button type="button" className="btn btn-outline btn-sm" title="Tick PDFs and join them into one" onClick={ticks.start}><Combine size={14} /> Merge PDFs</button>}
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload()}><Upload size={14} /> Upload</button>
+        </div>}
         columns={[
           { key: 'title', label: 'Name' },
           { key: 'by', label: 'Uploaded by' },
@@ -196,7 +303,8 @@ export function DocumentsPage() {
             <div className="row-actions-inline">
               <button className="btn btn-outline btn-xs" type="button" onClick={() => void openPreview(doc)}><Eye size={14} /> Preview</button>
               <button className="btn btn-outline btn-xs" type="button" onClick={() => void download(doc)}><Download size={14} /> Download</button>
-              {canDelete(doc) ? <button className="icon-btn" type="button" title="More" aria-label="More" onClick={() => setOptions(doc)}><MoreHorizontal size={15} /></button> : null}
+              {isPdf(doc) && canDelete(doc) ? <button className="btn btn-outline btn-xs" type="button" title="Put the company sign at the bottom right of the pages" onClick={() => void openSign(doc)}><Stamp size={14} /> Sign</button> : null}
+              {canDelete(doc) ? <button className="icon-btn" type="button" title="Delete file (only the person who uploaded it or an admin)" aria-label="Delete file" onClick={() => void removeDoc(doc)}><Trash2 size={15} /></button> : null}
             </div>
           ),
         }))}
@@ -235,13 +343,54 @@ export function DocumentsPage() {
         </Modal>
       ) : null}
 
-      {options ? (
-        <Modal title={options.title} subtitle={`${options.file_name} · ${humanSize(options.file_size)} · uploaded by ${options.created_by?.name ?? '-'} on ${fmtDate(options.created_at)}`} size="sm" onClose={() => setOptions(null)}
+      {signing ? (
+        <Modal title={`Sign · ${signing.doc.title}`} subtitle={`${signing.doc.file_name}${signing.pages ? ` · ${signing.pages} page${signing.pages === 1 ? '' : 's'}` : ''}`} size="sm" onClose={() => { if (!signBusy) setSigning(null) }}
           footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-outline" onClick={() => setOptions(null)}>Close</button>
-            <button type="button" className="btn btn-danger" onClick={() => void removeDoc(options)}><Trash2 size={15} /> Delete file</button>
+            <button type="button" className="btn btn-outline" disabled={signBusy} onClick={() => setSigning(null)}>Cancel</button>
+            <button type="button" className="btn btn-primary" disabled={signBusy || !signing.bytes} onClick={() => void saveSigned()}><Stamp size={15} /> {signBusy ? 'Signing…' : 'Sign and save'}</button>
           </div>}>
-          <p className="text-muted" style={{ margin: 0 }}>Delete this file if it was uploaded by mistake. Only the person who uploaded it or an administrator can delete it.</p>
+          {signing.error ? <p className="error-banner">{signing.error}</p>
+            : !signing.bytes ? <p className="text-muted">Opening…</p>
+            : (
+              <div style={{ display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <img src={SEAL_URL} alt="Company sign and seal" style={{ height: 54, border: '1px solid #e5e7eb', borderRadius: 8, padding: 4, background: '#fff' }} />
+                  <span className="text-muted" style={{ fontSize: '0.84rem' }}>NCS LLP sign and seal, put at the bottom right of the pages.</span>
+                </div>
+                <strong style={{ fontSize: '0.86rem' }}>Which pages?</strong>
+                <PageChoiceField name="sign-pages" kind={pageKind} list={pageList} onKind={setPageKind} onList={setPageList} />
+                <p className="text-muted" style={{ margin: 0, fontSize: '0.8rem' }}>The signed file is saved as the newest version; the one without the sign stays in its version history.</p>
+              </div>
+            )}
+        </Modal>
+      ) : null}
+
+      {merge ? (
+        <Modal title="Merge PDFs" subtitle={`${merge.docs.length} files, joined in this order`} size="sm" onClose={() => { if (!mergeBusy) setMerge(null) }}
+          footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-outline" disabled={mergeBusy} onClick={() => setMerge(null)}>Cancel</button>
+            <button type="button" className="btn btn-primary" disabled={mergeBusy} onClick={() => void saveMerge()}><Combine size={15} /> {mergeBusy ? 'Merging…' : 'Merge and save'}</button>
+          </div>}>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 6 }}>
+              {merge.docs.map((d, i) => (
+                <li key={d.id}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={d.file_name}>{d.title}</span>
+                    <button type="button" className="icon-btn" title="Move up" disabled={i === 0} onClick={() => moveMerge(i, -1)}><ArrowUp size={14} /></button>
+                    <button type="button" className="icon-btn" title="Move down" disabled={i === merge.docs.length - 1} onClick={() => moveMerge(i, 1)}><ArrowDown size={14} /></button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <label className="form-field"><span>Name of the merged file</span><input value={merge.title} maxLength={255} onChange={(e) => setMerge({ ...merge, title: e.target.value })} /></label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 600 }}>
+              <input type="checkbox" checked={merge.sign} onChange={(e) => setMerge({ ...merge, sign: e.target.checked })} /> Put the company sign
+              <img src={SEAL_URL} alt="" style={{ height: 28 }} />
+            </label>
+            {merge.sign ? <div style={{ display: 'grid', gap: 8, paddingLeft: 24 }}><PageChoiceField name="merge-pages" kind={pageKind} list={pageList} onKind={setPageKind} onList={setPageList} /></div> : null}
+            <p className="text-muted" style={{ margin: 0, fontSize: '0.8rem' }}>Saved as a new file in Documents; the files it was made from stay as they are.</p>
+          </div>
         </Modal>
       ) : null}
 

@@ -13,7 +13,7 @@ class Task extends Model
 
     public const STATUSES = ['open', 'in_progress', 'done', 'cancelled'];
 
-    protected $fillable = ['title', 'details', 'priority', 'due_at', 'due_warned_at', 'overdue_sent_at', 'status', 'created_by', 'assigned_to', 'repeat_id', 'involved', 'assignees', 'done_at'];
+    protected $fillable = ['title', 'details', 'priority', 'due_at', 'due_warned_at', 'overdue_sent_at', 'status', 'created_by', 'assigned_to', 'repeat_id', 'inquiry_id', 'involved', 'assignees', 'done_at'];
 
     protected $casts = ['due_at' => 'datetime', 'done_at' => 'datetime', 'involved' => 'array', 'assignees' => 'array', 'created_by' => 'integer', 'assigned_to' => 'integer'];
 

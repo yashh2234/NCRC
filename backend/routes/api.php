@@ -83,6 +83,8 @@ Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
 // Public report view (QR on the print -> reports.namotech.in/r/{token}); no login, token is the key
 Route::get('/public/reports/{token}', [\App\Http\Controllers\Api\PublicReportController::class, 'show'])->middleware('throttle:60,1');
+// Website contact form -> a New enquiry (source Website); the website's server sends the key WEBSITE_ENQUIRY_KEY
+Route::post('/public/enquiries', [\App\Http\Controllers\Api\PublicInquiryController::class, 'store'])->middleware('throttle:10,1');
 
 // Job role Staff is held to attendance, leave and holidays by LimitAttendanceStaff
 Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::class])->group(function (): void {

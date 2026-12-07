@@ -20,6 +20,9 @@ import { NoLink } from '../components/NoLink'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
 
+/** Marking an enquiry Converted makes a "Start work" task for the people it is handed over to (once per enquiry) */
+const CONVERTED_NOTE = 'Converted · a "Start work" task is in Work Desk → Tasks'
+
 interface UserOption { id: number; name: string }
 
 const emptyInquiry: InquiryInput = {
@@ -40,7 +43,7 @@ function StatusBadge({ status }: { status: string }) {
 function CategoryChips({ categories }: { categories: string[] }) {
   if (categories.length === 0) return <>-</>
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, justifyContent: 'center' }}>
       {categories.map((c) => <span key={c} style={{ background: '#f1f5f9', color: '#334155', padding: '2px 8px', borderRadius: 6, fontSize: '0.74rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{c}</span>)}
     </div>
   )
@@ -138,17 +141,20 @@ export function InquiriesPage() {
   const saveInquiry = async (event: React.FormEvent) => {
     event.preventDefault()
     setSaving(true)
+    let convertedNote = false
     try {
       const payload = { ...form, next_follow_up: form.next_follow_up || null }
       if (editingId !== null) {
+        const wasWon = inquiries.find((i) => i.id === editingId)?.status === 'won'
         const { data } = await api.updateInquiry(editingId, payload)
         replaceInList(data)
+        if (!wasWon && data.status === 'won') convertedNote = true
       } else {
         const { data } = await api.createInquiry(payload)
         setInquiries((list) => [data, ...list])
       }
       setShowForm(false)
-      showSaved('Saved enquiry')
+      showSaved(convertedNote ? CONVERTED_NOTE : 'Saved enquiry')
     } catch (e) {
       window.alert((e as Error).message || 'Could not save enquiry')
     } finally {
@@ -178,7 +184,9 @@ export function InquiriesPage() {
     if (!detail) return
     setSaving(true)
     try {
+      const wasWon = detail.status === 'won'
       const { data } = await api.logInquiryCall(detail.id, { ...call, next_follow_up: call.next_follow_up || null })
+      if (!wasWon && data.status === 'won') showSaved(CONVERTED_NOTE)
       setDetail(data)
       replaceInList(data)
       setCall((c) => ({ ...c, remark: '', next_follow_up: null }))
@@ -200,11 +208,11 @@ export function InquiriesPage() {
 
   const renderTable = (list: typeof filtered, empty: string) => (
           <div style={{ overflowX: 'auto' }}>
-            <table className="data-table" style={{ minWidth: 1420 }}>
+            <table className="data-table inq-table" style={{ minWidth: 1420 }}>
               <thead>
                 <tr>
-                  <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Enquiry No.</th><th>Client Name</th><th>Client Number</th><th>Source</th><th>Location</th><th>Rate / Price / Budget</th><th>Company / GST</th>
-                  <th>Work Category</th><th>Notes</th><th>Handover To</th><th>Status</th><th>Next Follow-up</th><th>Actions</th>
+                  <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Enquiry No.</th><th>Client Name</th><th>Client Number</th><th className="inq-c">Source</th><th>Location</th><th className="inq-c">Rate / Price / Budget</th><th className="inq-c">Company / GST</th>
+                  <th className="inq-c">Work Category</th><th>Notes</th><th>Handover To</th><th className="inq-c">Status</th><th className="inq-c">Next Follow-up</th><th className="inq-c">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,22 +229,22 @@ export function InquiriesPage() {
                       </td>
                       <td style={{ fontWeight: 600, minWidth: 140 }}>{inq.client_name}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>{inq.mobile_no ? <a href={`tel:${inq.mobile_no.replace(/\s+/g, '')}`}>{inq.mobile_no}</a> : '-'}{inq.email ? <a href={`mailto:${inq.email}`} style={{ display: 'block', fontSize: '0.76rem' }}>{inq.email}</a> : null}</td>
-                      <td style={{ maxWidth: 150, whiteSpace: 'normal' }}>{inq.source || <span style={{ color: '#94a3b8' }}>Not recorded</span>}{inq.source_detail ? <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{inq.source_detail}</div> : null}</td>
+                      <td className="inq-c" style={{ maxWidth: 150, whiteSpace: 'normal' }}>{inq.source || <span style={{ color: '#94a3b8' }}>Not recorded</span>}{inq.source_detail ? <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{inq.source_detail}</div> : null}</td>
                       <td style={{ maxWidth: 160, whiteSpace: 'normal' }}>{inq.location || '-'}</td>
-                      <td style={{ color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>{inq.budget || '-'}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
+                      <td className="inq-c" style={{ color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>{inq.budget || '-'}</td>
+                      <td className="inq-c" style={{ whiteSpace: 'nowrap' }}>
                         <span style={{ fontWeight: 600 }}>{companyShort(inq.company)}</span>
                         <div style={{ fontSize: '0.76rem', color: inq.gst === 'included' ? '#15803d' : '#64748b' }}>{gstShort(inq.gst)}</div>
                       </td>
-                      <td style={{ maxWidth: 220, whiteSpace: 'normal' }}><CategoryChips categories={inq.work_categories} /></td>
+                      <td className="inq-c" style={{ maxWidth: 220, whiteSpace: 'normal' }}><CategoryChips categories={inq.work_categories} /></td>
                       <td style={{ maxWidth: 240, whiteSpace: 'normal' }}><span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={inq.notes}>{inq.notes || '-'}</span></td>
                       <td style={{ fontWeight: myId !== null && (inq.assigned_ids ?? []).includes(myId) ? 700 : undefined }}>{inq.assigned_to_name || '-'}</td>
-                      <td><StatusBadge status={inq.status} /></td>
-                      <td style={{ whiteSpace: 'nowrap', fontWeight: due ? 700 : undefined, color: due ? FOLLOW_UP_STYLES[due].color : undefined }}>
+                      <td className="inq-c"><StatusBadge status={inq.status} /></td>
+                      <td className="inq-c" style={{ whiteSpace: 'nowrap', fontWeight: due ? 700 : undefined, color: due ? FOLLOW_UP_STYLES[due].color : undefined }}>
                         {CLOSED_STATUSES.includes(inq.status) ? '-' : formatDate(inq.next_follow_up)}
                         {due ? <div style={{ fontSize: '0.72rem' }}>{due === 'overdue' ? 'Overdue' : 'Today'}</div> : null}
                       </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
+                      <td className="inq-c" style={{ whiteSpace: 'nowrap' }}>
                         <button className="icon-button" type="button" title="Log call / view history" onClick={() => openCall(inq)}><PhoneCall size={16} /></button>
                         <HistoryButton type="Inquiry" id={inq.id} title={`Enquiry ${inq.inquiry_no ?? ''} · ${inq.client_name ?? ''}`} />
                         <button className="icon-button" type="button" title="Edit enquiry" onClick={() => openEdit(inq)}><Pencil size={16} /></button>
@@ -268,6 +276,7 @@ export function InquiriesPage() {
         @media (max-width: 620px) { .inq-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } .inq-form-grid { grid-template-columns: 1fr !important; } }
         .inq-row--overdue > td { background: ${FOLLOW_UP_STYLES.overdue.background} !important; }
         .inq-row--today > td { background: ${FOLLOW_UP_STYLES.today.background} !important; }
+        .inq-table .inq-c { text-align: center; }
         .inq-status-pill { border: 1px solid rgba(0,0,0,0.12); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
       `}</style>
 

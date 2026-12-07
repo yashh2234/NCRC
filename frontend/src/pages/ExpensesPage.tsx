@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Plus, Pencil, Search, Trash2, ArrowDownCircle, ArrowUpCircle, Wallet, Scale } from 'lucide-react'
+import { Plus, Pencil, Search, Trash2, ArrowDownCircle, ArrowUpCircle, Scale } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { request } from '../lib/api'
 import { DataTable } from '../components/DataTable'
@@ -119,7 +119,6 @@ export function ExpensesPage() {
         <MetricCard label="Spent" value={`₹${money(summary.total_expenses)}`} detail={periodLabel} icon={ArrowUpCircle} />
         <MetricCard label="Received" value={`₹${money(summary.total_income)}`} detail={periodLabel} icon={ArrowDownCircle} />
         <MetricCard label="Net" value={`${net < 0 ? '−' : ''}₹${money(Math.abs(net))}`} detail="Received − spent" icon={Scale} />
-        <MetricCard label="Cash in hand" value={`₹${money(summary.cash_in_hand)}`} detail="Balance after the latest entry" icon={Wallet} />
       </div>
 
       <DataTable
@@ -159,7 +158,7 @@ export function ExpensesPage() {
               <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input className="input" style={{ paddingLeft: 30 }} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search particulars, person, remark" aria-label="Search" />
             </div>
-            <div style={{ width: 160 }}>
+            <div style={{ width: 200, flexShrink: 0 }}>
               <Dropdown value={typeFilter} onChange={setTypeFilter} filter={Boolean(typeFilter)} ariaLabel="Type"
                 options={[{ value: '', label: 'Spent & received' }, { value: 'expense', label: 'Spent only' }, { value: 'income', label: 'Received only' }]} />
             </div>

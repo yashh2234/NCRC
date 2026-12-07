@@ -23,7 +23,7 @@ class TenderController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $values = $this->validated($request);
+        $values = $this->validated($request, true);
 
         $analysisId = $request->validate(['analysisId' => ['nullable', 'integer']])['analysisId'] ?? null;
 
@@ -177,7 +177,8 @@ class TenderController extends Controller
         return response()->json(['imported' => $imported, 'skipped' => $skipped]);
     }
 
-    private function validated(Request $request): array
+    /** A new tender needs its closing date; an old one without it still saves when edited */
+    private function validated(Request $request, bool $isNew = false): array
     {
         $rules = [];
         foreach (array_keys(Tender::FIELD_MAP) as $key) {
@@ -188,6 +189,9 @@ class TenderController extends Controller
         $rules['bidType'] = ['nullable', 'in:amount,percent'];
         $rules['emdDeposited'] = ['nullable', 'in:Yes,No'];
         $rules['closingTime'] = ['nullable', 'date_format:H:i'];
+        if ($isNew) {
+            $rules['closingDate'] = ['required', 'date'];
+        }
         $rules['contactName'] = ['nullable', 'string', 'max:255'];
         $rules['contactDesignation'] = ['nullable', 'string', 'max:255'];
         $rules['contactPhone'] = ['nullable', 'string', 'max:100'];

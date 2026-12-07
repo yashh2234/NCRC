@@ -2,6 +2,11 @@
 
 return [
 
+    // The website's contact form posts enquiries with this key (header X-Website-Key); empty = switched off
+    'website' => [
+        'enquiry_key' => env('WEBSITE_ENQUIRY_KEY', ''),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

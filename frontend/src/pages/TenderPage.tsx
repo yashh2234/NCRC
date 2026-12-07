@@ -305,6 +305,12 @@ export function TenderPage() {
       window.alert('Fill in the Tender ID and the Tender Title first.')
       return
     }
+    // A new tender needs its closing date (on the Dates step); old ones without it still save
+    if (editingId === null && !form.closingDate) {
+      setStep(FORM_STEPS.findIndex((s) => s.fields.some(([key]) => key === 'closingDate')))
+      window.alert('Fill in the Bid Submission Closing Date.')
+      return
+    }
     setSaving(true)
     try {
       if (editingId !== null) {
@@ -448,7 +454,7 @@ export function TenderPage() {
     if (key === 'closingDate') {
       return (
         <div style={{ display: 'flex', gap: 6 }}>
-          <input className="input" style={{ flex: 1, minWidth: 0 }} type="date" value={form.closingDate} onChange={(e) => update('closingDate', e.target.value)} />
+          <input className="input" style={{ flex: 1, minWidth: 0 }} type="date" required={editingId === null} value={form.closingDate} onChange={(e) => update('closingDate', e.target.value)} />
           <TimeWheel ariaLabel="Closing time" style={{ width: 150, flexShrink: 0 }} value={form.closingTime} onChange={(v) => update('closingTime', v)} />
         </div>
       )
@@ -718,7 +724,7 @@ export function TenderPage() {
               const Wrap = key === 'responsible' ? 'div' : 'label'
               return (
                 <Wrap key={key} className={`tf-field${wide ? ' tf-field--wide' : ''}${key === 'closingDate' ? ' tf-field--key' : ''}`}>
-                  <span>{label}{key === 'tenderId' || key === 'title' ? <Req /> : null}{key === 'responsible' ? <small className="tf-hint"> · tap to tick or untick; they get a notification</small> : null}</span>
+                  <span>{label}{key === 'tenderId' || key === 'title' || (key === 'closingDate' && editingId === null) ? <Req /> : null}{key === 'responsible' ? <small className="tf-hint"> · tap to tick or untick; they get a notification</small> : null}</span>
                   {renderInput(key)}
                 </Wrap>
               )

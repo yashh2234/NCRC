@@ -283,7 +283,7 @@ class MailController extends Controller
             }
         }
 
-        $row = MailOutbox::create(['user_id' => $user->id, 'mail_account_id' => $account->id, 'subject' => mb_substr($payload['subject'], 0, 490), 'status' => 'preparing']);
+        $row = MailOutbox::create(['user_id' => $user->id, 'mail_account_id' => $account->id, 'subject' => $payload['subject'], 'status' => 'preparing']);
         try {
             File::ensureDirectoryExists($row->dir(), 0700);
             foreach ($payload['files'] as $i => $file) {
@@ -368,7 +368,7 @@ class MailController extends Controller
             'to' => 'nullable|string|max:5000',
             'cc' => 'nullable|string|max:5000',
             'bcc' => 'nullable|string|max:5000',
-            'subject' => 'nullable|string|max:500',
+            'subject' => 'nullable|string',
             'html' => 'nullable|string|max:20000000',
             'body' => 'nullable|string|max:200000',
             'reply_uid' => 'nullable|integer',
