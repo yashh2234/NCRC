@@ -1,0 +1,96 @@
+/* Work Desk tabs */
+.wd { display: flex; flex-direction: column; gap: 16px; }
+.wd-tabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; border-radius: 12px; background: #f1f5f9; }
+.wd-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border: 0; border-radius: 9px; background: none; color: #475569; font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.wd-tabs button:hover { color: #0f172a; }
+.wd-tabs button.is-on { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+
+/* My day: the planner page */
+.dp { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; }
+.dp-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 12px; }
+.dp-cal { padding: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.dp-cal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.dp-cal__head strong { font-size: 0.92rem; color: #0f172a; }
+.dp-cal__head button { display: inline-flex; padding: 5px; border: 0; border-radius: 8px; background: none; color: #475569; cursor: pointer; }
+.dp-cal__head button:hover { background: #f1f5f9; }
+.dp-cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dp-cal__dow { padding: 4px 0; color: #94a3b8; font-size: 0.7rem; font-weight: 600; text-align: center; }
+.dp-cal__day { position: relative; display: flex; align-items: center; justify-content: center; height: 34px; border: 0; border-radius: 9px; background: none; color: #334155; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.dp-cal__day:hover { background: #f1f5f9; }
+.dp-cal__day.is-other { color: #cbd5e1; }
+.dp-cal__day.is-today { color: #2563eb; font-weight: 700; }
+.dp-cal__day.is-picked { background: #2563eb; color: #fff; font-weight: 700; }
+.dp-cal__day i { position: absolute; bottom: 3px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #f59e0b; }
+.dp-cal__day i.is-done { background: #16a34a; }
+.dp-cal__day.is-picked i { background: #fff; }
+.dp-cal__quick { display: flex; gap: 6px; margin-top: 10px; }
+.dp-cal__quick button { flex: 1; padding: 6px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #334155; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.dp-cal__quick button:hover { border-color: #93c5fd; color: #1d4ed8; }
+.dp-hint { margin: 0; padding: 0 4px; color: #94a3b8; font-size: 0.75rem; line-height: 1.45; }
+.dp-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.dp-also { padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.dp-also h4 { margin: 0 0 8px; color: #64748b; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.dp-also__row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 4px; border: 0; border-top: 1px solid #f1f5f9; background: none; font: inherit; text-align: left; cursor: pointer; }
+.dp-also__row:first-of-type { border-top: 0; }
+.dp-also__row:hover .dp-also__text { color: #2563eb; }
+.dp-also__icon { display: inline-flex; flex-shrink: 0; padding: 6px; border-radius: 8px; }
+.dp-also__when { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; width: 76px; color: #334155; font-size: 0.8rem; font-weight: 600; }
+.dp-also__text { flex: 1; min-width: 0; color: #0f172a; font-size: 0.88rem; }
+.dp-also__text small { color: #64748b; }
+
+/* The list itself (planner page and dashboard card) */
+.ml { padding: 18px 20px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.ml--compact { margin-bottom: 14px; padding: 16px 18px; }
+.ml-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ml-head h3 { margin: 0; font-size: 1.05rem; font-weight: 700; color: #0f172a; }
+.ml--compact .ml-head h3 { font-size: 1rem; }
+.ml-count { padding: 2px 10px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 0.78rem; font-weight: 600; }
+.ml-days { display: inline-flex; margin-left: auto; padding: 3px; border-radius: 9px; background: #f1f5f9; }
+.ml-days button { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: #475569; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.ml-days button.is-on { background: #fff; color: #0f172a; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+.ml-bar { height: 6px; margin: 12px 0 4px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+.ml-bar span { display: block; height: 100%; border-radius: inherit; background: #16a34a; transition: width 0.25s; }
+.ml-error { margin: 8px 0 0; color: #b91c1c; font-size: 0.82rem; }
+.ml-items { margin: 6px 0 0; padding: 0; list-style: none; }
+.ml-items > li { border-bottom: 1px solid #f1f5f9; border-radius: 8px; }
+.ml-items > li.is-starred:not(.is-done) { background: #fffbeb; }
+.ml-items > li.is-dragging { opacity: 0.4; }
+.ml-row { display: flex; align-items: center; gap: 9px; padding: 8px 4px; }
+.ml-grip { display: inline-flex; flex-shrink: 0; color: #cbd5e1; cursor: grab; }
+.ml-grip.is-off { visibility: hidden; }
+.ml-tick { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 22px; height: 22px; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: #fff; color: #fff; cursor: pointer; }
+.ml-tick:hover { border-color: #16a34a; }
+.is-done .ml-tick { border-color: #16a34a; background: #16a34a; }
+.ml-time { flex-shrink: 0; padding: 1px 8px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; font-size: 0.76rem; font-weight: 700; }
+.ml-text { flex: 1; min-width: 0; color: #0f172a; font-size: 0.93rem; overflow-wrap: anywhere; cursor: text; }
+.ml-hasnote { margin-left: 6px; color: #94a3b8; vertical-align: -1px; }
+.is-done .ml-text, .is-done .ml-time { color: #94a3b8; text-decoration: line-through; background: none; }
+.ml-edit { flex: 1; min-width: 0; padding: 3px 6px; border: 1px solid #93c5fd; border-radius: 6px; font: inherit; font-size: 0.93rem; }
+.ml-from { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 0.7rem; font-weight: 600; }
+.ml-star, .ml-more { display: inline-flex; flex-shrink: 0; padding: 4px; border: 0; border-radius: 6px; background: none; color: #cbd5e1; cursor: pointer; }
+.ml-star:hover { color: #f59e0b; }
+.ml-star.is-on { color: #f59e0b; }
+.ml-more { color: #94a3b8; transition: transform 0.15s; }
+.ml-more:hover { background: #f1f5f9; color: #0f172a; }
+.ml-more.is-open { transform: rotate(180deg); }
+.ml-details { display: flex; flex-direction: column; gap: 8px; margin: 0 4px 10px 58px; padding: 10px 12px; border-radius: 10px; background: #f8fafc; }
+.ml--compact .ml-details { margin-left: 32px; }
+.ml-details__time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #64748b; }
+.ml-details__time > div, .ml-details__time > span { width: 150px; }
+.ml-note { width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font: inherit; font-size: 0.86rem; resize: vertical; }
+.ml-details__actions { display: flex; flex-wrap: wrap; gap: 14px; }
+.ml-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: #2563eb; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.ml-link--danger { color: #b91c1c; }
+.ml-empty { margin: 10px 0 0; color: #64748b; font-size: 0.85rem; }
+.ml-add { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 4px; color: #64748b; }
+.ml-add > input { flex: 1; min-width: 0; padding: 7px 2px; border: 0; border-bottom: 1px dashed #cbd5e1; background: none; font: inherit; font-size: 0.92rem; outline: none; }
+.ml-add > input:focus { border-bottom-color: #2563eb; }
+.ml-add__time { flex-shrink: 0; width: 140px; }
+
+@media (max-width: 860px) {
+  .dp { grid-template-columns: 1fr; }
+  .dp-side { position: static; }
+  .ml-details { margin-left: 8px; }
+  .ml-add { flex-wrap: wrap; }
+  .ml-add > input { flex-basis: 100%; }
+}

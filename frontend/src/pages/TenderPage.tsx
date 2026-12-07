@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ArrowUpDown, ChevronLeft, ChevronRight, Check } from 'lucide-react'
+import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ChevronLeft, ChevronRight, Check } from 'lucide-react'
 import {
   type Tender, type TenderInput, DATE_FIELDS, URGENCY_STYLES,
   fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees, parseAmount, expandAmounts,
@@ -247,16 +247,17 @@ export function TenderPage() {
   // Status filter: '' = everything, '__active' / '__past' = one whole table, otherwise one exact status
   const showActive = !status || status === '__active' || (!PAST_STATUSES.includes(status) && status !== '__past')
   const showPast = !status || status === '__past' || PAST_STATUSES.includes(status)
-  const { redTenders, otherActive, pastTenders, shownTenders } = useMemo(() => {
+  const { activeTenders, pastTenders, shownTenders } = useMemo(() => {
     const sorted = sortTenders(searched, sortBy)
     const matches = (t: Tender) => !status || status === '__active' || status === '__past' || t.submissionStatus === status
-    const active = sorted.filter((t) => !PAST_STATUSES.includes(t.submissionStatus) && matches(t))
+    const rank = (t: Tender) => ({ red: 0, yellow: 1 } as Record<string, number>)[tenderUrgency(t) ?? ''] ?? 2
+    // A stable sort keeps the chosen order inside each colour
+    const active = sorted.filter((t) => !PAST_STATUSES.includes(t.submissionStatus) && matches(t)).sort((a, b) => rank(a) - rank(b))
     const past = sorted.filter((t) => PAST_STATUSES.includes(t.submissionStatus) && matches(t))
     return {
+      // Red (4 days or less) first, then yellow (5–7 days), then the rest; the chosen sort within each
       activeTenders: active,
-      // Closing in 4 days or less: a box of their own at the top
-      redTenders: active.filter((t) => tenderUrgency(t) === 'red'),
-      otherActive: active.filter((t) => tenderUrgency(t) !== 'red'),
+
       pastTenders: past,
       shownTenders: [...(showActive ? active : []), ...(showPast ? past : [])],
     }
@@ -584,50 +585,34 @@ export function TenderPage() {
             <option>Not Participated</option>
           </optgroup>
         </Select>
-        <div className="tender-sort" title="Sort the tenders">
-          <ArrowUpDown size={15} />
-          <Select searchable={false} className="input" style={{ width: 250 }} value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)} aria-label="Sort by">
-            {SORTS.map(([key, label]) => <option key={key} value={key}>Sort: {label}</option>)}
-          </Select>
-        </div>
-        <span className="filter-key" style={{ display: 'inline-flex', gap: 12, fontSize: '0.75rem', color: '#475569' }}>
-          <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: URGENCY_STYLES.yellow.background, border: `1px solid ${URGENCY_STYLES.yellow.border}`, marginRight: 4 }} />5–7 days left</span>
-          <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: URGENCY_STYLES.red.background, border: `1px solid ${URGENCY_STYLES.red.border}`, marginRight: 4 }} />≤ 4 days left</span>
-        </span>
+        <Select searchable={false} className="input" style={{ width: 250 }} value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)} aria-label="Sort by" title="Sort the tenders (red, then yellow, stay on top)">
+          {SORTS.map(([key, label]) => <option key={key} value={key}>Sort: {label}</option>)}
+        </Select>
         {/* Phone: Analyse tender on the line of the colour key (on a computer it is in the box heading) */}
         {showActive ? (
-          <button ref={analyseRef} type="button" className="btn btn-outline tender-analyse-top" onClick={() => setShowAnalyse(true)} title="Upload a tender PDF: the AI reads it and fills in the tender"><Sparkles size={16} /> Analyse tender</button>
+          <button ref={analyseRef} type="button" className="btn btn-outline btn-ai tender-analyse-top" onClick={() => setShowAnalyse(true)} title="Upload a tender PDF: the AI reads it and fills in the tender"><Sparkles size={16} /> Analyse tender</button>
         ) : null}
         {showActive ? (
           <button type="button" className={`tender-analyse-fab${floatAnalyse !== null ? ' is-shown' : ''}`} style={floatAnalyse !== null ? { right: floatAnalyse } : undefined}
             onClick={() => setShowAnalyse(true)} title="Analyse tender" aria-label="Analyse tender"><Sparkles size={22} /></button>
         ) : null}
       </div>
-      {showActive && redTenders.length ? (
-        <section className="surface tender-red-box" style={{ marginBottom: 16 }}>
-          <div className="surface-heading">
-            <div><p className="section-label" style={{ color: URGENCY_STYLES.red.color }}>Closing in 4 days or less</p><h2 style={{ color: URGENCY_STYLES.red.color }}>Urgent tenders ({redTenders.length})</h2></div>
-          </div>
-          {renderTable(redTenders, '', 'end')}
-        </section>
-      ) : null}
-
       <section className="surface" style={showActive ? undefined : { display: 'none' }}>
         <div className="surface-heading">
-          <div><p className="section-label">Tender Tracker</p><h2>{redTenders.length ? 'Other active tenders' : 'Active tenders'} ({otherActive.length})</h2></div>
+          <div><p className="section-label">Tender Tracker</p><h2>Active tenders ({activeTenders.length})</h2></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-outline tender-analyse-head" onClick={() => setShowAnalyse(true)} title="Upload a tender PDF: the AI reads it and fills in the tender"><Sparkles size={16} /> Analyse tender</button>
             <ExportMenu className="btn btn-outline" title="Tenders" filename="tenders" rows={shownTenders} rowKey={(t) => String(t.id)} selection={ticks}
               columns={[
                 { label: 'Tender Sr. No.', value: (t) => t.srNo },
                 ...tableColumns.map(([key, label]) => ({ label, value: (t: Tender) => (key in emptyTender ? t[key as TenderField] : nodeText(renderCell(t, key))) })),
                 { label: 'Submission Status', value: (t) => t.submissionStatus },
               ]} />
+            <button type="button" className="btn btn-outline btn-ai tender-analyse-head" onClick={() => setShowAnalyse(true)} title="Upload a tender PDF: the AI reads it and fills in the tender"><Sparkles size={16} /> Analyse tender</button>
             <button type="button" className="btn btn-primary" onClick={openAddForm}><Plus size={16} /> Add tender</button>
           </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
-        {renderTable(otherActive, loading ? 'Loading tenders…' : tenders.length === 0 ? 'No tenders logged. Add the first tender to start the pipeline.' : redTenders.length ? 'No other active tenders.' : 'No active tenders match your filters.', 'end')}
+        {renderTable(activeTenders, loading ? 'Loading tenders…' : tenders.length === 0 ? 'No tenders logged. Add the first tender to start the pipeline.' : 'No active tenders match your filters.', 'end')}
       </section>
 
       <section className="surface" style={showPast ? { marginTop: showActive ? 16 : 0 } : { display: 'none' }}>

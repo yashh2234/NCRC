@@ -113,8 +113,12 @@ const POP_H = 56 + ROW * VISIBLE + 44
  * The one time box of the app: type the time, or open the iPhone-style wheels (hours 01–12, minutes, AM / PM).
  * `value` is "HH:mm" (24 h) or "". `required` stops the form from being sent without a time.
  */
-export function TimeWheel({ value, onChange, ariaLabel = 'Time', placeholder = '--:-- --', required = false, style, onClose }: {
+export function TimeWheel({ value, onChange, ariaLabel = 'Time', placeholder = '--:-- --', required = false, style, onClose, pickOnly = false, chip = false }: {
   value: string; onChange: (v: string) => void; ariaLabel?: string; placeholder?: string; required?: boolean; style?: React.CSSProperties
+  /** A click anywhere on the box opens the wheels; no typing */
+  pickOnly?: boolean
+  /** Shown as a small time badge that opens the wheels */
+  chip?: boolean
   /** After the wheels close (Done, a tap outside, Escape) or a typed time is taken, e.g. to save */
   onClose?: () => void
 }) {
@@ -200,7 +204,17 @@ export function TimeWheel({ value, onChange, ariaLabel = 'Time', placeholder = '
   )
 
   return (
-    <div ref={box} className="tw" style={style}>
+    <div ref={box} className={`tw${chip ? ' tw--chip' : ''}`} style={style}>
+      {chip ? (
+        <button type="button" className="tw-chip" aria-label={`Change ${ariaLabel}`} title="Change the time" aria-expanded={open}
+          onClick={() => (open ? finish(true) : openWheels())}>{show(value) || placeholder}</button>
+      ) : pickOnly ? (
+        <button type="button" className="input tw-box tw-box--pick" aria-label={`Choose ${ariaLabel}`} aria-expanded={open}
+          onClick={() => (open ? finish(true) : openWheels())}>
+          <span className={value ? 'tw-text' : 'tw-text tw-text--empty'}>{show(value) || placeholder}</span>
+          <span className="tw-open" aria-hidden><Clock size={16} /></span>
+        </button>
+      ) : (
       <div className="input tw-box">
         <input className="tw-text" aria-label={ariaLabel} placeholder={placeholder} inputMode="text" autoComplete="off"
           value={text ?? show(value)}
@@ -210,6 +224,7 @@ export function TimeWheel({ value, onChange, ariaLabel = 'Time', placeholder = '
         <button type="button" className="tw-open" aria-label={`Choose ${ariaLabel}`} title="Choose the time" aria-expanded={open}
           onClick={() => (open ? finish(true) : openWheels())}><Clock size={16} /></button>
       </div>
+      )}
       {/* Kept for the form's own check: a required time cannot be left empty */}
       {required ? <input className="tw-req" tabIndex={-1} aria-hidden required value={value} onChange={() => undefined} /> : null}
       {open ? createPortal(

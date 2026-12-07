@@ -80,6 +80,8 @@ export function TasksPage() {
   }
   // Tick rows to export only those
   const ticks = useRowSelection(useMemo(() => sorted.map((t) => String(t.id)), [sorted]))
+  // Repeating tasks is a page of its own, without the status filter and export
+  const sideTab = scope === 'repeats'
   const scopes: [Scope, string][] = [['all', isAdmin ? 'All tasks' : 'All'], ['mine', 'For me'], ['sent', 'Given by me'], ...(isAdmin ? [['repeats', 'Repeating'] as [Scope, string]] : [])]
   const [repeatsKey, setRepeatsKey] = useState(0)
 
@@ -89,13 +91,13 @@ export function TasksPage() {
         <div className="task-tabs" role="tablist">
           {scopes.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={scope === key} className={scope === key ? 'on' : ''} onClick={() => setScope(key)}>{label}</button>)}
         </div>
-        {scope === 'repeats' ? null : <Select className="input" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} style={{ width: 150 }}>
+        {sideTab ? null : <Select className="input" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} style={{ width: 150 }}>
           <option value="any">All</option>
           <option value="open">Open</option>
           <option value="closed">Done / cancelled</option>
         </Select>}
         <span className="hr-bar__grow" />
-        {scope === 'repeats' ? null : <ExportMenu className="btn btn-outline" title="Tasks" filename="tasks" rows={sorted} rowKey={(t) => String(t.id)} selection={ticks}
+        {sideTab ? null : <ExportMenu className="btn btn-outline" title="Tasks" filename="tasks" rows={sorted} rowKey={(t) => String(t.id)} selection={ticks}
           columns={[
             { label: 'Priority', value: (t) => PRIORITIES[t.priority]?.label }, { label: 'Task', value: (t) => t.title }, { label: 'Details', value: (t) => t.details },
             { label: 'From', value: (t) => t.created_by_name }, { label: 'To', value: (t) => t.assigned_to_name },

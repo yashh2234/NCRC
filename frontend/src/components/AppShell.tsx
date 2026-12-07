@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, Mail, LogOut, LayoutDashboard, FileText, Check, ChevronDown, ChevronRight, ListTodo, PanelLeft, PhoneCall, FileSignature, FolderOpen, Smartphone, Globe } from 'lucide-react'
+import { Bell, Mail, LogOut, LayoutDashboard, Check, ChevronDown, ChevronRight, ListTodo, FileText, PanelLeft, FolderOpen, Smartphone, Globe } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
@@ -31,10 +31,8 @@ interface NavGroup {
 
 interface AppShellProps {
   groups: NavGroup[]
-  showInquiries: boolean
-  showProposals: boolean
-  showTenders: boolean
   /** Documents button left of Mail (documents.namotech.in) */
+  showTenders: boolean
   showDocuments: boolean
   /** Website CMS button left of Documents (namotech.in/admin: blogs and projects) */
   showWebsiteCms: boolean
@@ -75,11 +73,11 @@ const STANDALONE_TITLES: Record<string, string> = {
   inquiries: 'Enquiries',
   proposals: 'Proposals',
   tenders: 'Tenders',
-  tasks: 'Tasks',
-  meetings: 'Meetings',
+  tasks: 'Work Desk',
+  meetings: 'Work Desk',
 }
 
-export function AppShell({ groups, showInquiries, showProposals, showTenders, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
+export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
   const { user, logout, error } = useAuth()
   const staff = isStaffUser(user)
   usePresence()
@@ -296,35 +294,15 @@ export function AppShell({ groups, showInquiries, showProposals, showTenders, sh
                 Dashboard
               </button>
               <button
-                className={activeModule === 'tasks' ? 'active' : ''}
+                className={activeModule === 'tasks' || activeModule === 'meetings' ? 'active' : ''}
                 onClick={() => navigate('tasks')}
                 type="button"
               >
                 <ListTodo size={17} />
-                Tasks
+                Work Desk
               </button>
             </>
           )}
-          {showInquiries ? (
-            <button
-              className={activeModule === 'inquiries' ? 'active' : ''}
-              onClick={() => navigate('inquiries')}
-              type="button"
-            >
-              <PhoneCall size={17} />
-              Enquiries
-            </button>
-          ) : null}
-          {showProposals ? (
-            <button
-              className={activeModule === 'proposals' ? 'active' : ''}
-              onClick={() => navigate('proposals')}
-              type="button"
-            >
-              <FileSignature size={17} />
-              Proposals
-            </button>
-          ) : null}
           {showTenders ? (
             <button
               className={activeModule === 'tenders' ? 'active' : ''}

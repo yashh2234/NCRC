@@ -142,8 +142,9 @@
 .tf-person { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; color: #334155; font: inherit; font-size: 0.82rem; cursor: pointer; }
 .tf-person.is-on { border-color: #2563eb; background: #2563eb; color: #fff; font-weight: 600; }
 .tf-nav { display: flex; gap: 8px; }
-.tender-red-box { border: 1px solid #fecaca; }
-.tender-sort { display: inline-flex; align-items: center; gap: 6px; color: #475569; }
+/* Analyse tender: the AI button, purple */
+.btn.btn-ai { border-color: #7c3aed; background: #7c3aed; color: #fff; }
+.btn.btn-ai:hover { border-color: #6d28d9; background: #6d28d9; color: #fff; }
 @media (max-width: 640px) {
   .tf-steps { grid-template-columns: repeat(4, auto); overflow-x: auto; }
   .tf-step__label { display: none; }

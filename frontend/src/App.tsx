@@ -26,8 +26,7 @@ import { PerformaPage } from './pages/PerformaPage'
 import { TenderPage } from './pages/TenderPage'
 import { InquiriesPage } from './pages/InquiriesPage'
 import { MyAttendancePage } from './pages/MyAttendancePage'
-import { TasksPage } from './pages/TasksPage'
-import { MeetingsPage } from './pages/MeetingsPage'
+import { WorkDeskPage } from './pages/WorkDeskPage'
 import { LeavePage } from './pages/LeavePage'
 import { HolidaysPage } from './pages/HolidaysPage'
 import { TeamPage } from './pages/TeamPage'
@@ -51,7 +50,7 @@ import { HomeDashboard } from './components/HomeDashboard'
 import { AttendanceHub } from './pages/AttendanceHub'
 import { SalaryHub } from './pages/SalaryHub'
 import { isAttendanceTab, isSalaryTab } from './lib/hubs'
-import { Briefcase, ClipboardList, FlaskConical, Users, ReceiptText, CalendarCheck, type LucideIcon } from 'lucide-react'
+import { Briefcase, ClipboardList, Handshake, FlaskConical, Users, ReceiptText, CalendarCheck, type LucideIcon } from 'lucide-react'
 
 interface NavItem {
   key: string
@@ -92,11 +91,19 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
   // All possible nav groups
   const allGroups: NavGroup[] = [
     {
+      label: 'Business',
+      icon: Handshake,
+      items: [
+        { key: 'inquiries', label: 'Enquiries' },
+        { key: 'quotations', label: 'Quotations' },
+        { key: 'proposals', label: 'Proposals' },
+      ],
+    },
+    {
       label: 'Clients',
       icon: ClipboardList,
       items: [
         { key: 'registrations', label: 'Client Registrations' },
-        { key: 'quotations', label: 'Quotations' },
         { key: 'work_orders', label: 'Work Orders' },
         { key: 'outsource', label: 'Outsource' },
       ],
@@ -128,7 +135,6 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'expenses', label: 'Daily Expenses' },
         { key: 'purchase_orders', label: 'Purchase Order' },
         { key: 'documents', label: 'Documents' },
-        { key: 'meetings', label: 'Meetings' },
         { key: 'equipment', label: 'Equipment Log' },
       ],
     },
@@ -189,10 +195,9 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
 
   // Pages for the dashboard's quick actions: the menu, plus the pages that sit outside the menu groups
   const dashModules = useMemo(() => [
-    { key: 'tasks', label: 'Tasks' },
+    { key: 'tasks', label: 'Work Desk' },
+    ...(canUserAccess(user, 'tenders') ? [{ key: 'tenders', label: 'Tenders' }] : []),
     ...groups.flatMap((g) => g.items),
-    ...([['inquiries', 'Enquiries'], ['proposals', 'Proposals'], ['tenders', 'Tenders']] as const)
-      .filter(([key]) => canUserAccess(user, key)).map(([key, label]) => ({ key, label })),
     ...(canUseMail ? [{ key: 'mail', label: 'Mail' }] : []),
   ], [groups, user, canUseMail])
 
@@ -227,8 +232,9 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'proposals': return <ProposalsPage />
       case 'work_orders': return <WorkOrdersPage />
       case 'inquiries': return <InquiriesPage />
-      case 'tasks': return <TasksPage />
-      case 'meetings': return <MeetingsPage />
+      // Work Desk: My day, Tasks and Meetings
+      case 'tasks': return <WorkDeskPage key="tasks" start="tasks" />
+      case 'meetings': return <WorkDeskPage key="meetings" start="meetings" />
       case 'my_attendance': return <MyAttendancePage />
       case 'leave': return <LeavePage />
       case 'holidays': return <HolidaysPage />
@@ -258,11 +264,9 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
 
   if (mobile) {
     const extras = isStaffUser(user) ? [] : [
-      { key: 'tasks', label: 'Tasks' },
-      canUserAccess(user, 'inquiries') ? { key: 'inquiries', label: 'Enquiries' } : null,
-      canUserAccess(user, 'proposals') ? { key: 'proposals', label: 'Proposals' } : null,
-      canUserAccess(user, 'tenders') ? { key: 'tenders', label: 'Tenders' } : null,
-    ].filter((x): x is { key: string; label: string } => x !== null)
+      { key: 'tasks', label: 'Work Desk' },
+      ...(canUserAccess(user, 'tenders') ? [{ key: 'tenders', label: 'Tenders' }] : []),
+    ]
     return (
       <>
         <MobileApp
@@ -288,8 +292,6 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
     <>
     <AppShell
       groups={deskGroups}
-      showInquiries={canUserAccess(user, 'inquiries')}
-      showProposals={canUserAccess(user, 'proposals')}
       showTenders={canUserAccess(user, 'tenders')}
       showDocuments={canUserAccess(user, 'documents_site')}
       showWebsiteCms={canUserAccess(user, 'website_cms')}

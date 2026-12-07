@@ -8,6 +8,7 @@ import { showToast } from '../lib/toast'
 import { iconMap } from './navIcons'
 import { Modal } from './Modal'
 import { MyTasksStrip } from './MyTasksStrip'
+import { MyList } from './MyList'
 import { OPEN_TASK_KEY } from '../lib/tasks'
 import { OPEN_MEETING_KEY } from '../lib/meetings'
 
@@ -90,6 +91,7 @@ export function HomeDashboard({ onOpen, modules, phone = false, onApprovals }: P
 
   return (
     <div className={`hd${phone ? ' hd--phone' : ''}`}>
+      <MyList compact />
       <MyTasksStrip onOpen={onOpen} />
       <div className="hd-head">
         <PeriodPicker value={range} range={dash?.range} compareText={dash?.compare} onChange={chooseRange} />

@@ -73,6 +73,12 @@
 .tw-text::placeholder { color: #94a3b8; }
 .tw-open { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: #64748b; cursor: pointer; }
 .tw-open:hover { background: #f1f5f9; color: #0f172a; }
+.tw-box--pick { cursor: pointer; text-align: left; font: inherit; }
+.tw-box--pick .tw-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-text--empty { color: #94a3b8; }
+.tw--chip { display: inline-flex; flex-shrink: 0; }
+.tw-chip { padding: 1px 8px; border: 0; border-radius: 6px; background: #eff6ff; color: #1d4ed8; font: inherit; font-size: 0.76rem; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tw-chip:hover { background: #dbeafe; }
 .tw-pop { position: fixed; z-index: 12000; width: 280px; padding: 0 12px 12px; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 16px; background: rgba(255, 255, 255, 0.98); box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); animation: tw-in 0.14s ease-out; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; }
 @keyframes tw-in { from { opacity: 0; transform: scale(0.97); } }
 .tw-head { display: flex; align-items: center; justify-content: space-between; height: 46px; margin: 0 -12px 6px; padding: 0 14px; border-bottom: 1px solid rgba(15, 23, 42, 0.08); }
