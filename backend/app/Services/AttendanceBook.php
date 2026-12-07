@@ -100,13 +100,16 @@ class AttendanceBook
         foreach ($userIds as $id) {
             $joined = isset($since[$id]) ? Carbon::parse($since[$id])->setTimezone(WorkCalendar::ZONE)->toDateString() : null;
             foreach (WorkCalendar::dates($from, $to) as $date) {
-                $rows = $spells->get("{$id}|{$date}", collect());
+                // A check in turned down does not count; one without location waits for approval
+                $rows = $spells->get("{$id}|{$date}", collect())->reject(fn (Attendance $a) => $a->approval === 'rejected')->values();
+                $waiting = $rows->isNotEmpty() && $rows->every(fn (Attendance $a) => $a->approval === 'pending');
                 $leave = $leaves[$id][$date] ?? null;
                 $closed = $holidays[$date] ?? $picks[$id][$date] ?? null;
                 $off = $closed !== null ? 'holiday' : ($this->calendar->isWeeklyOff($date) ? 'weekly_off' : null);
 
                 $status = match (true) {
                     $rows->isNotEmpty() && $leave && ! $leave['half'] && ! $leave['counts_present'] => 'leave',
+                    $waiting => 'waiting',
                     $rows->isNotEmpty() => 'present',
                     $off !== null => $off,
                     $leave !== null && $leave['counts_present'] && ! $leave['half'] => 'on_duty',
@@ -181,6 +184,9 @@ class AttendanceBook
             'auto_closed' => $a->auto_closed && ! $a->out_entered,
             'out_entered' => (bool) $a->out_entered,
             'corrected' => $a->correction_id !== null,
+            // Without location: waiting for approval, approved or turned down (null: a normal check in)
+            'approval' => $a->approval,
+            'approval_remark' => $a->approval_remark,
         ];
     }
 
@@ -270,7 +276,7 @@ class AttendanceBook
                 'present' => 'present',
                 'leave' => 'on_leave',
                 'on_duty' => 'on_duty',
-                'not_in', 'absent', 'half_leave' => 'not_in',
+                'not_in', 'absent', 'half_leave', 'waiting' => 'not_in',
                 default => null,
             };
             if ($group) {
@@ -301,7 +307,7 @@ class AttendanceBook
     {
         $today = WorkCalendar::today();
         if ($user->isSuperAdmin() || ! $this->people()->contains('id', $user->id)
-            || Attendance::query()->where('user_id', $user->id)->where('date', $today)->exists()
+            || Attendance::query()->where('user_id', $user->id)->where('date', $today)->where(fn ($q) => $q->whereNull('approval')->orWhere('approval', '!=', 'rejected'))->exists()
             || WfhRequest::query()->where('user_id', $user->id)->where('date', $today)->where('status', 'approved')->exists()) {
             return false;
         }
@@ -366,6 +372,29 @@ class AttendanceBook
     }
 
     /** @return Collection<int, User> */
+    /** Who decides a check in without location: full admins and anyone allowed to edit attendance (not the person) */
+    public static function checkinApprovers(): Collection
+    {
+        return User::query()->get()->filter(fn (User $u) => $u->is_active !== false && $u->canEditAttendance())->values();
+    }
+
+    /** A check in without location: tell the approvers (in the app and on the phone) */
+    public function askApproval(Attendance $row, User $user): void
+    {
+        $time = $row->check_in_at->setTimezone(WorkCalendar::ZONE)->format('H:i');
+        foreach (self::checkinApprovers() as $to) {
+            if ($to->id === $user->id) {
+                continue;
+            }
+            Notification::create([
+                'user_id' => $to->id, 'type' => 'attendance',
+                'title' => "{$user->name} checked in without location",
+                'message' => mb_strimwidth("At {$time}: ".($row->in_note ?: 'no note').'. Approve or turn down in Team attendance.', 0, 400, '…'),
+                'data' => ['attendance_id' => $row->id, 'user_id' => $user->id, 'checkin_approval' => true], 'created_at' => now(),
+            ]);
+        }
+    }
+
     public static function admins(): Collection
     {
         return User::query()->get()->filter(fn (User $u) => $u->is_active !== false && $u->isFullAdmin())->values();

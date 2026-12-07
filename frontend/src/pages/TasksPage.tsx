@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { UserMultiSelect } from '../components/UserMultiSelect'
+import { mayPick, useAvailability } from '../lib/availability'
 import { AlertTriangle, ArrowRightLeft, CalendarClock, CheckCircle2, Download, FileText, Paperclip, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -177,6 +179,9 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
 }) {
   // Admins: give the same task again and again
   const [repeat, setRepeat] = useState<'' | RepeatFrequency>('')
+  const { user: me } = useAuth()
+  const blocked = useAvailability({ checkin: true, enabled: !task })
+  const canOverride = Boolean(me?.is_admin)
   const [weekdays, setWeekdays] = useState<number[]>([1])
   const [monthDay, setMonthDay] = useState(1)
   const [dueTime, setDueTime] = useState('18:00')
@@ -226,9 +231,14 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
         <label><span>Remark</span><textarea className="input" rows={4} value={form.details} placeholder="What to do, anything they should know" onChange={(e) => set({ details: e.target.value })} /></label>
         {!task ? (
           <label><span>Hand over to<Req /></span>
-            <Select className="input" value={String(form.assigned_to)} onChange={(e) => set({ assigned_to: e.target.value ? Number(e.target.value) : '' })}>
+            <Select className="input" value={String(form.assigned_to)} onChange={(e) => {
+              const id = e.target.value ? Number(e.target.value) : ''
+              // Not to someone on leave or not checked in yet (a repeating task starts later; a Super admin may)
+              if (id && id !== myId && !repeat && !mayPick(users.find((u) => u.id === id)?.name ?? 'This person', blocked[id], canOverride)) return
+              set({ assigned_to: id })
+            }}>
               <option value="">Choose a user…</option>
-              {users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.id === myId ? ' (me)' : ''}</option>)}
+              {users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.id === myId ? ' (me)' : ''}{u.id !== myId && blocked[u.id] && !repeat ? ` · ${blocked[u.id].label}` : ''}</option>)}
             </Select>
           </label>
         ) : null}
@@ -364,11 +374,13 @@ function eventText(e: TaskEvent): React.ReactNode {
 }
 
 function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: UserOption[]; onClose: () => void; onChanged: () => void }) {
+  const { user } = useAuth()
+  const blocked = useAvailability({ checkin: true })
   const [task, setTask] = useState<Task | null>(null)
   const [error, setError] = useState('')
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
-  const [handover, setHandover] = useState('')
+  const [handover, setHandover] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
 
@@ -379,12 +391,12 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
     setBusy(true)
     setError('')
     try {
-      const { data } = await tasksApi.act(task.id, { body: body.trim(), status, handover_to: handover ? Number(handover) : undefined }, files)
+      const { data } = await tasksApi.act(task.id, { body: body.trim(), status, handover_to: handover.length ? handover : undefined }, files)
       setTask(data)
       setBody('')
       setFiles([])
-      setHandover('')
-      showSaved(handover ? `Handed over to ${data.assigned_to_name}` : status ? TASK_STATUS[status].label : 'Update sent')
+      setHandover([])
+      showSaved(handover.length ? `Handed over to ${data.assigned_to_name}` : status ? TASK_STATUS[status].label : 'Update sent')
       onChanged()
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
@@ -398,7 +410,7 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
     return <TaskForm users={users} myId={0} task={task} onClose={() => setEditing(false)} onSaved={(t) => { setTask({ ...task, ...t }); setEditing(false); showSaved('Task changed'); onChanged() }} />
   }
 
-  const canWrite = Boolean(body.trim() || files.length || handover)
+  const canWrite = Boolean(body.trim() || files.length || handover.length)
   return (
     <Modal title={task ? task.title : 'Task'} subtitle={task ? <>{task.created_by_name} → <strong>{task.assigned_to_name}</strong></> : null} size="lg" onClose={onClose} footer={null}>
       {!task ? <p className="hr-muted">{error || 'Loading…'}</p> : (
@@ -433,15 +445,14 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
             <textarea className="input" rows={3} value={body} placeholder={isOpenTask(task) ? 'Write an update…' : 'Write a note…'} onChange={(e) => setBody(e.target.value)} />
             <FilePicker files={files} onChange={setFiles} />
             {task.can_run && isOpenTask(task) ? (
-              <label className="task-handover"><ArrowRightLeft size={14} /> Hand over to
-                <Select className="input" value={handover} onChange={(e) => setHandover(e.target.value)} style={{ width: 'auto', minWidth: 180 }}>
-                  <option value="">Nobody else</option>
-                  {users.filter((u) => u.id !== task.assigned_to).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </Select>
-              </label>
+              <div className="task-handover"><ArrowRightLeft size={14} /> Hand over to
+                <div style={{ minWidth: 240, flex: '1 1 240px' }} title="Choose one or more people: they will be the ones doing it">
+                  <UserMultiSelect users={users} value={handover} onChange={setHandover} placeholder="Nobody else (choose one or more)" blocked={blocked} canOverride={Boolean(user?.is_admin)} />
+                </div>
+              </div>
             ) : null}
             <div className="task-actions">
-              <button type="button" className="btn btn-outline" disabled={busy || !canWrite} onClick={() => void send()}><Send size={15} /> {handover ? 'Hand over' : 'Send update'}</button>
+              <button type="button" className="btn btn-outline" disabled={busy || !canWrite} onClick={() => void send()}><Send size={15} /> {handover.length ? 'Hand over' : 'Send update'}</button>
               <span className="hr-bar__grow" />
               {task.can_run && task.status === 'open' ? <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void send('in_progress')}>Start working</button> : null}
               {task.can_run && isOpenTask(task) ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void send('done')}><CheckCircle2 size={15} /> Mark done</button> : null}

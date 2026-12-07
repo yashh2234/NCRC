@@ -40,7 +40,7 @@ class Meeting extends Model
 
     public function attendees(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'meeting_user');
+        return $this->belongsToMany(User::class, 'meeting_user')->withPivot(['response', 'response_note', 'responded_at']);
     }
 
     /** Meetings this user sees: theirs (made by them or invited); all of them for admins */
@@ -64,6 +64,18 @@ class Meeting extends Model
     public function canEdit(User $user): bool
     {
         return $user->isFullAdmin() || $this->created_by === (int) $user->id;
+    }
+
+    /** Site / outstation visits: the people on it accept or decline it */
+    public function needsReply(): bool
+    {
+        return $this->kind === 'visit';
+    }
+
+    /** Online meetings get the calendar invite by email; office meetings and visits are only saved (and notified) */
+    public function emailsInvite(): bool
+    {
+        return $this->kind === 'online';
     }
 
     /** The people of the meeting: the attendees and the one who made it */
@@ -145,7 +157,16 @@ class Meeting extends Model
             'linkType' => $this->link_type,
             'linkId' => $this->link_id,
             'linkLabel' => $this->linkLabel(),
-            'attendees' => $this->attendees->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()->all(),
+            // A visit is accepted or declined by each person: response null = waiting
+            'attendees' => $this->attendees->map(fn (User $u) => [
+                'id' => $u->id, 'name' => $u->name,
+                'response' => $this->needsReply() ? ($u->pivot?->response ?: 'waiting') : null,
+                'responseNote' => $u->pivot?->response_note ?? '',
+            ])->values()->all(),
+            'needsReply' => $this->needsReply(),
+            'myResponse' => $this->needsReply() && (int) $this->created_by !== (int) $viewer->id
+                ? (($me = $this->attendees->firstWhere('id', $viewer->id)) ? ($me->pivot?->response ?: 'waiting') : null)
+                : null,
             'createdBy' => ['id' => $this->created_by, 'name' => $this->creator?->name ?? ''],
             'canEdit' => $this->canEdit($viewer),
         ];

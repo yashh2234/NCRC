@@ -113,3 +113,19 @@
 }
 .mf-field .date-input { flex: none; width: 100%; }
 .mf-field .date-input > input { min-height: 44px; }
+
+/* Site / outstation visits: each person accepts or declines */
+.mt-chip.is-waiting { outline: 1.5px dashed currentColor; outline-offset: -2px; }
+.mt-chip.is-declined { opacity: .55; text-decoration: line-through; }
+.mt-reply-tag { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: .72rem; font-style: normal; font-weight: 600; vertical-align: middle; }
+.mt-reply-tag.is-declined { background: #fee2e2; color: #b91c1c; }
+.mt-replies { display: flex; gap: 10px; align-items: flex-start; }
+.mt-replies > svg { flex: none; margin-top: 2px; color: #64748b; }
+.mt-replies > div { display: grid; gap: 5px; flex: 1; }
+.mt-replies__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mt-replies__row small { flex-basis: 100%; color: #64748b; }
+.mt-reply { padding: 1px 8px; border-radius: 999px; font-size: .72rem; font-weight: 600; }
+.mt-reply.is-waiting { background: #fef3c7; color: #92400e; }
+.mt-reply.is-accepted { background: #dcfce7; color: #166534; }
+.mt-reply.is-declined { background: #fee2e2; color: #b91c1c; }
+.mt-ask { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: #fef3c7; color: #92400e; font-weight: 600; }

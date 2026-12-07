@@ -189,7 +189,7 @@ class MailInboxWatcher
         return User::query()
             ->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
             ->get()
-            ->filter(fn (User $u) => $u->isFullAdmin() || in_array('mail', $u->allowed_modules ?? [], true))
+            ->filter(fn (User $u) => $u->isFullAdmin() || in_array('mail', $u->effectiveModules(), true))
             ->pluck('id');
     }
 

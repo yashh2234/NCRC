@@ -46,6 +46,7 @@ import { useCallback, useEffect, useState, useMemo } from 'react'
 import { IS_MAIL_TAB, leaveMailTab, openMailTab } from './lib/mailTab'
 import type { ModuleKey } from './lib/types'
 import { canUserAccess, isStaffUser } from './lib/roleConfig'
+import { CheckInGate } from './components/CheckInGate'
 import { LoadingScreen } from './components/LoadingScreen'
 import { Toaster } from './components/Toaster'
 import { HomeDashboard } from './components/HomeDashboard'
@@ -222,7 +223,8 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
   const clearCreateBillUid = useCallback(() => setCreateBillUid(''), [])
 
   /** The screen of a module; the same pages are used on the computer and in the phone app */
-  const renderPage = (key: string): React.ReactNode => {
+  const renderPage = (key: string): React.ReactNode => <CheckInGate page={key}>{pageOf(key)}</CheckInGate>
+  const pageOf = (key: string): React.ReactNode => {
     if (key.startsWith('report')) return <ReportsPage defaultType={key.startsWith('report_') ? key.replace('report_', '') : undefined} />
     switch (key) {
       case 'tenders': return <TenderPage />
@@ -312,7 +314,9 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         ) : activeModule === 'dashboard' ? (
           <HomeDashboard modules={dashModules} onOpen={(key) => { if (key === 'mail') { if (canUseMail) openMailTab() } else handleModuleChange(key) }} />
         ) : activeModule === 'attendance' || isAttendanceTab(activeModule) ? (
-          <AttendanceHub user={user} tab={activeModule === 'attendance' ? 'my_attendance' : activeModule} onTab={(key) => setActiveModule(key)} />
+          <CheckInGate page={activeModule === 'attendance' ? 'my_attendance' : activeModule}>
+            <AttendanceHub user={user} tab={activeModule === 'attendance' ? 'my_attendance' : activeModule} onTab={(key) => setActiveModule(key)} />
+          </CheckInGate>
         ) : isSalaryTab(activeModule) ? (
           <SalaryHub user={user} tab={activeModule} onTab={(key) => setActiveModule(key)} />
         ) : renderPage(activeModule)}

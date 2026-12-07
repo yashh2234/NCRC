@@ -150,6 +150,7 @@ class RegistrationController extends Controller
             'handover_note' => ['nullable', 'string'],
             'is_draft' => ['nullable', 'boolean'],
         ]);
+        $this->guardWith($request, (string) ($validated['currently_with'] ?? ''), '');
         $validated = array_merge([
             'uid_no' => '',
             'received_date' => now()->format('Y-m-d'),
@@ -341,6 +342,9 @@ class RegistrationController extends Controller
         $validated['is_draft'] = (bool) ($validated['is_draft'] ?? false);
         $validated['received_date'] = $validated['received_date'] ?? now()->format('Y-m-d');
         $oldWith = $existing->currently_with ?? '';
+        if (array_key_exists('currently_with', $validated)) {
+            $this->guardWith($request, (string) $validated['currently_with'], (string) $oldWith);
+        }
         $newStage = ($validated['current_stage'] ?? $oldStage) === 'Draft'
             ? '1. Registered'
             : ($validated['current_stage'] ?? $oldStage);
@@ -423,6 +427,20 @@ class RegistrationController extends Controller
             'message' => 'Registration updated',
             'data' => $this->presentRegistration($registration),
         ]);
+    }
+
+    /** "Currently With" holds one or more names ("Rohit, Pawan"): nobody new who is on leave today (a Super admin may) */
+    private function guardWith(Request $request, string $new, string $old): void
+    {
+        $split = fn (string $v) => array_filter(array_map('trim', explode(',', $v)));
+        $added = array_diff($split($new), $split($old));
+        if (! $added || ! $request->user()) {
+            return;
+        }
+        $ids = \App\Models\User::query()->get()->filter(fn ($u) => in_array($u->name, $added, true))->pluck('id')->map(fn ($id) => (int) $id)
+            ->reject(fn (int $id) => $id === (int) $request->user()->id)->all();
+        $availability = app(\App\Services\Availability::class);
+        $availability->guard($request->user(), $ids, $availability->blocked(\App\Services\WorkCalendar::today(), false));
     }
 
     private function presentRegistration(object $registration): array

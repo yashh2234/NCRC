@@ -23,7 +23,7 @@ interface ExcelLabReportEditorProps {
 
 export const EXCEL_TEMPLATE_OPTIONS = [
   ['acc_block', 'ACC Block'], ['dbm_bc_density', 'Bitumen Core Density'], ['bitumen_sample_dbm_bc', 'Bitumen Sample'], ['bm_ii_mix', 'BM-II Mix'],
-  ['cc_core', 'CC Core'], ['cc_cube', 'CC Cube'], ['cement_opc_43', 'Cement OPC-43'], ['chequered_tile_22mm', 'Chequered Tile 22 mm'],
+  ['cc_core', 'CC Core'], ['cc_cube', 'CC Cube'], ['cement_ppc', 'Cement PPC'], ['cement_opc_33', 'Cement OPC-33'], ['cement_opc_43', 'Cement OPC-43'], ['cement_opc_53', 'Cement OPC-53'], ['chequered_tile_22mm', 'Chequered Tile 22 mm'],
   ['clay_bricks', 'Clay Bricks'], ['flyash_bricks', 'Fly Ash Bricks'], ['fcdc_ferro_cover', 'FCDC Ferro Cover'],
   ['grit_10mm', 'Grit 10mm'], ['grit_20mm', 'Grit 20mm'], ['gsb_iii_mix', 'GSB-III Mix'], ['interlocking_60mm', 'Interlocking 60mm'], ['interlocking_80mm', 'Interlocking 80mm'], ['interlocking_100mm', 'Interlocking 100mm'],
   ['kerb_stone', 'Kerb Stone'], ['m30_mix', 'M-30 Mix'], ['main_hole_cover_hd20', 'Main Hole Cover HD 20'],
@@ -120,7 +120,11 @@ export function resolveExcelTemplateKey(reportType: string, material: string): s
   if (reportType === 'water') return 'water'
   const fe = lower.replace(/\s|-/g, '').match(/fe(415|500|550)(d?)/)
   if (fe) return `steel_fe${fe[1]}${fe[2]}`
-  if (lower.includes('cement')) return 'cement_opc_43'
+  if (lower.includes('cement')) {
+    if (/\bppc\b|pozzolana/.test(lower)) return 'cement_ppc'
+    const grade = lower.match(/\b(33|43|53)\s*(?:g(?:rade)?\b|opc\b)|opc\s*-?\s*(33|43|53)/)
+    return `cement_opc_${grade?.[1] ?? grade?.[2] ?? '43'}`
+  }
   if (lower.includes('soil')) return 'soil_omc_mdd_cbr'
   if (lower.includes('wmm')) return 'wmm_mix'
   if (lower.includes('gsb')) return 'gsb_iii_mix'

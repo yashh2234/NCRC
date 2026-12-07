@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { mayPick, useAvailability } from '../lib/availability'
 import { Building2, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, Link2, MapPin, Pencil, Plus, Users, Video, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -146,7 +147,7 @@ export function MeetingsPage() {
       {view === 'week' ? <WeekView from={range.from} meetings={visible} onPick={setShown} onSlot={(d, t) => setEditing({ meeting: null, date: d, time: t })} /> : null}
       {view === 'list' ? <ListView from={range.from} meetings={visible} onPick={setShown} loading={loading} /> : null}
 
-      {shown ? <MeetingDetails meeting={shown} onClose={() => setShown(null)} onEdit={() => { setEditing({ meeting: shown, date: shown.date }); setShown(null) }} onCancel={() => void cancel(shown)} /> : null}
+      {shown ? <MeetingDetails meeting={shown} onClose={() => setShown(null)} onResponded={(m) => { setShown(m); setMeetings((list) => list.map((x) => (x.id === m.id ? m : x))) }} onEdit={() => { setEditing({ meeting: shown, date: shown.date }); setShown(null) }} onCancel={() => void cancel(shown)} /> : null}
       {editing ? <MeetingForm meeting={editing.meeting} date={editing.date} time={editing.time} users={users.filter((u) => u.id !== user?.id)} onClose={() => setEditing(null)} onSaved={saved} /> : null}
     </div>
   )
@@ -155,7 +156,7 @@ export function MeetingsPage() {
 function Chip({ m, onPick, compact = false }: { m: Meeting; onPick: (m: Meeting) => void; compact?: boolean }) {
   const c = KIND_COLORS[m.kind]
   return (
-    <button type="button" className={`mt-chip${compact ? ' mt-chip--compact' : ''}`} style={{ background: c.bg, color: c.fg }} onClick={(e) => { e.stopPropagation(); onPick(m) }} title={`${m.title} · ${m.when}`}>
+    <button type="button" className={`mt-chip${compact ? ' mt-chip--compact' : ''}${m.myResponse === 'waiting' ? ' is-waiting' : ''}${m.myResponse === 'declined' ? ' is-declined' : ''}`} style={{ background: c.bg, color: c.fg }} onClick={(e) => { e.stopPropagation(); onPick(m) }} title={`${m.title} · ${m.when}${m.myResponse === 'waiting' ? ' · waiting for your reply' : ''}`}>
       {m.allDay ? null : <span className="mt-chip__time">{time12(m.startTime)}</span>}
       <span className="mt-chip__title">{m.title}</span>
     </button>
@@ -294,7 +295,7 @@ function ListView({ from, meetings, onPick, loading }: { from: string; meetings:
                 <span className="mt-row__time">{m.allDay ? (m.date === m.endDate ? 'All day' : `${shortDay(m.date)} – ${shortDay(m.endDate)}`) : `${time12(m.startTime)} – ${time12(m.endTime)}`}</span>
                 <span className="mt-row__icon" style={{ background: c.bg, color: c.dot }}><Icon size={15} /></span>
                 <span className="mt-row__main">
-                  <strong>{m.title}</strong>
+                  <strong>{m.title}{m.myResponse === 'waiting' ? <em className="mt-reply-tag">Accept?</em> : m.myResponse === 'declined' ? <em className="mt-reply-tag is-declined">Declined</em> : null}</strong>
                   <small>{[m.location, m.attendees.length ? `${m.attendees.length + 1} people` : null, m.linkLabel].filter(Boolean).join(' · ')}</small>
                 </span>
                 {m.meetLink ? <a className="hd-join" href={m.meetLink} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}><Video size={14} /> Join</a> : null}
@@ -307,17 +308,43 @@ function ListView({ from, meetings, onPick, loading }: { from: string; meetings:
   )
 }
 
-function MeetingDetails({ meeting: m, onClose, onEdit, onCancel }: { meeting: Meeting; onClose: () => void; onEdit: () => void; onCancel: () => void }) {
+const REPLY_LABEL = { waiting: 'Waiting', accepted: 'Accepted', declined: 'Declined' } as const
+
+function MeetingDetails({ meeting: m, onClose, onEdit, onCancel, onResponded }: {
+  meeting: Meeting; onClose: () => void; onEdit: () => void; onCancel: () => void; onResponded: (m: Meeting) => void
+}) {
   const c = KIND_COLORS[m.kind]
   const Icon = KIND_ICON[m.kind]
   const [opened] = useState(() => Date.now())
   const upcoming = new Date(m.end).getTime() > opened
+  const [replying, setReplying] = useState(false)
+  const [declining, setDeclining] = useState(false)
+  const [reason, setReason] = useState('')
+  const reply = async (response: 'accepted' | 'declined') => {
+    if (response === 'declined' && !reason.trim()) return window.alert('Write why you cannot go.')
+    setReplying(true)
+    try {
+      onResponded(await meetingsApi.respond(m.id, response, reason.trim()))
+      setDeclining(false)
+    } catch (err) {
+      window.alert((err as Error).message || 'Could not send your reply')
+    } finally {
+      setReplying(false)
+    }
+  }
   return (
     <Modal title={m.title} subtitle={MEETING_KINDS.find(([k]) => k === m.kind)?.[1]} size="sm" onClose={onClose}
       footer={(
         <>
           {m.canEdit && upcoming ? <button type="button" className="btn btn-outline mt-danger" onClick={onCancel}><X size={15} /> Cancel meeting</button> : null}
           {m.canEdit ? <button type="button" className="btn btn-outline" onClick={onEdit}><Pencil size={15} /> Edit</button> : null}
+          {m.myResponse && upcoming && !declining ? (
+            <>
+              {m.myResponse !== 'declined' ? <button type="button" className="btn btn-outline mt-danger" disabled={replying} onClick={() => setDeclining(true)}><X size={15} /> Decline</button> : null}
+              {m.myResponse !== 'accepted' ? <button type="button" className="btn btn-success" disabled={replying} onClick={() => void reply('accepted')}><Check size={15} /> Accept</button> : null}
+            </>
+          ) : null}
+          {declining ? <button type="button" className="btn btn-outline mt-danger" disabled={replying} onClick={() => void reply('declined')}><X size={15} /> Send decline</button> : null}
           <button type="button" className="btn btn-primary" onClick={onClose}>Close</button>
         </>
       )}>
@@ -326,8 +353,29 @@ function MeetingDetails({ meeting: m, onClose, onEdit, onCancel }: { meeting: Me
         {m.meetLink ? <p><Video size={16} /> <a className="hd-join mt-detail__join" href={m.meetLink} target="_blank" rel="noopener noreferrer">Join meeting</a> <small className="mt-detail__url">{m.meetLink}</small></p> : null}
         {m.location ? <p><Icon size={16} style={{ color: c.dot }} /> <span>{m.location}</span></p> : null}
         {m.linkLabel ? <p><Link2 size={16} /> <span>{m.linkLabel}</span></p> : null}
-        <p><Users size={16} /> <span><strong>{m.createdBy.name}</strong> (organiser){m.attendees.filter((a) => a.id !== m.createdBy.id).map((a) => `, ${a.name}`).join('')}{m.guests ? <small className="mt-detail__guests">Guests: {m.guests}</small> : null}</span></p>
+        {m.needsReply ? (
+          <div className="mt-replies"><Users size={16} />
+            <div>
+              <span><strong>{m.createdBy.name}</strong> (organiser)</span>
+              {m.attendees.filter((a) => a.id !== m.createdBy.id).map((a) => (
+                <div key={a.id} className="mt-replies__row">
+                  <span>{a.name}</span><b className={`mt-reply is-${a.response ?? 'waiting'}`}>{REPLY_LABEL[a.response ?? 'waiting']}</b>
+                  {a.response === 'declined' && a.responseNote ? <small>{a.responseNote}</small> : null}
+                </div>
+              ))}
+              {m.guests ? <small className="mt-detail__guests">Guests: {m.guests}</small> : null}
+            </div>
+          </div>
+        ) : (
+          <p><Users size={16} /> <span><strong>{m.createdBy.name}</strong> (organiser){m.attendees.filter((a) => a.id !== m.createdBy.id).map((a) => `, ${a.name}`).join('')}{m.guests ? <small className="mt-detail__guests">Guests: {m.guests}</small> : null}</span></p>
+        )}
         {m.agenda ? <div className="mt-detail__agenda">{m.agenda}</div> : null}
+        {m.myResponse === 'waiting' && upcoming && !declining ? <p className="mt-ask">Please accept or decline this visit.</p> : null}
+        {declining ? (
+          <label className="mf-field"><span>Why can't you go?</span>
+            <textarea className="input" rows={2} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          </label>
+        ) : null}
       </div>
     </Modal>
   )
@@ -351,7 +399,14 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
   const set = <K extends keyof MeetingInput>(key: K, value: MeetingInput[K]) => setForm((f) => ({ ...f, [key]: value }))
 
   const chooseKind = (kind: MeetingKind) => setForm((f) => ({ ...f, kind, allDay: kind === 'visit' && !meeting ? true : kind === 'visit' ? f.allDay : false }))
-  const toggle = (id: number) => set('attendees', form.attendees.includes(id) ? form.attendees.filter((a) => a !== id) : [...form.attendees, id])
+  // People on leave on a day of the meeting cannot be invited (a Super admin may)
+  const { user: me } = useAuth()
+  const blocked = useAvailability({ date: form.date, to: manyDays && form.endDate > form.date ? form.endDate : form.date })
+  const toggle = (id: number) => {
+    if (form.attendees.includes(id)) return set('attendees', form.attendees.filter((a) => a !== id))
+    if (!mayPick(users.find((u) => u.id === id)?.name ?? 'This person', blocked[id], Boolean(me?.is_admin))) return
+    set('attendees', [...form.attendees, id])
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -370,7 +425,7 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
   }
 
   return (
-    <Modal title={meeting ? 'Edit meeting' : 'New meeting'} subtitle="Meetings" size="md" onClose={onClose} onSubmit={submit} saving={saving} saveLabel={meeting ? 'Save changes' : 'Save and invite'}>
+    <Modal title={meeting ? 'Edit meeting' : 'New meeting'} subtitle="Meetings" size="md" onClose={onClose} onSubmit={submit} saving={saving} saveLabel={meeting ? 'Save changes' : form.kind === 'online' ? 'Save and invite' : 'Save'}>
       <div className="mf">
         <label className="mf-field"><span>Title<Req /></span>
           <input className="input" autoFocus value={form.title} onChange={(e) => set('title', e.target.value)} placeholder={form.kind === 'visit' ? 'e.g. Delhi visit – site inspection' : 'e.g. Review with client'} maxLength={250} />
@@ -420,11 +475,12 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
           <input className="input" value={form.location} onChange={(e) => set('location', e.target.value)} placeholder={form.kind === 'visit' ? 'e.g. Delhi – PWD site, Rohini' : form.kind === 'office' ? 'e.g. Manle office, 2nd floor' : ''} maxLength={250} />
         </label>
 
-        <div className="mf-field"><span>People from the team <small className="tf-hint">· they get a notification, and the invite by email</small></span>
+        <div className="mf-field"><span>People from the team <small className="tf-hint">· {form.kind === 'online' ? 'they get a notification, and the invite by email' : form.kind === 'visit' ? 'they get a notification and must accept the visit' : 'they get a notification'}</small></span>
           <div className="tf-people">
             {users.map((u) => {
               const on = form.attendees.includes(u.id)
-              return <button key={u.id} type="button" className={`tf-person${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => toggle(u.id)}>{on ? <Check size={13} /> : null}{u.name}</button>
+              const off = blocked[u.id]
+              return <button key={u.id} type="button" className={`tf-person${on ? ' is-on' : ''}${off && !on ? ' is-off' : ''}`} aria-pressed={on} title={off ? off.label : undefined} onClick={() => toggle(u.id)}>{on ? <Check size={13} /> : null}{u.name}{off ? <small className="tf-person__why"> · {off.label}</small> : null}</button>
             })}
           </div>
         </div>
@@ -438,7 +494,7 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
         <label className="mf-field"><span>Agenda / notes</span>
           <textarea className="input" rows={3} value={form.agenda} onChange={(e) => set('agenda', e.target.value)} style={{ resize: 'vertical' }} />
         </label>
-        <label className="mt-check"><input type="checkbox" checked={form.email} onChange={(e) => set('email', e.target.checked)} /> Email the calendar invite (adds it to their Google Calendar)</label>
+        {form.kind === 'online' ? <label className="mt-check"><input type="checkbox" checked={form.email} onChange={(e) => set('email', e.target.checked)} /> Email the calendar invite (adds it to their Google Calendar)</label> : null}
       </div>
     </Modal>
   )

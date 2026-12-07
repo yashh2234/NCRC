@@ -46,7 +46,7 @@
 .task-ev__files { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .task-reply { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid #e2e8f0; }
 .task-reply textarea { resize: vertical; font-family: inherit; }
-.task-handover { display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 600; color: #5b21b6; }
+.task-handover { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 600; color: #5b21b6; }
 .task-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* Dashboard: my open tasks, above the cards */

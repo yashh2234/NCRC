@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Download, House, MapPin, Printer, X } from 'lucide-react'
+import { Check, Download, House, MapPin, Printer, X, MapPinOff } from 'lucide-react'
 import { DateInput } from '../components/DateInput'
 import { Pill, Place, RequestPill, SpellLine } from '../components/HrBits'
 import { Modal } from '../components/Modal'
@@ -7,8 +7,7 @@ import { useTracking } from '../lib/useTracking'
 import { useAuth } from '../lib/auth'
 import {
   DAY_STATUS, addDays, clock, dayCode, dmy, downloadCsv, duration, hrApi, locate, monthName, stamp, thisMonth, todayIso, weekday,
-  type AttendanceDay, type Correction, type HrSettings, type RegisterUser, type TeamUserDay, type UserDetail, type WfhRequest,
-} from '../lib/hr'
+  type AttendanceDay, type Correction, type HrSettings, type RegisterUser, type TeamUserDay, type UserDetail, type WfhRequest, type CheckinRequest } from '../lib/hr'
 import { showSaved } from '../lib/toast'
 import { TimeWheel } from '../components/TimeWheel'
 
@@ -97,6 +96,7 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
         <strong>{weekday(date)}{users[0]?.day.off_name ? ` · ${users[0].day.off_name}` : ''}</strong>
       </div>
       {error ? <p className="hr-error">{error}</p> : null}
+      {watcher ? null : <CheckinPanel date={date} onDecided={() => setReload((n) => n + 1)} />}
       {watcher ? null : <WfhPanel date={date} onDecided={() => setReload((n) => n + 1)} />}
       <div className="hr-tiles">
         <div className="hr-tile"><span>Present</span><strong style={{ color: '#15803d' }}>{count('present')}</strong></div>
@@ -151,6 +151,52 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
 }
 
 /** Urgent work from home asked at check in: a full admin approves or rejects it */
+/** Check ins without location: approve (counts as present) or turn down (closed; they check in again) */
+function CheckinPanel({ date, onDecided }: { date: string; onDecided: () => void }) {
+  const [rows, setRows] = useState<CheckinRequest[]>([])
+  const [busy, setBusy] = useState(0)
+  const [error, setError] = useState('')
+  const load = useCallback(() => { hrApi.checkinRequests(date).then(setRows).catch(() => setRows([])) }, [date])
+  useEffect(() => {
+    load()
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') load() }, 30000)
+    return () => window.clearInterval(t)
+  }, [load])
+  const decide = async (r: CheckinRequest, approve: boolean) => {
+    const remark = approve ? '' : window.prompt(`Why is the check in of ${r.user_name} turned down?`)?.trim() ?? ''
+    if (!approve && !remark) return
+    setBusy(r.id)
+    setError('')
+    try { await hrApi.decideCheckin(r.id, approve, remark); showSaved(approve ? `${r.user_name} counts as present` : 'Check in turned down'); load(); onDecided() } catch (e) { setError((e as Error).message) } finally { setBusy(0) }
+  }
+  if (!rows.length) return null
+  const waiting = rows.filter((r) => r.status === 'pending')
+  return (
+    <section className="wfh-panel" aria-label="Check ins without location">
+      <h3><MapPinOff size={17} /> Check in without location{waiting.length ? ` · ${waiting.length} waiting` : ''}</h3>
+      {error ? <p className="hr-error">{error}</p> : null}
+      {rows.map((r) => (
+        <div key={r.id} className="wfh-row">
+          <div className="wfh-row__main">
+            <strong>{r.user_name}</strong> <span className="hr-muted" style={{ display: 'inline' }}>in at {r.check_in_at ? clock(r.check_in_at) : ''} · no location</span>
+            <span>{r.note || 'No note'}</span>
+          </div>
+          {r.status === 'pending' ? (
+            <>
+              <button type="button" className="btn btn-primary" disabled={busy === r.id} onClick={() => void decide(r, true)}>Approve</button>
+              <button type="button" className="btn btn-outline" disabled={busy === r.id} onClick={() => void decide(r, false)}>Turn down</button>
+            </>
+          ) : (
+            <Pill color={r.status === 'approved' ? '#15803d' : '#b91c1c'} background={r.status === 'approved' ? '#dcfce7' : '#fee2e2'}>
+              {r.status === 'approved' ? 'Approved' : 'Turned down'}{r.decided_by ? ` · ${r.decided_by}` : ''}{r.remark ? `: ${r.remark}` : ''}
+            </Pill>
+          )}
+        </div>
+      ))}
+    </section>
+  )
+}
+
 function WfhPanel({ date, onDecided }: { date: string; onDecided: () => void }) {
   const [rows, setRows] = useState<WfhRequest[]>([])
   const [busy, setBusy] = useState(0)

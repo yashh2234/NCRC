@@ -30,6 +30,7 @@ class InquiryController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $this->validateInquiry($request, true);
+        $this->guardPeople($this->people($validated));
 
         $inquiry = Inquiry::create([
             ...$this->toColumns($validated),
@@ -43,11 +44,11 @@ class InquiryController extends Controller
 
         $this->log($inquiry, [
             'status' => $inquiry->status,
-            'assigned_to' => $inquiry->assigned_to,
+            ...$this->handoverLog($inquiry),
             'next_follow_up' => $inquiry->next_follow_up,
             'remark' => 'Enquiry created',
         ]);
-        $this->notifyHandover($inquiry);
+        $this->notifyHandover($inquiry, $inquiry->assignedIds());
 
         return response()->json(['data' => $this->present($inquiry->load(['assignedUser', 'createdByUser']))], 201);
     }
@@ -62,22 +63,23 @@ class InquiryController extends Controller
     public function update(Request $request, Inquiry $inquiry): JsonResponse
     {
         $validated = $this->validateInquiry($request);
-        $before = $inquiry->only(['status', 'assigned_to']);
+        $beforeStatus = $inquiry->status;
+        $beforePeople = $inquiry->assignedIds();
+        $this->guardPeople(array_diff($this->people($validated), $beforePeople));
 
         $inquiry->update($this->toColumns($validated) + (isset($validated['status']) ? ['status' => $validated['status']] : []));
 
-        $statusChanged = $before['status'] !== $inquiry->status;
-        $handedOver = (int) $before['assigned_to'] !== (int) $inquiry->assigned_to;
+        $statusChanged = $beforeStatus !== $inquiry->status;
+        $added = array_values(array_diff($inquiry->assignedIds(), $beforePeople));
+        $handedOver = $this->samePeople($beforePeople, $inquiry->assignedIds()) === false;
         if ($statusChanged || $handedOver) {
             $this->log($inquiry, [
                 'status' => $statusChanged ? $inquiry->status : null,
-                'assigned_to' => $handedOver ? $inquiry->assigned_to : null,
+                ...($handedOver ? $this->handoverLog($inquiry) : []),
                 'remark' => 'Details edited',
             ]);
         }
-        if ($handedOver) {
-            $this->notifyHandover($inquiry);
-        }
+        $this->notifyHandover($inquiry, $added);
 
         return response()->json(['data' => $this->present($inquiry->load(['assignedUser', 'createdByUser']))]);
     }
@@ -90,27 +92,29 @@ class InquiryController extends Controller
             'remark' => 'nullable|string|max:2000',
             'next_follow_up' => 'nullable|date',
             'assigned_to' => 'nullable|integer|exists:users,id',
+            'assigned_ids' => 'nullable|array|max:30',
+            'assigned_ids.*' => 'integer|exists:users,id',
         ]);
 
-        $handedOver = array_key_exists('assigned_to', $validated)
-            && (int) $validated['assigned_to'] !== (int) $inquiry->assigned_to;
+        $beforePeople = $inquiry->assignedIds();
+        $people = array_key_exists('assigned_ids', $validated) || array_key_exists('assigned_to', $validated) ? $this->people($validated) : $beforePeople;
+        $handedOver = ! $this->samePeople($beforePeople, $people);
+        $this->guardPeople(array_diff($people, $beforePeople));
 
         $inquiry->update([
             'status' => $validated['status'],
             'next_follow_up' => $validated['next_follow_up'] ?? null,
             'contacted_at' => $validated['status'] === 'new' ? $inquiry->contacted_at : now(),
-            ...($handedOver ? ['assigned_to' => $validated['assigned_to']] : []),
+            ...($handedOver ? ['assigned_ids' => $people ?: null, 'assigned_to' => $people[0] ?? null] : []),
         ]);
 
         $this->log($inquiry, [
             'status' => $validated['status'],
-            'assigned_to' => $handedOver ? $inquiry->assigned_to : null,
+            ...($handedOver ? $this->handoverLog($inquiry) : []),
             'next_follow_up' => $validated['next_follow_up'] ?? null,
             'remark' => $validated['remark'] ?? null,
         ]);
-        if ($handedOver) {
-            $this->notifyHandover($inquiry);
-        }
+        $this->notifyHandover($inquiry, array_values(array_diff($people, $beforePeople)));
 
         return $this->show($inquiry->fresh());
     }
@@ -140,6 +144,8 @@ class InquiryController extends Controller
             'work_categories.*' => 'string|max:100',
             'notes' => 'nullable|string',
             'assigned_to' => 'nullable|integer|exists:users,id',
+            'assigned_ids' => 'nullable|array|max:30',
+            'assigned_ids.*' => 'integer|exists:users,id',
             'status' => ['nullable', Rule::in(Inquiry::STATUSES)],
             'next_follow_up' => 'nullable|date',
         ], ['source.required' => 'Choose the source of the enquiry.']);
@@ -160,9 +166,45 @@ class InquiryController extends Controller
             'gst' => $validated['gst'] ?? 'excluded',
             'work_categories' => array_values(array_unique($validated['work_categories'] ?? [])),
             'notes' => $validated['notes'] ?? null,
-            'assigned_to' => $validated['assigned_to'] ?? null,
+            'assigned_ids' => $this->people($validated) ?: null,
+            'assigned_to' => $this->people($validated)[0] ?? null,
             'next_follow_up' => $validated['next_follow_up'] ?? null,
         ];
+    }
+
+    /** The people it is handed over to: assigned_ids, or the single assigned_to of older screens */
+    private function people(array $validated): array
+    {
+        $ids = $validated['assigned_ids'] ?? (isset($validated['assigned_to']) ? [$validated['assigned_to']] : []);
+
+        return array_values(array_unique(array_map('intval', array_filter($ids))));
+    }
+
+    /** Not handed over to someone on leave today (a Super admin may) */
+    private function guardPeople(array $ids): void
+    {
+        $ids = array_diff($ids, [(int) auth()->id()]);
+        if ($ids) {
+            $availability = app(\App\Services\Availability::class);
+            $availability->guard(auth()->user(), $ids, $availability->blocked(\App\Services\WorkCalendar::today(), false));
+        }
+    }
+
+    private function samePeople(array $a, array $b): bool
+    {
+        sort($a);
+        sort($b);
+
+        return $a === $b;
+    }
+
+    /** For the call log: the first person (as before) and the names of all of them */
+    private function handoverLog(Inquiry $inquiry): array
+    {
+        $ids = $inquiry->assignedIds();
+        $names = User::query()->whereIn('id', $ids)->get()->sortBy(fn (User $u) => array_search((int) $u->id, $ids, true))->map(fn (User $u) => $u->name)->filter()->implode(', ');
+
+        return ['assigned_to' => $ids[0] ?? null, 'assigned_names' => $names ?: null];
     }
 
     private function log(Inquiry $inquiry, array $values): void
@@ -175,22 +217,25 @@ class InquiryController extends Controller
         ]);
     }
 
-    private function notifyHandover(Inquiry $inquiry): void
+    /** Tells each person newly given the enquiry (not the one doing it) */
+    private function notifyHandover(Inquiry $inquiry, array $userIds): void
     {
-        if (!$inquiry->assigned_to || (int) $inquiry->assigned_to === (int) auth()->id()) {
-            return;
-        }
-
         $from = auth()->user()?->name ?: 'A user';
-        Notification::create([
-            'user_id' => $inquiry->assigned_to,
-            'type' => 'inquiry_handover',
-            'title' => "Enquiry {$inquiry->inquiry_no} handed over to you",
-            'message' => "{$from} handed over the enquiry from {$inquiry->client_name}"
-                .($inquiry->mobile_no ? " ({$inquiry->mobile_no})" : '').'.',
-            'data' => ['inquiry_id' => $inquiry->id],
-            'created_at' => now(),
-        ]);
+        $others = count($inquiry->assignedIds()) > 1 ? ' (with '.(count($inquiry->assignedIds()) - 1).' more)' : '';
+        foreach (array_unique(array_map('intval', $userIds)) as $userId) {
+            if (! $userId || $userId === (int) auth()->id()) {
+                continue;
+            }
+            Notification::create([
+                'user_id' => $userId,
+                'type' => 'inquiry_handover',
+                'title' => "Enquiry {$inquiry->inquiry_no} handed over to you{$others}",
+                'message' => "{$from} handed over the enquiry from {$inquiry->client_name}"
+                    .($inquiry->mobile_no ? " ({$inquiry->mobile_no})" : '').'.',
+                'data' => ['inquiry_id' => $inquiry->id],
+                'created_at' => now(),
+            ]);
+        }
     }
 
     private function present(Inquiry $inquiry, bool $withActivities = false): array
@@ -213,7 +258,8 @@ class InquiryController extends Controller
             'next_follow_up' => $inquiry->next_follow_up?->toDateString(),
             'received_date' => $inquiry->received_date?->toDateString(),
             'assigned_to' => $inquiry->assigned_to,
-            'assigned_to_name' => $this->userName($inquiry->assignedUser),
+            'assigned_ids' => $inquiry->assignedIds(),
+            'assigned_to_name' => $this->namesOf($inquiry->assignedIds()) ?: $this->userName($inquiry->assignedUser),
             'created_by_name' => $this->userName($inquiry->createdByUser),
             'created_at' => $inquiry->created_at?->toIso8601String(),
             'updated_at' => $inquiry->updated_at?->toIso8601String(),
@@ -225,13 +271,23 @@ class InquiryController extends Controller
                 'status' => $activity->status,
                 'remark' => $activity->remark,
                 'next_follow_up' => $activity->next_follow_up?->toDateString(),
-                'assigned_to_name' => $this->userName($activity->assignedUser),
+                'assigned_to_name' => $activity->assigned_names ?: $this->userName($activity->assignedUser),
                 'user_name' => $this->userName($activity->user),
                 'created_at' => $activity->created_at?->toIso8601String(),
             ])->values();
         }
 
         return $data;
+    }
+
+    /** "Rohit, Pawan" for the ids, in their order; names looked up once per request */
+    private function namesOf(array $ids): ?string
+    {
+        static $names = null;
+        $names ??= User::query()->get()->mapWithKeys(fn (User $u) => [(int) $u->id => $u->name])->all();
+        $list = array_filter(array_map(fn ($id) => $names[(int) $id] ?? null, $ids));
+
+        return $list ? implode(', ', $list) : null;
     }
 
     private function userName(?User $user): ?string

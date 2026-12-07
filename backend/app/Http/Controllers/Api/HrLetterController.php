@@ -170,7 +170,7 @@ class HrLetterController extends Controller
     private function allowed(Request $request): User
     {
         $user = $request->user();
-        abort_unless($user instanceof User && ($user->isFullAdmin() || in_array('hr_letters', $user->allowed_modules ?? [], true)), 403, 'You do not have access to HR Letters.');
+        abort_unless($user instanceof User && ($user->isFullAdmin() || in_array('hr_letters', $user->effectiveModules(), true)), 403, 'You do not have access to HR Letters.');
 
         return $user;
     }

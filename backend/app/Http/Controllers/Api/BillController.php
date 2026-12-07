@@ -146,6 +146,28 @@ class BillController extends Controller
      * Saves the credit note of a cancelled NCS LLP invoice: number, date, reason and its own copy of
      * client / references / particulars / amounts (pre-filled from the invoice; the invoice is not changed).
      */
+    /** A credit note typed from blank (NCS LLP), not tied to an invoice: the invoices are not changed */
+    public function createCreditNote(Request $request, BillApproval $approval): JsonResponse
+    {
+        $request->validate(['credit_note_no' => ['required', 'string', 'max:50']], ['credit_note_no.required' => 'Enter the credit note number.']);
+        $bill = new Bill([
+            'company' => 'ncs', 'cn_only' => true, 'cancelled_at' => $request->input('credit_note_date') ?: now()->toDateString(),
+            'items' => [], 'created_by' => $request->user()?->id,
+        ]);
+
+        $no = trim((string) $request->input('credit_note_no'));
+        if (Bill::query()->where('company', 'ncs')->where('credit_note_no', $no)->exists()) {
+            return response()->json(['message' => "Credit note {$no} is already used.", 'errors' => ['credit_note_no' => ["Credit note {$no} is already used."]]], 422);
+        }
+
+        // A check that fails inside throws, and the new row goes with it
+        return DB::transaction(function () use ($request, $bill, $approval): JsonResponse {
+            $bill->save();
+
+            return $this->saveCreditNote($request, $bill, $approval);
+        });
+    }
+
     public function saveCreditNote(Request $request, Bill $bill, BillApproval $approval): JsonResponse
     {
         if ($bill->company !== 'ncs' || ! $bill->cancelled_at) {
@@ -155,6 +177,9 @@ class BillController extends Controller
             'credit_note_no' => ['required', 'string', 'max:50'],
             'credit_note_date' => ['nullable', 'date'],
             'reason' => ['nullable', 'string', 'max:2000'],
+            // A blank credit note: the invoice it refers to, typed (optional; only printed)
+            'against_no' => ['nullable', 'string', 'max:50'],
+            'against_date' => ['nullable', 'date'],
         ], ['credit_note_no.required' => 'Enter the credit note number.']);
 
         $no = trim((string) $request->input('credit_note_no'));
@@ -171,6 +196,10 @@ class BillController extends Controller
             'client_name', 'client_address', 'client_gstin', 'items', 'gst_type', 'transport', 'subtotal', 'cgst', 'sgst', 'igst',
         ]));
         $total = round($v['subtotal'] + $v['cgst'] + $v['sgst'] + $v['igst'] + $v['transport']);
+        if ($bill->cn_only) {
+            $doc['against_no'] = trim((string) $request->input('against_no', '')) ?: null;
+            $doc['against_date'] = $request->input('against_date') ?: null;
+        }
 
         $cnBefore = $bill->credit_note_no ? BillApproval::content($bill, 'cn_') : null;
         $bill->update([
@@ -178,6 +207,8 @@ class BillController extends Controller
             'credit_note_date' => $request->input('credit_note_date') ?: ($bill->credit_note_date?->format('Y-m-d') ?? now()->toDateString()),
             'cancel_reason' => trim((string) $request->input('reason', '')) ?: null,
             'credit_note_data' => $doc + ['total' => $total],
+            // Its own date is the credit note date (keeps it in date order with the others)
+            ...($bill->cn_only ? ['cancelled_at' => $request->input('credit_note_date') ?: $bill->cancelled_at?->format('Y-m-d')] : []),
             'credit_amount' => $total,
             'updated_by' => $request->user()?->id,
         ]);

@@ -21,6 +21,7 @@ const CSS = `
 .page .footer { position: absolute; left: 12mm; right: 12mm; bottom: 7mm; margin: 0; }
 .page .footer .meta { display: flex; justify-content: space-between; text-align: left; }
 .page + .page { break-before: page; }
+#out .page-body > * { zoom: var(--qfit, 1); }
 #src { position: absolute; left: 0; top: 0; width: 186mm; visibility: hidden; }
 
 .company { flex: 1; min-width: 0; }
@@ -519,10 +520,24 @@ function paginate(): void {
   if (pages > 1) {
     doc.body.classList.add('compact')
     const compactPages = layout()
-    if (compactPages >= pages) {
-      doc.body.classList.remove('compact')
-      layout()
-    } else pages = compactPages
+    // One page where it can be: the text shrinks a little at a time, down to a readable size
+    const root = doc.documentElement
+    let fit = 1
+    let onePage = compactPages === 1
+    while (!onePage && fit > 0.65) {
+      fit = Math.round((fit - 0.04) * 100) / 100
+      root.style.setProperty('--qfit', String(fit))
+      onePage = layout() === 1
+    }
+    if (onePage) pages = 1
+    else {
+      // Too long even then: normal size over more pages
+      root.style.removeProperty('--qfit')
+      if (compactPages >= pages) {
+        doc.body.classList.remove('compact')
+        layout()
+      } else pages = layout()
+    }
   }
   Array.from(out.children).forEach((page, i) => {
     (page.querySelector('.page-no') as HTMLElement).textContent = `Page ${i + 1} of ${pages}`

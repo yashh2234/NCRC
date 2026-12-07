@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Plus, Pencil, Trash2, ArrowDownCircle, ArrowUpCircle, Wallet, Scale } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Plus, Pencil, Search, Trash2, ArrowDownCircle, ArrowUpCircle, Wallet, Scale } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { request } from '../lib/api'
 import { DataTable } from '../components/DataTable'
@@ -7,26 +7,17 @@ import { Req } from '../components/ui'
 import { Modal } from '../components/Modal'
 import { Select } from '../components/Select'
 import { Dropdown } from '../components/Dropdown'
-import { ComboInput } from '../components/ComboInput'
 import { HistoryButton } from '../components/History'
 import { MetricCard } from '../components/MetricCard'
 import { showSaved } from '../lib/toast'
 
 interface ExpenseItem {
   id: number; date: string; date_iso?: string; opening_balance: number; total_income: number; total_expenses: number
+  /** Particulars: what the money was for (typed; stored in the old category column) */
   closing_balance: number; category: string; remark: string; payment_mode: string; person_name: string
 }
 interface ExpenseSummary { total_income: number; total_expenses: number; cash_in_hand: number }
 
-const EXPENSE_CATEGORIES = [
-  'Site Exp', 'Corier and Speed Post', 'Convence and Transportation',
-  'Survey Exp', 'DD and tendor Exp', 'Omendra Gupta Current ac',
-  'Office Maintenance', 'Refreshment', 'stationary',
-  'Machine and Car Repairing', 'Lab Testing Exp', 'Audit Expenses',
-  'Telephone/Water/Electricity Exp', 'Printor and Computer Repairing exp',
-  'Printing Exp', 'Cash advance', 'Salary', 'Other Exp',
-]
-const INCOME_CATEGORIES = ['Report Payment Received', 'Survey Payment Received', 'Other Payment Received']
 const PAYMENT_MODES = ['', 'Cash', 'UPI', 'Bank Transfer', 'Card', 'Cheque']
 
 type EntryType = 'expense' | 'income'
@@ -36,7 +27,6 @@ const money = (v: number) => new Intl.NumberFormat('en-IN', { maximumFractionDig
 export function ExpensesPage() {
   const [items, setItems] = useState<ExpenseItem[]>([])
   const [summary, setSummary] = useState<ExpenseSummary>({ total_income: 0, total_expenses: 0, cash_in_hand: 0 })
-  const [usedCategories, setUsedCategories] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -51,7 +41,10 @@ export function ExpensesPage() {
   const [localError, setLocalError] = useState('')
   const [formError, setFormError] = useState('')
   const [[startDate, endDate], setRange] = useState<string[]>(['', ''])
-  const [categoryFilter, setCategoryFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  // Ask the server after typing stops
+  useEffect(() => { const t = window.setTimeout(() => setQuery(search.trim()), 300); return () => window.clearTimeout(t) }, [search])
   const [typeFilter, setTypeFilter] = useState('')
 
   const load = useCallback(async () => {
@@ -60,28 +53,17 @@ export function ExpensesPage() {
       const params: Record<string, string> = {}
       if (startDate) params.start_date = startDate
       if (endDate) params.end_date = endDate
-      if (categoryFilter) params.category = categoryFilter
+      if (query) params.q = query
       if (typeFilter) params.type = typeFilter
       const qs = new URLSearchParams(params).toString()
-      const data = await request<{ data: ExpenseItem[]; summary: ExpenseSummary; categories?: string[] }>(`/expenses${qs ? '?' + qs : ''}`)
-      setItems(data.data); setSummary(data.summary); setUsedCategories(data.categories ?? [])
+      const data = await request<{ data: ExpenseItem[]; summary: ExpenseSummary }>(`/expenses${qs ? '?' + qs : ''}`)
+      setItems(data.data); setSummary(data.summary)
       setLocalError('')
     } catch { setLocalError('Unable to load expenses') }
     finally { setLoading(false) }
-  }, [startDate, endDate, categoryFilter, typeFilter])
+  }, [startDate, endDate, query, typeFilter])
 
   useEffect(() => { void load() }, [load])
-
-  const formCategories = useMemo(() => {
-    const base = entryType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
-    const extra = usedCategories.filter((c) => !EXPENSE_CATEGORIES.includes(c) && !INCOME_CATEGORIES.includes(c) && (entryType === 'income') === /receiv|income/i.test(c))
-    return [...base, ...extra]
-  }, [entryType, usedCategories])
-
-  const filterCategories = useMemo(() => [
-    { value: '', label: 'All categories' },
-    ...[...new Set([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES, ...usedCategories])].sort((a, b) => a.localeCompare(b)).map((c) => ({ value: c, label: c })),
-  ], [usedCategories])
 
   const resetForm = () => {
     setEntryType('expense'); setDate(new Date().toISOString().slice(0, 10)); setCategory(''); setAmount('')
@@ -144,10 +126,10 @@ export function ExpensesPage() {
         filename="daily-expenses"
         exportTitle="Daily Expenses"
         columns={[
-          { key: 'date', label: 'Date' }, { key: 'category', label: 'Category' },
+          { key: 'date', label: 'Date' }, { key: 'category', label: 'Particulars' },
           { key: 'income', label: 'Received', align: 'right' }, { key: 'expenses', label: 'Spent', align: 'right' },
           { key: 'closing', label: 'Balance', align: 'right' }, { key: 'payment', label: 'Mode' },
-          { key: 'person', label: 'Person' }, { key: 'remark', label: 'Remark' },
+          { key: 'person', label: 'Paid to / by' }, { key: 'remark', label: 'Remark' },
           { key: 'actions', label: '', sortable: false },
         ]}
         rows={loading ? [] : items.map((item) => ({
@@ -168,12 +150,15 @@ export function ExpensesPage() {
         }))}
         exportable
         showCount={false}
-        resetPageKey={`${startDate}|${endDate}|${categoryFilter}|${typeFilter}`}
+        resetPageKey={`${startDate}|${endDate}|${query}|${typeFilter}`}
         emptyText={loading ? 'Loading...' : 'No entries in this period.'}
         toolbarTop={
           <div className="dt-toolbar__start" style={{ flexWrap: 'wrap' }}>
             <DateRangeFilter start={startDate} end={endDate} onApply={(start, end) => setRange([start, end])} />
-            <div style={{ width: 230 }}><Dropdown value={categoryFilter} options={filterCategories} onChange={setCategoryFilter} filter={Boolean(categoryFilter)} ariaLabel="Category" /></div>
+            <div style={{ width: 260, position: 'relative' }}>
+              <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+              <input className="input" style={{ paddingLeft: 30 }} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search particulars, person, remark" aria-label="Search" />
+            </div>
             <div style={{ width: 160 }}>
               <Dropdown value={typeFilter} onChange={setTypeFilter} filter={Boolean(typeFilter)} ariaLabel="Type"
                 options={[{ value: '', label: 'Spent & received' }, { value: 'expense', label: 'Spent only' }, { value: 'income', label: 'Received only' }]} />
@@ -188,7 +173,7 @@ export function ExpensesPage() {
           <div className="task-tabs" role="tablist" style={{ marginBottom: 14 }}>
             {(['expense', 'income'] as const).map((t) => (
               <button key={t} type="button" role="tab" aria-selected={entryType === t} className={entryType === t ? 'on' : ''}
-                onClick={() => { setEntryType(t); if (!formCategories.includes(category)) setCategory('') }}>
+                onClick={() => setEntryType(t)}>
                 {t === 'expense' ? 'Money spent' : 'Money received'}
               </button>
             ))}
@@ -196,8 +181,9 @@ export function ExpensesPage() {
           <div className="form-grid-2">
             <label className="form-field"><span>Date<Req /></span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
             <label className="form-field"><span>Amount (₹)<Req /></span><input type="number" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></label>
-            <label className="form-field"><span>Category<Req /></span>
-              <ComboInput other={false} options={formCategories} value={category} onChange={setCategory} required placeholder="Select or type" />
+            <label className="form-field"><span>Particulars<Req /></span>
+              <input value={category} onChange={(e) => setCategory(e.target.value)} required maxLength={222}
+                placeholder={entryType === 'income' ? 'e.g. Report payment, UID 2188' : 'e.g. Petrol for site visit'} />
             </label>
             <label className="form-field"><span>Payment mode</span>
               <Select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>{PAYMENT_MODES.map((m) => <option key={m} value={m}>{m || 'Select Mode'}</option>)}</Select>

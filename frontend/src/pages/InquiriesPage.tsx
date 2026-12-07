@@ -5,6 +5,8 @@ import { useAuth } from '../lib/auth'
 import { Req } from '../components/ui'
 import { Dropdown } from '../components/Dropdown'
 import { MultiDropdown } from '../components/MultiDropdown'
+import { UserMultiSelect } from '../components/UserMultiSelect'
+import { useAvailability } from '../lib/availability'
 import { Modal } from '../components/Modal'
 import {
   type Inquiry, type InquiryInput, type InquiryCallInput, type InquiryStatus, type InquiryCompany, type InquiryGst,
@@ -22,7 +24,7 @@ interface UserOption { id: number; name: string }
 
 const emptyInquiry: InquiryInput = {
   client_name: '', mobile_no: '', email: '', source: '', source_detail: '', location: '', budget: '', company: 'llp', gst: 'excluded', work_categories: [], notes: '',
-  assigned_to: null, status: 'new', next_follow_up: null,
+  assigned_ids: [], status: 'new', next_follow_up: null,
 }
 
 const FOLLOW_UP_STYLES = {
@@ -44,18 +46,14 @@ function CategoryChips({ categories }: { categories: string[] }) {
   )
 }
 
-function UserSelect({ users, value, onChange, placeholder = '— Not handed over —' }: { users: UserOption[]; value: number | null; onChange: (id: number | null) => void; placeholder?: string }) {
-  return (
-    <Dropdown ariaLabel="Handover to" value={value === null ? '' : String(value)} placeholder={placeholder} onChange={(v) => onChange(v ? Number(v) : null)}
-      options={[{ value: '', label: placeholder }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]} />
-  )
-}
-
 const asOption = (x: string) => ({ value: x, label: x })
 
 export function InquiriesPage() {
   const { user } = useAuth()
   const myId = user?.id ?? null
+  // People on leave today cannot be handed an enquiry (a Super admin may)
+  const blocked = useAvailability()
+  const canOverride = Boolean(user?.is_admin)
 
   const [inquiries, setInquiries] = useState<Inquiry[]>([])
   const [users, setUsers] = useState<UserOption[]>([])
@@ -75,7 +73,7 @@ export function InquiriesPage() {
   const [saving, setSaving] = useState(false)
 
   const [detail, setDetail] = useState<Inquiry | null>(null)
-  const [call, setCall] = useState<InquiryCallInput>({ status: 'no_answer', remark: '', next_follow_up: null, assigned_to: null })
+  const [call, setCall] = useState<InquiryCallInput>({ status: 'no_answer', remark: '', next_follow_up: null, assigned_ids: [] })
 
   const reload = () => api.inquiries()
     .then(({ data }) => { setInquiries(data); setError('') })
@@ -91,7 +89,8 @@ export function InquiriesPage() {
     if (statusFilter === 'open' ? CLOSED_STATUSES.includes(inq.status) : statusFilter && inq.status !== statusFilter) return false
     if (sourceFilter === 'none' ? inq.source : sourceFilter && inq.source !== sourceFilter) return false
     if (categoryFilter && !inq.work_categories.includes(categoryFilter)) return false
-    if (handoverFilter === 'me' ? inq.assigned_to !== myId : handoverFilter === 'none' ? inq.assigned_to !== null : handoverFilter && String(inq.assigned_to) !== handoverFilter) return false
+    const people = inq.assigned_ids ?? []
+    if (handoverFilter === 'me' ? myId === null || !people.includes(myId) : handoverFilter === 'none' ? people.length > 0 : handoverFilter && !people.includes(Number(handoverFilter))) return false
     if (dueOnly && !followUpState(inq)) return false
     if (search) {
       const text = `${inq.inquiry_no} ${inq.client_name} ${inq.mobile_no} ${inq.email} ${inq.source} ${inq.source_detail} ${inq.location} ${inq.budget} ${inq.notes} ${inq.assigned_to_name ?? ''}`.toLowerCase()
@@ -111,7 +110,7 @@ export function InquiriesPage() {
     { label: 'Total enquiries', value: inquiries.length, onClick: () => { setStatusFilter(''); setDueOnly(false) } },
     { label: 'New (not called)', value: inquiries.filter((i) => i.status === 'new').length, onClick: () => { setStatusFilter('new'); setDueOnly(false) } },
     { label: 'Follow-ups due', value: dueCount, tone: 'overdue', onClick: () => { setStatusFilter(''); setDueOnly(true) } },
-    { label: 'Handed over to me', value: inquiries.filter((i) => i.assigned_to === myId && !CLOSED_STATUSES.includes(i.status)).length, onClick: () => { setHandoverFilter('me'); setStatusFilter('open'); setDueOnly(false) } },
+    { label: 'Handed over to me', value: inquiries.filter((i) => myId !== null && (i.assigned_ids ?? []).includes(myId) && !CLOSED_STATUSES.includes(i.status)).length, onClick: () => { setHandoverFilter('me'); setStatusFilter('open'); setDueOnly(false) } },
     { label: 'Interested / Quoted', value: inquiries.filter((i) => ['interested', 'follow_up', 'quotation_sent'].includes(i.status)).length, onClick: () => { setStatusFilter('open'); setDueOnly(false) } },
     { label: 'Converted', value: wonCount, note: conversion !== null ? `${conversion}% rate` : undefined, onClick: () => { setStatusFilter('won'); setDueOnly(false) } },
     { label: 'Not Interested', value: lostCount, onClick: () => { setStatusFilter('lost'); setDueOnly(false) } },
@@ -128,7 +127,7 @@ export function InquiriesPage() {
     setForm({
       client_name: inq.client_name, mobile_no: inq.mobile_no, email: inq.email, source: inq.source, source_detail: inq.source_detail, location: inq.location, budget: inq.budget,
       company: inq.company ?? 'llp', gst: inq.gst ?? 'excluded',
-      work_categories: inq.work_categories, notes: inq.notes, assigned_to: inq.assigned_to,
+      work_categories: inq.work_categories, notes: inq.notes, assigned_ids: inq.assigned_ids ?? [],
       status: inq.status, next_follow_up: inq.next_follow_up,
     })
     setShowForm(true)
@@ -170,7 +169,7 @@ export function InquiriesPage() {
 
   const openCall = (inq: Inquiry) => {
     setDetail(inq)
-    setCall({ status: inq.status === 'new' ? 'no_answer' : inq.status, remark: '', next_follow_up: null, assigned_to: inq.assigned_to })
+    setCall({ status: inq.status === 'new' ? 'no_answer' : inq.status, remark: '', next_follow_up: null, assigned_ids: inq.assigned_ids ?? [] })
     api.inquiry(inq.id).then(({ data }) => setDetail((cur) => cur?.id === data.id ? data : cur)).catch(() => undefined)
   }
 
@@ -231,7 +230,7 @@ export function InquiriesPage() {
                       </td>
                       <td style={{ maxWidth: 220, whiteSpace: 'normal' }}><CategoryChips categories={inq.work_categories} /></td>
                       <td style={{ maxWidth: 240, whiteSpace: 'normal' }}><span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={inq.notes}>{inq.notes || '-'}</span></td>
-                      <td style={{ whiteSpace: 'nowrap', fontWeight: inq.assigned_to === myId ? 700 : undefined }}>{inq.assigned_to_name ? (inq.assigned_to === myId ? `${inq.assigned_to_name} (me)` : inq.assigned_to_name) : '-'}</td>
+                      <td style={{ fontWeight: myId !== null && (inq.assigned_ids ?? []).includes(myId) ? 700 : undefined }}>{inq.assigned_to_name || '-'}</td>
                       <td><StatusBadge status={inq.status} /></td>
                       <td style={{ whiteSpace: 'nowrap', fontWeight: due ? 700 : undefined, color: due ? FOLLOW_UP_STYLES[due].color : undefined }}>
                         {CLOSED_STATUSES.includes(inq.status) ? '-' : formatDate(inq.next_follow_up)}
@@ -356,7 +355,7 @@ export function InquiriesPage() {
                   onToggle={(c) => updateForm('work_categories', form.work_categories.includes(c) ? form.work_categories.filter((x) => x !== c) : [...form.work_categories, c])}
                   onClear={() => updateForm('work_categories', [])} />
               </div>
-              <label>Handover To<UserSelect users={users} value={form.assigned_to} onChange={(id) => updateForm('assigned_to', id)} /></label>
+              <label>Handover To<UserMultiSelect users={users} value={form.assigned_ids} onChange={(ids) => updateForm('assigned_ids', ids)} blocked={blocked} canOverride={canOverride} /></label>
               <label>Status
                 <Dropdown ariaLabel="Status" value={form.status} onChange={(v) => updateForm('status', v as InquiryStatus)} options={INQUIRY_STATUSES.map((x) => ({ value: x.key, label: x.label }))} />
               </label>
@@ -401,7 +400,7 @@ export function InquiriesPage() {
               </div>
               <div className="inq-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <label>Next Follow-up Date<input className="input" type="date" value={call.next_follow_up ?? ''} disabled={CLOSED_STATUSES.includes(call.status)} onChange={(e) => setCall((c) => ({ ...c, next_follow_up: e.target.value || null }))} /></label>
-                <label>Handover To<UserSelect users={users} value={call.assigned_to} onChange={(id) => setCall((c) => ({ ...c, assigned_to: id }))} /></label>
+                <label>Handover To<UserMultiSelect users={users} value={call.assigned_ids} onChange={(ids) => setCall((c) => ({ ...c, assigned_ids: ids }))} blocked={blocked} canOverride={canOverride} /></label>
                 <label style={{ gridColumn: '1 / -1' }}>Remark<textarea className="input" rows={2} value={call.remark} onChange={(e) => setCall((c) => ({ ...c, remark: e.target.value }))} placeholder="What did the client say?" style={{ resize: 'vertical' }} /></label>
               </div>
             </div>

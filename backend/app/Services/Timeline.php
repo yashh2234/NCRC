@@ -231,7 +231,7 @@ class Timeline
         if (! isset(self::TYPES[$type])) {
             return false;
         }
-        $modules = $user->allowed_modules;
+        $modules = $user->isOfficeAdmin() ? $user->effectiveModules() : $user->allowed_modules;
         // No list: the job role decides on the screens; everything the menu shows may be seen
         return $user->isFullAdmin() || ! is_array($modules) || in_array(self::TYPES[$type]['module'], $modules, true);
     }

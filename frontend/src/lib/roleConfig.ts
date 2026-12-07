@@ -57,6 +57,22 @@ const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
     ],
     ownedStages: [], // sees all stages
   },
+  office_admin: {
+    label: 'Admin',
+    color: '#7c3aed',
+    bgColor: '#ede9fe',
+    description: 'Every page and approval, except Administration and Salary',
+    allowedModules: [
+      'dashboard', 'tenders', 'jobs', 'inquiries', 'registrations', 'quotations', 'proposals', 'work_orders', 'outsource',
+      'reports', 'ulr_add', 'ulr_register', 'ulr_links', 'final_reports', 'billing', 'due_reports',
+      'expenses', 'purchase_orders', 'lab', 'documents', 'analytics', 'clients', 'job_types', 'help_guide', 'equipment', 'hr_letters',
+    ],
+    dashboardWidgets: [
+      'welcome', 'my_tasks', 'role_queue_counts', 'job_metrics',
+      'financial_snapshot', 'attention_needed', 'analytics', 'expense_breakdown',
+    ],
+    ownedStages: [],
+  },
 
   registration: {
     label: 'Registration',
@@ -220,8 +236,12 @@ const FEATURE_KEYS = new Set(FEATURES.map((f) => f.key))
 /** Always available to every signed-in user. */
 const ALWAYS_ALLOWED = ['dashboard', 'help_guide', 'tasks', 'meetings', 'attendance', 'my_attendance', 'leave', 'holidays']
 
-/** Job roles selectable per user (admin is the separate "Full admin access" switch). */
+/** Job role Admin: every page and approval except Administration and Salary (the server adds them; see User::effectiveModules) */
+export const OFFICE_ADMIN_ROLE = 'office_admin'
+
+/** Job roles selectable per user (Super admin, full access, is the separate switch). */
 export const JOB_ROLES: Array<{ key: Exclude<TrackerRole, 'admin' | 'staff'>; label: string }> = [
+  { key: 'office_admin', label: 'Admin' },
   { key: 'registration', label: 'Registration' },
   { key: 'lab', label: 'Lab' },
   { key: 'report_staff', label: 'Report' },

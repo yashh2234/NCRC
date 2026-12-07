@@ -86,8 +86,10 @@ export interface Bill extends DocApproval, CnApproval, Omit<BillInput, 'items' |
   credit_note_no: string | null
   credit_note_date: string | null
   /** The credit note's own copy (client, references, particulars, amounts); null = same as the invoice */
-  credit_note_data: (Partial<Omit<BillInput, 'items'>> & { items?: Required<BillItem>[] }) | null
+  credit_note_data: (Partial<Omit<BillInput, 'items'>> & { items?: Required<BillItem>[]; against_no?: string | null; against_date?: string | null }) | null
   credit_amount: number
+  /** A credit note typed from blank, not made by cancelling an invoice */
+  cn_only?: boolean
   created_at: string
   updated_at: string
 }
@@ -256,6 +258,8 @@ export function creditNoteInput(b: Bill): BillInput {
     gst_type: d.gst_type ?? base.gst_type,
     transport: d.transport ? Number(d.transport) : '',
     advance: '',
+    // A blank credit note: the invoice it refers to is only typed (printed as "Against Invoice")
+    ...(b.cn_only ? { invoice_no: d.against_no ?? '', invoice_date: d.against_date ?? '' } : {}),
   }
 }
 
@@ -271,7 +275,9 @@ export const billsApi = {
   update: (id: number, data: BillInput) => request<{ data: Bill }>(`/bills/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   cancel: (id: number, data: { reason?: string; credit_note: boolean; credit_note_no?: string; credit_note_date?: string }) =>
     request<{ data: Bill }>(`/bills/${id}/cancel`, { method: 'POST', body: JSON.stringify(data) }),
-  saveCreditNote: (id: number, data: BillInput & { credit_note_no: string; credit_note_date: string; reason: string }) =>
+  createCreditNote: (data: BillInput & { credit_note_no: string; credit_note_date: string; reason: string; against_no: string; against_date: string }) =>
+    request<{ data: Bill }>('/bills/credit-notes', { method: 'POST', body: JSON.stringify(data) }),
+  saveCreditNote: (id: number, data: BillInput & { credit_note_no: string; credit_note_date: string; reason: string; against_no?: string; against_date?: string }) =>
     request<{ data: Bill }>(`/bills/${id}/credit-note`, { method: 'PUT', body: JSON.stringify(data) }),
   decide: (id: number, data: { action: 'approve' | 'send_back'; content_hash: string; remark: string; credit_note?: boolean }) =>
     request<{ data: Bill }>(`/bills/${id}/approval`, { method: 'POST', body: JSON.stringify(data) }),

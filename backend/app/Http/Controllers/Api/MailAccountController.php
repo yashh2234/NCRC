@@ -191,7 +191,7 @@ class MailAccountController extends Controller
     private function user(): User
     {
         $user = Auth::user();
-        abort_unless($user instanceof User && ($user->isFullAdmin() || in_array('mail', $user->allowed_modules ?? [], true)), 403, 'You do not have access to Mail.');
+        abort_unless($user instanceof User && ($user->isFullAdmin() || in_array('mail', $user->effectiveModules(), true)), 403, 'You do not have access to Mail.');
 
         return $user;
     }

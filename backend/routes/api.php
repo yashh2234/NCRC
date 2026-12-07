@@ -41,6 +41,7 @@ use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\TaskController;
+use App\Http\Controllers\Api\CheckinApprovalController;
 use App\Http\Controllers\Api\WfhController;
 use App\Http\Controllers\Api\ProposalController;
 use App\Http\Controllers\Api\BillController;
@@ -106,6 +107,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::put('/roles/{role}', [RoleController::class, 'update'])->middleware('permission:update_roles');
     Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->middleware('permission:delete_roles');
     Route::get('/users/assignable', [UserController::class, 'assignable']);
+    Route::get('/users/availability', [UserController::class, 'availability']);
     Route::get('/users', [UserController::class, 'index'])->middleware('permission:view_users');
     Route::get('/users/{user}', [UserController::class, 'show'])->middleware('permission:view_users');
     Route::post('/users', [UserController::class, 'store'])->middleware('permission:create_users');
@@ -202,6 +204,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::delete('attendance/wfh/{wfh}', [WfhController::class, 'cancel']);
     Route::get('team/wfh', [WfhController::class, 'index']);
     Route::post('team/wfh/{wfh}', [WfhController::class, 'decide']);
+    Route::get('team/checkins', [CheckinApprovalController::class, 'index']);
+    Route::post('team/checkins/{attendance}', [CheckinApprovalController::class, 'decide']);
     Route::get('attendance/{attendance}/selfie/{side}', [AttendanceController::class, 'selfie'])->whereNumber('attendance');
     Route::get('attendance/month', [AttendanceController::class, 'month']);
     Route::post('attendance/corrections', [AttendanceController::class, 'requestCorrection']);
@@ -532,6 +536,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::post('bills/{bill}/cancel', [BillController::class, 'cancel']);
     Route::post('bills/{bill}/restore', [BillController::class, 'restore']);
     Route::put('bills/{bill}/credit-note', [BillController::class, 'saveCreditNote']);
+    Route::post('bills/credit-notes', [BillController::class, 'createCreditNote']);
     Route::post('bills/{bill}/approval', [BillController::class, 'decide']);
     Route::apiResource('bills', BillController::class);
     Route::get('performa-invoices/next-number', [PerformaInvoiceController::class, 'nextNumber']);
@@ -554,6 +559,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::get('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'show']);
         Route::put('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'update']);
         Route::delete('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'destroy']);
+        Route::post('{meeting}/respond', [\App\Http\Controllers\Api\MeetingController::class, 'respond']);
     });
 
     Route::prefix('tasks')->group(function (): void {

@@ -8,7 +8,8 @@ import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { canUserAccess, getRoleConfig, isStaffUser } from '../lib/roleConfig'
 import { usePresence } from '../lib/useTracking'
-import { useAttendanceStatus } from '../lib/attendanceStatus'
+import { OPEN_PUNCH_EVENT, useAttendanceStatus, useCheckInLater } from '../lib/attendanceStatus'
+import { CheckInBanner } from '../components/CheckInGate'
 import { loadNotificationFeed } from '../lib/notificationFeed'
 import { duration } from '../lib/hr'
 import { iconMap } from '../components/navIcons'
@@ -159,6 +160,12 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
 
   const inModule = activeModule !== 'dashboard'
   const closePunch = useCallback(() => setPunchOpen(false), [])
+  // "Check in" on the banner or a page that waits for check in
+  useEffect(() => {
+    const show = () => setPunchOpen(true)
+    window.addEventListener(OPEN_PUNCH_EVENT, show)
+    return () => window.removeEventListener(OPEN_PUNCH_EVENT, show)
+  }, [])
 
   return (
     <div className="m-app">
@@ -172,6 +179,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
             {activeModule !== 'm_notifications' ? <BellButton unread={unread} onClick={() => setActiveModule('m_notifications')} /> : <span className="m-icon-btn" />}
           </header>
           <main className={`m-content${activeModule.startsWith('m_') ? '' : ' m-content--module'}`}>
+            <CheckInBanner />
             {activeModule === 'm_notifications' ? (
               <NotificationsScreen items={notifications} unread={unread} onTap={tapNotification} onSettings={() => setActiveModule('m_push')}
                 onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(() => loadNotifs(true))}
@@ -201,6 +209,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
             </header>
           )}
           <main className={`m-content${tabChoices.some((c) => c.key === tab) && !BUILTIN_TABS.some((b) => b.key === tab) ? ' m-content--tabmodule' : ''}`}>
+            <CheckInBanner />
             {tab === 'alerts' ? (
               <NotificationsScreen items={notifications} unread={unread} onTap={tapNotification} onSettings={() => setActiveModule('m_push')}
                 onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(() => loadNotifs(true))}
@@ -311,7 +320,9 @@ function useAttendance() {
 /** A working day and not checked in yet: the check in shows over everything and cannot be closed */
 function DailyCheckIn() {
   const { status, seconds } = useAttendance()
-  if (!status?.kept || !status.must_check_in || status.checked_in) return null
+  // "Not now": closed for today; pages stay limited until check in
+  const later = useCheckInLater(status?.date)
+  if (!status?.kept || !status.must_check_in || status.checked_in || later) return null
   return <PunchSheet status={status} seconds={seconds} locked onClose={() => undefined} />
 }
 

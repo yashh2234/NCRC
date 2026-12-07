@@ -65,3 +65,39 @@ export function useAttendanceStatus({ whenShown = false, pollMs = 0 }: { whenSho
 
   return { status: state.status, loadedAt: state.loadedAt, reload: reloadAttendanceStatus }
 }
+
+// ─── Before check in ─────────────────────────────────────────────────
+
+/** Fired to open the check in (from the banner or a "Check in first" page) */
+export const OPEN_PUNCH_EVENT = 'open-check-in'
+export const openCheckIn = () => window.dispatchEvent(new Event(OPEN_PUNCH_EVENT))
+
+/** "Not now" on the daily check in: closed for this day in this tab; the pages stay limited until check in */
+const LATER_KEY = 'checkin_later'
+const LATER_EVENT = 'checkin-later'
+export function checkInLater(date: string) {
+  sessionStorage.setItem(LATER_KEY, date)
+  window.dispatchEvent(new Event(LATER_EVENT))
+}
+export function useCheckInLater(date: string | undefined) {
+  const [day, setDay] = useState(() => sessionStorage.getItem(LATER_KEY))
+  useEffect(() => {
+    const on = () => setDay(sessionStorage.getItem(LATER_KEY))
+    window.addEventListener(LATER_EVENT, on)
+    return () => window.removeEventListener(LATER_EVENT, on)
+  }, [])
+  return Boolean(date && day === date)
+}
+
+/** Pages that open before check in (or while a check in without location waits for approval) */
+export const OPEN_BEFORE_CHECK_IN = new Set(['dashboard', 'leave', 'my_attendance', 'holidays', 'tasks'])
+
+/**
+ * Limited until check in: a working day without a check in, or a check in without location not approved yet.
+ * 'none' when attendance is not kept for the user (e.g. the super admin) or they are checked in.
+ */
+export function checkInLock(status: AttendanceStatus | null): 'none' | 'not_in' | 'waiting' {
+  if (!status?.kept) return 'none'
+  if (status.checked_in) return status.approval === 'pending' ? 'waiting' : 'none'
+  return status.must_check_in ? 'not_in' : 'none'
+}

@@ -7,6 +7,7 @@ import { api } from '../lib/api'
 import { usePresence } from '../lib/useTracking'
 import { loadNotificationFeed } from '../lib/notificationFeed'
 import { PunchButton } from './PunchButton'
+import { CheckInBanner } from './CheckInGate'
 import { InstallButton } from './InstallButton'
 import type { ModuleKey } from '../lib/types'
 import { clearDeepLink, enablePush, moduleForNotification, onServiceWorkerMessage, pushApi, readDeepLink, usePushState } from '../lib/pwa'
@@ -588,6 +589,7 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
             </div>
           ) : null}
 
+          {user?.is_super_admin ? null : <CheckInBanner />}
           {children}
         </div>
       </section>

@@ -18,7 +18,7 @@ class Bill extends Model
         'terms_of_delivery', 'client_name', 'client_address', 'client_gstin',
         'items', 'gst_type', 'subtotal', 'transport', 'cgst', 'sgst', 'igst', 'advance',
         'net_amount', 'amount_received', 'received_date', 'payment_mode', 'remark',
-        'cancelled_at', 'cancel_reason', 'credit_note_no', 'credit_note_date', 'credit_note_data', 'credit_amount',
+        'cancelled_at', 'cancel_reason', 'credit_note_no', 'credit_note_date', 'credit_note_data', 'credit_amount', 'cn_only',
         'created_by', 'updated_by',
     ];
 
@@ -41,6 +41,7 @@ class Bill extends Model
         'amount_received' => 'float',
         'credit_note_data' => 'array',
         'credit_amount' => 'float',
+        'cn_only' => 'boolean',
         'approval_at' => 'datetime',
         'approval_requested_at' => 'datetime',
         'approved_content' => 'array',

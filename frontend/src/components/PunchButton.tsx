@@ -5,7 +5,7 @@ import { Req } from './ui'
 import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
 import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from './WfhBits'
 import { TimeWheel } from './TimeWheel'
-import { PUNCH_EVENT, useAttendanceStatus } from '../lib/attendanceStatus'
+import { checkInLater, OPEN_PUNCH_EVENT, PUNCH_EVENT, useAttendanceStatus, useCheckInLater } from '../lib/attendanceStatus'
 
 /** Other parts of the page (My Attendance) reload when this is fired */
 export { PUNCH_EVENT }
@@ -17,24 +17,30 @@ export function PunchButton() {
   const [now, setNow] = useState(0)
   const [open, setOpen] = useState(false)
 
+  const later = useCheckInLater(status?.date)
+
   useEffect(() => {
     const tick = window.setInterval(() => setNow(Date.now()), 30000)
-    return () => window.clearInterval(tick)
+    // "Check in" on the banner or a page that waits for check in
+    const show = () => setOpen(true)
+    window.addEventListener(OPEN_PUNCH_EVENT, show)
+    return () => { window.clearInterval(tick); window.removeEventListener(OPEN_PUNCH_EVENT, show) }
   }, [])
 
   if (!status?.kept) return null
   const seconds = status.seconds + (status.checked_in ? Math.max(0, Math.round((Math.max(now, loadedAt) - loadedAt) / 1000)) : 0)
   // First open on a working day: check in before anything else
   const must = Boolean(status.must_check_in && !status.checked_in)
+  const waiting = status.checked_in && status.approval === 'pending'
 
   return (
     <>
-      <button className={`topbar-mail punch${status.checked_in ? ' punch--in' : ''}`} type="button" onClick={() => setOpen(true)}
+      <button className={`topbar-mail punch${status.checked_in && !waiting ? ' punch--in' : ''}`} type="button" onClick={() => setOpen(true)}
         title={status.checked_in ? `Checked in · ${duration(seconds)} today` : 'Check in for today'} aria-label={status.checked_in ? 'Check out' : 'Check in'}>
         {status.checked_in ? <LogOut size={17} /> : <LogIn size={17} />}
-        <span>{status.checked_in ? `Check Out · ${duration(seconds)}` : status.spells.length ? 'Check In again' : 'Check In'}</span>
+        <span>{waiting ? 'Waiting approval' : status.checked_in ? `Check Out · ${duration(seconds)}` : status.spells.length ? 'Check In again' : 'Check In'}</span>
       </button>
-      {open || must ? <PunchModal status={status} seconds={seconds} locked={must} onClose={() => setOpen(false)} /> : null}
+      {open || (must && !later) ? <PunchModal status={status} seconds={seconds} locked={must && !open} onClose={() => setOpen(false)} /> : null}
     </>
   )
 }
@@ -113,6 +119,9 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
         </label>
       )}
       {error ? <p role="alert" style={{ color: '#b91c1c', margin: '10px 0 0' }}>{error}</p> : null}
+      {!out && status.approval === 'rejected' ? <p className="hr-note hr-note--warn" style={{ marginTop: 10 }}><MapPin size={15} /> <span>Your check in without location was not approved{status.approval_remark ? `: ${status.approval_remark}` : ''}. Turn on the location and check in again.</span></p> : null}
+      {!out && !gpsOnly && !looking && !place ? <p className="hr-note" style={{ marginTop: 10 }}>Without location your check in waits for approval by an admin.</p> : null}
+      {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>Not now (apply for leave, see tasks)</button> : null}
     </Modal>
   )
 }

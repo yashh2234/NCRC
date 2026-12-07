@@ -27,6 +27,8 @@ export interface Task {
   created_by: number
   created_by_name: string | null
   assigned_to: number
+  /** Everyone doing it (after a handover to several people); assigned_to_name then lists them all */
+  assignees?: number[]
   assigned_to_name: string | null
   /** Made by a repeating task */
   repeat_id?: number | null
@@ -164,11 +166,12 @@ export const tasksApi = {
   },
   update: (id: number, input: Omit<TaskInput, 'assigned_to'>) =>
     request<{ data: Task }>(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify({ ...input, due_at: input.due_at || null }) }),
-  act(id: number, change: { body?: string; status?: TaskStatus; handover_to?: number }, files: File[]) {
+  act(id: number, change: { body?: string; status?: TaskStatus; handover_to?: number[] }, files: File[]) {
     const form = new FormData()
     if (change.body) form.append('body', change.body)
     if (change.status) form.append('status', change.status)
-    if (change.handover_to) form.append('handover_to', String(change.handover_to))
+    // One or more people: they become the ones doing it
+    for (const to of change.handover_to ?? []) form.append('handover_to[]', String(to))
     files.forEach((f) => form.append('files[]', f))
     return postForm<{ data: Task }>(`/tasks/${id}/act`, form)
   },

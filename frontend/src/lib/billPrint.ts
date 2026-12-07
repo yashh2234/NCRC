@@ -163,7 +163,7 @@ function billHtml(b: BillInput, cn?: CreditNote, performa = false): string {
 
   // ── Header ──
   const docRows: [string, string][] = cn
-    ? [['Credit Note No.', cn.no], ['Date', dotDate(cn.date)], ['Against Invoice', b.invoice_no], ['Invoice Date', dotDate(b.invoice_date)]]
+    ? ([['Credit Note No.', cn.no], ['Date', dotDate(cn.date)], ['Against Invoice', b.invoice_no], ['Invoice Date', dotDate(b.invoice_date)]] as [string, string][]).filter(([k, v], i) => i < 2 || Boolean(v) || (k === 'Invoice Date' && Boolean(b.invoice_no)))
     : [[performa ? 'Performa No.' : 'Invoice No.', b.invoice_no], ['Date', dotDate(b.invoice_date)]]
   const header = `
     <div class="header">
@@ -308,6 +308,25 @@ function billHtml(b: BillInput, cn?: CreditNote, performa = false): string {
   return `<div class="page"><div class="brandbar"></div>${header}${parties}${itemsTable}${summary}${bottom}</div>`
 }
 
+/**
+ * Runs inside the print page (its source text is written there): the invoice is one A4 page, so when its content is
+ * taller than the page (many items) it shrinks a little at a time until it all fits, instead of being cut off.
+ */
+function fitPage(): void {
+  const root = document.documentElement
+  const page = document.querySelector('.page') as HTMLElement | null
+  if (!page) return
+  root.style.removeProperty('--bfit')
+  // The item table fills the space left on the page and hides rows that do not fit, so it is checked too
+  const wrap = page.querySelector('.items-wrap') as HTMLElement | null
+  const over = (el: HTMLElement | null) => !!el && el.scrollHeight > el.clientHeight + 1
+  let fit = 1
+  while ((over(page) || over(wrap)) && fit > 0.5) {
+    fit = Math.round((fit - 0.03) * 100) / 100
+    root.style.setProperty('--bfit', String(fit))
+  }
+}
+
 export const FONT_URL_BILL = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'
 export const performaFileName = (b: BillInput) => `Performa ${billFileName(b).replace(/^bill no /, '')}`
 
@@ -317,12 +336,13 @@ export function billDocument(b: BillInput, withSign: boolean, then: string, cn?:
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="${FONT_URL_BILL}" rel="stylesheet">
-    <style>${BILL_CSS}</style></head>
+    <style>${BILL_CSS}.page > :not(.brandbar) { zoom: var(--bfit, 1); }</style></head>
     <body class="theme-${COMPANIES[b.company].theme}${withSign ? '' : ' nosign'}">
       ${billHtml(b, cn, performa)}
       <script>
+        var fitPage = ${fitPage.toString()};
         window.addEventListener('load', function () {
-          var go = function () { ${then} };
+          var go = function () { fitPage(); ${then} };
           if (document.fonts && document.fonts.ready) document.fonts.ready.then(go); else go();
         });
       </script>

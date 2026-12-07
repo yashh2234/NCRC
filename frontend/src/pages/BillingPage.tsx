@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Ban, ClipboardCheck, Eye, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X, CheckCircle2 } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, Eye, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
 import { Modal } from '../components/Modal'
@@ -33,12 +33,13 @@ interface BillingPageProps {
 }
 
 /** `cn` set = editing the credit note of a cancelled NCS LLP invoice (its own copy of the document) */
-type CnMeta = { no: string; date: string; reason: string; invoiceNo: string; invoiceDate: string }
+type CnMeta = { no: string; date: string; reason: string; invoiceNo: string; invoiceDate: string; /** typed from blank, not from an invoice */ blank?: boolean }
 type Editing = { id: number | null; form: BillInput; cn?: CnMeta }
 
 const cnMeta = (b: Bill): CnMeta => ({
   no: b.credit_note_no ?? '', date: b.credit_note_date ?? b.cancelled_at ?? today(), reason: b.cancel_reason ?? '',
-  invoiceNo: b.invoice_no ?? '', invoiceDate: b.invoice_date ?? '',
+  invoiceNo: (b.cn_only ? b.credit_note_data?.against_no : b.invoice_no) ?? '', invoiceDate: (b.cn_only ? b.credit_note_data?.against_date : b.invoice_date) ?? '',
+  blank: Boolean(b.cn_only),
 })
 
 const card: React.CSSProperties = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 14 }
@@ -119,7 +120,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
     const cnDate = (b: Bill) => b.credit_note_date || b.cancelled_at || ''
     return list.filter((b) =>
       // Cancelled invoices leave the Invoice list and show under Credit Note
-      (!isCn || inCreditNotes(b)) &&
+      (isCn ? inCreditNotes(b) : !inCreditNotes(b)) &&
       (!onlyWaiting || isWaiting(b)) &&
       (!isCn || ((!start || cnDate(b) >= start) && (!end || cnDate(b) <= end))) &&
       (!company || b.company === company) &&
@@ -127,7 +128,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
       (!q || [b.invoice_no, b.uid_no, b.client_name, b.client_address, b.work_order_no, b.report_no, b.credit_note_no]
         .some((v) => (v ?? '').toLowerCase().includes(q))))
   }, [list, search, company, uidFilter, isCn, start, end, onlyWaiting, isWaiting])
-  const waiting = list.filter((b) => (!isCn || inCreditNotes(b)) && isWaiting(b)).length
+  const waiting = list.filter((b) => (isCn ? inCreditNotes(b) : !inCreditNotes(b)) && isWaiting(b)).length
 
   /** Cancel popup; `cnOnly` = already cancelled, only the credit note is being made */
   const [cancelling, setCancelling] = useState<{ bill: Bill; cnOnly: boolean } | null>(null)
@@ -248,11 +249,12 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
                 { label: 'Status', value: (b) => (b.cancelled ? 'Cancelled' : 'Active') }, { label: 'Credit Note No', value: (b) => b.credit_note_no },
                 { label: 'Credit Note Date', value: (b) => dotDate(b.credit_note_date) }, { label: 'Remark', value: (b) => b.remark },
               ]} />
-            {!isCn ? <button type="button" className="btn btn-primary" onClick={() => setChoosing({ uid: '' })}><Plus size={16} /> Create Invoice</button> : null}
+            {!isCn ? <button type="button" className="btn btn-primary" onClick={() => setChoosing({ uid: '' })}><Plus size={16} /> Create Invoice</button>
+              : <button type="button" className="btn btn-primary" onClick={() => setEditing({ id: null, form: { ...emptyBill('ncs'), invoice_no: '', invoice_date: '', advance: '' }, cn: { no: '', date: today(), reason: '', invoiceNo: '', invoiceDate: '', blank: true } })}><Plus size={16} /> Create Credit Note</button>}
           </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); reload() }}>Retry</button></p> : null}
-        {isCn ? <CreditNoteTable ticks={ticks} rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} onPreview={(b) => (canApprove ? setReviewing({ bill: b, cn: true }) : setPreviewing({ bill: b, cn: true }))} onApprove={canApprove ? (b) => void approve(b, true) : undefined} approving={approving} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} /> : (
+        {isCn ? <CreditNoteTable ticks={ticks} rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} onPreview={(b) => (canApprove ? setReviewing({ bill: b, cn: true }) : setPreviewing({ bill: b, cn: true }))} onApprove={canApprove ? (b) => void approve(b, true) : undefined} approving={approving} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} onDelete={(b) => void remove(b)} /> : (
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 1000 }}>
             <thead>
@@ -297,8 +299,6 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
                     <button className="icon-button" type="button" title="Edit / record payment" onClick={() => void openEdit(b.id)}><Pencil size={16} /></button>
                     {b.cancelled ? (
                       <button className="icon-button" type="button" title="Undo cancel" onClick={() => void restore(b)}><RotateCcw size={16} /></button>
-                    ) : b.company === 'ncs' ? (
-                      <button className="icon-button" type="button" title="Cancel invoice (moves to Credit Note)" onClick={() => setCancelling({ bill: b, cnOnly: false })}><Ban size={16} /></button>
                     ) : null}
                     <button className="icon-button" type="button" title="Delete" onClick={() => void remove(b)}><Trash2 size={16} /></button>
                   </td>
@@ -370,6 +370,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
           onClose={() => setCancelling(null)}
           onDone={(bill, madeCn) => {
             setCancelling(null)
+            if (isCn && madeCn) setNotice(`Credit note ${bill.credit_note_no ?? ''} made; invoice ${bill.invoice_no ?? ''} is cancelled.`)
             if (!isCn) setNotice(bill.company === 'ncs'
               ? `Invoice ${bill.invoice_no ?? ''} cancelled${madeCn ? ` — credit note ${bill.credit_note_no ?? ''} made` : ''}. It also shows under Credit Note.`
               : `Invoice ${bill.invoice_no ?? ''} cancelled.`)
@@ -388,9 +389,9 @@ const inCreditNotes = (b: Bill) => b.cancelled && b.company === 'ncs'
 /** Its credit note or its invoice is approved */
 const canPrintAny = (b: Bill) => b.approval === 'approved' || (Boolean(b.credit_note_no) && b.cn_approval === 'approved')
 
-function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, onPreview, onApprove, approving, onMakeCn, onEdit, onRestore }: {
+function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, onPreview, onApprove, approving, onMakeCn, onEdit, onRestore, onDelete }: {
   ticks: RowSelection; rows: Bill[]; loading: boolean; empty: boolean
-  onPrint: (b: Bill) => void; onMail?: (b: Bill) => void; onPreview: (b: Bill) => void; onApprove?: (b: Bill) => void; approving: number | null; onMakeCn: (b: Bill) => void; onEdit: (b: Bill) => void; onRestore: (b: Bill) => void
+  onPrint: (b: Bill) => void; onMail?: (b: Bill) => void; onPreview: (b: Bill) => void; onApprove?: (b: Bill) => void; approving: number | null; onMakeCn: (b: Bill) => void; onEdit: (b: Bill) => void; onRestore: (b: Bill) => void; onDelete: (b: Bill) => void
 }) {
   return (
     <div style={{ overflowX: 'auto' }}>
@@ -403,7 +404,7 @@ function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, onPrevi
         </thead>
         <tbody>
           {rows.length === 0 ? (
-            <tr><td colSpan={10} className="empty-state">{loading ? 'Loading credit notes…' : empty ? 'No credit notes yet. Cancelling an invoice moves it here.' : 'No credit notes match the filters.'}</td></tr>
+            <tr><td colSpan={10} className="empty-state">{loading ? 'Loading credit notes…' : empty ? 'No credit notes yet. Use Create Credit Note to make one.' : 'No credit notes match the filters.'}</td></tr>
           ) : rows.map((b) => (
             <tr key={b.id} className={ticks.isTicked(String(b.id)) ? 'row-ticked' : undefined}>
               <td className="tick-col"><RowBox selection={ticks} rowKey={String(b.id)} /></td>
@@ -413,8 +414,8 @@ function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, onPrevi
                 {b.credit_note_no ? <ApprovalNote approval={creditNoteApproval(b)} /> : null}
               </td>
               <td style={{ whiteSpace: 'nowrap' }}>
-                <div style={{ fontWeight: 600 }}>{b.invoice_no || '-'}</div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{dotDate(b.invoice_date)}</div>
+                <div style={{ fontWeight: 600 }}>{(b.cn_only ? b.credit_note_data?.against_no : b.invoice_no) || '-'}</div>
+                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{dotDate((b.cn_only ? b.credit_note_data?.against_date : b.invoice_date) ?? '')}</div>
               </td>
               <td>{companyBadge(b.company)}</td>
               <td style={{ whiteSpace: 'nowrap' }}>{b.uid_no || '-'}</td>
@@ -438,7 +439,9 @@ function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, onPrevi
                 {b.credit_note_no
                   ? <button className="icon-button" type="button" title="Edit credit note" onClick={() => onEdit(b)}><Pencil size={16} /></button>
                   : <button className="icon-button" type="button" title="Make credit note" onClick={() => onMakeCn(b)}><FileMinus size={16} /></button>}
-                <button className="icon-button" type="button" title="Undo cancel (back to Invoice)" onClick={() => onRestore(b)}><RotateCcw size={16} /></button>
+                {b.cn_only
+                  ? <button className="icon-button" type="button" title="Delete credit note" onClick={() => onDelete(b)}><Trash2 size={16} /></button>
+                  : <button className="icon-button" type="button" title="Undo cancel (back to Invoice)" onClick={() => onRestore(b)}><RotateCcw size={16} /></button>}
               </td>
             </tr>
           ))}
@@ -491,7 +494,8 @@ function PrintChooser({ bill, cnOnly = false, mail = false, onClose }: { bill: B
 /** Cancel popup: asks whether to make a credit note and, if so, its number (the next CRN/… is suggested) */
 function CancelInvoice({ bill, cnOnly, onClose, onDone }: { bill: Bill; cnOnly: boolean; onClose: () => void; onDone: (bill: Bill, madeCreditNote: boolean) => void }) {
   const [reason, setReason] = useState('')
-  const [makeCn, setMakeCn] = useState(true)
+  // Made from Credit Notes: an NCS LLP invoice always gets its credit note
+  const makeCn = true
   const [cnNo, setCnNo] = useState('')
   const [cnDate, setCnDate] = useState(today())
   const [saving, setSaving] = useState(false)
@@ -524,7 +528,7 @@ function CancelInvoice({ bill, cnOnly, onClose, onDone }: { bill: Bill; cnOnly: 
 
   return (
     <Modal
-      title={cnOnly ? 'Make credit note' : 'Cancel invoice'}
+      title={cnOnly ? 'Make credit note' : withCn ? 'Create credit note' : 'Cancel invoice'}
       subtitle={`${COMPANIES[bill.company].short} · ${bill.invoice_no ?? ''} · ${bill.client_name ?? ''} · ${inr(bill.net_amount)}`}
       onClose={onClose}
       size="sm"
@@ -539,11 +543,6 @@ function CancelInvoice({ bill, cnOnly, onClose, onDone }: { bill: Bill; cnOnly: 
             <label style={lbl}>Reason (optional)
               <textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} style={{ resize: 'vertical', fontFamily: 'inherit' }} />
             </label>
-            {canCn ? (
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600, cursor: 'pointer' }}>
-                <input type="checkbox" checked={makeCn} onChange={(e) => setMakeCn(e.target.checked)} /> Make a credit note for this invoice
-              </label>
-            ) : null}
           </>
         ) : null}
         {withCn ? (
@@ -630,6 +629,17 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
   const [cnDate, setCnDate] = useState(cn?.date ?? '')
   const [reason, setReason] = useState(cn?.reason ?? '')
   const [savedId, setSavedId] = useState<number | null>(id)
+  // A blank credit note: the invoice it refers to is typed (optional)
+  const [againstNo, setAgainstNo] = useState(cn?.invoiceNo ?? '')
+  const [againstDate, setAgainstDate] = useState(cn?.invoiceDate ?? '')
+  const typedCnNo = useRef(Boolean(cn?.no))
+  // New blank credit note: suggest the next number for its date
+  useEffect(() => {
+    if (!cn?.blank || savedId || typedCnNo.current) return
+    let off = false
+    billsApi.nextNumber('ncs', cnDate, 'credit_note').then((r) => { if (!off && !typedCnNo.current) setCnNo(r.data) }).catch(() => {})
+    return () => { off = true }
+  }, [cn?.blank, savedId, cnDate])
   const [saving, setSaving] = useState(false)
   const [changed, setChanged] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -694,9 +704,11 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
     setSaving(true)
     setError('')
     try {
-      if (cn && savedId) {
+      if (cn) {
         if (!cnNo.trim()) { setError('Enter the credit note number.'); return null }
-        const saved = await billsApi.saveCreditNote(savedId, { ...form, credit_note_no: cnNo.trim(), credit_note_date: cnDate, reason })
+        const data = { ...form, credit_note_no: cnNo.trim(), credit_note_date: cnDate, reason, against_no: againstNo.trim(), against_date: againstDate }
+        const saved = savedId ? await billsApi.saveCreditNote(savedId, data) : await billsApi.createCreditNote(data)
+        setSavedId(saved.data.id)
         setForm(creditNoteInput(saved.data))
         setChanged(true)
         setDirty(false)
@@ -757,7 +769,7 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
         <button type="button" onClick={close} style={{ justifySelf: 'start', display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'none', padding: 0, color: '#475569', fontWeight: 600, cursor: 'pointer' }}><ArrowLeft size={16} /> Back</button>
         <h2 style={{ margin: 0, fontSize: '1.1rem', textAlign: 'center', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
           {cn ? `Credit Note ${cnNo}` : savedId ? `Invoice ${form.invoice_no}` : 'New invoice'} {companyBadge(form.company)}
-          {cn ? <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 500 }}>against invoice {cn.invoiceNo}</span> : null}
+          {cn && !cn.blank ? <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 500 }}>against invoice {cn.invoiceNo}</span> : null}
           {dirty ? <span style={{ fontSize: '0.75rem', color: '#b45309', fontWeight: 600 }}>● Unsaved</span> : null}
         </h2>
         <span />
@@ -770,13 +782,22 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
           {cn ? (
             <>
               <label style={lbl}>Credit Note No. *
-                <input className="input" value={cnNo} placeholder="CRN/2627/0001" onChange={(e) => { setCnNo(e.target.value); setDirty(true) }} />
+                <input className="input" value={cnNo} placeholder="CRN/2627/0001" onChange={(e) => { typedCnNo.current = true; setCnNo(e.target.value); setDirty(true) }} />
               </label>
               <label style={lbl}>Credit Note Dated
                 <input className="input" type="date" value={cnDate} onChange={(e) => { setCnDate(e.target.value); setDirty(true) }} />
               </label>
-              <label style={lbl}>Against Invoice<input className="input" value={cn.invoiceNo} readOnly style={{ background: '#f8fafc' }} /></label>
-              <label style={lbl}>Invoice Dated<input className="input" value={dotDate(cn.invoiceDate)} readOnly style={{ background: '#f8fafc' }} /></label>
+              {cn.blank ? (
+                <>
+                  <label style={lbl}>Against Invoice (optional)<input className="input" value={againstNo} placeholder="Invoice no., if any" onChange={(e) => { setAgainstNo(e.target.value); setDirty(true) }} /></label>
+                  <label style={lbl}>Invoice Dated<input className="input" type="date" value={againstDate} onChange={(e) => { setAgainstDate(e.target.value); setDirty(true) }} /></label>
+                </>
+              ) : (
+                <>
+                  <label style={lbl}>Against Invoice<input className="input" value={cn.invoiceNo} readOnly style={{ background: '#f8fafc' }} /></label>
+                  <label style={lbl}>Invoice Dated<input className="input" value={dotDate(cn.invoiceDate)} readOnly style={{ background: '#f8fafc' }} /></label>
+                </>
+              )}
             </>
           ) : (
             <>

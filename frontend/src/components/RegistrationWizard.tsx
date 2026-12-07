@@ -11,6 +11,9 @@ import { SearchableSelect } from './SearchableSelect'
 import { RATE_LIST } from '../data/rateList'
 import { Select } from './Select'
 import { MultiDropdown } from './MultiDropdown'
+import { UserMultiSelect } from './UserMultiSelect'
+import { useAvailability } from '../lib/availability'
+import { useAuth } from '../lib/auth'
 
 const WORK_TYPES = ['', 'Audit', 'SPT / Outsource', 'Lab', 'Consultancy', 'Survey', 'Field Test']
 const NEW_BACK_OPTIONS = ['', 'new', 'back']
@@ -258,6 +261,9 @@ export function RegistrationWizard({
   const [saving, setSaving] = useState(false)
   const [localError, setLocalError] = useState('')
   const [currentlyWithError, setCurrentlyWithError] = useState('')
+  // People on leave today cannot be given the job (a Super admin may)
+  const { user: authUser } = useAuth()
+  const blocked = useAvailability()
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<Array<{ iClientId: number; uid_no: string; agency_name: string; reporting_address: string; mobile_no: string; name_of_work: string }>>([])
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -482,6 +488,9 @@ export function RegistrationWizard({
   }
 
   const balanceDuePreview = Math.max(0, Number(form.total_payment || 0) - Number(form.advance_payment || 0))
+  // "Currently With": the people by name (the job keeps their names)
+  const withPeople = usersList.map((u) => ({ id: u.id, name: u.name || `${u.firstname ?? ''} ${u.lastname ?? ''}`.trim() || `User #${u.id}` }))
+  const withNames = (form.currently_with ?? '').split(',').map((n) => n.trim()).filter(Boolean)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -1231,25 +1240,12 @@ export function RegistrationWizard({
                 required
                 error={currentlyWithError}
               >
-                <Select
-                  value={form.currently_with ?? ''}
-                  onChange={(e) => update({ currently_with: e.target.value })}
-                  style={{
-                    borderColor: currentlyWithError ? '#ef4444' : undefined,
-                    fontWeight: 600,
-                  }}
-                >
-                  <option value="">-- Select Assigned Staff (Mandatory) --</option>
-                  {usersList.map((u) => {
-                    const fullName = u.name || `${u.firstname ?? ''} ${u.lastname ?? ''}`.trim() || `User #${u.id}`
-                    const roleLabel = u.tracker_role ? ` (${u.tracker_role})` : ''
-                    return (
-                      <option key={u.id} value={fullName}>
-                        {fullName}{roleLabel}
-                      </option>
-                    )
-                  })}
-                </Select>
+                {/* One or more people; saved as their names, "Rohit, Pawan" */}
+                <UserMultiSelect ariaLabel="Currently with" placeholder="Select assigned staff (one or more)"
+                  users={withPeople}
+                  value={withPeople.filter((p) => withNames.includes(p.name)).map((p) => p.id)}
+                  onChange={(ids) => update({ currently_with: withPeople.filter((p) => ids.includes(p.id)).map((p) => p.name).join(', ') })}
+                  blocked={blocked} canOverride={Boolean(authUser?.is_admin)} />
               </FormField>
             </div>
 

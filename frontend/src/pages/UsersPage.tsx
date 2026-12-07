@@ -33,7 +33,8 @@ function jobRoleOf(record: UserRecord): UserFormData['tracker_role'] {
 }
 
 function accessSummary(record: UserRecord): string {
-  if (record.is_admin) return 'Full access'
+  if (record.is_admin) return 'Super admin'
+  if ((record.job_role || record.tracker_role) === 'office_admin') return 'Admin: all but Administration & Salary'
   if (!Array.isArray(record.allowed_modules)) return 'Role defaults'
   const n = record.allowed_modules.filter((key) => FEATURES.some((f) => f.key === key)).length
   return `${n} feature${n === 1 ? '' : 's'}`
@@ -144,7 +145,7 @@ export function UsersPage() {
             access: record.is_super_admin
               ? <span className="badge" style={{ background: '#fef3c7', color: '#92400e', fontWeight: 700 }}>Super admin</span>
               : record.is_admin
-              ? <span className="badge" style={{ background: '#ede9fe', color: '#6d28d9', fontWeight: 700 }}>Full access</span>
+              ? <span className="badge" style={{ background: '#ede9fe', color: '#6d28d9', fontWeight: 700 }}>Super admin</span>
               : <span style={{ fontSize: '0.8rem', color: '#475569' }}>{accessSummary(record)}</span>,
             is_active: record.is_active !== false ? <span className="badge badge-success">Active</span> : <span className="badge badge-danger">Inactive</span>,
             actions: <div className="row-actions-inline">
@@ -177,7 +178,9 @@ export function UsersPage() {
                 <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 4, display: 'block' }}>
                   {form.tracker_role === STAFF_ROLE
                     ? 'Staff can open only My Attendance, Leave and the Holiday Calendar. No other page or approval can be given.'
-                    : 'A label shown with their name. It does not change which pages they can open: tick those below.'}
+                    : form.tracker_role === 'office_admin'
+                      ? 'Admin opens every page and gives every approval, except Administration (users and access) and Salary. Only a Super admin can manage users, see salary and do what only admins could do before (e.g. admin-only deletes).'
+                      : 'A label shown with their name. It does not change which pages they can open: tick those below.'}
                 </span>
               </label>}
 
@@ -191,7 +194,7 @@ export function UsersPage() {
               {form.tracker_role === STAFF_ROLE && !editingSuper ? null : <div style={{ marginTop: 16, border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 14 }}>
                 <label className="checkbox-label" style={{ fontWeight: 700 }}>
                   <input type="checkbox" checked={form.is_admin} disabled={editingSuper} title={editingSuper ? 'The super admin always has full access' : undefined} onChange={(e) => setForm((c) => ({ ...c, is_admin: e.target.checked }))} />
-                  Full admin access (all features)
+                  Super admin (full access: everything, including Administration, Salary and deleting)
                 </label>
 
                 {form.is_admin ? (

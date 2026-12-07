@@ -13,9 +13,9 @@ class Task extends Model
 
     public const STATUSES = ['open', 'in_progress', 'done', 'cancelled'];
 
-    protected $fillable = ['title', 'details', 'priority', 'due_at', 'due_warned_at', 'overdue_sent_at', 'status', 'created_by', 'assigned_to', 'repeat_id', 'involved', 'done_at'];
+    protected $fillable = ['title', 'details', 'priority', 'due_at', 'due_warned_at', 'overdue_sent_at', 'status', 'created_by', 'assigned_to', 'repeat_id', 'involved', 'assignees', 'done_at'];
 
-    protected $casts = ['due_at' => 'datetime', 'done_at' => 'datetime', 'involved' => 'array', 'created_by' => 'integer', 'assigned_to' => 'integer'];
+    protected $casts = ['due_at' => 'datetime', 'done_at' => 'datetime', 'involved' => 'array', 'assignees' => 'array', 'created_by' => 'integer', 'assigned_to' => 'integer'];
 
     public function creator(): BelongsTo
     {
@@ -46,6 +46,25 @@ class Task extends Model
     public function canManage(User $user): bool
     {
         return $user->isFullAdmin() || $this->created_by === $user->id;
+    }
+
+    /** The people doing it: several after a handover to more than one, else the one in assigned_to */
+    public function doerIds(): array
+    {
+        $ids = array_map('intval', $this->assignees ?? []);
+
+        return $ids ?: ($this->assigned_to ? [(int) $this->assigned_to] : []);
+    }
+
+    public function isDoer(User $user): bool
+    {
+        return in_array((int) $user->id, $this->doerIds(), true);
+    }
+
+    /** Tasks this user is doing (alone or with others) */
+    public function scopeDoneBy(\Illuminate\Database\Eloquent\Builder $query, int $userId): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where(fn ($q) => $q->where('assigned_to', $userId)->orWhereJsonContains('assignees', $userId));
     }
 
     public function isOpen(): bool

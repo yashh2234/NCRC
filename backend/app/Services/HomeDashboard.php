@@ -317,7 +317,7 @@ class HomeDashboard
         $tiles = [];
         $list = [];
         if ($user->canOpen('inquiries')) {
-            $mine = Inquiry::query()->where('assigned_to', $user->id)->whereNotIn('status', self::ENQUIRY_CLOSED);
+            $mine = Inquiry::query()->handedTo((int) $user->id)->whereNotIn('status', self::ENQUIRY_CLOSED);
             $due = (clone $mine)->whereNotNull('next_follow_up')->where('next_follow_up', '<=', $this->today)->orderBy('next_follow_up')->get();
             $tiles[] = ['label' => 'Enquiries with me', 'value' => (clone $mine)->count(), 'module' => 'inquiries'];
             $tiles[] = ['label' => 'Follow-ups due', 'value' => $due->count(), 'tone' => $due->isNotEmpty() ? 'warn' : 'good', 'module' => 'inquiries'];
@@ -366,7 +366,7 @@ class HomeDashboard
     private function cardMyTasks(User $user): array
     {
         $now = now();
-        $mine = \App\Models\Task::query()->where('assigned_to', $user->id)->whereIn('status', ['open', 'in_progress']);
+        $mine = \App\Models\Task::query()->doneBy((int) $user->id)->whereIn('status', ['open', 'in_progress']);
         $count = (clone $mine)->count();
         $overdue = (clone $mine)->whereNotNull('due_at')->where('due_at', '<', $now)->count();
         $given = \App\Models\Task::query()->where('created_by', $user->id)->where('assigned_to', '!=', $user->id)->whereIn('status', ['open', 'in_progress'])->count();

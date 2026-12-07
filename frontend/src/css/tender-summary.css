@@ -181,3 +181,6 @@
   .ts-wide__side { position: static; max-height: none; }
   .ts-page__head, .ts-page__body { padding-left: 16px; padding-right: 16px; }
 }
+/* Someone on leave (or not checked in): greyed out, the reason beside the name */
+.tf-person.is-off { color: #94a3b8; border-style: dashed; background: #f8fafc; }
+.tf-person__why { font-size: 0.72rem; }

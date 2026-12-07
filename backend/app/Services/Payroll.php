@@ -221,7 +221,7 @@ class Payroll
     private function code(array $day, string $today, int &$elUsed): ?string
     {
         // Approved leave and holidays ahead are known, but nothing counts before the day comes
-        if ($day['date'] > $today || in_array($day['status'], ['future', 'not_in'], true)) {
+        if ($day['date'] > $today || in_array($day['status'], ['future', 'not_in', 'waiting'], true)) {
             return null;
         }
         $leave = $day['leave'];

@@ -1,5 +1,5 @@
 /** Job role: only a label. 'staff' is the inside name for "no job role" */
-export type TrackerRole = 'admin' | 'registration' | 'lab' | 'report_staff' | 'accounts' | 'manager' | 'staff' | 'attendance_staff'
+export type TrackerRole = 'admin' | 'office_admin' | 'registration' | 'lab' | 'report_staff' | 'accounts' | 'manager' | 'staff' | 'attendance_staff'
 
 export interface User {
   id: number

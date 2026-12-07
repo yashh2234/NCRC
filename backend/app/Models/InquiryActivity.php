@@ -11,7 +11,7 @@ class InquiryActivity extends Model
     public const UPDATED_AT = null;
 
     protected $fillable = [
-        'inquiry_id', 'user_id', 'status', 'assigned_to', 'next_follow_up', 'remark',
+        'inquiry_id', 'user_id', 'status', 'assigned_to', 'assigned_names', 'next_follow_up', 'remark',
     ];
 
     protected $casts = [

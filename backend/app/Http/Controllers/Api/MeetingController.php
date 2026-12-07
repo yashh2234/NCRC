@@ -48,6 +48,7 @@ class MeetingController extends Controller
     {
         $user = $this->user($request);
         [$values, $people] = $this->validated($request);
+        $this->guardPeople($user, $people, $values);
 
         $meeting = DB::transaction(function () use ($values, $people, $user): Meeting {
             $meeting = Meeting::create($values + ['created_by' => $user->id, 'uid' => Str::uuid()->toString().'@namotech', 'sequence' => 0]);
@@ -57,8 +58,9 @@ class MeetingController extends Controller
         });
         $meeting->load(['attendees', 'creator']);
 
-        MeetingInvites::notify($meeting, $meeting->peopleIds(), $user->id, ($meeting->kind === 'visit' ? 'Visit: ' : 'Meeting: ').$meeting->title);
-        $note = $request->boolean('email', true) ? MeetingInvites::email($meeting, $user, $meeting->peopleIds()) : null;
+        MeetingInvites::notify($meeting, $meeting->peopleIds(), $user->id, ($meeting->needsReply() ? 'Visit – please accept: ' : 'Meeting: ').$meeting->title);
+        // Only online meetings send the calendar invite by email
+        $note = $meeting->emailsInvite() && $request->boolean('email', true) ? MeetingInvites::email($meeting, $user, $meeting->peopleIds()) : null;
 
         return response()->json(['data' => $meeting->toApi($user), 'note' => $note], 201);
     }
@@ -71,6 +73,8 @@ class MeetingController extends Controller
 
         $meeting->load('attendees');
         $before = $meeting->peopleIds();
+        $this->guardPeople($user, array_diff($people, $before), $values);
+        $wasEmailed = $meeting->emailsInvite();
         $timeChanged = ! $meeting->starts_at->equalTo($values['starts_at']) || ! $meeting->ends_at->equalTo($values['ends_at']) || $meeting->all_day !== $values['all_day'];
         DB::transaction(function () use ($meeting, $values, $people, $timeChanged): void {
             $meeting->fill($values + ['sequence' => $meeting->sequence + 1]);
@@ -80,6 +84,10 @@ class MeetingController extends Controller
             }
             $meeting->save();
             $meeting->attendees()->sync($people);
+            // A visit at a new time (or newly a visit) is asked again
+            if ($meeting->needsReply() && ($timeChanged || $meeting->wasChanged('kind'))) {
+                DB::table('meeting_user')->where('meeting_id', $meeting->id)->update(['response' => null, 'response_note' => null, 'responded_at' => null]);
+            }
         });
         $meeting->load(['attendees', 'creator']);
         $after = $meeting->peopleIds();
@@ -87,16 +95,19 @@ class MeetingController extends Controller
         $added = array_diff($after, $before);
         $removed = array_diff($before, $after);
         $kept = array_intersect($after, $before);
-        MeetingInvites::notify($meeting, $added, $user->id, ($meeting->kind === 'visit' ? 'Visit: ' : 'Meeting: ').$meeting->title);
+        MeetingInvites::notify($meeting, $added, $user->id, ($meeting->needsReply() ? 'Visit – please accept: ' : 'Meeting: ').$meeting->title);
         MeetingInvites::notify($meeting, $kept, $user->id, ($timeChanged ? 'Meeting time changed: ' : 'Meeting changed: ').$meeting->title);
         MeetingInvites::notify($meeting, $removed, $user->id, 'Removed from meeting: '.$meeting->title);
 
         $note = null;
-        if ($request->boolean('email', true)) {
+        if ($meeting->emailsInvite() && $request->boolean('email', true)) {
             $note = MeetingInvites::email($meeting, $user, $after);
-            if ($removed) {
+            if ($removed && $wasEmailed) {
                 MeetingInvites::email($meeting, $user, $removed, true);
             }
+        } elseif ($wasEmailed && ! $meeting->emailsInvite()) {
+            // No longer online: the invite sent before is withdrawn from their calendars
+            MeetingInvites::email($meeting, $user, $before, true);
         }
 
         return response()->json(['data' => $meeting->toApi($user), 'note' => $note]);
@@ -111,12 +122,39 @@ class MeetingController extends Controller
         $meeting->update(['cancelled_at' => now(), 'sequence' => $meeting->sequence + 1]);
 
         MeetingInvites::notify($meeting, $meeting->peopleIds(), $user->id, 'Cancelled: '.$meeting->title);
-        // Only when the meeting is still to come
-        if ($meeting->ends_at->isFuture()) {
+        // Only when the meeting is still to come, and only online meetings were emailed
+        if ($meeting->ends_at->isFuture() && $meeting->emailsInvite()) {
             MeetingInvites::email($meeting, $user, $meeting->peopleIds(), true);
         }
 
         return response()->json(['message' => 'Meeting cancelled']);
+    }
+
+    /** A person on a site / outstation visit accepts or declines it; the one who made it is told */
+    public function respond(Request $request, Meeting $meeting): JsonResponse
+    {
+        $user = $this->user($request);
+        $meeting->load(['attendees', 'creator']);
+        abort_unless($meeting->cancelled_at === null && $meeting->attendees->contains('id', $user->id), 404);
+        abort_unless($meeting->needsReply(), 422, 'Only site / outstation visits are accepted or declined.');
+        $data = $request->validate([
+            'response' => ['required', 'in:accepted,declined'],
+            'note' => ['nullable', 'required_if:response,declined', 'string', 'max:500'],
+        ], ['note.required_if' => 'Write why you cannot go.']);
+
+        DB::table('meeting_user')->where('meeting_id', $meeting->id)->where('user_id', $user->id)->update([
+            'response' => $data['response'],
+            'response_note' => $data['response'] === 'declined' ? trim((string) $data['note']) : null,
+            'responded_at' => now(),
+        ]);
+        $meeting->load('attendees');
+
+        $accepted = $data['response'] === 'accepted';
+        MeetingInvites::notify($meeting, [$meeting->created_by], $user->id,
+            $user->name.($accepted ? ' accepted: ' : ' declined: ').$meeting->title,
+            $accepted ? null : 'Reason: '.trim((string) $data['note']));
+
+        return response()->json(['data' => $meeting->toApi($user)]);
     }
 
     /** What a meeting can be about: clients, enquiries and tenders matching the text */
@@ -223,6 +261,19 @@ class MeetingController extends Controller
             'link_type' => $linkType,
             'link_id' => $linkId,
         ], $people];
+    }
+
+    /** Nobody on leave on a day of the meeting (a Super admin may) */
+    private function guardPeople(User $by, array $ids, array $values): void
+    {
+        $ids = array_diff($ids, [(int) $by->id]);
+        if (! $ids) {
+            return;
+        }
+        $from = $values['starts_at']->copy()->setTimezone(WorkCalendar::ZONE)->toDateString();
+        $to = $values['ends_at']->copy()->setTimezone(WorkCalendar::ZONE)->subSecond()->toDateString();
+        $availability = app(\App\Services\Availability::class);
+        $availability->guard($by, $ids, $availability->onLeaveBetween($from, max($from, $to)));
     }
 
     private function user(Request $request): User

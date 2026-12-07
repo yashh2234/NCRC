@@ -49,7 +49,16 @@ class User extends Authenticatable
 
     /** Job roles that drive the dashboard and the job queues. */
     /** Job roles (only a label). No role = null */
-    public const JOB_ROLES = ['registration', 'lab', 'report_staff', 'accounts', 'manager', self::STAFF_ROLE];
+    public const JOB_ROLES = [self::OFFICE_ADMIN_ROLE, 'registration', 'lab', 'report_staff', 'accounts', 'manager', self::STAFF_ROLE];
+
+    /**
+     * Job role "Admin": every page and every approval, but not Administration (users and access) or Salary.
+     * Full access (the "Super admin" tick, is_admin) is above it: only that one also deletes, sees salary and manages users.
+     */
+    public const OFFICE_ADMIN_ROLE = 'office_admin';
+
+    /** Of the FEATURE_KEYS: what the Admin job role does not get by itself */
+    private const OFFICE_ADMIN_WITHOUT = ['admin', 'salary_approve'];
 
     /** Job role "Staff": attendance, leave and the holiday calendar only; no other page can be given */
     public const STAFF_ROLE = 'attendance_staff';
@@ -121,6 +130,23 @@ class User extends Authenticatable
             ->filter(fn (User $u) => self::normalizePhone($u->phone) === $wanted)->values();
     }
 
+    /** Job role Admin (and not a Super admin) */
+    public function isOfficeAdmin(): bool
+    {
+        return ($this->attributes['tracker_role'] ?? null) === self::OFFICE_ADMIN_ROLE && ! $this->isFullAdmin();
+    }
+
+    /** The pages and approvals the user has: the ticked ones; for the Admin job role, all but Administration and Salary */
+    public function effectiveModules(): array
+    {
+        $ticked = $this->allowed_modules ?? [];
+        if (! $this->isOfficeAdmin()) {
+            return $ticked;
+        }
+
+        return array_values(array_unique([...$ticked, ...array_diff(self::FEATURE_KEYS, self::OFFICE_ADMIN_WITHOUT)]));
+    }
+
     public function isFullAdmin(): bool
     {
         return (bool) $this->is_admin || $this->isLegacyAdmin();
@@ -134,55 +160,55 @@ class User extends Authenticatable
     {
         $page = in_array($page, ['credit_notes', 'performa'], true) ? 'billing' : $page;
 
-        return $this->isFullAdmin() || in_array($page, $this->allowed_modules ?? [], true);
+        return $this->isFullAdmin() || in_array($page, $this->effectiveModules(), true);
     }
 
     /** Full admins, or users given the "Administration" feature, can manage users. */
     public function canManageUsers(): bool
     {
-        return $this->isFullAdmin() || in_array('admin', $this->allowed_modules ?? [], true);
+        return $this->isFullAdmin() || in_array('admin', $this->effectiveModules(), true);
     }
 
     /** Full admins, and users given "Approve Quotations" */
     public function canApproveQuotations(): bool
     {
-        return $this->isFullAdmin() || in_array('quotation_approve', $this->allowed_modules ?? [], true);
+        return $this->isFullAdmin() || in_array('quotation_approve', $this->effectiveModules(), true);
     }
 
     /** Full admins, and users given "Approve Reports" */
     public function canApproveReports(): bool
     {
-        return $this->isFullAdmin() || in_array('report_approve', $this->allowed_modules ?? [], true);
+        return $this->isFullAdmin() || in_array('report_approve', $this->effectiveModules(), true);
     }
 
     /** Full admins, and users given "Approve Invoices" (invoices, performa invoices, credit notes) */
     public function canApproveBills(): bool
     {
-        return $this->isFullAdmin() || in_array('bill_approve', $this->allowed_modules ?? [], true);
+        return $this->isFullAdmin() || in_array('bill_approve', $this->effectiveModules(), true);
     }
 
     /** Full admins, and users given "Approve Leave" */
     public function canApproveLeave(): bool
     {
-        return $this->isFullAdmin() || in_array('leave_approve', $this->allowed_modules ?? [], true);
+        return $this->isFullAdmin() || in_array('leave_approve', $this->effectiveModules(), true);
     }
 
     /** Full admins, and users given "Salary" approval: see the month's salary sheet, approve it or send it back */
     public function canApproveSalary(): bool
     {
-        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('salary_approve', $this->allowed_modules ?? [], true));
+        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('salary_approve', $this->effectiveModules(), true));
     }
 
     /** Full admins, and users given "Attendance": change other people's attendance (never their own) */
     /** Sees everyone's attendance (Team Attendance: Today and the monthly register), without changing it */
     public function canWatchAttendance(): bool
     {
-        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('attendance_view', $this->allowed_modules ?? [], true));
+        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('attendance_view', $this->effectiveModules(), true));
     }
 
     public function canEditAttendance(): bool
     {
-        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('attendance_edit', $this->allowed_modules ?? [], true));
+        return $this->isFullAdmin() || (! $this->isAttendanceStaff() && in_array('attendance_edit', $this->effectiveModules(), true));
     }
 
     public function getNameAttribute(): string

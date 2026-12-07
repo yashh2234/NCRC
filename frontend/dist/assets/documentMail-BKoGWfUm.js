@@ -1,6 +1,6 @@
-import{S as e,_ as t,b as n,d as r,f as i,g as a,h as o,l as s,m as c,n as l,p as u,r as d,t as f,u as p,v as m,x as h,y as g}from"./index-COS-49K3.js";import{n as _,t as v}from"./pagesPdf-CF0iuGRJ.js";var y=1031,b=`<style>
+import{S as e,_ as t,b as n,d as r,f as i,g as a,h as o,l as s,m as c,n as l,p as u,r as d,t as f,u as p,v as m,x as h,y as g}from"./index-C51ghCgt.js";import{n as _,t as v}from"./pagesPdf-CF0iuGRJ.js";var y=1031,b=`<style>
 body{background:#fff!important;padding:0!important}
-.sheet{width:190mm!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important}
+.sheet{width:190mm!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important;zoom:var(--fit,1)}
 .pg-break{border-top:0!important;margin-top:0!important}
 #pdf-page{width:210mm;height:297mm;padding:12mm 10mm;background:#fff;overflow:hidden}
 #pdf-clip{width:190mm;overflow:hidden}

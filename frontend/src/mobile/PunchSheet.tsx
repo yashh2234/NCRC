@@ -4,6 +4,7 @@ import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceSta
 import { WfhAsk, WfhWaiting } from '../components/WfhBits'
 import { PUNCH_EVENT } from '../components/PunchButton'
 import { TimeWheel } from '../components/TimeWheel'
+import { checkInLater } from '../lib/attendanceStatus'
 
 /** Check in / out from the phone: by location only (no photo) */
 export function PunchSheet({ status, seconds, locked = false, onClose }: { status: AttendanceStatus; seconds: number; /** The daily check in: cannot be closed */ locked?: boolean; onClose: () => void }) {
@@ -139,6 +140,8 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
             <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>}
           {error ? <p className="m-error" role="alert">{error}</p> : null}
+          {!out && status.approval === 'rejected' ? <p className="m-error">Your check in without location was not approved{status.approval_remark ? `: ${status.approval_remark}` : ''}. Turn on the location and check in again.</p> : null}
+          {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>Not now (apply for leave, see tasks)</button> : null}
         </div>
 
         {wfhOnly ? null : <div className="m-sheet__foot">

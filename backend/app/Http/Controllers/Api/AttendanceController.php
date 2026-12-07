@@ -32,7 +32,10 @@ class AttendanceController extends Controller
 
         return response()->json(['data' => [
             'date' => $today,
-            'checked_in' => $rows->contains(fn (Attendance $a) => $a->check_out_at === null),
+            'checked_in' => $rows->contains(fn (Attendance $a) => $a->check_out_at === null && $a->approval !== 'rejected'),
+            // Checked in without location: waiting for an approver (pending), or the last one turned down (rejected, with why)
+            'approval' => $rows->last()?->approval,
+            'approval_remark' => $rows->last()?->approval_remark,
             'seconds' => $this->book->worked($rows),
             'spells' => $rows->map(fn (Attendance $a) => $this->book->present($a)),
             // The last day ended without a check out: the user can ask for a correction
@@ -109,6 +112,11 @@ class AttendanceController extends Controller
 
         $side = $values['action'] === 'in' ? 'in' : 'out';
         $time = ($side === 'in' ? $row->check_in_at : $row->check_out_at)->setTimezone(WorkCalendar::ZONE)->format('H:i');
+        // No location (GPS off or not working): the check in waits for an approver
+        if ($side === 'in' && ! $located) {
+            $row->forceFill(['approval' => 'pending'])->save();
+            $this->book->askApproval($row, $user);
+        }
         AdminAlert::send('team_'.$side, "{$user->name} checked {$side} {$time}", $this->book->placeText($row, $side), ['user_id' => $user->id], $user->id);
         if ($side === 'in' && ($late = $this->book->lateBy($row))) {
             $start = HrSetting::values()['office_start'];

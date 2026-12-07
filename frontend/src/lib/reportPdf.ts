@@ -13,7 +13,7 @@ const BODY_HEIGHT = Math.floor((297 - 24) * PX)
 /** What print does to the page, for the screen layout in the hidden frame */
 const SHEET_CSS = `<style>
 body{background:#fff!important;padding:0!important}
-.sheet{width:190mm!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important}
+.sheet{width:190mm!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important;zoom:var(--fit,1)}
 .pg-break{border-top:0!important;margin-top:0!important}
 #pdf-page{width:210mm;height:297mm;padding:12mm 10mm;background:#fff;overflow:hidden}
 #pdf-clip{width:190mm;overflow:hidden}

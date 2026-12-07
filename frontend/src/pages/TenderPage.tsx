@@ -125,7 +125,13 @@ const FORM_STEPS: Array<{ label: string; fields: Array<[TenderField, string]>; w
 const DEFAULT_RESPONSIBLE = ['pawan', 'rohit']
 const firstName = (name: string) => name.trim().split(/\s+/)[0].toLowerCase()
 const joinNames = (names: string[]) => names.join(', ')
+/** Closing date still to come, not yet submitted (the "Open / upcoming" card) */
+const isUpcoming = (t: Tender) => Boolean(t.closingDate) && !isClosed(t) && t.submissionStatus !== 'Submitted'
+
 const splitNames = (value: string) => Array.from(new Set((value || '').split(',').map((n) => n.trim()).filter(Boolean)))
+
+/** The cards above the list filter it: these four by what the card counts (the others set the status filter) */
+type CardFilter = '' | 'open' | 'yellow' | 'red' | 'review'
 
 type SortKey = 'closing' | 'department' | 'value' | 'newest' | 'oldest'
 const SORTS: Array<[SortKey, string]> = [
@@ -160,6 +166,7 @@ export function TenderPage() {
   const [saving, setSaving] = useState(false)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [card, setCard] = useState<CardFilter>('')
   const [sortBy, setSortBy] = useState<SortKey>(() => (localStorage.getItem(SORT_STORE) as SortKey | null) ?? 'closing')
   useEffect(() => { localStorage.setItem(SORT_STORE, sortBy) }, [sortBy])
   const [step, setStep] = useState(0)
@@ -249,7 +256,11 @@ export function TenderPage() {
   const showPast = !status || status === '__past' || PAST_STATUSES.includes(status)
   const { activeTenders, pastTenders, shownTenders } = useMemo(() => {
     const sorted = sortTenders(searched, sortBy)
-    const matches = (t: Tender) => !status || status === '__active' || status === '__past' || t.submissionStatus === status
+    const byCard = (t: Tender) => !card
+      || (card === 'open' && isUpcoming(t))
+      || ((card === 'yellow' || card === 'red') && tenderUrgency(t) === card)
+      || (card === 'review' && t.decision === 'Under Review')
+    const matches = (t: Tender) => byCard(t) && (!status || status === '__active' || status === '__past' || t.submissionStatus === status)
     const rank = (t: Tender) => ({ red: 0, yellow: 1 } as Record<string, number>)[tenderUrgency(t) ?? ''] ?? 2
     // A stable sort keeps the chosen order inside each colour
     const active = sorted.filter((t) => !PAST_STATUSES.includes(t.submissionStatus) && matches(t)).sort((a, b) => rank(a) - rank(b))
@@ -261,10 +272,10 @@ export function TenderPage() {
       pastTenders: past,
       shownTenders: [...(showActive ? active : []), ...(showPast ? past : [])],
     }
-  }, [searched, sortBy, status, showActive, showPast])
+  }, [searched, sortBy, card, status, showActive, showPast])
   // Tick rows to export only those
   const ticks = useRowSelection(useMemo(() => shownTenders.map((t) => String(t.id)), [shownTenders]))
-  const upcoming = tenders.filter((tender) => tender.closingDate && !isClosed(tender) && tender.submissionStatus !== 'Submitted').length
+  const upcoming = tenders.filter(isUpcoming).length
   const yellowCount = tenders.filter((t) => tenderUrgency(t) === 'yellow').length
   const redCount = tenders.filter((t) => tenderUrgency(t) === 'red').length
 
@@ -337,15 +348,16 @@ export function TenderPage() {
     }
   }
 
-  const metricCards: Array<{ label: string; value: number; tone?: 'red' | 'yellow' }> = [
-    { label: 'Total tenders logged', value: tenders.length },
-    { label: 'Open / upcoming tenders', value: upcoming },
-    { label: 'Closing in 5–7 days', value: yellowCount, tone: 'yellow' },
-    { label: 'Closing in ≤ 4 days', value: redCount, tone: 'red' },
-    { label: 'Submitted', value: tenders.filter((t) => t.submissionStatus === 'Submitted').length },
-    { label: 'Won', value: tenders.filter((t) => t.submissionStatus === 'Won').length },
-    { label: 'Lost', value: tenders.filter((t) => t.submissionStatus === 'Lost').length },
-    { label: 'Under review', value: tenders.filter((t) => t.decision === 'Under Review').length },
+  // Each card is a filter: [card filter, status filter]; clicking the one already on shows everything again
+  const metricCards: Array<{ label: string; value: number; tone?: 'red' | 'yellow'; filter: [CardFilter, string] }> = [
+    { label: 'Total tenders logged', value: tenders.length, filter: ['', ''] },
+    { label: 'Open / upcoming tenders', value: upcoming, filter: ['open', '__active'] },
+    { label: 'Closing in 5–7 days', value: yellowCount, tone: 'yellow', filter: ['yellow', '__active'] },
+    { label: 'Closing in ≤ 4 days', value: redCount, tone: 'red', filter: ['red', '__active'] },
+    { label: 'Submitted', value: tenders.filter((t) => t.submissionStatus === 'Submitted').length, filter: ['', 'Submitted'] },
+    { label: 'Won', value: tenders.filter((t) => t.submissionStatus === 'Won').length, filter: ['', 'Won'] },
+    { label: 'Lost', value: tenders.filter((t) => t.submissionStatus === 'Lost').length, filter: ['', 'Lost'] },
+    { label: 'Under review', value: tenders.filter((t) => t.decision === 'Under Review').length, filter: ['review', ''] },
   ]
 
   const renderCell = (tender: Tender, key: ColumnKey) => {
@@ -531,14 +543,22 @@ export function TenderPage() {
   return (
     <div>
       <div className="metric-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', gap: 12, marginBottom: 16 }}>
-        {metricCards.map(({ label, value, tone }) => {
+        {metricCards.map(({ label, value, tone, filter: [cardKey, statusKey] }) => {
           const toneStyle = tone && value > 0 ? URGENCY_STYLES[tone] : null
+          const on = (cardKey || statusKey) !== '' && card === cardKey && status === statusKey
           return (
-            <div
-              className="metric-card"
+            <button
+              type="button"
+              className={`metric-card tender-card${on ? ' is-on' : ''}`}
               key={label}
+              aria-pressed={on}
+              title={on ? 'Showing these: click to show all tenders' : 'Show these tenders'}
+              onClick={() => { const off = on || (!cardKey && !statusKey); setCard(off ? '' : cardKey); setStatus(off ? '' : statusKey) }}
               data-urgent={toneStyle ? tone : undefined}
               style={{
+                textAlign: 'left',
+                cursor: 'pointer',
+                font: 'inherit',
                 minHeight: 104,
                 padding: '18px 16px',
                 display: 'flex',
@@ -553,7 +573,7 @@ export function TenderPage() {
             >
               <span className="metric-label" style={{ color: toneStyle ? toneStyle.color : '#737373', fontSize: '0.78rem', lineHeight: 1.3 }}>{label}</span>
               <strong className="metric-value" style={{ color: toneStyle ? toneStyle.color : '#171717', fontSize: '1.65rem', lineHeight: 1, fontWeight: 750 }}>{value}</strong>
-            </div>
+            </button>
           )
         })}
       </div>
@@ -564,13 +584,16 @@ export function TenderPage() {
         @media (max-width: 620px) {
           .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
         }
+        .tender-card { transition: box-shadow .15s, transform .15s; }
+        .tender-card:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important; }
+        .tender-card.is-on { outline: 2px solid #2563eb; outline-offset: 1px; }
         .tender-row--red > td { background: ${URGENCY_STYLES.red.background} !important; }
         .tender-row--yellow > td { background: ${URGENCY_STYLES.yellow.background} !important; }
       `}</style>
 
       <div className="tender-filter-row" style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: '1 1 280px' }}><Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} /><input className="input" style={{ paddingLeft: 32 }} placeholder="Search Sr. No., tender ID, title, client..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-        <Select searchable={false} className="input" style={{ width: 250 }} value={status} onChange={(e) => setStatus(e.target.value)}>
+        <Select searchable={false} className="input" style={{ width: 250 }} value={status} onChange={(e) => { setStatus(e.target.value); setCard('') }}>
           <option value="">All Statuses</option>
           <optgroup label="Active tenders">
             <option value="__active">All active</option>

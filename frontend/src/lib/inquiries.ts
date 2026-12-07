@@ -67,6 +67,9 @@ export interface Inquiry {
   next_follow_up: string | null
   received_date: string | null
   assigned_to: number | null
+  /** Everyone it is handed over to */
+  assigned_ids: number[]
+  /** All their names, "Rohit, Pawan" */
   assigned_to_name: string | null
   created_by_name: string | null
   created_at: string | null
@@ -101,7 +104,7 @@ export interface InquiryInput {
   gst: InquiryGst
   work_categories: string[]
   notes: string
-  assigned_to: number | null
+  assigned_ids: number[]
   status: InquiryStatus
   next_follow_up: string | null
 }
@@ -110,7 +113,7 @@ export interface InquiryCallInput {
   status: InquiryStatus
   remark: string
   next_follow_up: string | null
-  assigned_to: number | null
+  assigned_ids: number[]
 }
 
 export function todayIso(): string {

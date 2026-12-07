@@ -602,25 +602,32 @@ const water = testListFormat('water', {
   },
 })
 
-const cement = testListFormat('cement_opc_43', {
-  title: 'TEST RESULTS ( As per IS 8112:2013)',
+/** Cement: one format per type (cement software.xlsx); setting time, soundness and consistency limits are the same for all */
+const CEMENT_TYPES: Array<{ key: string; code: string; fineness: string; cs: [string, string, string] }> = [
+  { key: 'cement_ppc', code: 'IS 1489 (Part 1) : 2015', fineness: 'Min. 300 m2/Kg', cs: ['16', '22', '33'] },
+  { key: 'cement_opc_33', code: 'IS 269 : 2015', fineness: 'Min. 225 m2/Kg', cs: ['16', '22', '33'] },
+  { key: 'cement_opc_43', code: 'IS 8112:2013', fineness: 'Min. 225 m2/Kg', cs: ['23', '33', '43'] },
+  { key: 'cement_opc_53', code: 'IS 12269 : 2013', fineness: 'Min. 225 m2/Kg', cs: ['27', '37', '53'] },
+]
+const cements = CEMENT_TYPES.map(({ key, code, fineness, cs }) => testListFormat(key, {
+  title: `TEST RESULTS ( As per ${code})`,
   labels: { material_details: 'Material Identification', source_location: 'Name of Work' },
   head: ['S.No.', 'Name Of Test', 'Method of test', 'Result', 'Unit', 'Limit As per Specification'],
   order: ['no', 'name', 'method', 'result', 'unit', 'limit'],
   tests: [
-    { no: '1', name: 'Consistency', method: 'IS:4031(Part-4):1988', key: 'consistency', unit: '%', limit: '-' },
+    { no: '1', name: 'Consistency', method: 'IS:4031(Part-4):1988', key: 'consistency', unit: '%', limit: '--' },
     { no: '2', name: 'Setting Time', method: 'IS:4031(Part-5):1988', methodSpan: 3 },
     { no: '', name: '(i) Initial', key: 'set_initial', unit: 'Min.', limit: 'Min. 30 Min' },
     { no: '', name: '(ii) Final', key: 'set_final', unit: 'Min.', limit: 'Max. 600 Min' },
     { no: '3', name: 'Fineness Test', method: '' },
-    { no: '', name: '(i) Blain Air Permeability', method: 'IS:4031(Part-2):1999', key: 'fineness', unit: 'm2/Kg', limit: 'Min. 300 m2/Kg' },
+    { no: '', name: '(i) Blain Air Permeability', method: 'IS:4031(Part-2):1999', key: 'fineness', unit: 'm2/Kg', limit: fineness },
     { no: '4', name: 'Soundness Test', method: '' },
     { no: '', name: '(i) Le-Chatelier Method', method: 'IS:4031(Part-3):1988', key: 'soundness', unit: 'mm', limit: 'Max. 10mm' },
-    { no: '5', name: 'Comp. Strength (3 Days)', method: 'IS:4031(Part-6):1988', methodSpan: 3, key: 'cs3', unit: 'N/mm²', limit: 'Min. 23 N/mm²' },
-    { no: '', name: 'Comp. Strength (7 Days)', key: 'cs7', unit: 'N/mm²', limit: 'Min. 33 N/mm²' },
-    { no: '', name: 'Comp. Strength (28 Days)', key: 'cs28', unit: 'N/mm²', limit: 'Min. 43 N/mm²' },
+    { no: '5', name: 'Comp. Strength (3 Days)', method: 'IS:4031(Part-6):1988', methodSpan: 3, key: 'cs3', unit: 'N/mm²', limit: `Min. ${cs[0]} N/mm²` },
+    { no: '', name: 'Comp. Strength (7 Days)', key: 'cs7', unit: 'N/mm²', limit: `Min. ${cs[1]} N/mm²` },
+    { no: '', name: 'Comp. Strength (28 Days)', key: 'cs28', unit: 'N/mm²', limit: `Min. ${cs[2]} N/mm²` },
   ],
-})
+}))
 
 const acc = testListFormat('acc_block', {
   title: 'TEST RESULTS As per IS : 6441 (1972)',
@@ -1300,7 +1307,7 @@ const ferro = coverFormat('fcdc_ferro_cover', 'TEST RESULTS (As per IS : 12592-2
 const manhole = coverFormat('main_hole_cover_hd20', 'TEST RESULTS (As per IS : 12592-2002, Manhole Cover)', 'Main Hole Ring & Cover HD', 'SFRC Mainhole cover', 'Crack Not found', 'hole_type')
 
 export const LAB_FORMATS: Record<string, LabFormat> = Object.fromEntries(
-  [cube, core, bricks, flyash, interlocking60, interlocking80, interlocking100, kerb, sand, grit10, grit20, water, cement, acc, tile22, floorTile, soil, bitumenLoose, dbmDensity, ferro, manhole, gsb, wmm, bm2, m30].map((f) => [f.key, f]),
+  [cube, core, bricks, flyash, interlocking60, interlocking80, interlocking100, kerb, sand, grit10, grit20, water, ...cements, acc, tile22, floorTile, soil, bitumenLoose, dbmDensity, ferro, manhole, gsb, wmm, bm2, m30].map((f) => [f.key, f]),
 )
 
 export const hasLabFormat = (key: string | undefined | null): key is string => !!key && key in LAB_FORMATS

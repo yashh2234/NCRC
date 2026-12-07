@@ -37,6 +37,25 @@ class UserController extends Controller
      * Minimal list of active staff (id, name, role) for assignment dropdowns
      * such as "Currently With". Available to any signed-in user.
      */
+    /**
+     * Who cannot be given work: on leave, or (checkin=1, for tasks) not checked in yet today. With `to`, leave on
+     * any day from date to to (a visit). Super admins may still pick them; the screen shows why they are greyed out.
+     */
+    public function availability(\Illuminate\Http\Request $request, \App\Services\Availability $availability): JsonResponse
+    {
+        $v = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date'],
+            'checkin' => ['nullable', 'boolean'],
+        ]);
+        $date = $v['date'] ?? \App\Services\WorkCalendar::today();
+        $blocked = isset($v['to']) && $v['to'] !== $date
+            ? $availability->onLeaveBetween($date, $v['to'])
+            : $availability->blocked($date, $request->boolean('checkin') && $date === \App\Services\WorkCalendar::today());
+
+        return response()->json(['data' => (object) $blocked]);
+    }
+
     public function assignable(): JsonResponse
     {
         $users = User::query()

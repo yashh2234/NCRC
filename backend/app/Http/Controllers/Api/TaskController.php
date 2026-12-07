@@ -36,7 +36,7 @@ class TaskController extends Controller
         $status = $v['status'] ?? 'open';
 
         $tasks = Task::query()->with(['creator', 'assignee'])->withCount('files')
-            ->when($scope === 'mine', fn ($q) => $q->where('assigned_to', $user->id))
+            ->when($scope === 'mine', fn ($q) => $q->doneBy((int) $user->id))
             ->when($scope === 'sent', fn ($q) => $q->where('created_by', $user->id))
             ->when($scope === 'all' && ! $user->isFullAdmin(), fn ($q) => $q->whereJsonContains('involved', $user->id))
             ->when($status === 'open', fn ($q) => $q->whereIn('status', ['open', 'in_progress']))
@@ -59,6 +59,10 @@ class TaskController extends Controller
             'files.*' => self::FILE_RULES,
         ], ['title.required' => 'Write what the task is.', 'assigned_to.required' => 'Choose who the task is for.', 'files.*.max' => 'A file can be up to 20 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
         $to = $this->activeUser((int) $v['assigned_to']);
+        // Not to someone on leave or not checked in yet (a Super admin may)
+        if ($to->id !== $user->id) {
+            app(\App\Services\Availability::class)->guard($user, [$to->id], app(\App\Services\Availability::class)->blocked(WorkCalendar::today(), true));
+        }
 
         $task = DB::transaction(function () use ($v, $user, $to, $request): Task {
             $task = Task::create([
@@ -108,7 +112,7 @@ class TaskController extends Controller
         $changed = array_keys(array_diff_assoc(array_map('strval', $after), array_map('strval', $before)));
         if ($changed) {
             $this->event($task, $user, 'edited', null, ['changed' => $changed, 'priority' => $task->priority, 'due_at' => $after['due_at']]);
-            $this->notify([$task->assigned_to], $task, 'Task changed by '.$user->name, $task->title, $user->id);
+            $this->notify($task->doerIds(), $task, 'Task changed by '.$user->name, $task->title, $user->id);
         }
 
         return response()->json(['data' => $this->full($task, $user)]);
@@ -122,25 +126,37 @@ class TaskController extends Controller
     {
         $user = $this->user($request);
         abort_unless($task->canSee($user), 403, 'This task is not yours to see.');
+        // One person (older screens) or several
+        if ($request->filled('handover_to') && ! is_array($request->input('handover_to'))) {
+            $request->merge(['handover_to' => [$request->input('handover_to')]]);
+        }
         $v = $request->validate([
             'body' => ['nullable', 'string', 'max:5000'],
             'status' => ['nullable', Rule::in(Task::STATUSES)],
-            'handover_to' => ['nullable', 'integer', 'exists:users,id'],
+            'handover_to' => ['nullable', 'array', 'max:30'],
+            'handover_to.*' => ['integer', 'exists:users,id'],
             'files' => ['nullable', 'array', 'max:10'],
             'files.*' => self::FILE_RULES,
         ], ['files.*.max' => 'A file can be up to 20 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
         $body = $this->text($v['body'] ?? null);
         $files = $request->file('files', []);
         $status = $v['status'] ?? null;
-        $handover = isset($v['handover_to']) ? $this->activeUser((int) $v['handover_to']) : null;
+        // The people it goes to (in the order chosen); the same people as now is no handover
+        $handover = collect(array_values(array_unique(array_map('intval', $v['handover_to'] ?? []))))->map(fn (int $id) => $this->activeUser($id));
+        $sorted = fn (array $ids) => collect($ids)->sort()->values()->all();
+        $handover = $handover->isNotEmpty() && $sorted($handover->pluck('id')->map(fn ($id) => (int) $id)->all()) !== $sorted($task->doerIds()) ? $handover : null;
         $status = $status === $task->status ? null : $status;
-        $handover = $handover && $handover->id === $task->assigned_to ? null : $handover;
         abort_if($body === null && ! $files && ! $status && ! $handover, 422, 'Write an update, attach a file, change the status or hand it over.');
-        $mayRun = $user->isFullAdmin() || $user->id === $task->assigned_to || $user->id === $task->created_by;
+        $mayRun = $user->isFullAdmin() || $task->isDoer($user) || $user->id === $task->created_by;
         abort_if(($status || $handover) && ! $mayRun, 403, 'Only the one doing it, the one who gave it or an admin can change this.');
+        if ($handover) {
+            // Nobody new who is on leave or not checked in yet (a Super admin may)
+            $new = array_diff($handover->pluck('id')->map(fn ($id) => (int) $id)->all(), $task->doerIds(), [(int) $user->id]);
+            app(\App\Services\Availability::class)->guard($user, $new, app(\App\Services\Availability::class)->blocked(WorkCalendar::today(), true));
+        }
         abort_if($status === 'cancelled' && ! $task->canManage($user), 403, 'Only the one who gave the task can cancel it.');
 
-        $previous = $task->assignee;
+        $previous = $task->doerIds();
         DB::transaction(function () use ($task, $user, $body, $files, $status, $handover): void {
             $data = [];
             if ($status) {
@@ -149,9 +165,11 @@ class TaskController extends Controller
                 $task->done_at = $status === 'done' ? now() : null;
             }
             if ($handover) {
-                $data += ['from_user' => $task->assigned_to, 'from_name' => $task->assignee?->name, 'to' => $handover->id, 'to_name' => $handover->name];
-                $task->assigned_to = $handover->id;
-                $task->involved = array_values(array_unique([...array_map('intval', $task->involved ?? []), $handover->id]));
+                $ids = $handover->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $data += ['from_user' => $task->assigned_to, 'from_name' => $this->names($task->doerIds()), 'to' => $ids[0], 'to_ids' => $ids, 'to_name' => $handover->pluck('name')->implode(', ')];
+                $task->assigned_to = $ids[0];
+                $task->assignees = $ids;
+                $task->involved = array_values(array_unique([...array_map('intval', $task->involved ?? []), ...$ids]));
                 // A task handed over starts again for the new person
                 if (! $status && $task->status === 'in_progress') {
                     $task->status = 'open';
@@ -166,18 +184,20 @@ class TaskController extends Controller
 
         // Who is told: the one who gave it, the one doing it now, and the one it was taken from
         $title = match (true) {
-            $handover !== null => $user->name.' handed over a task to '.($handover->id === $user->id ? 'themselves' : $handover->name),
+            $handover !== null => $user->name.' handed over a task to '.$handover->map(fn (User $u) => $u->id === $user->id ? 'themselves' : $u->name)->implode(', '),
             $status === 'done' => 'Task done by '.$user->name,
             $status !== null => 'Task '.strtolower(self::STATUS_NAMES[$status]).' · '.$user->name,
             default => 'Update on task from '.$user->name,
         };
         $text = $task->title.($body ? ' · '.$body : '').($files ? ' · '.count($files).' file(s)' : '');
-        $others = array_filter([$task->created_by, $handover ? $previous?->id : $task->assigned_to], fn ($id) => ! $handover || $id !== $handover->id);
+        $newIds = $handover ? $handover->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
+        $others = array_diff([$task->created_by, ...($handover ? $previous : $task->doerIds())], $newIds);
         $this->notify($others, $task, $title, $text, $user->id);
         if ($handover) {
-            // The new person gets it as a task of their own
+            // Each new person gets it as a task of their own
             $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d-m-Y h:i a') : '';
-            $this->notify([$handover->id], $task, 'Task handed over to you by '.$user->name, $task->title.$due.($body ? ' · '.$body : ''), $user->id);
+            $with = count($newIds) > 1 ? ' (with '.(count($newIds) - 1).' more)' : '';
+            $this->notify($newIds, $task, 'Task handed over to you by '.$user->name.$with, $task->title.$due.($body ? ' · '.$body : ''), $user->id);
         }
 
         return response()->json(['data' => $this->full($task->fresh(), $user)]);
@@ -217,14 +237,16 @@ class TaskController extends Controller
             'created_by' => $t->created_by,
             'created_by_name' => $t->creator?->name,
             'assigned_to' => $t->assigned_to,
-            'assigned_to_name' => $t->assignee?->name,
+            // Everyone doing it, and all their names
+            'assignees' => $t->doerIds(),
+            'assigned_to_name' => count($t->doerIds()) > 1 ? $this->names($t->doerIds()) : $t->assignee?->name,
             'repeat_id' => $t->repeat_id,
             'files_count' => (int) ($t->files_count ?? $t->files()->count()),
             'created_at' => $t->created_at?->toIso8601String(),
             'updated_at' => $t->updated_at?->toIso8601String(),
             'done_at' => $t->done_at?->toIso8601String(),
             'can_manage' => $t->canManage($user),
-            'can_run' => $user->isFullAdmin() || $user->id === $t->assigned_to || $user->id === $t->created_by,
+            'can_run' => $user->isFullAdmin() || $t->isDoer($user) || $user->id === $t->created_by,
         ];
     }
 
@@ -241,6 +263,15 @@ class TaskController extends Controller
             ])->values(),
             'files' => $task->files->map(fn (TaskFile $f) => $this->fileRow($f))->values(),
         ];
+    }
+
+    /** "Rohit, Pawan" for the ids, in their order */
+    private function names(array $ids): string
+    {
+        static $all = null;
+        $all ??= User::query()->get()->mapWithKeys(fn (User $u) => [(int) $u->id => $u->name])->all();
+
+        return implode(', ', array_filter(array_map(fn ($id) => $all[(int) $id] ?? null, $ids)));
     }
 
     private function fileRow(TaskFile $f): array

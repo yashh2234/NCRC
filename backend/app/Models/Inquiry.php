@@ -17,7 +17,7 @@ class Inquiry extends Model
         'inquiry_no', 'client_name', 'agency_name', 'contact_person',
         'mobile_no', 'email', 'source', 'source_detail', 'inquiry_type', 'scope_of_work',
         'source_location', 'budget', 'company', 'gst', 'work_categories', 'priority', 'status', 'notes',
-        'received_date', 'contacted_at', 'next_follow_up', 'assigned_to', 'created_by',
+        'received_date', 'contacted_at', 'next_follow_up', 'assigned_to', 'assigned_ids', 'created_by',
     ];
 
     /** Call pipeline, in order. Keep in sync with INQUIRY_STATUSES in frontend/src/lib/inquiries.ts. */
@@ -34,6 +34,7 @@ class Inquiry extends Model
     protected $casts = [
         'contacted_at' => 'datetime',
         'work_categories' => 'array',
+        'assigned_ids' => 'array',
         'received_date' => 'date:Y-m-d',
         'next_follow_up' => 'date:Y-m-d',
     ];
@@ -71,5 +72,19 @@ class Inquiry extends Model
             ->pluck('inquiry_no')->map(fn (string $no): int => (int) substr($no, -5))->max() ?? 0;
 
         return "ENQ/{$year}/".str_pad((string) ($last + 1), 5, '0', STR_PAD_LEFT);
+    }
+
+    /** Everyone it is handed over to (older enquiries: the one in assigned_to) */
+    public function assignedIds(): array
+    {
+        $ids = array_map('intval', $this->assigned_ids ?? []);
+
+        return $ids ?: ($this->assigned_to ? [(int) $this->assigned_to] : []);
+    }
+
+    /** Enquiries handed over to this user (alone or with others) */
+    public function scopeHandedTo(\Illuminate\Database\Eloquent\Builder $query, int $userId): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where(fn ($q) => $q->whereJsonContains('assigned_ids', $userId)->orWhere('assigned_to', $userId));
     }
 }

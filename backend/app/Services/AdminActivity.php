@@ -39,7 +39,7 @@ class AdminActivity
 
         // Invoice cancelled (a credit note made for it shows in the message)
         Bill::updated(function (Bill $b): void {
-            if (! auth()->check() || ! $b->wasChanged('cancelled_at') || ! $b->cancelled_at) {
+            if (! auth()->check() || $b->cn_only || ! $b->wasChanged('cancelled_at') || ! $b->cancelled_at) {
                 return;
             }
             AdminAlert::send('activity_billing', "Invoice {$b->invoice_no} cancelled",

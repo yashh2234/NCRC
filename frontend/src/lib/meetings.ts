@@ -27,10 +27,17 @@ export interface Meeting {
   linkType: MeetingLinkType | null
   linkId: number | null
   linkLabel: string | null
-  attendees: Array<{ id: number; name: string }>
+  /** response: for a visit, what each person replied (waiting until they accept or decline); null for other meetings */
+  attendees: Array<{ id: number; name: string; response: MeetingResponse | null; responseNote: string }>
   createdBy: { id: number; name: string }
   canEdit: boolean
+  /** A site / outstation visit: the people on it accept or decline it */
+  needsReply: boolean
+  /** The viewer's own reply to a visit they are on (null: not asked) */
+  myResponse: MeetingResponse | null
 }
+
+export type MeetingResponse = 'waiting' | 'accepted' | 'declined'
 
 export interface MeetingInput {
   title: string
@@ -47,7 +54,7 @@ export interface MeetingInput {
   linkType: MeetingLinkType | null
   linkId: number | null
   attendees: number[]
-  /** Email the calendar invite */
+  /** Email the calendar invite (online meetings only) */
   email: boolean
 }
 
@@ -70,6 +77,7 @@ export const meetingsApi = {
   get: (id: number) => request<{ data: Meeting }>(`/meetings/${id}`).then((r) => r.data),
   create: (data: MeetingInput) => request<{ data: Meeting; note: string | null }>('/meetings', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: number, data: MeetingInput) => request<{ data: Meeting; note: string | null }>(`/meetings/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  respond: (id: number, response: 'accepted' | 'declined', note = '') => request<{ data: Meeting }>(`/meetings/${id}/respond`, { method: 'POST', body: JSON.stringify({ response, note }) }).then((r) => r.data),
   cancel: (id: number) => request<{ message: string }>(`/meetings/${id}`, { method: 'DELETE' }),
   linkOptions: (q: string) => request<{ data: LinkOption[] }>(`/meetings/link-options?q=${encodeURIComponent(q)}`).then((r) => r.data),
 }

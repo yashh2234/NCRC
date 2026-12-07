@@ -148,11 +148,15 @@ class ExpenseController extends Controller
         $endDate = $request->query('end_date');
         $category = $request->query('category');
         $type = $request->query('type');
+        // Search: the particulars (stored in expenses_category), remark and person
+        $search = trim((string) $request->query('q', ''));
 
         return DailyExpense::query()
             ->when($startDate, fn ($q) => $q->whereDate('date', '>=', $startDate))
             ->when($endDate, fn ($q) => $q->whereDate('date', '<=', $endDate))
             ->when($category, fn ($q) => $q->where('expenses_category', $category))
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('expenses_category', 'like', "%{$search}%")
+                ->orWhere('expenses_remark', 'like', "%{$search}%")->orWhere('person_name', 'like', "%{$search}%")))
             ->when($type === 'income', fn ($q) => $q->whereRaw('CAST(NULLIF(total_income, \'\') AS DECIMAL(14,2)) > 0'))
             ->when($type === 'expense', fn ($q) => $q->whereRaw('CAST(NULLIF(total_expenses, \'\') AS DECIMAL(14,2)) > 0'));
     }
@@ -184,7 +188,7 @@ class ExpenseController extends Controller
             'payment_mode' => ['nullable', 'string', 'max:222'],
             'remark' => ['nullable', 'string', 'max:222'],
             'person_name' => ['nullable', 'string', 'max:222'],
-        ]);
+        ], ['category.required' => 'Write the particulars (what the money was for).']);
         if ((float) ($validated['total_income'] ?? 0) <= 0 && (float) ($validated['total_expenses'] ?? 0) <= 0) {
             abort(response()->json(['message' => 'Enter the amount received or the amount spent.', 'errors' => ['total_expenses' => ['Enter an amount.']]], 422));
         }

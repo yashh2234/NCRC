@@ -431,7 +431,7 @@ class MailController extends Controller
     {
         $user = Auth::user();
         abort_unless(
-            $user instanceof User && ($user->isFullAdmin() || in_array('mail', $user->allowed_modules ?? [], true)),
+            $user instanceof User && ($user->isFullAdmin() || in_array('mail', $user->effectiveModules(), true)),
             403,
             'You do not have access to Mail.',
         );

@@ -104,6 +104,32 @@ function qrBlock(report: Rec): string {
   return `<div class="qr">${qrSvg(PUBLIC_REPORT_BASE + token, 24)}<div>Scan to view report</div></div>`
 }
 
+/**
+ * Runs inside the report page (its source text is written there): one A4 page per report. When the sheet is taller than
+ * the printable area it is shrunk (CSS zoom, used when printing and in the PDF) until it fits. Mix designs, which are
+ * several pages in the Excel too, keep their pages.
+ */
+function fitOnePage(): void {
+  const doc = document
+  const fit = () => {
+    const root = doc.documentElement
+    const sheet = doc.querySelector('.sheet') as HTMLElement | null
+    root.style.removeProperty('--fit')
+    if (!sheet || doc.querySelector('.pg-break')) return
+    // Measured at the print width (A4 less the 10 mm side margins), as the print lays it out
+    const keep = sheet.getAttribute('style')
+    sheet.style.cssText += ';width:190mm;max-width:none;padding:0;margin:0;box-shadow:none'
+    const mm = 96 / 25.4
+    const height = sheet.getBoundingClientRect().height
+    if (keep === null) sheet.removeAttribute('style'); else sheet.setAttribute('style', keep)
+    const room = (297 - 24 - 2) * mm
+    if (height > room) root.style.setProperty('--fit', String(Math.max(0.5, Math.floor((room / height) * 1000) / 1000)))
+  }
+  fit()
+  window.addEventListener('load', fit)
+  window.addEventListener('beforeprint', fit)
+}
+
 const DRAFT_CSS = '.draft{position:fixed;left:0;right:0;top:42%;z-index:9;text-align:center;transform:rotate(-32deg);font-size:120pt;font-weight:800;letter-spacing:14px;color:rgba(200,0,0,.13);pointer-events:none}'
 
 export function buildReportHtml(type: string, report: Rec, details: Rec[], opts: { qr?: boolean } = {}): string {
@@ -159,14 +185,15 @@ export function buildReportHtml(type: string, report: Rec, details: Rec[], opts:
 @page{size:A4;margin:12mm 10mm}
 *{box-sizing:border-box}
 body{margin:0;color:#000;background:#fff;font-family:Arial,"Nirmala UI","Mangal","Noto Sans Devanagari",sans-serif;font-size:10.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.doc{border:5px double #000;padding:2px;background:#fff}
+.doc{border:4px double #000;padding:0;background:#fff}
 table{width:100%;border-collapse:collapse}
 td,th{border:1px solid #000;padding:4px 6px;vertical-align:middle;word-wrap:break-word}
-.info th{width:36%;text-align:left;font-weight:bold}
+.info th{width:36%;text-align:left;font-weight:bold;border-right:3px double #000}
+/* Lines like the Excel: the frame is the outer line of every box (no second line inside it) */
+.doc tr>:first-child{border-left:0}.doc tr>:last-child{border-right:0}.info tr:first-child>td{border-top:0}
+.info .title{border-bottom:3px double #000}.info .fmt-row td,.info .meta{border-top:0}.info .fmt-row td{border-bottom:0;padding-bottom:0}
 .info td,.info th{padding:6px 7px}.info th{font-size:10pt}
-.info .title{position:relative;font-size:14pt;font-weight:bold;text-align:center;padding:6px 7px;letter-spacing:.3px}.info .title.has-fmt{padding-bottom:22px}
-.title .fmt{position:absolute;left:7px;bottom:3px;font-size:10.5pt;letter-spacing:0}
-.title .subtitle + .fmt{position:static;text-align:left;margin-top:4px}
+.info .title{font-size:14pt;font-weight:bold;text-align:center;padding:6px 7px;letter-spacing:.3px}
 .meta .row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .wo{display:flex;gap:0}.wo span:first-child{min-width:60%;padding-right:12px}
 .env{display:flex;gap:40px}.env span:first-child{min-width:90px}
@@ -189,23 +216,25 @@ td,th{border:1px solid #000;padding:4px 6px;vertical-align:middle;word-wrap:brea
 .res.fixed{font-size:10pt}.res.fixed td{word-wrap:normal;overflow-wrap:normal}
 .res td{text-align:center}.res td.l,.res th.l{text-align:left}.res td.grp{text-align:left;font-weight:normal}
 .foot{padding:8px 6px 4px;page-break-inside:avoid}
-.space{height:42px}
+
 .sign{display:flex;justify-content:space-between;align-items:flex-end}
 .foot-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .qr{text-align:center;font-size:7pt;line-height:1.2}.qr svg{display:block;margin:0 auto 1px}
 .notes{font-size:8pt;line-height:1.35;margin-top:8px}.notes p{margin:1px 0}.notes .note-h{font-size:12pt;margin-bottom:3px}
 .end{text-align:center;font-weight:bold;font-size:9.5pt;margin-top:6px}
+@media print{.sheet{zoom:var(--fit,1);margin:0 auto}}
 @media screen{body{background:#e5e7eb;padding:16px}.sheet{max-width:210mm;margin:0 auto;background:#fff;padding:10mm;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
 ${draft ? DRAFT_CSS : ''}</style></head><body>${draft ? '<div class="draft" aria-hidden="true">DRAFT</div>' : ''}<div class="sheet"><div class="doc">
 <table class="info">
-<tr><td colspan="2" class="title${format?.header ? '' : ' has-fmt'}">TEST REPORT${format?.subtitle ? `<div class="subtitle">${esc(format.subtitle(values))}</div>` : ''}${format?.header ? '' : '<div class="fmt">Format No:NCS/TR/09</div>'}</td></tr>
+<tr><td colspan="2" class="title">TEST REPORT${format?.subtitle ? `<div class="subtitle">${esc(format.subtitle(values))}</div>` : ''}</td></tr>
+${format?.header ? '' : '<tr class="fmt-row"><td colspan="2">Format No:NCS/TR/09</td></tr>'}
 <tr><td colspan="2" class="meta"><div class="row"><span class="b">${ulrLabel}</span><span class="b">Date:- ${esc(date)}</span></div></td></tr>
 ${header}
 </table>
 ${results}
 <div class="foot">
 <div class="foot-top"><div>
-<div class="b">For Namotech Consultancy Services LLP</div><div class="space"></div>
+<div class="b">For Namotech Consultancy Services LLP</div>
 <div>Omendra Gupta-Managing Director</div>
 <div class="sign"><span class="b">Authorized Signatory</span></div>
 </div>${opts.qr === false ? '' : qrBlock(report)}</div>
@@ -214,7 +243,7 @@ ${results}
 <p>2. This Test Report shall not reproduce wholly or in part and cannot be used as evidence in the court of law without written approval of Namotech Consultancy LLP.</p>
 <p>3. The sample will be stored up to one month from the date of issue of Test Report unless otherwise specified.</p></div>
 <div class="end">***End of Report***</div>
-</div></div></div></body></html>`
+</div></div></div><script>(${fitOnePage.toString()})()</script></body></html>`
 }
 
 /** Opens the report print in a new tab and shows the print dialog */

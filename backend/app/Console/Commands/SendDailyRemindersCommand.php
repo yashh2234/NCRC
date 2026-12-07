@@ -72,7 +72,14 @@ class SendDailyRemindersCommand extends Command
             .($i->next_follow_up->toDateString() < $this->today ? ' (overdue)' : ''))->implode(' · ').($list->count() > 8 ? ' · …' : '');
 
         // Each person their own; admins all of them
-        foreach ($due->groupBy(fn (Inquiry $i) => (int) ($i->assigned_to ?: $i->created_by)) as $userId => $list) {
+        // Handed over to several people: each of them is reminded
+        $byUser = [];
+        foreach ($due as $i) {
+            foreach ($i->assignedIds() ?: [(int) $i->created_by] as $id) {
+                $byUser[$id][] = $i;
+            }
+        }
+        foreach (array_map(fn (array $l) => collect($l), $byUser) as $userId => $list) {
             if ($userId && ! in_array($userId, $admins, true)) {
                 $this->send([$userId], 'remind_followup', $list->count().' enquiry follow-up'.($list->count() > 1 ? 's' : '').' due', $text($list));
             }

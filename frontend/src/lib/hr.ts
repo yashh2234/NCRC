@@ -5,7 +5,7 @@ import { downloadTable } from './exportFiles'
 
 const ZONE = 'Asia/Kolkata'
 
-export type DayStatus = 'present' | 'wfh' | 'leave' | 'half_leave' | 'on_duty' | 'holiday' | 'weekly_off' | 'absent' | 'not_in' | 'future' | 'none'
+export type DayStatus = 'present' | 'wfh' | 'leave' | 'half_leave' | 'on_duty' | 'holiday' | 'weekly_off' | 'absent' | 'not_in' | 'waiting' | 'future' | 'none'
 
 export interface LeaveOnDay { code: string; name: string; color: string; half: string | null; counts_present: boolean }
 
@@ -42,6 +42,9 @@ export interface Spell {
   /** The check out time was typed by the user the next day */
   out_entered?: boolean
   corrected: boolean
+  /** Checked in without location: pending · approved · rejected (null: a normal check in) */
+  approval?: 'pending' | 'approved' | 'rejected' | null
+  approval_remark?: string | null
 }
 
 export interface AttendanceStatus {
@@ -64,6 +67,23 @@ export interface AttendanceStatus {
   gps_only?: boolean
   /** "HH:mm" office end on a working day without leave: checking out before it asks for a reason */
   office_end?: string | null
+  /** Checked in without location: waiting for an approver (pending), or the last one turned down (rejected) */
+  approval?: 'pending' | 'approved' | 'rejected' | null
+  approval_remark?: string | null
+}
+
+/** A check in without location, waiting for an approver */
+export interface CheckinRequest {
+  id: number
+  user_id: number
+  user_name: string | null
+  date: string
+  check_in_at: string | null
+  note: string | null
+  status: 'pending' | 'approved' | 'rejected'
+  remark: string | null
+  decided_by: string | null
+  decided_at: string | null
 }
 
 export interface WfhRequest {
@@ -231,6 +251,8 @@ export const hrApi = {
   corrections: () => data(request<{ data: Correction[] }>('/team/corrections')),
   askWfh: (body: { reason: string; lat?: number; lng?: number; accuracy?: number }) => data(request<{ data: WfhRequest }>('/attendance/wfh', json('POST', body))),
   cancelWfh: (id: number) => data(request<{ data: WfhRequest }>(`/attendance/wfh/${id}`, { method: 'DELETE' })),
+  checkinRequests: (date: string) => data(request<{ data: CheckinRequest[] }>(`/team/checkins${date ? `?date=${date}` : ''}`)),
+  decideCheckin: (id: number, approve: boolean, remark: string) => data(request<{ data: CheckinRequest }>(`/team/checkins/${id}`, json('POST', { approve, remark: remark || null }))),
   wfhRequests: (date: string) => data(request<{ data: WfhRequest[] }>(`/team/wfh${date ? `?date=${date}` : ''}`)),
   decideWfh: (id: number, approve: boolean, remark: string) => data(request<{ data: WfhRequest }>(`/team/wfh/${id}`, json('POST', { approve, remark: remark || null }))),
   decideCorrection: (id: number, approve: boolean, remark: string) => request<{ message: string }>(`/team/corrections/${id}`, json('POST', { approve, remark: remark || null })),
@@ -295,6 +317,7 @@ export const DAY_STATUS: Record<DayStatus, { label: string; code: string; color:
   weekly_off: { label: 'Weekly off', code: 'WO', color: '#64748b', background: '#f1f5f9' },
   absent: { label: 'Absent', code: 'A', color: '#b91c1c', background: '#fee2e2' },
   not_in: { label: 'Not checked in', code: '–', color: '#b45309', background: '#fffbeb' },
+  waiting: { label: 'Check in waiting for approval', code: 'W', color: '#b45309', background: '#fef3c7' },
   future: { label: '', code: '', color: '#94a3b8', background: 'transparent' },
   none: { label: 'Not kept', code: '·', color: '#94a3b8', background: 'transparent' },
 }

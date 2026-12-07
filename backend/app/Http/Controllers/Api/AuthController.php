@@ -254,7 +254,8 @@ class AuthController extends Controller
             'name' => $user->name,
             'is_active' => (bool) ($user->is_active ?? true),
             'tracker_role' => $trackerRole,
-            'allowed_modules' => $user->allowed_modules,
+            // The Admin job role gets its pages and approvals without them being ticked
+            'allowed_modules' => $user->effectiveModules(),
             'groups' => $groups->map(fn (LegacyGroup $group): array => [
                 'id' => $group->id,
                 'group_name' => $group->group_name,

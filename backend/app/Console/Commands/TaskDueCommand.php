@@ -26,7 +26,7 @@ class TaskDueCommand extends Command
         // One hour before: only the one doing it (not if it was given with less than an hour to go and is already late)
         foreach ($open()->whereNull('due_warned_at')->where('due_at', '>', $now)->where('due_at', '<=', $now->copy()->addHour())->get() as $task) {
             if ($this->take($task, 'due_warned_at')) {
-                $this->send([$task->assigned_to], $task, 'Task due in 1 hour', $task->title.' · by '.$this->time($task));
+                $this->send($task->doerIds(), $task, 'Task due in 1 hour', $task->title.' · by '.$this->time($task));
             }
         }
 
@@ -37,7 +37,7 @@ class TaskDueCommand extends Command
                 continue;
             }
             $doer = $task->assignee?->name ?? 'Someone';
-            $this->send([$task->assigned_to], $task, 'Task overdue', $task->title.' · was due '.$this->time($task));
+            $this->send($task->doerIds(), $task, 'Task overdue', $task->title.' · was due '.$this->time($task));
             $this->send([$task->created_by, ...$admins], $task, "Overdue: {$doer}", $task->title.' · was due '.$this->time($task), $task->assigned_to);
         }
 
