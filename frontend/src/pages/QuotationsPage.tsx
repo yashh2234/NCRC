@@ -20,6 +20,7 @@ import { HistoryButton } from '../components/History'
 import { NoLink } from '../components/NoLink'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
+import type { Inquiry } from '../lib/inquiries'
 
 type Editing = { id: number | null; form: QuotationInput; approval: QuotationApproval | null; remark?: string | null; createdBy?: string | null }
 
@@ -31,7 +32,16 @@ const companyBadge = (c: BillCompany) => (
   </span>
 )
 
-export default function QuotationsPage() {
+/** A new quotation filled in from an enquiry ("Move to quotation"); saving it marks the enquiry Quotation Sent */
+function fromEnquiry(inq: Inquiry): QuotationInput {
+  const base = emptyQuotation(inq.company === 'pvt' ? 'ncrc' : 'ncs')
+  return {
+    ...base, inquiry_id: inq.id, client_name: inq.client_name, mobile_no: inq.mobile_no ?? '', email: inq.email ?? '',
+    location: inq.location ?? '', ref_no: inq.inquiry_no ?? '', ref_date: (inq.received_date ?? '').slice(0, 10),
+  }
+}
+
+export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { fromInquiry?: Inquiry | null; onFromInquiryHandled?: () => void } = {}) {
   useTracking('quotations')
   const [list, setList] = useState<Quotation[]>([])
   const [loading, setLoading] = useState(true)
@@ -53,6 +63,12 @@ export default function QuotationsPage() {
   const [approving, setApproving] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
+
+  useEffect(() => {
+    if (!fromInquiry) return
+    setEditing({ id: null, form: fromEnquiry(fromInquiry), approval: null })
+    onFromInquiryHandled?.()
+  }, [fromInquiry, onFromInquiryHandled])
 
   useEffect(() => {
     let cancelled = false

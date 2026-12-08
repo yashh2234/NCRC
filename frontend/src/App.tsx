@@ -25,6 +25,7 @@ import { JobTypesPage } from './pages/JobTypesPage'
 import { PerformaPage } from './pages/PerformaPage'
 import { TenderPage } from './pages/TenderPage'
 import { InquiriesPage } from './pages/InquiriesPage'
+import type { Inquiry } from './lib/inquiries'
 import { MyAttendancePage } from './pages/MyAttendancePage'
 import { WorkDeskPage } from './pages/WorkDeskPage'
 import { LeavePage } from './pages/LeavePage'
@@ -221,6 +222,15 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
     setActiveModule('billing' as ModuleKey)
   }
   const clearCreateBillUid = useCallback(() => setCreateBillUid(''), [])
+  // "Move to quotation" in an enquiry opens Quotations with a new quotation filled in from it
+  const [quoteFrom, setQuoteFrom] = useState<Inquiry | null>(null)
+  const canQuote = canUserAccess(user, 'quotations')
+  const moveToQuotation = (inquiry: Inquiry) => {
+    if (!canQuote) return
+    setQuoteFrom(inquiry)
+    setActiveModule('quotations' as ModuleKey)
+  }
+  const clearQuoteFrom = useCallback(() => setQuoteFrom(null), [])
 
   /** The screen of a module; the same pages are used on the computer and in the phone app */
   const renderPage = (key: string): React.ReactNode => <CheckInGate page={key}>{pageOf(key)}</CheckInGate>
@@ -232,10 +242,10 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'users': return <UsersPage />
       case 'roles': return <RolesPage />
       case 'clients': return <ClientsPage />
-      case 'quotations': return <QuotationsPage />
+      case 'quotations': return <QuotationsPage fromInquiry={quoteFrom} onFromInquiryHandled={clearQuoteFrom} />
       case 'proposals': return <ProposalsPage />
       case 'work_orders': return <WorkOrdersPage />
-      case 'inquiries': return <InquiriesPage />
+      case 'inquiries': return <InquiriesPage onMoveToQuotation={canQuote ? moveToQuotation : undefined} />
       // Work Desk: My day, Tasks and Meetings
       case 'tasks': return <WorkDeskPage key="tasks" start="tasks" />
       case 'meetings': return <WorkDeskPage key="meetings" start="meetings" />

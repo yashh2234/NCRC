@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Inquiry;
+use App\Models\InquiryActivity;
 use App\Models\Jobs;
 use App\Models\Quotation;
 use App\Models\QuotationItem;
@@ -52,8 +54,23 @@ class QuotationController extends Controller
 
             return $quotation;
         });
+        $this->markEnquiryQuoted($quotation);
 
         return response()->json(['data' => $quotation->fresh('items')->toApi()], 201);
+    }
+
+    /** A quotation made from an enquiry ("Move to quotation") marks that enquiry Quotation Sent, unless it is already closed */
+    private function markEnquiryQuoted(Quotation $quotation): void
+    {
+        $inquiry = $quotation->inquiry_id ? Inquiry::find($quotation->inquiry_id) : null;
+        if (! $inquiry || in_array($inquiry->status, ['quotation_sent', 'won', 'lost'], true)) {
+            return;
+        }
+        $inquiry->update(['status' => 'quotation_sent']);
+        InquiryActivity::create([
+            'inquiry_id' => $inquiry->id, 'user_id' => auth()->id(), 'status' => 'quotation_sent',
+            'remark' => "Quotation {$quotation->quotation_no} made", 'created_at' => now(),
+        ]);
     }
 
     public function show(Quotation $quotation): JsonResponse

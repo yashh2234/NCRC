@@ -84,9 +84,6 @@ class InquiryController extends Controller
             ]);
         }
         $this->notifyHandover($inquiry, $added);
-        if ($statusChanged && $inquiry->status === 'won') {
-            $this->convertedTask($inquiry);
-        }
 
         return response()->json(['data' => $this->present($inquiry->load(['assignedUser', 'createdByUser']))]);
     }
@@ -104,7 +101,6 @@ class InquiryController extends Controller
         ]);
 
         $beforePeople = $inquiry->assignedIds();
-        $beforeStatus = $inquiry->status;
         $people = array_key_exists('assigned_ids', $validated) || array_key_exists('assigned_to', $validated) ? $this->people($validated) : $beforePeople;
         $handedOver = ! $this->samePeople($beforePeople, $people);
         $this->guardPeople(array_diff($people, $beforePeople));
@@ -123,62 +119,8 @@ class InquiryController extends Controller
             'remark' => $validated['remark'] ?? null,
         ]);
         $this->notifyHandover($inquiry, array_values(array_diff($people, $beforePeople)));
-        if ($beforeStatus !== 'won' && $validated['status'] === 'won') {
-            $this->convertedTask($inquiry);
-        }
 
         return $this->show($inquiry->fresh());
-    }
-
-    /**
-     * Converted: a task "Start work" for the people it is handed over to (else the one marking it), due the next day at 6 pm.
-     * Made once per enquiry; marking it Converted again does not make another.
-     */
-    private function convertedTask(Inquiry $inquiry): void
-    {
-        $by = auth()->user();
-        if (! $by instanceof User || Task::query()->where('inquiry_id', $inquiry->id)->exists()) {
-            return;
-        }
-        $doers = User::query()->whereIn('id', $inquiry->assignedIds())->get()
-            ->filter(fn (User $u) => $u->is_active !== false && ! $u->isAttendanceStaff())
-            ->sortBy(fn (User $u) => array_search((int) $u->id, $inquiry->assignedIds(), true))
-            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
-        $doers = $doers ?: [(int) $by->id];
-
-        $details = implode("\n", array_filter([
-            "Enquiry {$inquiry->inquiry_no} converted by {$by->name}.",
-            'Client: '.$inquiry->client_name.($inquiry->mobile_no ? " ({$inquiry->mobile_no})" : '').($inquiry->email ? " · {$inquiry->email}" : ''),
-            $inquiry->work_categories ? 'Work: '.implode(', ', $inquiry->work_categories) : null,
-            $inquiry->source_location ? 'Location: '.$inquiry->source_location : null,
-            $inquiry->budget ? 'Rate / budget: '.$inquiry->budget : null,
-            $inquiry->notes ? 'Notes: '.$inquiry->notes : null,
-            'Next: make the quotation / work order and start the work.',
-        ]));
-        $due = now(WorkCalendar::ZONE)->addDay()->setTime(18, 0)->utc();
-
-        $task = DB::transaction(function () use ($inquiry, $by, $doers, $details, $due): Task {
-            $task = Task::create([
-                'title' => mb_strimwidth("Start work: {$inquiry->client_name} ({$inquiry->inquiry_no})", 0, 255, '…'),
-                'details' => mb_substr($details, 0, 5000), 'priority' => 'high', 'due_at' => $due, 'status' => 'open',
-                'created_by' => $by->id, 'assigned_to' => $doers[0], 'assignees' => $doers, 'inquiry_id' => $inquiry->id,
-                'involved' => array_values(array_unique([(int) $by->id, ...$doers])),
-            ]);
-            TaskEvent::create(['task_id' => $task->id, 'user_id' => $by->id, 'type' => 'created', 'body' => null,
-                'data' => ['to' => $doers[0], 'to_name' => $this->namesOf($doers)], 'created_at' => now()]);
-
-            return $task;
-        });
-
-        foreach ($doers as $id) {
-            if ($id !== (int) $by->id) {
-                Notification::create([
-                    'user_id' => $id, 'type' => 'task', 'title' => mb_strimwidth('New task from '.$by->name.' · enquiry converted', 0, 250, '…'),
-                    'message' => mb_strimwidth($task->title.' · by '.$due->copy()->setTimezone(WorkCalendar::ZONE)->format('d-m-Y h:i a'), 0, 400, '…'),
-                    'data' => ['task_id' => $task->id], 'created_at' => now(),
-                ]);
-            }
-        }
     }
 
     public function destroy(Inquiry $inquiry): JsonResponse

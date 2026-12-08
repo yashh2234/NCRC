@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarClock, Plus, Search, Trash2, Pencil, PhoneCall, History } from 'lucide-react'
+import { CalendarClock, Plus, Search, Trash2, Pencil, PhoneCall, History, FileText } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Req } from '../components/ui'
@@ -19,9 +19,6 @@ import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
-
-/** Marking an enquiry Converted makes a "Start work" task for the people it is handed over to (once per enquiry) */
-const CONVERTED_NOTE = 'Converted · a "Start work" task is in Work Desk → Tasks'
 
 interface UserOption { id: number; name: string }
 
@@ -51,7 +48,8 @@ function CategoryChips({ categories }: { categories: string[] }) {
 
 const asOption = (x: string) => ({ value: x, label: x })
 
-export function InquiriesPage() {
+/** onMoveToQuotation: opens Quotations with a new quotation filled in from the enquiry (only for people who can open Quotations) */
+export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inquiry: Inquiry) => void } = {}) {
   const { user } = useAuth()
   const myId = user?.id ?? null
   // People on leave today cannot be handed an enquiry (a Super admin may)
@@ -140,21 +138,21 @@ export function InquiriesPage() {
 
   const saveInquiry = async (event: React.FormEvent) => {
     event.preventDefault()
+    // "Move to quotation" is a second submit button: save the enquiry, then open the quotation
+    const toQuotation = (event.nativeEvent as SubmitEvent).submitter?.dataset.quote === '1'
     setSaving(true)
-    let convertedNote = false
     try {
       const payload = { ...form, next_follow_up: form.next_follow_up || null }
       if (editingId !== null) {
-        const wasWon = inquiries.find((i) => i.id === editingId)?.status === 'won'
         const { data } = await api.updateInquiry(editingId, payload)
         replaceInList(data)
-        if (!wasWon && data.status === 'won') convertedNote = true
+        if (toQuotation && onMoveToQuotation) { setShowForm(false); onMoveToQuotation(data); return }
       } else {
         const { data } = await api.createInquiry(payload)
         setInquiries((list) => [data, ...list])
       }
       setShowForm(false)
-      showSaved(convertedNote ? CONVERTED_NOTE : 'Saved enquiry')
+      showSaved('Saved enquiry')
     } catch (e) {
       window.alert((e as Error).message || 'Could not save enquiry')
     } finally {
@@ -184,9 +182,7 @@ export function InquiriesPage() {
     if (!detail) return
     setSaving(true)
     try {
-      const wasWon = detail.status === 'won'
       const { data } = await api.logInquiryCall(detail.id, { ...call, next_follow_up: call.next_follow_up || null })
-      if (!wasWon && data.status === 'won') showSaved(CONVERTED_NOTE)
       setDetail(data)
       replaceInList(data)
       setCall((c) => ({ ...c, remark: '', next_follow_up: null }))
@@ -336,8 +332,13 @@ export function InquiriesPage() {
           onClose={closeForm}
           size={760}
           onSubmit={saveInquiry}
-          saving={saving}
-          saveLabel={editingId !== null ? 'Update enquiry' : 'Save enquiry'}
+          footer={
+            <>
+              <div className="ui-modal__footer-left"><button type="button" className="btn btn-outline" onClick={closeForm} disabled={saving}>Cancel</button></div>
+              {editingId !== null && onMoveToQuotation ? <button type="submit" data-quote="1" className="btn btn-outline" disabled={saving}><FileText size={16} /> Move to quotation</button> : null}
+              <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : editingId !== null ? 'Update enquiry' : 'Save enquiry'}</button>
+            </>
+          }
         >
             <div className="inq-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label><span>Client Name<Req /></span><input className="input" required value={form.client_name} onChange={(e) => updateForm('client_name', e.target.value)} /></label>
