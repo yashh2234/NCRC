@@ -38,7 +38,7 @@ const FIELD_HINTS: Record<OptionalField, string> = {
 }
 
 const fieldLabel = (key: OptionalField, many: boolean) =>
-  key === 'contractor' ? `Name of Contractor (blank = ${many ? 'N.A.' : 'Not applicable'})`
+  key === 'contractor' ? 'Name of Contractor'
     : key === 'department' ? 'Name of Department / Client'
       : `Type of Structure${many ? ' / Built-up Area' : ''}`
 
@@ -286,7 +286,7 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
                     <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: '0.8rem' }}>
                       {OPTIONAL_FIELDS.filter((key) => !shown(p, key)).map((key) => (
                         <button key={key} type="button" onClick={() => setHidden(i, key, false)} style={{ border: 0, background: 'none', padding: 0, color: '#2563eb', cursor: 'pointer' }}>
-                          + Add back {fieldLabel(key, many).replace(/ \(.*\)$/, '')}
+                          + Add back {fieldLabel(key, many)}
                         </button>
                       ))}
                     </div>
