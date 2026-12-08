@@ -177,6 +177,7 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
 
       <div className="report-edit-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onBack}><ArrowLeft size={14} /> Back</button>
           <h2 style={{ background: '#ff6600', padding: '8px 24px', color: '#fff', fontSize: '1.25rem', opacity: 0.8, borderRadius: 4, margin: 0 }}>
             UID No.- {report?.uid_no}
           </h2>
@@ -285,9 +286,6 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
       </div>
 
       <div className="surface" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, padding: '18px 36px', alignItems: 'center' }}>
-        <button type="button" className="btn btn-outline" onClick={onBack}>
-          <ArrowLeft size={15} /> Back
-        </button>
         <div style={{ flex: '1 1 auto' }} />
         {report?.status === 'Complete' ? (
           <button type="button" className="btn btn-outline" onClick={() => void handlePrint()}><Printer size={15} /> Print</button>

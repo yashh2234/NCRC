@@ -43,11 +43,12 @@ import { TenderSummaryTab } from './pages/TenderSummaryTab'
 import { TENDER_SUMMARY_TAB } from './lib/tenderTab'
 import { MobileApp } from './mobile/MobileApp'
 import { useMobileLayout } from './mobile/useMobile'
-import { useCallback, useEffect, useState, useMemo } from 'react'
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react'
 import { IS_MAIL_TAB, leaveMailTab, openMailTab } from './lib/mailTab'
 import type { ModuleKey } from './lib/types'
 import { canUserAccess, isStaffUser } from './lib/roleConfig'
 import { CheckInGate } from './components/CheckInGate'
+import { onPageFromHistory, pageFromAddress, showPageInAddress } from './lib/backNav'
 import { LoadingScreen } from './components/LoadingScreen'
 import { Toaster } from './components/Toaster'
 import { HomeDashboard } from './components/HomeDashboard'
@@ -69,7 +70,8 @@ interface NavGroup {
 
 function AuthenticatedApp() {
   const { user } = useAuth()
-  const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard')
+  // Computer: the page in the address (#/tenders) opens on refresh or from a bookmark; checked against access in Workspace
+  const [activeModule, setActiveModule] = useState<ModuleKey>(() => (pageFromAddress() ?? 'dashboard') as ModuleKey)
   const showTenderPage = useCallback(() => setActiveModule('tenders' as ModuleKey), [])
 
   return (
@@ -186,6 +188,20 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
     items.push(...group.items.filter((i) => !isAttendanceTab(i.key) && !isSalaryTab(i.key)))
     return { ...group, items }
   }), [groups])
+  // Browser Back / Forward (computer): each page opened is a history entry with its own address
+  const opened = useRef(false)
+  useEffect(() => {
+    // A page in the address the user may not open: the dashboard instead (the phone app's own screens start with m_)
+    if (activeModule !== 'dashboard' && !activeModule.startsWith('m_') && activeModule !== 'mail' && !canUserAccess(user, activeModule)) { setActiveModule('dashboard' as ModuleKey); return }
+    if (mobile) return
+    showPageInAddress(activeModule, !opened.current)
+    opened.current = true
+  }, [activeModule, mobile, user, setActiveModule])
+  useEffect(() => {
+    if (mobile) return
+    return onPageFromHistory((key) => setActiveModule((key === 'dashboard' || canUserAccess(user, key) ? key : 'dashboard') as ModuleKey))
+  }, [mobile, user, setActiveModule])
+
   const deskActive = activeModule === 'attendance' || isAttendanceTab(activeModule) ? 'attendance'
     : isSalaryTab(activeModule) ? 'salary' : activeModule
 

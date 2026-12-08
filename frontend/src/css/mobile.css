@@ -561,7 +561,7 @@ button.m-card:active { background: #f7f9fc; }
 .m-module .report-edit-surface { padding: 14px !important; }
 .m-module .report-edit-head { flex-wrap: wrap; gap: 10px; }
 .m-module .report-edit-head h2 { font-size: 1rem !important; padding: 8px 12px !important; overflow-wrap: anywhere; }
-.m-module .report-edit-head .btn { width: 100%; white-space: normal; }
+.m-module .report-edit-head > .btn { width: 100%; white-space: normal; }
 
 /* Older popups (.modal-overlay, e.g. the registration wizard): the whole screen in the app */
 .m-app .modal-overlay { padding: 0 !important; align-items: stretch !important; }

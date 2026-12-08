@@ -1,5 +1,7 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { closeOnBack } from '../lib/backNav'
+import { useMobileLayout } from '../mobile/useMobile'
 
 /**
  * Standard popup used across the app:
@@ -7,6 +9,7 @@ import { X } from 'lucide-react'
  *  - body scrolls; header and footer stay fixed
  *  - footer bottom-right: [Cancel] [Save]  (only when onSubmit / onSave is given, or a custom footer)
  *  - closes with ✕, Cancel or Esc — clicking the dark background does NOT close (avoids losing typed data)
+ *  - on the computer the browser Back button closes it too (asking first when something was typed), see lib/backNav
  */
 interface ModalProps {
   title: ReactNode
@@ -50,6 +53,17 @@ export function Modal({
     }
   }, [onClose, locked])
 
+  // Browser Back closes the pop-up (computer layout; the phone app has its own Back)
+  const [phone] = useMobileLayout()
+  const typed = useRef(false)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    if (locked || phone) return
+    return closeOnBack({ close: () => closeRef.current(), dirty: () => typed.current })
+  }, [locked, phone])
+  const markTyped = () => { typed.current = true }
+
   const width = typeof size === 'number' ? size : SIZES[size]
   const hasSave = Boolean(onSubmit || onSave)
 
@@ -83,7 +97,7 @@ export function Modal({
   )
 
   return (
-    <div className="ui-modal-overlay">
+    <div className="ui-modal-overlay" onInput={markTyped} onChange={markTyped}>
       {onSubmit ? (
         <form className="ui-modal" role="dialog" aria-modal="true" style={{ maxWidth: width }} onSubmit={onSubmit}>{inner}</form>
       ) : (
