@@ -23,7 +23,7 @@ const BLANK_SECTIONS: ProposalSection[] = [
   { heading: 'Terms & Conditions', body: '- Payment: 50% advance, balance on submission of the report.\n- GST extra as applicable.', fee: false },
 ]
 
-const card: React.CSSProperties = { background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 12, padding: 16, marginBottom: 14 }
+const card: React.CSSProperties = { background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 8, padding: 16, marginBottom: 14 }
 const hint: React.CSSProperties = { margin: '0 0 8px', fontSize: '0.82rem', color: '#475569' }
 const area: React.CSSProperties = { width: '100%', fontFamily: 'inherit', resize: 'vertical' }
 

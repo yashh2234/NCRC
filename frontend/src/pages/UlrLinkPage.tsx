@@ -196,7 +196,7 @@ export function UlrLinkPage() {
         </div>
       )}
 
-      <section className="surface" style={{ padding: 20, borderRadius: 12, border: '1px solid #e2e8f0', background: '#fff' }}>
+      <section className="surface" style={{ padding: 20, borderRadius: 8, border: '1px solid #e2e8f0', background: '#fff' }}>
         <form onSubmit={handleQuickLinkSubmit} style={{ overflow: 'visible' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, overflow: 'visible' }}>
                   <label className="form-field" style={{ overflow: 'visible' }}>

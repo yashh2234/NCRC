@@ -18,6 +18,7 @@ import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
+import { usePrintSign } from '../components/PrintSignModal'
 
 interface ReportTypeInfo {
   key: string
@@ -74,13 +75,15 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
   const [showCreate, setShowCreate] = useState(false)
   // Not approved yet: a preview in the app (no draft print)
   const [previewing, setPreviewing] = useState<ReportRow | null>(null)
-  const handlePrint = async (report: ReportRow) => {
+  // Print asks first: with sign or without
+  const [askSign, signModal] = usePrintSign()
+  const handlePrint = (report: ReportRow) => askSign(async (sign) => {
     try {
-      await api.printLabReport(rowType(report), report.iReportId)
+      await api.printLabReport(rowType(report), report.iReportId, sign)
     } catch {
       setLocalError('Failed to print report')
     }
-  }
+  })
 
   const loadTypes = useCallback(async () => {
     try {
@@ -105,7 +108,8 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      if (statusFilter) params.set('status', statusFilter)
+      // Not approved only: approved reports are in Final Reports
+      params.set('status', statusFilter || 'open')
       if (startDate) params.set('start_date', startDate)
       if (endDate) params.set('end_date', endDate)
       if (search.trim()) params.set('search', search.trim())
@@ -161,7 +165,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
   const isCube = activeType === 'cc_cube'
   const mixed = activeType === 'all' || activeType.startsWith('template:')
 
-  const statusSteps = ['Pending', 'Testing', 'Report Generated', 'Complete']
+  const statusSteps = ['Pending', 'Testing', 'Report Generated']
 
   // Tick rows to export only those; with none ticked every page of the list is exported
   const ticks = useRowSelection(useMemo(() => reports.map((r) => String(r.iReportId)), [reports]))
@@ -169,7 +173,8 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
     const all: ReportRow[] = []
     for (let p = 1, last = 1; p <= last; p += 1) {
       const params = new URLSearchParams()
-      if (statusFilter) params.set('status', statusFilter)
+      // Not approved only: approved reports are in Final Reports
+      params.set('status', statusFilter || 'open')
       if (startDate) params.set('start_date', startDate)
       if (endDate) params.set('end_date', endDate)
       if (search.trim()) params.set('search', search.trim())
@@ -230,7 +235,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
             aria-label="Filter reports by status"
             style={{ flex: '0 1 190px', minWidth: 150, padding: '8px 10px', border: '1px solid #e2e8f0', borderRadius: 6, background: '#fff', fontSize: '0.82rem' }}
           >
-            <option value="">All statuses</option>
+            <option value="">All pending</option>
             {statusSteps.map(step => {
               const count = step === 'Pending'
                 ? activeTypeInfo?.pending
@@ -255,7 +260,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
           <div className="surface-heading">
             <div>
               <p className="section-label">{activeTypeInfo?.label ?? 'Reports'}</p>
-              <h2>All Reports</h2>
+              <h2>Pending Reports</h2>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <ExportMenu className="btn btn-outline" title={`${activeTypeInfo?.label ?? 'Lab'} Reports`} filename="lab-reports" rows={reports} rowKey={(r) => String(r.iReportId)} selection={ticks} fetchAll={fetchAllReports}
@@ -379,6 +384,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
           <p style={{ margin: 0 }}>Do you really want to remove the report for UID <strong>{removing.uid_no}</strong>? This deletes it and its test data.</p>
         </Modal>
       ) : null}
+      {signModal}
     </div>
   )
 }

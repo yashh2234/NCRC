@@ -12,6 +12,8 @@ import { DEFAULT_BEND, DEFAULT_REBEND, STEEL_DIAS, STEEL_GRADES, STEEL_MAX_SAMPL
 import { addPrintBackBar } from './printBack'
 import letterHeader from '../assets/letterhead/header.jpg?inline'
 import letterFooter from '../assets/letterhead/footer.jpg?inline'
+import letterWatermark from '../assets/letterhead/watermark.jpg?inline'
+import letterSeal from '../assets/letterhead/seal-ncs.png?inline'
 
 type Rec = Record<string, unknown>
 
@@ -141,7 +143,7 @@ const PRINT_LIFT_MM = 6
 
 const DRAFT_CSS = '.draft{position:fixed;left:0;right:0;top:42%;z-index:9;text-align:center;transform:rotate(-32deg);font-size:120pt;font-weight:800;letter-spacing:14px;color:rgba(200,0,0,.13);pointer-events:none}'
 
-export function buildReportHtml(type: string, report: Rec, details: Rec[], opts: { qr?: boolean } = {}): string {
+export function buildReportHtml(type: string, report: Rec, details: Rec[], opts: { qr?: boolean; sign?: boolean } = {}): string {
   const lab = (report.lab_data ?? {}) as Values
   const material = str(report.material_details)
   const key = str(lab._template) || resolveExcelTemplateKey(type, material)
@@ -201,7 +203,7 @@ body{margin:0;color:#000;background:#fff;font-family:Arial,"Nirmala UI","Mangal"
    0.75 pt; the frame and the line under the title are two such lines 1 px apart (drawn as single lines, never a CSS
    "double" border, which prints thick once the page is shrunk) */
 .sheet{width:168mm}
-.doc{border:1px solid #000;padding:1px;background:#fff}.doc-in{border:1px solid #000}
+.doc{border:1px solid #000;padding:1px}.doc-in{border:1px solid #000}
 table{width:100%;border-collapse:collapse}
 td,th{border:1px solid #000;padding:2px 3px;vertical-align:middle;word-wrap:break-word}
 .doc tr>:first-child{border-left:0}.doc tr>:last-child{border-right:0}.info tr:first-child>td{border-top:0}
@@ -213,7 +215,8 @@ td,th{border:1px solid #000;padding:2px 3px;vertical-align:middle;word-wrap:brea
 .wo{display:flex;gap:0}.wo span:first-child{min-width:60%;padding-right:12px}
 .env{display:flex;gap:0}.env span:first-child{min-width:34mm}
 .info tr.env-row td,.info tr.env-row th{height:4.2mm;padding-top:0;padding-bottom:0}
-.info td.cells{padding:0}.parts{display:flex;align-self:stretch}.parts span{padding:1px 3px;white-space:nowrap;border-left:1px solid #000}.parts span:first-child{border-left:0;flex:1}
+/* Machine | capacity | calibration: lines from the row's top line to its bottom line, like table cells */
+.info td.cells{padding:0;position:relative}.parts{position:absolute;inset:0;display:flex}.parts span{display:flex;align-items:center;padding:0 3px;white-space:nowrap;border-left:1px solid #000}.parts span:first-child{border-left:0;flex:1}
 .b{font-weight:bold}
 .sec-title{font-weight:bold;text-align:center;padding:3px;font-size:8.4pt}
 .subtitle{font-size:9pt;margin-top:1px}
@@ -237,22 +240,25 @@ table + table tr:first-child>*{border-top:0}
 .foot{padding:2mm 1px 2px;page-break-inside:avoid;font-size:7.7pt}
 /* Like the Excel: the three signature lines right under the table, the QR beside them, Page No on the Note: line */
 .foot-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.sign-for{font-weight:bold}.sign-name{margin-top:4mm}.sign-as{font-weight:bold;margin-top:1.5mm}
+/* Printed with sign: the seal stamped over the middle of the three lines, the text showing through it like ink */
+.sign-box{position:relative}.sign{position:absolute;left:8mm;top:50%;height:14mm;transform:translateY(-50%);mix-blend-mode:multiply;opacity:.9;pointer-events:none}.sign-for{font-weight:bold}.sign-name{margin-top:4mm}.sign-as{font-weight:bold;margin-top:1.5mm}
 .note-row{display:flex;justify-content:space-between;align-items:baseline}
 .page-no{font-weight:bold;font-size:7.7pt;padding-right:2pt}
 .qr{text-align:center;font-size:6pt;line-height:1.2}.qr svg{display:block;margin:0 auto 1px}
 .notes{font-size:6.1pt;margin-top:2pt}.notes p{margin:0 0 9pt}.notes .note-h{font-size:9.2pt;margin:0 0 6pt}
 .end{text-align:center;font-weight:bold;font-size:8.4pt;margin-top:-2pt}
+/* The letterhead N in the middle of the page behind the report, as on the letter pad (fixed in print: on every page) */
+.wm{position:absolute;left:27%;top:50%;width:49%;transform:translateY(-50%);z-index:0;pointer-events:none}.lh-page{position:relative}.lh{position:relative;z-index:1}
 /* Letterhead: header repeats at the top of each page (table head), footer fixed at the foot of each page */
 .lh{width:100%;border-collapse:collapse}.lh>*>tr>td{border:0;padding:0}
 .lh-hdr img,.lh-ftr img{display:block;width:100%}
 .lh-hdr{height:${LETTERHEAD_MM.top}mm;vertical-align:top}.lh-sp{height:${LETTERHEAD_MM.bottom + PRINT_LIFT_MM}mm}
 /* The report in the middle of the letterhead: across, and down between header and footer */
 .lh-body>td{padding:0!important;vertical-align:middle}.sheet{margin:0 auto}
-@media print{.sheet{zoom:var(--fit,1)}.lh-ftr{position:fixed;left:0;right:0;bottom:${PRINT_LIFT_MM}mm}.lh-body>td{height:${297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - PRINT_LIFT_MM - 1}mm}}
+@media print{.wm{position:fixed;top:34%;transform:none}.sheet{zoom:var(--fit,1)}.lh-ftr{position:fixed;left:0;right:0;bottom:${PRINT_LIFT_MM}mm}.lh-body>td{height:${297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - PRINT_LIFT_MM - 1}mm}}
 @media screen{body{background:#e5e7eb;padding:16px}.lh-page{max-width:210mm;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 .lh-sp{display:none}.lh-hdr{height:auto;padding-bottom:3mm!important}.lh-body>td{padding:0 0 3mm!important}}
-${draft ? DRAFT_CSS : ''}</style></head><body>${draft ? '<div class="draft" aria-hidden="true">DRAFT</div>' : ''}<div class="lh-page"><table class="lh"><thead><tr><td class="lh-hdr"><img src="${letterHeader}" alt="Namotech Consultancy"></td></tr></thead>
+${draft ? DRAFT_CSS : ''}</style></head><body>${draft ? '<div class="draft" aria-hidden="true">DRAFT</div>' : ''}<div class="lh-page"><img class="wm" src="${letterWatermark}" alt=""><table class="lh"><thead><tr><td class="lh-hdr"><img src="${letterHeader}" alt="Namotech Consultancy"></td></tr></thead>
 <tfoot><tr><td><div class="lh-sp"></div></td></tr></tfoot><tbody><tr class="lh-body"><td>
 <div class="sheet"><div class="doc"><div class="doc-in">
 <table class="info">
@@ -263,7 +269,7 @@ ${header}
 </table>
 ${results}
 <div class="foot">
-<div class="foot-top"><div>
+<div class="foot-top"><div class="sign-box">${opts.sign ? `<img class="sign" src="${letterSeal}" alt="">` : ''}
 <div class="sign-for">For Namotech Consultancy Services LLP</div>
 <div class="sign-name">Omendra Gupta-Managing Director</div>
 <div class="sign-as">Authorized Signatory</div>
@@ -277,15 +283,15 @@ ${results}
 </td></tr></tbody></table><div class="lh-ftr"><img src="${letterFooter}" alt=""></div></div><script>(${fitOnePage.toString()})()</script></body></html>`
 }
 
-/** Opens the report print in a new tab and shows the print dialog */
-export async function openReportPrint(load: () => Promise<{ report: unknown; details: unknown[] }>, type: string): Promise<void> {
+/** Opens the report print in a new tab and shows the print dialog; sign: the NCS seal and signature over the signatory lines */
+export async function openReportPrint(load: () => Promise<{ report: unknown; details: unknown[] }>, type: string, sign = false): Promise<void> {
   // Open the tab during the click so pop-up blockers allow it, then fill it
   const win = window.open('', '_blank')
   try {
     const { report, details } = await load()
     if (!win) throw new Error('Allow pop-ups for this site to print reports')
     win.document.open()
-    win.document.write(buildReportHtml(type, report as Rec, details as Rec[]))
+    win.document.write(buildReportHtml(type, report as Rec, details as Rec[], { sign }))
     win.document.close()
     addPrintBackBar(win)
     win.focus()

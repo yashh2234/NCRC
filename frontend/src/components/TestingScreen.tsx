@@ -89,7 +89,7 @@ export function TestingScreen({ reportId, reportType, uid_no, agencyName, onClos
       display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200,
     }}>
       <div style={{
-        background: '#fff', borderRadius: 12, padding: 24, minWidth: 640, maxWidth: 800,
+        background: '#fff', borderRadius: 8, padding: 24, minWidth: 640, maxWidth: 800,
         maxHeight: '85vh', overflowY: 'auto', boxShadow: '0 16px 48px rgba(0,0,0,0.15)',
       }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>

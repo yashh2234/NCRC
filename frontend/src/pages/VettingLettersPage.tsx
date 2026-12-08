@@ -10,7 +10,7 @@ import { NoLink } from '../components/NoLink'
 import { dateTimeOf } from '../lib/time'
 import { showSaved } from '../lib/toast'
 
-const card: React.CSSProperties = { background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 12, padding: 16, marginBottom: 14 }
+const card: React.CSSProperties = { background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 8, padding: 16, marginBottom: 14 }
 const area: React.CSSProperties = { width: '100%', fontFamily: 'inherit', resize: 'vertical' }
 
 const fmtUpdated = (iso: string | null) => {

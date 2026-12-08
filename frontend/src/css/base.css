@@ -76,10 +76,10 @@
   --topbar-height: 72px;
 
   /* ---- Shape & elevation ---- */
-  --radius:    12px;
-  --radius-sm: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius:    8px;
+  --radius-sm: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 
   --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.03);
   --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.05), 0 1px 2px rgba(16, 24, 40, 0.03);
@@ -233,6 +233,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   background-clip: padding-box;
 }
 *::-webkit-scrollbar-thumb:hover { background-color: var(--gray-400); }
+
+/* Wide tables on the computer: side-scroll bar on top of the table (lib/topScrollbars), none at the bottom */
+.top-scroll { overflow-x: auto; overflow-y: hidden; flex-shrink: 0; }
+.top-scroll > div { height: 1px; }
+.top-scrolled { scrollbar-width: none; }
+.top-scroll--joined { padding: 2px 4px 0; }
+.top-scrolled--joined { border-top: 0 !important; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; margin-top: 0 !important; }
+.top-scrolled::-webkit-scrollbar { display: none; }
+@media print { .top-scroll { display: none !important; } }
 
 @keyframes fadeIn {
   from { opacity: 0; }

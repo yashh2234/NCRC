@@ -260,7 +260,7 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
         {metricCards.map(({ label, value, tone, onClick, note }) => {
           const toneStyle = tone && value > 0 ? FOLLOW_UP_STYLES[tone] : null
           return (
-            <button type="button" key={label} onClick={onClick} className="metric-card" data-urgent={toneStyle ? tone : undefined} style={{ minHeight: 96, padding: '16px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, textAlign: 'left', cursor: 'pointer', background: toneStyle ? toneStyle.background : '#fff', border: `1px solid ${toneStyle ? toneStyle.border : 'rgba(0, 0, 0, 0.08)'}`, borderRadius: 14, boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.03)' }}>
+            <button type="button" key={label} onClick={onClick} className="metric-card" data-urgent={toneStyle ? tone : undefined} style={{ minHeight: 96, padding: '16px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, textAlign: 'left', cursor: 'pointer', background: toneStyle ? toneStyle.background : '#fff', border: `1px solid ${toneStyle ? toneStyle.border : 'rgba(0, 0, 0, 0.08)'}`, borderRadius: 8, boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.03)' }}>
               <span style={{ color: toneStyle ? toneStyle.color : '#737373', fontSize: '0.78rem', lineHeight: 1.3 }}>{label}</span>
               <strong style={{ color: toneStyle ? toneStyle.color : '#171717', fontSize: '1.6rem', lineHeight: 1, fontWeight: 750 }}>{value}{note ? <small style={{ marginLeft: 6, fontSize: '0.72rem', fontWeight: 600, color: '#15803d' }} title="Converted out of all closed enquiries (converted + not interested)">{note}</small> : null}</strong>
             </button>
@@ -398,7 +398,7 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
               {detail.notes ? <div style={{ gridColumn: '1 / -1' }}><div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 600 }}>Notes</div><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{detail.notes}</p></div> : null}
             </div>
 
-            <div style={{ border: '1px solid rgba(0,0,0,0.08)', borderRadius: 12, padding: 14, background: '#f8fafc' }}>
+            <div style={{ border: '1px solid rgba(0,0,0,0.08)', borderRadius: 8, padding: 14, background: '#f8fafc' }}>
               <strong style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}><PhoneCall size={16} /> Log a call / update status</strong>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
                 {INQUIRY_STATUSES.filter((s) => s.key !== 'new').map((s) => {

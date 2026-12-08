@@ -51,7 +51,7 @@ export function SelfieButton({ spellId, side, at }: { spellId: number; side: 'in
       {error ? <span style={{ fontSize: '0.75rem', color: '#b91c1c' }}>{error}</span> : null}
       {url ? (
         <Modal title={side === 'in' ? 'Check in photo' : 'Check out photo'} subtitle={`${dmy(at)} ${clock(at)}`} size="sm" onClose={close}>
-          <img src={url} alt="Punch photo" style={{ display: 'block', width: '100%', maxWidth: 360, margin: '0 auto', borderRadius: 12 }} />
+          <img src={url} alt="Punch photo" style={{ display: 'block', width: '100%', maxWidth: 360, margin: '0 auto', borderRadius: 8 }} />
         </Modal>
       ) : null}
     </>
@@ -84,7 +84,7 @@ export function SelfieThumb({ spellId, side, at }: { spellId: number; side: 'in'
       </button>
       {big && url ? (
         <Modal title={label} subtitle={`${dmy(at)} ${clock(at)}`} size="sm" onClose={() => setBig(false)}>
-          <img src={url} alt={label} style={{ display: 'block', width: '100%', maxWidth: 360, margin: '0 auto', borderRadius: 12 }} />
+          <img src={url} alt={label} style={{ display: 'block', width: '100%', maxWidth: 360, margin: '0 auto', borderRadius: 8 }} />
         </Modal>
       ) : null}
     </>

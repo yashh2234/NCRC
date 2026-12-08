@@ -13,6 +13,7 @@ import { CUBE_MATERIALS, cubeMaterialPatch, fullUlr } from '../lib/labFormats'
 import { ExcelLabReportEditor, resolveExcelTemplateKey } from '../components/ExcelLabReportEditor'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { usePrintSign } from '../components/PrintSignModal'
 
 interface DetailRow {
   set_count?: number
@@ -159,13 +160,15 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
     }
   }
 
-  const handlePrint = async () => {
+  // Print asks first: with sign or without
+  const [askSign, signModal] = usePrintSign()
+  const handlePrint = () => askSign(async (sign) => {
     try {
-      await api.printLabReport(type, reportId)
+      await api.printLabReport(type, reportId, sign)
     } catch {
       setError('Print failed')
     }
-  }
+  })
 
   if (loading) return <div className="surface" style={{ padding: 40, textAlign: 'center' }}>Loading...</div>
 
@@ -342,6 +345,7 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
         isOpen={showDrawer}
         onClose={() => setShowDrawer(false)}
       />
+      {signModal}
     </div>
   )
 }

@@ -573,7 +573,7 @@ export function TenderPage() {
                 gap: 12,
                 background: toneStyle ? toneStyle.background : '#fff',
                 border: `1px solid ${toneStyle ? toneStyle.border : 'rgba(0, 0, 0, 0.08)'}`,
-                borderRadius: 14,
+                borderRadius: 8,
                 boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.03)',
               }}
             >

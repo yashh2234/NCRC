@@ -1,6 +1,6 @@
 /* Work Desk tabs */
 .wd { display: flex; flex-direction: column; gap: 16px; }
-.wd-tabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; border-radius: 12px; background: #f1f5f9; }
+.wd-tabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; border-radius: 8px; background: #f1f5f9; }
 .wd-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border: 0; border-radius: 9px; background: none; color: #475569; font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
 .wd-tabs button:hover { color: #0f172a; }
 .wd-tabs button.is-on { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
@@ -8,7 +8,7 @@
 /* My day: the planner page */
 .dp { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; }
 .dp-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 12px; }
-.dp-cal { padding: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.dp-cal { padding: 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
 .dp-cal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .dp-cal__head strong { font-size: 0.92rem; color: #0f172a; }
 .dp-cal__head button { display: inline-flex; padding: 5px; border: 0; border-radius: 8px; background: none; color: #475569; cursor: pointer; }
@@ -28,7 +28,7 @@
 .dp-cal__quick button:hover { border-color: #93c5fd; color: #1d4ed8; }
 .dp-hint { margin: 0; padding: 0 4px; color: #94a3b8; font-size: 0.75rem; line-height: 1.45; }
 .dp-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.dp-also { padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.dp-also { padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
 .dp-also h4 { margin: 0 0 8px; color: #64748b; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
 .dp-also__row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 4px; border: 0; border-top: 1px solid #f1f5f9; background: none; font: inherit; text-align: left; cursor: pointer; }
 .dp-also__row:first-of-type { border-top: 0; }
@@ -39,7 +39,7 @@
 .dp-also__text small { color: #64748b; }
 
 /* The list itself (planner page and dashboard card) */
-.ml { padding: 18px 20px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.ml { padding: 18px 20px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
 .ml--compact { margin-bottom: 14px; padding: 16px 18px; }
 .ml-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ml-head h3 { margin: 0; font-size: 1.05rem; font-weight: 700; color: #0f172a; }

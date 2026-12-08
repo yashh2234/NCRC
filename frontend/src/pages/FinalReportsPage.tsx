@@ -9,6 +9,7 @@ import { canUserAccess } from '../lib/roleConfig'
 import { DataTable } from '../components/DataTable'
 import { ReportEditPage } from './ReportEditPage'
 import { HistoryButton } from '../components/History'
+import { usePrintSign } from '../components/PrintSignModal'
 
 interface FinalReport {
   iReportId: number
@@ -77,16 +78,18 @@ export function FinalReportsPage() {
     }
   }
 
-  const handlePrint = async (r: FinalReport) => {
+  // Print asks first: with sign or without
+  const [askSign, signModal] = usePrintSign()
+  const handlePrint = (r: FinalReport) => askSign(async (sign) => {
     setPrintingId(r.iReportId)
     try {
-      await api.printLabReport(r.report_type, r.iReportId)
+      await api.printLabReport(r.report_type, r.iReportId, sign)
     } catch {
       setError(`Failed to download report print for ${r.uid_no}`)
     } finally {
       setPrintingId(null)
     }
-  }
+  })
 
   if (editingReport) {
     return (
@@ -257,6 +260,7 @@ export function FinalReportsPage() {
         emptyText={loading ? 'Loading reports...' : 'No approved reports found.'}
         toolbarEnd={<DateRangeFilter start={startDate} end={endDate} onApply={(start, end) => { setStartDate(start); setEndDate(end) }} />}
       />
+      {signModal}
     </div>
   )
 }

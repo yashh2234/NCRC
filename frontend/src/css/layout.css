@@ -39,7 +39,7 @@
 }
 
 /* Dark blue logo: on a white plate */
-.login-logo { align-self: flex-start; height: 112px; width: auto; padding: 14px 20px; border-radius: 16px; background: #fff; }
+.login-logo { align-self: flex-start; height: 112px; width: auto; padding: 14px 20px; border-radius: 8px; background: #fff; }
 
 .login-art__body { max-width: 520px; }
 
@@ -779,7 +779,7 @@
 
 .hd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .hd-card {
-  min-width: 0; padding: 16px; border-radius: 14px; background: #fff;
+  min-width: 0; padding: 16px; border-radius: 8px; background: #fff;
   border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .hd-card--wide { grid-column: 1 / -1; }
@@ -866,7 +866,7 @@
 /* Phone: cards one under the other, number tiles two to a row */
 .hd--phone { gap: 12px; }
 .hd--phone .hd-grid { grid-template-columns: 1fr; gap: 12px; }
-.hd--phone .hd-card { padding: 14px; border-radius: 16px; }
+.hd--phone .hd-card { padding: 14px; border-radius: 8px; }
 .hd--phone .hd-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .hd--phone .hd-tile strong { font-size: 1.2rem; }
 .hd--phone .hd-quick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -972,7 +972,7 @@
 .pp-button__text small { font-size: 0.74rem; color: #64748b; white-space: nowrap; }
 .pp-pop {
   position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: min(420px, calc(100vw - 24px)); padding: 14px;
-  border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
 }
 .pp-title { margin: 0 0 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #64748b; }
 .pp-title:not(:first-child) { margin-top: 14px; }

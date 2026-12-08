@@ -18,7 +18,8 @@ body{background:#fff!important;padding:0!important}
 .pg-break{border-top:0!important;margin-top:0!important}
 #pdf-page{position:relative;width:210mm;height:297mm;padding:${LETTERHEAD_MM.top}mm 21mm ${LETTERHEAD_MM.bottom}mm;background:#fff;overflow:hidden}
 #pdf-page>img{position:absolute;left:0;width:100%;display:block}#pdf-hdr{top:0}#pdf-ftr{bottom:0}
-#pdf-clip{width:168mm;overflow:hidden}
+#pdf-clip{width:168mm;overflow:hidden;position:relative;z-index:1}
+#pdf-page>#pdf-wm{left:27%;top:34%;width:49%;z-index:0}
 </style></head>`
 
 /** Where each page starts and ends, in px from the top of the sheet */
@@ -65,8 +66,11 @@ export function reportPdf(type: string, report: Rec, details: Rec[], title: stri
         const hdr = doc.querySelector('.lh-hdr img'), ftr = doc.querySelector('.lh-ftr img')
         if (hdr) page.prepend(Object.assign(hdr.cloneNode() as HTMLImageElement, { id: 'pdf-hdr' }))
         if (ftr) page.append(Object.assign(ftr.cloneNode() as HTMLImageElement, { id: 'pdf-ftr' }))
+        // The letterhead N behind the report
+        const wm = doc.querySelector('img.wm')
+        if (wm) page.prepend(Object.assign(wm.cloneNode() as HTMLImageElement, { id: 'pdf-wm', className: '' }))
         doc.body.appendChild(page)
-        page.firstElementChild?.appendChild(sheet)
+        page.querySelector('#pdf-clip')?.appendChild(sheet)
       }
       const cut = cuts[n]
       if (!cut) return null

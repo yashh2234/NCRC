@@ -217,7 +217,9 @@ class ReportController extends Controller
                 $query->whereDate('create_date', '>=', $startDate)
                     ->whereDate('create_date', '<=', $endDate);
             })
-            ->when($statusFilter, fn ($q, $s) => $q->where('status', $s))
+            // "open": not approved yet (Lab Reports lists these; approved ones are in Final Reports)
+            ->when($statusFilter === 'open', fn ($q) => $q->where(fn ($w) => $w->where('status', '!=', 'Complete')->orWhereNull('status')))
+            ->when($statusFilter && $statusFilter !== 'open', fn ($q) => $q->where('status', $statusFilter))
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($query) use ($search): void {
                     $query->where('uid_no', 'like', '%' . $search . '%')

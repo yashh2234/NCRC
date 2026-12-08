@@ -240,8 +240,8 @@ export const api = {
   },
 
   /** Opens the lab report print (laid out like the lab's Excel formats) in a new tab with the print dialog */
-  printLabReport(type: string, reportId: number): Promise<void> {
-    return openReportPrint(() => this.reportDetail(type, reportId), type)
+  printLabReport(type: string, reportId: number, sign = false): Promise<void> {
+    return openReportPrint(() => this.reportDetail(type, reportId), type, sign)
   },
 
   createCubeReport(data: Record<string, unknown>): Promise<{ message: string }> {
