@@ -11,6 +11,8 @@ interface DataTableColumn {
   label: string
   sortable?: boolean
   align?: 'left' | 'center' | 'right'
+  /** Heading only (the cells keep `align`) */
+  headAlign?: 'left' | 'center' | 'right'
   /** Fixed column width in px (keeps short columns like amounts narrow). */
   width?: number
 }
@@ -155,7 +157,7 @@ export function DataTable({
               <tr>
                 {tickCol ? <th className="tick-col"><SelectAllBox selection={selection} label="Tick all rows (every page)" /></th> : null}
                 {columns.map((col) => (
-                  <th key={col.key} style={col.align || col.width ? { textAlign: col.align, width: col.width, minWidth: col.width, maxWidth: col.width, whiteSpace: col.width ? 'normal' : undefined } : undefined}>{col.label}</th>
+                  <th key={col.key} style={col.headAlign || col.align || col.width ? { textAlign: col.headAlign ?? col.align, width: col.width, minWidth: col.width, maxWidth: col.width, whiteSpace: col.width ? 'normal' : undefined } : undefined}>{col.label}</th>
                 ))}
               </tr>
             </thead>

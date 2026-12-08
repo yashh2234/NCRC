@@ -121,12 +121,12 @@ export function FinalReportsPage() {
     { key: 'ulr_no', label: 'ULR No' },
     { key: 'customer_details', label: 'Name & Address' },
     { key: 'agency_name', label: 'Agency Name' },
-    { key: 'reference_no', label: 'Reference No.' },
-    { key: 'material_details', label: 'Material Details' },
-    { key: 'source_location', label: 'Location' },
-    { key: 'work_order_no', label: 'Work Order No.' },
-    { key: 'sample_date', label: 'Sample Date' },
-    { key: 'sample_tested_date', label: 'Sample Tested Date' },
+    { key: 'reference_no', label: 'Reference No.', align: 'center' as const },
+    { key: 'material_details', label: 'Material Details', align: 'center' as const },
+    { key: 'source_location', label: 'Location', width: 240, headAlign: 'center' as const },
+    { key: 'work_order_no', label: 'Work Order No.', align: 'center' as const },
+    { key: 'sample_date', label: 'Sample Date', align: 'center' as const },
+    { key: 'sample_tested_date', label: 'Sample Tested Date', align: 'center' as const },
     { key: 'status', label: 'Status' },
     { key: 'actions', label: 'Action', sortable: false },
   ]
@@ -194,7 +194,7 @@ export function FinalReportsPage() {
         </span>
       ),
       material_details: (
-        <div style={{ maxWidth: 180, whiteSpace: 'normal', fontSize: '0.8rem', color: '#334155' }}>
+        <div style={{ maxWidth: 180, margin: '0 auto', whiteSpace: 'normal', fontSize: '0.8rem', color: '#334155' }}>
           {r.material_details || '-'}
         </div>
       ),

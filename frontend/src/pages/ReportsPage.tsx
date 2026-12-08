@@ -298,14 +298,14 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                     {mixed ? <th>Test</th> : null}
                     <th>Name &amp; Address</th>
                     <th>Agency Name</th>
-                    {isCube ? <th>Date of casting</th> : null}
-                    {isCube ? <th>Date of testing</th> : null}
-                    <th>Reference No.</th>
-                    <th>Material Details</th>
-                    <th>Location</th>
-                    <th>Work order No.</th>
-                    <th>Sample Date</th>
-                    <th>Sample Tested Date</th>
+                    {isCube ? <th style={{ textAlign: 'center' }}>Date of casting</th> : null}
+                    {isCube ? <th style={{ textAlign: 'center' }}>Date of testing</th> : null}
+                    <th style={{ textAlign: 'center' }}>Reference No.</th>
+                    <th style={{ textAlign: 'center' }}>Material Details</th>
+                    <th style={{ textAlign: 'center' }}>Location</th>
+                    <th style={{ textAlign: 'center' }}>Work order No.</th>
+                    <th style={{ textAlign: 'center' }}>Sample Date</th>
+                    <th style={{ textAlign: 'center' }}>Sample Tested Date</th>
                     <th>Status</th>
                     <th style={{ textAlign: 'center' }}>Action</th>
                   </tr>
@@ -326,14 +326,14 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                         {mixed ? <td style={{ whiteSpace: 'nowrap' }}>{report.format_label || report.type_label || '-'}</td> : null}
                         <td style={{ minWidth: 180 }}>{report.customer_details || '-'}</td>
                         <td style={{ minWidth: 140 }}>{report.agency_name || '-'}</td>
-                        {isCube ? <td style={{ whiteSpace: 'nowrap' }}>{showDate(report.date_of_casting)}</td> : null}
-                        {isCube ? <td style={{ whiteSpace: 'nowrap' }}>{showDate(report.date_of_testing)}</td> : null}
-                        <td>{report.reference_no || '-'}</td>
-                        <td>{report.material_details || '-'}</td>
-                        <td style={{ minWidth: 180 }}>{report.source_location || '-'}</td>
-                        <td>{report.work_order_no || '-'}</td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{showDate(report.sample_date)}</td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{showDate(report.sample_tested_date)}</td>
+                        {isCube ? <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.date_of_casting)}</td> : null}
+                        {isCube ? <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.date_of_testing)}</td> : null}
+                        <td style={{ textAlign: 'center' }}>{report.reference_no || '-'}</td>
+                        <td style={{ textAlign: 'center' }}>{report.material_details || '-'}</td>
+                        <td style={{ minWidth: 240 }}>{report.source_location || '-'}</td>
+                        <td style={{ textAlign: 'center' }}>{report.work_order_no || '-'}</td>
+                        <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.sample_date)}</td>
+                        <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.sample_tested_date)}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <span className="status-tag" style={{ background: `${color}1f`, color, border: `1px solid ${color}55` }}>{report.status === 'Complete' ? 'Approved' : report.status || '-'}</span>
                         </td>
