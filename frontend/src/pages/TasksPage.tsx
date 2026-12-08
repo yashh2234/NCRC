@@ -72,8 +72,12 @@ export function TasksPage() {
   }, [scope, status])
   useEffect(() => { load() }, [load])
 
-  const sorted = useMemo(() => [...tasks].sort((a, b) => (isOpenTask(a) === isOpenTask(b) ? byUrgency(a, b) : isOpenTask(a) ? -1 : 1)), [tasks])
-  const open = tasks.filter(isOpenTask)
+  // Open tasks by urgency; done / cancelled in their own card below, newest finished first (like Past tenders)
+  const doneAt = (t: Task) => new Date(t.done_at ?? t.updated_at).getTime()
+  const openSorted = useMemo(() => tasks.filter(isOpenTask).sort(byUrgency), [tasks])
+  const closedSorted = useMemo(() => tasks.filter((t) => !isOpenTask(t)).sort((a, b) => doneAt(b) - doneAt(a)), [tasks])
+  const sorted = useMemo(() => [...openSorted, ...closedSorted], [openSorted, closedSorted])
+  const open = openSorted
   const counts = {
     open: open.length,
     overdue: open.filter(isOverdue).length,
@@ -120,14 +124,41 @@ export function TasksPage() {
       ) : null}
       {error ? <p className="hr-error">{error}</p> : null}
 
-      <section className="surface">
+      {status !== 'closed' ? (
+        <section className="surface">
+          <div className="surface-heading">
+            <div><p className="section-label">Tasks</p><h2>Open tasks ({openSorted.length})</h2></div>
+          </div>
+          {renderTable(openSorted, false, loading ? 'Loading…' : scope === 'mine' ? 'No open tasks for you.' : 'No open tasks.')}
+        </section>
+      ) : null}
+      {status === 'closed' || (status === 'any' && closedSorted.length > 0) ? (
+        <section className="surface" style={status === 'closed' ? undefined : { marginTop: 16 }}>
+          <div className="surface-heading">
+            <div><p className="section-label">Tasks</p><h2>Done tasks · Done / Cancelled ({closedSorted.length})</h2></div>
+            <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Done: <strong style={{ color: '#15803d' }}>{closedSorted.filter((t) => t.status === 'done').length}</strong> · Cancelled: <strong style={{ color: '#334155' }}>{closedSorted.filter((t) => t.status === 'cancelled').length}</strong></span>
+          </div>
+          {renderTable(closedSorted, true, loading ? 'Loading…' : 'No done or cancelled tasks yet.')}
+        </section>
+      ) : null}
+      </>}
+
+      {creating ? <TaskForm users={users} myId={user?.id ?? 0} canRepeat={isAdmin} onClose={() => setCreating(false)}
+        onSaved={(t) => { setCreating(false); showSaved(`Task sent to ${t.assigned_to_name}`); load() }}
+        onRepeatSaved={(r, today) => { setCreating(false); showSaved(`${repeatText(r)}: ${r.assigned_to_name}${today ? ' · today’s task sent' : ''}`); setRepeatsKey((n) => n + 1); load() }} /> : null}
+      {openId ? <TaskDetail id={openId} users={users} onClose={() => setOpenId(null)} onChanged={load} /> : null}
+    </div>
+  )
+
+  function renderTable(rows: Task[], closed: boolean, empty: string) {
+    return (
         <div className="hr-scroll">
           <table className="data-table" style={{ minWidth: 880 }}>
-            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'From' : 'From → To'}</th><th>Finish by</th><th>Status</th><th>Updated</th></tr></thead>
+            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'From' : 'From → To'}</th><th>{closed ? 'Done on' : 'Finish by'}</th><th>Status</th><th>Updated</th></tr></thead>
             <tbody>
-              {sorted.length === 0 ? (
-                <tr><td colSpan={7} className="empty-state">{loading ? 'Loading…' : scope === 'mine' ? 'No tasks for you here.' : 'No tasks here.'}</td></tr>
-              ) : sorted.map((t) => (
+              {rows.length === 0 ? (
+                <tr><td colSpan={7} className="empty-state">{empty}</td></tr>
+              ) : rows.map((t) => (
                 <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}${ticks.isTicked(String(t.id)) ? ' row-ticked' : ''}`} onClick={() => setOpenId(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(t.id) }}>
                   <td className="tick-col" onClick={(e) => e.stopPropagation()}><RowBox selection={ticks} rowKey={String(t.id)} /></td>
                   <td><PriorityPill priority={t.priority} /></td>
@@ -137,7 +168,7 @@ export function TasksPage() {
                     {t.files_count ? <span className="task-files"><Paperclip size={12} /> {t.files_count}</span> : null}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>{scope === 'mine' ? t.created_by_name : <>{t.created_by_name} <span className="hr-muted">→</span> <strong>{t.assigned_to_name}</strong></>}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}><DueText task={t} /></td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{closed ? <DoneOn task={t} /> : <DueText task={t} />}</td>
                   <td><Pill color={TASK_STATUS[t.status].color} background={TASK_STATUS[t.status].background}>{TASK_STATUS[t.status].label}</Pill></td>
                   <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{stamp(t.updated_at)}</td>
                 </tr>
@@ -145,14 +176,19 @@ export function TasksPage() {
             </tbody>
           </table>
         </div>
-      </section>
-      </>}
+    )
+  }
+}
 
-      {creating ? <TaskForm users={users} myId={user?.id ?? 0} canRepeat={isAdmin} onClose={() => setCreating(false)}
-        onSaved={(t) => { setCreating(false); showSaved(`Task sent to ${t.assigned_to_name}`); load() }}
-        onRepeatSaved={(r, today) => { setCreating(false); showSaved(`${repeatText(r)}: ${r.assigned_to_name}${today ? ' · today’s task sent' : ''}`); setRepeatsKey((n) => n + 1); load() }} /> : null}
-      {openId ? <TaskDetail id={openId} users={users} onClose={() => setOpenId(null)} onChanged={load} /> : null}
-    </div>
+/** When a finished task was done (cancelled ones: when last changed), with "late" if after its finish-by time */
+function DoneOn({ task }: { task: Task }) {
+  const when = task.done_at ?? task.updated_at
+  const late = task.status === 'done' && Boolean(task.done_at && task.due_at) && new Date(task.done_at as string).getTime() > new Date(task.due_at as string).getTime()
+  return (
+    <span className="task-due">
+      <CheckCircle2 size={13} /> {dueText(when)}
+      {late ? <span title={`Finish by was ${dueText(task.due_at)}`} style={{ marginLeft: 6, fontSize: '0.7rem', fontWeight: 700, color: '#b91c1c', background: '#fee2e2', borderRadius: 999, padding: '1px 7px' }}>late</span> : null}
+    </span>
   )
 }
 

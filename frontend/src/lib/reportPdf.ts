@@ -1,22 +1,24 @@
 /**
- * An approved lab report as a PDF file. The print flows over A4 pages by itself (margins 12 / 10 mm); here the same
- * layout is cut into pages at row and block edges, so a row is never split.
+ * An approved lab report as a PDF file. The print flows over A4 pages by itself (on the letterhead, sides 10 mm); here
+ * the same layout is cut into pages at row and block edges, so a row is never split. A one-page report sits in the
+ * middle between the letterhead's header and footer, as in the print.
  */
 import { READY, pagesPdf } from './pagesPdf'
-import { buildReportHtml } from './reportPrint'
+import { LETTERHEAD_MM, buildReportHtml } from './reportPrint'
 
 type Rec = Record<string, unknown>
 
 const PX = 96 / 25.4
-const BODY_HEIGHT = Math.floor((297 - 24) * PX)
+const BODY_HEIGHT = Math.floor((297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom) * PX)
 
 /** What print does to the page, for the screen layout in the hidden frame */
 const SHEET_CSS = `<style>
 body{background:#fff!important;padding:0!important}
-.sheet{width:190mm!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important;zoom:var(--fit,1)}
+.sheet{width:168mm!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important;zoom:var(--fit,1)}
 .pg-break{border-top:0!important;margin-top:0!important}
-#pdf-page{width:210mm;height:297mm;padding:12mm 10mm;background:#fff;overflow:hidden}
-#pdf-clip{width:190mm;overflow:hidden}
+#pdf-page{position:relative;width:210mm;height:297mm;padding:${LETTERHEAD_MM.top}mm 21mm ${LETTERHEAD_MM.bottom}mm;background:#fff;overflow:hidden}
+#pdf-page>img{position:absolute;left:0;width:100%;display:block}#pdf-hdr{top:0}#pdf-ftr{bottom:0}
+#pdf-clip{width:168mm;overflow:hidden}
 </style></head>`
 
 /** Where each page starts and ends, in px from the top of the sheet */
@@ -59,6 +61,10 @@ export function reportPdf(type: string, report: Rec, details: Rec[], title: stri
         const page = doc.createElement('div')
         page.id = 'pdf-page'
         page.innerHTML = '<div id="pdf-clip"></div>'
+        // The letterhead on every page
+        const hdr = doc.querySelector('.lh-hdr img'), ftr = doc.querySelector('.lh-ftr img')
+        if (hdr) page.prepend(Object.assign(hdr.cloneNode() as HTMLImageElement, { id: 'pdf-hdr' }))
+        if (ftr) page.append(Object.assign(ftr.cloneNode() as HTMLImageElement, { id: 'pdf-ftr' }))
         doc.body.appendChild(page)
         page.firstElementChild?.appendChild(sheet)
       }
@@ -66,6 +72,7 @@ export function reportPdf(type: string, report: Rec, details: Rec[], title: stri
       if (!cut) return null
       const clip = doc.getElementById('pdf-clip') as HTMLElement
       clip.style.height = `${cut[1] - cut[0]}px`
+      clip.style.marginTop = cuts.length === 1 ? `${Math.max(0, Math.floor((BODY_HEIGHT - (cut[1] - cut[0])) / 2))}px` : '0'
       sheet.style.setProperty('margin-top', `-${cut[0]}px`, 'important')
       return doc.getElementById('pdf-page')
     },

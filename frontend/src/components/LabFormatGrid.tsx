@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import { CircleMinus, Plus, RotateCcw } from 'lucide-react'
+import { ArrowDownToLine, CircleMinus, Plus, RotateCcw, Unlink } from 'lucide-react'
 import { LAB_FORMATS, effectiveValues, type Block, type Cell, type Line, type Row, type Values } from '../lib/labFormats'
-import { addListRow, addTableRow, deletedCount, layoutBlocks, removeListRow, removeTableRow, restoreTable, type RowRef } from '../lib/labRows'
+import { addListRow, addTableRow, deletedCount, joinTableRow, layoutBlocks, removeListRow, removeTableRow, restoreTable, unjoinTableRows, type RowRef } from '../lib/labRows'
 import { ComboInput } from './ComboInput'
 import { chartSvg } from '../lib/labCharts'
 import { useMobileLayout } from '../mobile/useMobile'
@@ -56,10 +56,30 @@ export function LabFormatGrid({ formatKey, label, labData, details, updateLabDat
     </div>
   ) : null)
 
-  const renderCell = (cell: Cell, k: number) => {
+  /** Test name cell: join it with the row below (one name, one S.No), or take the joined rows out again */
+  const mergeTools = (cell: Cell, block?: Block, r = 0) => {
+    if (!block?.table || !('nm' in cell) || !cell.nm) return null
+    const table = block.table
+    const token = (x: number) => { const ref = block.refs?.[x]; return ref && 'token' in ref ? ref.token : '' }
+    const next = r + (cell.rs ?? 1)
+    const below = block.joinable?.[next] ? token(next) : ''
+    const inGroup = Array.from({ length: (cell.rs ?? 1) - 1 }, (_, k) => r + 1 + k).filter((x) => block.joined?.[x]).map(token).filter(Boolean)
+    if (!below && !inGroup.length) return null
+    return (
+      <span style={{ display: 'inline-flex', gap: 2, flexShrink: 0 }}>
+        {inGroup.length ? <button type="button" style={mergeButton} title="Unmerge: give each row its own test name and S.No again" aria-label="Unmerge test name" onClick={() => patch(unjoinTableRows(labData, table, inGroup))}><Unlink size={14} /></button> : null}
+        {below ? <button type="button" style={mergeButton} title="Merge this test name with the row below (one S.No for both)" aria-label="Merge test name with the row below" onClick={() => patch(joinTableRow(labData, table, below))}><ArrowDownToLine size={14} /></button> : null}
+      </span>
+    )
+  }
+
+  const renderCell = (cell: Cell, k: number, block?: Block, r?: number) => {
     const span = { rowSpan: cell.rs, colSpan: cell.cs }
+    const tools = mergeTools(cell, block, r)
     if ('text' in cell) {
-      return <td key={k} {...span} style={{ ...cellStyle, textAlign: cell.left ? 'left' : 'center', fontWeight: cell.bold ? 600 : 400 }}>{cell.text}</td>
+      const style = { ...cellStyle, textAlign: cell.left ? 'left' as const : 'center' as const, fontWeight: cell.bold ? 600 : 400 }
+      if (tools) return <td key={k} {...span} style={style}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}><span>{cell.text}</span>{tools}</div></td>
+      return <td key={k} {...span} style={style}>{cell.text}</td>
     }
     if ('calc' in cell) {
       return <td key={k} {...span} style={{ ...cellStyle, textAlign: 'center', background: '#f1f5f9', color: '#0f172a', fontWeight: 600 }} title="Calculated">{calc[cell.calc] || '—'}</td>
@@ -70,6 +90,7 @@ export function LabFormatGrid({ formatKey, label, labData, details, updateLabDat
           {cell.prefix ? <strong style={{ whiteSpace: 'nowrap' }}>{cell.prefix}</strong> : null}
           {cell.options ? <ComboInput options={cell.options} value={values[cell.in] ?? ''} onChange={(x) => updateLabData(cell.in, x)} /> : <input className="input" value={showDate(values[cell.in])} onChange={set(cell.in)}
             style={{ width: '100%', minWidth: cell.wide ? 240 : /_(cast|test|collect|date)$|^(test|collect)$/.test(cell.in) ? 112 : /^loc$|_(loc|name)$/.test(cell.in) ? 190 : 72, padding: '8px 10px', fontSize: '0.84rem', textAlign: cell.left || cell.wide ? 'left' : 'center' }} />}
+          {tools}
         </div>
       </td>
     )
@@ -180,7 +201,7 @@ export function LabFormatGrid({ formatKey, label, labData, details, updateLabDat
                           ) : null}
                         </td>
                       ) : null}
-                      {row.map(renderCell)}
+                      {row.map((cell, k) => renderCell(cell, k, block, r))}
                     </tr>
                 )
               })}
@@ -222,6 +243,7 @@ const iconButton = { display: 'inline-flex', alignItems: 'center', justifyConten
 /** Room left of the table for the row icons */
 const GUTTER = 36
 const gutterCell = { width: GUTTER, minWidth: GUTTER, padding: 0, border: 0, background: '#fff', verticalAlign: 'middle' as const, position: 'sticky' as const, left: 0, zIndex: 1 }
+const mergeButton = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, padding: 0, border: '1px solid #cbd5e1', borderRadius: 4, background: '#f8fafc', color: '#475569', cursor: 'pointer' }
 const addButton = { display: 'inline-flex', alignItems: 'center', gap: 5, padding: '9px 16px', border: '1px dashed #86b79a', borderRadius: 6, background: '#f3faf5', color: '#15803d', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }
 const headerStyle = { background: '#000', color: '#fff', border: '1px solid #475569', padding: '12px 10px', fontSize: '0.74rem', lineHeight: 1.45, textTransform: 'uppercase' as const, textAlign: 'center' as const, whiteSpace: 'normal' as const, maxWidth: 260, verticalAlign: 'middle' as const }
 const cellStyle = { border: '1px solid #cbd5e1', padding: '9px 10px', verticalAlign: 'middle' as const, background: '#fff' }

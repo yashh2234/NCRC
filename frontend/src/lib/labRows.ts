@@ -6,6 +6,8 @@
  *    of a row stay under its own id, so deleting row 2 never moves the results of row 3.
  *  - Fixed test lists (water, cement, mix designs…) keep their Excel rows; "_del_<table>" lists the rows
  *    taken out and "_add_<table>" the rows put in ("number@row it follows").
+ *  - "_merge_<table>" lists the rows whose test name is joined with the row above: one name cell and one S.No
+ *    for the group, the S.No after it running on without gaps.
  */
 import type { Block, Cell, LabFormat, Row, Values } from './labFormats'
 
@@ -89,6 +91,20 @@ export function removeTableRow(v: Values, table: string, token: string): Values 
 }
 
 export const deletedCount = (v: Values, table: string) => split(v[`_del_${table}`]).length
+
+/** Join the test name of row `token` with the row above it, or take rows out of their group again */
+export const joinTableRow = (v: Values, table: string, token: string): Values => ({ [`_merge_${table}`]: [...new Set([...split(v[`_merge_${table}`]), token])].join('|') })
+export const unjoinTableRows = (v: Values, table: string, tokens: string[]): Values => ({ [`_merge_${table}`]: split(v[`_merge_${table}`]).filter((x) => !tokens.includes(x)).join('|') })
+
+/** Column of the test names ("Name of Test", "Parameter", "Particulars"); -1 when the table has none */
+function nameColumn(head: Row[] | undefined): number {
+  let col = 0
+  for (const cell of head?.[0] ?? []) {
+    if ('text' in cell && /^(name of test|parameter|particulars)$/i.test(cell.text.trim())) return col
+    col += cell.cs ?? 1
+  }
+  return -1
+}
 export const restoreTable = (table: string): Values => ({ [`_del_${table}`]: '' })
 
 type Owner = { cell: Cell; cs: number; row: number }
@@ -113,7 +129,9 @@ function editTable(block: Block, table: string, v: Values): Block {
   const tokens = unique(rows.map(rowToken))
   const deleted = new Set(split(v[`_del_${table}`]))
   const added = parseAdded(v[`_add_${table}`])
-  if (!deleted.size && !added.length) return { ...block, table, refs: tokens.map((token) => ({ table, token })) }
+  const nameCol = nameColumn(block.head)
+  const merged = new Set(nameCol > 0 ? split(v[`_merge_${table}`]) : [])
+  if (!deleted.size && !added.length && nameCol <= 0) return { ...block, table, refs: tokens.map((token) => ({ table, token })) }
 
   const grid = expand(rows)
   const width = Math.max(...grid.map((g) => g.length))
@@ -146,10 +164,23 @@ function editTable(block: Block, table: string, v: Values): Block {
   })
   for (const a of added) if (!placed.has(a.n)) putAdded(a.after, rows.length - 1)
 
+  // Test names joined with the row above: the name cell and the S.No cell of the row above grow over this row
+  const single = (o: Owner | undefined) => !!o && o.cs === 1
+  const joinable = order.map((e, r) => r > 0 && single(e.cells[nameCol]) && single(order[r - 1].cells[nameCol]) && e.cells[nameCol] !== order[r - 1].cells[nameCol])
+  const joined = order.map((e, r) => joinable[r] && merged.has(e.token))
+  order.forEach((e, r) => {
+    if (!joined[r]) return
+    const above = order[r - 1].cells
+    e.cells = [...e.cells]
+    e.cells[nameCol] = above[nameCol]
+    if (numbered && single(e.cells[0]) && single(above[0])) e.cells[0] = above[0]
+  })
+  const renumber = deleted.size > 0 || added.length > 0 || joined.some(Boolean)
+
   // S.No. runs on without gaps; a table with two lists (1…5, 1…9) starts again
   const numbers = new Map<Owner, string>()
   let n = 0, original = 0
-  for (const e of order) {
+  for (const e of renumber ? order : []) {
     const o = e.cells[0]
     if (!o || numbers.has(o) || !('text' in o.cell)) continue
     if (o.cell.text === '#') numbers.set(o, String(++n))
@@ -169,11 +200,11 @@ function editTable(block: Block, table: string, v: Values): Block {
       done.add(o)
       let rs = 1
       while (order[r + rs]?.cells[c] === o) rs++
-      row.push({ ...o.cell, ...(numbers.has(o) ? { text: numbers.get(o) } : {}), rs: rs > 1 ? rs : undefined, cs: o.cs > 1 ? o.cs : undefined } as Cell)
+      row.push({ ...o.cell, ...(numbers.has(o) ? { text: numbers.get(o) } : {}), ...(c === nameCol && o.cs === 1 && !('calc' in o.cell) ? { nm: true } : {}), rs: rs > 1 ? rs : undefined, cs: o.cs > 1 ? o.cs : undefined } as Cell)
     })
     return row
   })
-  return { ...block, table, rows: out, refs: order.map((e) => ({ table, token: e.token })) }
+  return { ...block, table, rows: out, refs: order.map((e) => ({ table, token: e.token })), ...(nameCol > 0 ? { joinable, joined } : {}) }
 }
 
 /** The tables of a report with the rows the lab added and deleted: drawn on the screen and on the print */

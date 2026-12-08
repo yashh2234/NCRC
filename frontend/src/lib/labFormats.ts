@@ -15,8 +15,8 @@ import { defaultIds, rowIds, type RowRef } from './labRows'
 export type Values = Record<string, string>
 
 export type Cell =
-  | { text: string; rs?: number; cs?: number; left?: boolean; bold?: boolean }
-  | { in: string; rs?: number; cs?: number; left?: boolean; wide?: boolean; prefix?: string; options?: string[] }
+  | { text: string; rs?: number; cs?: number; left?: boolean; bold?: boolean; nm?: boolean }
+  | { in: string; rs?: number; cs?: number; left?: boolean; wide?: boolean; prefix?: string; options?: string[]; nm?: boolean }
   | { calc: string; rs?: number; cs?: number }
 
 export type Row = Cell[]
@@ -33,6 +33,9 @@ export interface Block {
   refs?: Array<RowRef | null>
   /** Name of a fixed table (set by layoutBlocks) */
   table?: string
+  /** Test names joined with the row above (set by layoutBlocks): rows that may be joined, and rows the lab joined */
+  joinable?: boolean[]
+  joined?: boolean[]
   /** A line printed under the table, e.g. the water conclusion */
   footKey?: string
   /** Text lines (fixed, or worded from the values) printed before / after the table */
