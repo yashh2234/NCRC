@@ -11,7 +11,7 @@ class VettingLetter extends Model
     use RecordsTimeline;
 
     protected $fillable = [
-        'ref_no', 'letter_date', 'to_address', 'kind_attn', 'projects', 'enclosures',
+        'ref_no', 'letter_date', 'to_address', 'kind_attn', 'subject', 'projects', 'enclosures',
         'signatory_name', 'signatory_designation', 'signatory_mobile',
         'created_by', 'updated_by',
     ];
@@ -32,6 +32,7 @@ class VettingLetter extends Model
             'letter_date' => $this->letter_date?->format('Y-m-d') ?? '',
             'to_address' => $this->to_address ?? '',
             'kind_attn' => $this->kind_attn ?? '',
+            'subject' => $this->subject ?? '',
             'projects' => $projects,
             'enclosures' => is_array($this->enclosures) ? $this->enclosures : [],
             'signatory_name' => $this->signatory_name ?? '',

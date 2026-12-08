@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Copy, Eye, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
 import {
-  MULTI_ENCLOSURES, SINGLE_ENCLOSURES, dmy, emptyLetter, emptyProject, filledProjects, letterSubject, vettingApi,
+  MULTI_ENCLOSURES, OPTIONAL_FIELDS, SINGLE_ENCLOSURES, autoSubject, dmy, shown, type OptionalField, emptyLetter, emptyProject, filledProjects, letterSubject, vettingApi,
   type Signatory, type VettingLetter, type VettingLetterInput, type VettingProject,
 } from '../lib/vettingLetters'
 import { openVettingLetterPrint, vettingLetterHtml } from '../lib/vettingLetterPrint'
@@ -23,13 +23,24 @@ const fmtUpdated = (iso: string | null) => {
 const formOf = (l: VettingLetter): VettingLetterInput => {
   const blank = emptyLetter()
   return {
-    ref_no: l.ref_no, letter_date: l.letter_date, to_address: l.to_address, kind_attn: l.kind_attn,
+    ref_no: l.ref_no, letter_date: l.letter_date, to_address: l.to_address, kind_attn: l.kind_attn, subject: l.subject ?? '',
     projects: l.projects.length ? l.projects : blank.projects, enclosures: l.enclosures,
     signatory_name: l.signatory_name, signatory_designation: l.signatory_designation, signatory_mobile: l.signatory_mobile,
   }
 }
 
 let editorKey = 0
+
+const FIELD_HINTS: Record<OptionalField, string> = {
+  contractor: 'M/s. ………',
+  department: 'Executive Engineer, ……… Department',
+  structure: 'e.g. G+3 RCC framed building / steel shed',
+}
+
+const fieldLabel = (key: OptionalField, many: boolean) =>
+  key === 'contractor' ? `Name of Contractor (blank = ${many ? 'N.A.' : 'Not applicable'})`
+    : key === 'department' ? 'Name of Department / Client'
+      : `Type of Structure${many ? ' / Built-up Area' : ''}`
 
 /** Business → Dispatch Letter: letters asking a college to vet structural designs and drawings */
 export function VettingLettersPage() {
@@ -168,6 +179,13 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
   const setProject = (i: number, key: keyof VettingProject, value: string) =>
     setForm((f) => ({ ...f, projects: f.projects.map((p, n) => (n === i ? { ...p, [key]: value } : p)) }))
 
+  const setHidden = (i: number, key: OptionalField, hide: boolean) =>
+    setForm((f) => ({ ...f, projects: f.projects.map((p, n) => {
+      if (n !== i) return p
+      const hidden = (p.hidden ?? []).filter((k) => k !== key)
+      return { ...p, hidden: hide ? [...hidden, key] : hidden }
+    }) }))
+
   const pickSigner = (idText: string) => {
     const p = people.find((x) => String(x.id) === idText)
     if (!p) return
@@ -213,7 +231,7 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
         <div>
           <div style={card}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-              <label><span>Ref. No.</span><input className="input" placeholder="NCS/LLP/2026-27/001" value={form.ref_no} onChange={(e) => set('ref_no', e.target.value)} /></label>
+              <label><span>Ref. No.</span><input className="input" placeholder="NCS/LLP/DL/2026-27/001" value={form.ref_no} onChange={(e) => set('ref_no', e.target.value)} /></label>
               <label><span>Date</span><input className="input" type="date" value={form.letter_date} onChange={(e) => set('letter_date', e.target.value)} /></label>
             </div>
             <label style={{ display: 'block', marginTop: 12 }}><span>To (one line each)</span>
@@ -222,7 +240,14 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
             <label style={{ display: 'block', marginTop: 12 }}><span>Kind Attn.</span>
               <input className="input" value={form.kind_attn} onChange={(e) => set('kind_attn', e.target.value)} />
             </label>
-            <p style={{ margin: '12px 0 0', fontSize: '0.85rem', color: '#475569' }}><b>Sub.:</b> {letterSubject(form)}</p>
+            <label style={{ display: 'block', marginTop: 12 }}>
+              <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                Sub.
+                {form.subject.trim() ? <button type="button" onClick={() => set('subject', '')} style={{ border: 0, background: 'none', padding: 0, color: '#2563eb', fontSize: '0.78rem', cursor: 'pointer' }} title="Go back to the subject made from the projects">Use automatic</button> : null}
+              </span>
+              {/* Shows the automatic subject until something is typed; clearing it brings the automatic one back */}
+              <textarea className="input" rows={2} value={letterSubject(form)} onChange={(e) => set('subject', e.target.value === autoSubject(form) ? '' : e.target.value)} style={area} />
+            </label>
           </div>
 
           <div style={card}>
@@ -234,17 +259,38 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
               <div key={i} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, marginBottom: 10, background: '#f8fafc' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <b style={{ fontSize: '0.85rem' }}>Project {i + 1}</b>
-                  {form.projects.length > 1 ? <button type="button" className="icon-button" title="Remove this project" onClick={() => setProjects(form.projects.filter((_, n) => n !== i))}><X size={16} /></button> : null}
+                  {/* Every project can be deleted; the only one left is emptied instead */}
+                  <button type="button" className="btn btn-outline" title="Delete this project" style={{ color: '#dc2626', padding: '4px 10px', fontSize: '0.8rem' }}
+                    onClick={() => setProjects(form.projects.length > 1 ? form.projects.filter((_, n) => n !== i) : [emptyProject()])}>
+                    <Trash2 size={14} /> Delete
+                  </button>
                 </div>
                 <div style={{ display: 'grid', gap: 10 }}>
                   <label><span>Name of Work / Project{many ? ' & location' : ''}</span>
                     <textarea className="input" rows={2} placeholder="Construction of ……… at ………" value={p.name} onChange={(e) => setProject(i, 'name', e.target.value)} style={area} />
                   </label>
+                  {/* Contractor, department, structure: each can be taken out of the letter (✕) and added back */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
-                    <label><span>Name of Contractor (blank = {many ? 'N.A.' : 'Not applicable'})</span><input className="input" placeholder="M/s. ………" value={p.contractor} onChange={(e) => setProject(i, 'contractor', e.target.value)} /></label>
-                    <label><span>Name of Department / Client</span><input className="input" placeholder="Executive Engineer, ……… Department" value={p.department} onChange={(e) => setProject(i, 'department', e.target.value)} /></label>
+                    {OPTIONAL_FIELDS.filter((key) => shown(p, key)).map((key) => (
+                      <label key={key} style={key === 'structure' ? { gridColumn: '1 / -1' } : undefined}>
+                        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          {fieldLabel(key, many)}
+                          <button type="button" title="Take this line out of the letter" onClick={(e) => { e.preventDefault(); setHidden(i, key, true) }}
+                            style={{ display: 'inline-flex', border: 0, background: 'none', padding: 2, color: '#dc2626', cursor: 'pointer' }}><X size={14} /></button>
+                        </span>
+                        <input className="input" placeholder={FIELD_HINTS[key]} value={p[key]} onChange={(e) => setProject(i, key, e.target.value)} />
+                      </label>
+                    ))}
                   </div>
-                  <label><span>Type of Structure{many ? ' / Built-up Area' : ''}</span><input className="input" placeholder="e.g. G+3 RCC framed building / steel shed" value={p.structure} onChange={(e) => setProject(i, 'structure', e.target.value)} /></label>
+                  {OPTIONAL_FIELDS.some((key) => !shown(p, key)) ? (
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: '0.8rem' }}>
+                      {OPTIONAL_FIELDS.filter((key) => !shown(p, key)).map((key) => (
+                        <button key={key} type="button" onClick={() => setHidden(i, key, false)} style={{ border: 0, background: 'none', padding: 0, color: '#2563eb', cursor: 'pointer' }}>
+                          + Add back {fieldLabel(key, many).replace(/ \(.*\)$/, '')}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}

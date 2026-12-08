@@ -53,7 +53,7 @@ class VettingLetterController extends Controller
         return response()->json(['message' => 'Letter deleted']);
     }
 
-    /** The next Ref. No. of this financial year: NCS/LLP/2026-27/001 */
+    /** The next Ref. No. of this financial year: NCS/LLP/DL/2026-27/001 (DL = Dispatch Letter) */
     public function nextNumber(Request $request): JsonResponse
     {
         $this->allowed($request);
@@ -80,7 +80,7 @@ class VettingLetterController extends Controller
     {
         $now = now();
         $start = $now->month >= 4 ? $now->year : $now->year - 1;
-        $prefix = sprintf('NCS/LLP/%d-%02d/', $start, ($start + 1) % 100);
+        $prefix = sprintf('NCS/LLP/DL/%d-%02d/', $start, ($start + 1) % 100);
         $max = 0;
         $digits = 3;
         VettingLetter::query()->where('ref_no', 'like', $prefix.'%')->pluck('ref_no')->each(function ($ref) use ($prefix, &$max, &$digits): void {
@@ -101,11 +101,14 @@ class VettingLetterController extends Controller
             'letter_date' => ['nullable', 'date'],
             'to_address' => ['nullable', 'string', 'max:2000'],
             'kind_attn' => ['nullable', 'string', 'max:500'],
+            'subject' => ['nullable', 'string', 'max:1000'],
             'projects' => ['required', 'array', 'min:1', 'max:50'],
             'projects.*.name' => ['nullable', 'string', 'max:1000'],
             'projects.*.contractor' => ['nullable', 'string', 'max:500'],
             'projects.*.department' => ['nullable', 'string', 'max:500'],
             'projects.*.structure' => ['nullable', 'string', 'max:500'],
+            'projects.*.hidden' => ['nullable', 'array', 'max:3'],
+            'projects.*.hidden.*' => ['string', 'in:contractor,department,structure'],
             'enclosures' => ['nullable', 'array', 'max:30'],
             'enclosures.*.text' => ['nullable', 'string', 'max:500'],
             'enclosures.*.on' => ['nullable', 'boolean'],
@@ -121,7 +124,9 @@ class VettingLetterController extends Controller
             'contractor' => trim((string) ($p['contractor'] ?? '')),
             'department' => trim((string) ($p['department'] ?? '')),
             'structure' => trim((string) ($p['structure'] ?? '')),
-        ], $values['projects']), fn ($p) => implode('', $p) !== ''));
+            // Lines taken out of this project (not printed)
+            'hidden' => array_values(array_intersect(['contractor', 'department', 'structure'], is_array($p['hidden'] ?? null) ? $p['hidden'] : [])),
+        ], $values['projects']), fn ($p) => $p['name'].$p['contractor'].$p['department'].$p['structure'] !== ''));
         abort_if($values['projects'] === [], 422, 'Enter the name of work of at least one project.');
 
         $values['enclosures'] = array_values(array_filter(array_map(fn ($e) => [
@@ -129,7 +134,7 @@ class VettingLetterController extends Controller
             'on' => (bool) ($e['on'] ?? false),
         ], $values['enclosures'] ?? []), fn ($e) => $e['text'] !== ''));
 
-        foreach (['ref_no', 'letter_date', 'to_address', 'kind_attn', 'signatory_name', 'signatory_designation', 'signatory_mobile'] as $key) {
+        foreach (['ref_no', 'letter_date', 'to_address', 'kind_attn', 'subject', 'signatory_name', 'signatory_designation', 'signatory_mobile'] as $key) {
             $values[$key] = isset($values[$key]) && trim((string) $values[$key]) !== '' ? trim((string) $values[$key]) : null;
         }
 

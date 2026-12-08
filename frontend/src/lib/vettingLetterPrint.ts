@@ -3,7 +3,7 @@
  * each page). One project: "label : value" lines (Word template A); two or more: a table (template B).
  * "Save as PDF" in the print dialog gives the PDF.
  */
-import { GST_NO, dmy, filledProjects, letterSubject, type VettingLetterInput } from './vettingLetters'
+import { GST_NO, dmy, filledProjects, letterSubject, shown, type OptionalField, type VettingLetterInput, type VettingProject } from './vettingLetters'
 import { addPrintBackBar } from './printBack'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
@@ -59,15 +59,22 @@ function detailsHtml(l: VettingLetterInput): string {
     return `<p>With reference to the above cited subject, we are submitting the following structural design and drawings for vetting by your esteemed institution. The project details are as under:</p>
 <table class="details">
 ${row('Name of Work / Project', p.name)}
-${row('Name of Contractor', p.contractor || 'Not applicable')}
-${row('Name of Department / Client', p.department)}
-${row('Type of Structure', p.structure)}
+${shown(p, 'contractor') ? row('Name of Contractor', p.contractor || 'Not applicable') : ''}
+${shown(p, 'department') ? row('Name of Department / Client', p.department) : ''}
+${shown(p, 'structure') ? row('Type of Structure', p.structure) : ''}
 </table>
 <p>We request you to kindly examine the enclosed documents and issue the vetting certificate at the earliest. Kindly also intimate the vetting charges, payment procedure and expected timeline. Our structural engineer will be available for any clarification required.</p>`
   }
-  const rows = list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.contractor) || 'N.A.'}</td><td>${esc(p.department)}</td><td>${esc(p.structure)}</td></tr>`).join('')
+  // A column prints while any project still has that line; where a project took it out the cell shows –
+  const cols: Array<[OptionalField, string, (p: VettingProject) => string]> = [
+    ['contractor', 'Name of Contractor (if any)', (p) => esc(p.contractor) || 'N.A.'],
+    ['department', 'Name of Department', (p) => esc(p.department)],
+    ['structure', 'Type of Structure / Built-up Area', (p) => esc(p.structure)],
+  ]
+  const used = cols.filter(([key]) => list.some((p) => shown(p, key)))
+  const rows = list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td>${used.map(([key, , cell]) => `<td>${shown(p, key) ? cell(p) : '–'}</td>`).join('')}</tr>`).join('')
   return `<p>With reference to the above cited subject, we are submitting the structural design and drawings of the following projects for vetting by your esteemed institution:</p>
-<table class="grid"><thead><tr><th>S. No.</th><th>Name of Work / Project</th><th>Name of Contractor (if any)</th><th>Name of Department</th><th>Type of Structure / Built-up Area</th></tr></thead><tbody>${rows}</tbody></table>
+<table class="grid"><thead><tr><th>S. No.</th><th>Name of Work / Project</th>${used.map(([, head]) => `<th>${head}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
 <p>We request you to kindly examine the enclosed documents and issue separate vetting certificates for each project at the earliest. Kindly intimate the vetting charges, payment procedure and expected timeline.</p>
 <p>All projects shall be billed and paid separately.</p>`
 }

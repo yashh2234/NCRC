@@ -9,7 +9,16 @@ export interface VettingProject {
   contractor: string
   department: string
   structure: string
+  /** Lines taken out of this project: not shown and not printed */
+  hidden?: OptionalField[]
 }
+
+/** Project lines that can be taken out of a letter */
+export type OptionalField = 'contractor' | 'department' | 'structure'
+export const OPTIONAL_FIELDS: OptionalField[] = ['contractor', 'department', 'structure']
+
+/** The line is in the letter (not taken out) */
+export const shown = (p: VettingProject, key: OptionalField) => !(p.hidden ?? []).includes(key)
 
 export interface Enclosure {
   text: string
@@ -21,6 +30,8 @@ export interface VettingLetterInput {
   letter_date: string
   to_address: string
   kind_attn: string
+  /** "Sub.:" line typed by hand; empty = made from the projects (letterSubject) */
+  subject: string
   projects: VettingProject[]
   enclosures: Enclosure[]
   signatory_name: string
@@ -70,6 +81,7 @@ export function emptyLetter(): VettingLetterInput {
     letter_date: new Date().toISOString().slice(0, 10),
     to_address: DEFAULT_TO,
     kind_attn: DEFAULT_ATTN,
+    subject: '',
     projects: [emptyProject()],
     enclosures: SINGLE_ENCLOSURES.map((e) => ({ ...e })),
     signatory_name: 'Mr. Omendra Gupta',
@@ -82,12 +94,17 @@ export function emptyLetter(): VettingLetterInput {
 export const filledProjects = (l: Pick<VettingLetterInput, 'projects'>) =>
   l.projects.filter((p) => p.name.trim() || p.contractor.trim() || p.department.trim() || p.structure.trim())
 
-/** "Sub.:" line: the project's name, or how many projects */
-export function letterSubject(l: Pick<VettingLetterInput, 'projects'>): string {
+/** "Sub.:" line made from the projects: the project's name, or how many projects */
+export function autoSubject(l: Pick<VettingLetterInput, 'projects'>): string {
   const list = filledProjects(l)
   if (list.length > 1) return `Request for Vetting of Structural Design and Drawings of ${list.length} Projects (details below)`
-  return `Request for Vetting of Structural Design and Drawings – ${list[0]?.name.trim() || '…'}`
+  const name = list[0]?.name.trim()
+  return `Request for Vetting of Structural Design and Drawings${name ? ` – ${name}` : ''}`
 }
+
+/** "Sub.:" line: as typed, else made from the projects */
+export const letterSubject = (l: Pick<VettingLetterInput, 'projects'> & { subject?: string }): string =>
+  l.subject?.trim() || autoSubject(l)
 
 /** 2026-12-08 → 08/12/2026 */
 export const dmy = (iso: string) => {
