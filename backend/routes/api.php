@@ -532,6 +532,11 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::delete('company-knowledge/{knowledge}', [CompanyKnowledgeController::class, 'destroy']);
     Route::apiResource('proposals', ProposalController::class);
 
+    // Business → Dispatch Letter (vetting of structural designs)
+    Route::get('vetting-letters/next-number', [\App\Http\Controllers\Api\VettingLetterController::class, 'nextNumber']);
+    Route::get('vetting-letters/signatories', [\App\Http\Controllers\Api\VettingLetterController::class, 'signatories']);
+    Route::apiResource('vetting-letters', \App\Http\Controllers\Api\VettingLetterController::class)->parameters(['vetting-letters' => 'vettingLetter']);
+
     Route::get('bills/next-number', [BillController::class, 'nextNumber']);
     Route::get('bills/billed-uids', [BillController::class, 'billedUids']);
     Route::get('bills/registration/{uid}', [BillController::class, 'fromRegistration'])->where('uid', '.*');

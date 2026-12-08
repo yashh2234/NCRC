@@ -1,0 +1,289 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, Copy, Eye, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
+import {
+  MULTI_ENCLOSURES, SINGLE_ENCLOSURES, dmy, emptyLetter, emptyProject, filledProjects, letterSubject, vettingApi,
+  type Signatory, type VettingLetter, type VettingLetterInput, type VettingProject,
+} from '../lib/vettingLetters'
+import { openVettingLetterPrint, vettingLetterHtml } from '../lib/vettingLetterPrint'
+import { HistoryButton } from '../components/History'
+import { NoLink } from '../components/NoLink'
+import { dateTimeOf } from '../lib/time'
+import { showSaved } from '../lib/toast'
+
+const card: React.CSSProperties = { background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 12, padding: 16, marginBottom: 14 }
+const area: React.CSSProperties = { width: '100%', fontFamily: 'inherit', resize: 'vertical' }
+
+const fmtUpdated = (iso: string | null) => {
+  if (!iso) return '-'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '-' : dateTimeOf(d)
+}
+
+/** Only the fields that are saved (not id / updated_*) */
+const formOf = (l: VettingLetter): VettingLetterInput => {
+  const blank = emptyLetter()
+  return {
+    ref_no: l.ref_no, letter_date: l.letter_date, to_address: l.to_address, kind_attn: l.kind_attn,
+    projects: l.projects.length ? l.projects : blank.projects, enclosures: l.enclosures,
+    signatory_name: l.signatory_name, signatory_designation: l.signatory_designation, signatory_mobile: l.signatory_mobile,
+  }
+}
+
+let editorKey = 0
+
+/** Business → Dispatch Letter: letters asking a college to vet structural designs and drawings */
+export function VettingLettersPage() {
+  const [list, setList] = useState<VettingLetter[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [editing, setEditing] = useState<{ id: number | null; form: VettingLetterInput; key: number } | null>(null)
+  const [opening, setOpening] = useState(false)
+
+  const reload = () => vettingApi.list()
+    .then((data) => { setList(data); setError('') })
+    .catch((e: Error) => setError(e.message || 'Could not load the letters'))
+    .finally(() => setLoading(false))
+  useEffect(() => { void reload() }, [])
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return list
+    return list.filter((l) => [l.ref_no, l.to_address, ...l.projects.flatMap((p) => [p.name, p.contractor, p.department])].join(' ').toLowerCase().includes(q))
+  }, [list, search])
+
+  /** New: next Ref. No., today, and the signatory of the latest letter */
+  const startNew = async (from?: VettingLetter) => {
+    setOpening(true)
+    const form = from ? { ...formOf(from), letter_date: new Date().toISOString().slice(0, 10) } : emptyLetter()
+    const last = list[0]
+    if (!from && last?.signatory_name) {
+      form.signatory_name = last.signatory_name
+      form.signatory_designation = last.signatory_designation
+      form.signatory_mobile = last.signatory_mobile
+    }
+    try { form.ref_no = await vettingApi.nextNumber() } catch { form.ref_no = '' }
+    setOpening(false)
+    setEditing({ id: null, form, key: ++editorKey })
+  }
+
+  const remove = async (l: VettingLetter) => {
+    if (!window.confirm(`Delete letter ${l.ref_no || ''}? This cannot be undone.`)) return
+    try {
+      await vettingApi.remove(l.id)
+      setList((items) => items.filter((x) => x.id !== l.id))
+    } catch (e) {
+      window.alert((e as Error).message || 'Could not delete the letter')
+    }
+  }
+
+  if (editing) {
+    return (
+      <LetterEditor
+        key={editing.key}
+        id={editing.id}
+        initial={editing.form}
+        onClose={() => { setEditing(null); setLoading(true); void reload() }}
+      />
+    )
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ position: 'relative', flex: '1 1 280px' }}>
+          <Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} />
+          <input className="input" style={{ paddingLeft: 32 }} placeholder="Search ref. no., project, contractor, department, college..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </div>
+      <section className="surface">
+        <div className="surface-heading">
+          <div><p className="section-label">Business</p><h2>Dispatch Letters – Vetting ({filtered.length})</h2></div>
+          <button type="button" className="btn btn-primary" disabled={opening} onClick={() => void startNew()}><Plus size={16} /> New letter</button>
+        </div>
+        {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
+        <div style={{ overflowX: 'auto' }}>
+          <table className="data-table" style={{ minWidth: 900 }}>
+            <thead><tr><th>Ref. No.</th><th>Date</th><th>Project(s)</th><th>Department / Client</th><th>To</th><th>Last updated</th><th>Actions</th></tr></thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr><td colSpan={7} className="empty-state">{loading ? 'Loading letters…' : list.length === 0 ? 'No letters yet. Click “New letter” to make the first one.' : 'No letters match your search.'}</td></tr>
+              ) : filtered.map((l) => {
+                const projects = filledProjects(l)
+                return (
+                  <tr key={l.id}>
+                    <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open letter" onClick={() => setEditing({ id: l.id, form: formOf(l), key: ++editorKey })}>{l.ref_no || 'Open'}</NoLink></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{dmy(l.letter_date) || '-'}</td>
+                    <td style={{ minWidth: 260, maxWidth: 380, whiteSpace: 'normal' }}>
+                      {projects.length > 1 ? <><b>{projects.length} projects:</b> {projects.map((p) => p.name).join('; ')}</> : projects[0]?.name || '-'}
+                    </td>
+                    <td style={{ whiteSpace: 'normal', maxWidth: 220 }}>{[...new Set(projects.map((p) => p.department).filter(Boolean))].join('; ') || '-'}</td>
+                    <td style={{ whiteSpace: 'normal', maxWidth: 220, fontSize: '0.82rem', color: '#475569' }}>{l.to_address.split('\n').slice(0, 2).join(', ') || '-'}</td>
+                    <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: '#64748b' }}>{fmtUpdated(l.updated_at)}{l.updated_by ? <span style={{ display: 'block' }}>{l.updated_by}</span> : null}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <HistoryButton type="VettingLetter" id={l.id} title={`Dispatch letter ${l.ref_no}`} />
+                      <button className="icon-button" type="button" title="Edit" onClick={() => setEditing({ id: l.id, form: formOf(l), key: ++editorKey })}><Pencil size={16} /></button>
+                      <button className="icon-button" type="button" title="Print / PDF" onClick={() => openVettingLetterPrint(formOf(l))}><Printer size={16} /></button>
+                      <button className="icon-button" type="button" title="Make a copy as a new letter" disabled={opening} onClick={() => void startNew(l)}><Copy size={16} /></button>
+                      <button className="icon-button" type="button" title="Delete" onClick={() => void remove(l)}><Trash2 size={16} /></button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+const sameList = (a: { text: string; on: boolean }[], b: { text: string; on: boolean }[]) =>
+  a.length === b.length && a.every((e, i) => e.text === b[i].text && e.on === b[i].on)
+
+function LetterEditor({ id, initial, onClose }: { id: number | null; initial: VettingLetterInput; onClose: () => void }) {
+  const [form, setForm] = useState<VettingLetterInput>(initial)
+  const [savedJson] = useState(() => (id ? JSON.stringify(initial) : ''))
+  const [saving, setSaving] = useState(false)
+  const [people, setPeople] = useState<Signatory[]>([])
+  const dirty = JSON.stringify(form) !== savedJson
+  const set = <K extends keyof VettingLetterInput>(key: K, value: VettingLetterInput[K]) => setForm((f) => ({ ...f, [key]: value }))
+
+  useEffect(() => { vettingApi.signatories().then(setPeople).catch(() => {}) }, [])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  /** Projects changed; the enclosures follow the layout (one project or several) while they are still the default ones */
+  const setProjects = (projects: VettingProject[]) => setForm((f) => {
+    const many = projects.length > 1
+    let enclosures = f.enclosures
+    if (many && sameList(f.enclosures, SINGLE_ENCLOSURES)) enclosures = MULTI_ENCLOSURES.map((e) => ({ ...e }))
+    if (!many && sameList(f.enclosures, MULTI_ENCLOSURES)) enclosures = SINGLE_ENCLOSURES.map((e) => ({ ...e }))
+    return { ...f, projects, enclosures }
+  })
+  const setProject = (i: number, key: keyof VettingProject, value: string) =>
+    setForm((f) => ({ ...f, projects: f.projects.map((p, n) => (n === i ? { ...p, [key]: value } : p)) }))
+
+  const pickSigner = (idText: string) => {
+    const p = people.find((x) => String(x.id) === idText)
+    if (!p) return
+    setForm((f) => ({ ...f, signatory_name: p.name, signatory_designation: p.designation || f.signatory_designation, signatory_mobile: p.mobile || f.signatory_mobile }))
+  }
+
+  const save = async () => {
+    if (!filledProjects(form).some((p) => p.name.trim())) { window.alert('Enter the name of work of at least one project.'); return }
+    setSaving(true)
+    try {
+      if (id) await vettingApi.update(id, form)
+      else await vettingApi.create(form)
+      showSaved('Saved letter')
+      onClose()
+    } catch (e) {
+      window.alert((e as Error).message || 'Could not save the letter')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const close = () => {
+    if (dirty && !window.confirm('You have unsaved changes. Leave without saving?')) return
+    onClose()
+  }
+
+  const preview = useMemo(() => vettingLetterHtml(form, { toolbar: false }), [form])
+  const many = form.projects.length > 1
+
+  return (
+    <div style={{ maxWidth: 1600, margin: '0 auto' }}>
+      <div style={{ position: 'sticky', top: 'var(--topbar-height, 72px)', zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 0 14px', background: 'var(--color-bg, #f4f5f7)' }}>
+        <button type="button" onClick={close} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'none', padding: 0, color: '#475569', fontWeight: 600, cursor: 'pointer' }}>
+          <ArrowLeft size={16} /> Back {dirty ? <span style={{ fontSize: '0.75rem', color: '#b45309' }}>● Unsaved</span> : null}
+        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-outline" onClick={() => openVettingLetterPrint(form)} title="Open the letter on the letterhead in a new tab to print or save as PDF"><Eye size={16} /> Print / PDF</button>
+          <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 560px), 1fr))', gap: 16, alignItems: 'start' }}>
+        <div>
+          <div style={card}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+              <label><span>Ref. No.</span><input className="input" placeholder="NCS/LLP/2026-27/001" value={form.ref_no} onChange={(e) => set('ref_no', e.target.value)} /></label>
+              <label><span>Date</span><input className="input" type="date" value={form.letter_date} onChange={(e) => set('letter_date', e.target.value)} /></label>
+            </div>
+            <label style={{ display: 'block', marginTop: 12 }}><span>To (one line each)</span>
+              <textarea className="input" rows={3} value={form.to_address} onChange={(e) => set('to_address', e.target.value)} style={area} />
+            </label>
+            <label style={{ display: 'block', marginTop: 12 }}><span>Kind Attn.</span>
+              <input className="input" value={form.kind_attn} onChange={(e) => set('kind_attn', e.target.value)} />
+            </label>
+            <p style={{ margin: '12px 0 0', fontSize: '0.85rem', color: '#475569' }}><b>Sub.:</b> {letterSubject(form)}</p>
+          </div>
+
+          <div style={card}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 style={{ margin: 0, fontSize: '1rem' }}>Projects ({form.projects.length})</h3>
+              <span style={{ fontSize: '0.8rem', color: '#64748b' }}>{many ? 'Several projects: printed as a table' : 'One project: printed as lines'}</span>
+            </div>
+            {form.projects.map((p, i) => (
+              <div key={i} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, marginBottom: 10, background: '#f8fafc' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <b style={{ fontSize: '0.85rem' }}>Project {i + 1}</b>
+                  {form.projects.length > 1 ? <button type="button" className="icon-button" title="Remove this project" onClick={() => setProjects(form.projects.filter((_, n) => n !== i))}><X size={16} /></button> : null}
+                </div>
+                <div style={{ display: 'grid', gap: 10 }}>
+                  <label><span>Name of Work / Project{many ? ' & location' : ''}</span>
+                    <textarea className="input" rows={2} placeholder="Construction of ……… at ………" value={p.name} onChange={(e) => setProject(i, 'name', e.target.value)} style={area} />
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+                    <label><span>Name of Contractor (blank = {many ? 'N.A.' : 'Not applicable'})</span><input className="input" placeholder="M/s. ………" value={p.contractor} onChange={(e) => setProject(i, 'contractor', e.target.value)} /></label>
+                    <label><span>Name of Department / Client</span><input className="input" placeholder="Executive Engineer, ……… Department" value={p.department} onChange={(e) => setProject(i, 'department', e.target.value)} /></label>
+                  </div>
+                  <label><span>Type of Structure{many ? ' / Built-up Area' : ''}</span><input className="input" placeholder="e.g. G+3 RCC framed building / steel shed" value={p.structure} onChange={(e) => setProject(i, 'structure', e.target.value)} /></label>
+                </div>
+              </div>
+            ))}
+            <button type="button" className="btn btn-outline" onClick={() => setProjects([...form.projects, emptyProject()])}><Plus size={16} /> Add project</button>
+          </div>
+
+          <div style={card}>
+            <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Enclosures <span style={{ fontWeight: 400, fontSize: '0.8rem', color: '#64748b' }}>(only ticked ones print)</span></h3>
+            {form.enclosures.map((e, i) => (
+              <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                <input type="checkbox" checked={e.on} onChange={(ev) => set('enclosures', form.enclosures.map((x, n) => (n === i ? { ...x, on: ev.target.checked } : x)))} title="Print this enclosure" />
+                <input className="input" style={{ flex: 1 }} value={e.text} onChange={(ev) => set('enclosures', form.enclosures.map((x, n) => (n === i ? { ...x, text: ev.target.value } : x)))} />
+                <button type="button" className="icon-button" title="Remove" onClick={() => set('enclosures', form.enclosures.filter((_, n) => n !== i))}><X size={16} /></button>
+              </div>
+            ))}
+            <button type="button" className="btn btn-outline" onClick={() => set('enclosures', [...form.enclosures, { text: '', on: true }])}><Plus size={16} /> Add enclosure</button>
+          </div>
+
+          <div style={card}>
+            <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Authorised signatory</h3>
+            <label style={{ display: 'block', marginBottom: 10 }}><span>Pick from staff (fills name, designation and mobile)</span>
+              <select className="input" value="" onChange={(e) => pickSigner(e.target.value)}>
+                <option value="">— Choose a person —</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.designation ? ` – ${p.designation}` : ''}</option>)}
+              </select>
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+              <label><span>Name</span><input className="input" value={form.signatory_name} onChange={(e) => set('signatory_name', e.target.value)} /></label>
+              <label><span>Designation</span><input className="input" value={form.signatory_designation} onChange={(e) => set('signatory_designation', e.target.value)} /></label>
+              <label><span>Mobile</span><input className="input" value={form.signatory_mobile} onChange={(e) => set('signatory_mobile', e.target.value)} /></label>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ position: 'sticky', top: 'calc(var(--topbar-height, 72px) + 60px)' }}>
+          <p className="section-label" style={{ margin: '0 0 6px' }}>Preview</p>
+          <iframe title="Letter preview" srcDoc={preview} style={{ width: '100%', height: 'calc(100vh - 200px)', minHeight: 500, border: '1px solid #cbd5e1', borderRadius: 10, background: '#e5e7eb' }} />
+        </div>
+      </div>
+    </div>
+  )
+}

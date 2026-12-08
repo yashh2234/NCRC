@@ -28,6 +28,10 @@ class Timeline
             'ref_no' => 'Ref. No.', 'proposal_date' => 'Date', 'title' => 'Title', 'project_name' => 'Project', 'submitted_to' => 'Submitted to',
             'sections' => 'Text', 'fee_rows' => 'Fees', 'signatory_name' => 'Signatory',
         ]],
+        'VettingLetter' => ['module' => 'dispatch_letter', 'name' => 'Dispatch letter', 'no' => 'ref_no', 'fields' => [
+            'ref_no' => 'Ref. No.', 'letter_date' => 'Date', 'to_address' => 'To', 'kind_attn' => 'Kind Attn.', 'projects' => 'Projects',
+            'enclosures' => 'Enclosures', 'signatory_name' => 'Signatory',
+        ]],
         'Quotation' => ['module' => 'quotations', 'name' => 'Quotation', 'no' => 'quotation_no', 'fields' => [
             'quotation_no' => 'Quotation No.', 'date' => 'Date', 'valid_until' => 'Valid till', 'client_name' => 'Client', 'subject' => 'Subject',
             'discount' => 'Discount', 'transport' => 'Transport', 'net_amount' => 'Total', 'payment_terms' => 'Payment terms', 'status' => 'Status',

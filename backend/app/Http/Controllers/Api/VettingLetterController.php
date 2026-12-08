@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Models\VettingLetter;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** Business → Dispatch Letter: letters asking a college to vet structural designs. Page key dispatch_letter. */
+class VettingLetterController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $this->allowed($request);
+
+        return response()->json(['data' => VettingLetter::query()->latest('id')->get()->map(fn (VettingLetter $l) => $l->toApi())]);
+    }
+
+    public function show(Request $request, VettingLetter $vettingLetter): JsonResponse
+    {
+        $this->allowed($request);
+
+        return response()->json(['data' => $vettingLetter->toApi()]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $user = $this->allowed($request);
+        $values = $this->validated($request);
+        $values['ref_no'] = $values['ref_no'] ?: $this->nextRef();
+        $letter = VettingLetter::create($values + ['created_by' => $user->id, 'updated_by' => $user->id]);
+
+        return response()->json(['data' => $letter->toApi()], 201);
+    }
+
+    public function update(Request $request, VettingLetter $vettingLetter): JsonResponse
+    {
+        $user = $this->allowed($request);
+        $values = $this->validated($request);
+        $values['ref_no'] = $values['ref_no'] ?: ($vettingLetter->ref_no ?: $this->nextRef());
+        $vettingLetter->update($values + ['updated_by' => $user->id]);
+
+        return response()->json(['data' => $vettingLetter->toApi()]);
+    }
+
+    public function destroy(Request $request, VettingLetter $vettingLetter): JsonResponse
+    {
+        $this->allowed($request);
+        $vettingLetter->delete();
+
+        return response()->json(['message' => 'Letter deleted']);
+    }
+
+    /** The next Ref. No. of this financial year: NCS/LLP/2026-27/001 */
+    public function nextNumber(Request $request): JsonResponse
+    {
+        $this->allowed($request);
+
+        return response()->json(['data' => $this->nextRef()]);
+    }
+
+    /** People who can sign: active users with their mobile and designation */
+    public function signatories(Request $request): JsonResponse
+    {
+        $this->allowed($request);
+        $people = User::query()->where('is_active', true)->with('designationRef')->orderBy('firstname')->orderBy('lastname')->get()
+            ->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'mobile' => (string) ($u->phone ?? ''),
+                'designation' => (string) ($u->designationRef?->name ?? ''),
+            ]);
+
+        return response()->json(['data' => $people]);
+    }
+
+    private function nextRef(): string
+    {
+        $now = now();
+        $start = $now->month >= 4 ? $now->year : $now->year - 1;
+        $prefix = sprintf('NCS/LLP/%d-%02d/', $start, ($start + 1) % 100);
+        $max = 0;
+        $digits = 3;
+        VettingLetter::query()->where('ref_no', 'like', $prefix.'%')->pluck('ref_no')->each(function ($ref) use ($prefix, &$max, &$digits): void {
+            $tail = substr((string) $ref, strlen($prefix));
+            if (ctype_digit($tail) && (int) $tail >= $max) {
+                $max = (int) $tail;
+                $digits = max(3, strlen($tail));
+            }
+        });
+
+        return $prefix.str_pad((string) ($max + 1), $digits, '0', STR_PAD_LEFT);
+    }
+
+    private function validated(Request $request): array
+    {
+        $values = $request->validate([
+            'ref_no' => ['nullable', 'string', 'max:100'],
+            'letter_date' => ['nullable', 'date'],
+            'to_address' => ['nullable', 'string', 'max:2000'],
+            'kind_attn' => ['nullable', 'string', 'max:500'],
+            'projects' => ['required', 'array', 'min:1', 'max:50'],
+            'projects.*.name' => ['nullable', 'string', 'max:1000'],
+            'projects.*.contractor' => ['nullable', 'string', 'max:500'],
+            'projects.*.department' => ['nullable', 'string', 'max:500'],
+            'projects.*.structure' => ['nullable', 'string', 'max:500'],
+            'enclosures' => ['nullable', 'array', 'max:30'],
+            'enclosures.*.text' => ['nullable', 'string', 'max:500'],
+            'enclosures.*.on' => ['nullable', 'boolean'],
+            'signatory_name' => ['nullable', 'string', 'max:150'],
+            'signatory_designation' => ['nullable', 'string', 'max:150'],
+            'signatory_mobile' => ['nullable', 'string', 'max:30'],
+        ], [
+            'projects.required' => 'Add at least one project.',
+        ]);
+
+        $values['projects'] = array_values(array_filter(array_map(fn ($p) => [
+            'name' => trim((string) ($p['name'] ?? '')),
+            'contractor' => trim((string) ($p['contractor'] ?? '')),
+            'department' => trim((string) ($p['department'] ?? '')),
+            'structure' => trim((string) ($p['structure'] ?? '')),
+        ], $values['projects']), fn ($p) => implode('', $p) !== ''));
+        abort_if($values['projects'] === [], 422, 'Enter the name of work of at least one project.');
+
+        $values['enclosures'] = array_values(array_filter(array_map(fn ($e) => [
+            'text' => trim((string) ($e['text'] ?? '')),
+            'on' => (bool) ($e['on'] ?? false),
+        ], $values['enclosures'] ?? []), fn ($e) => $e['text'] !== ''));
+
+        foreach (['ref_no', 'letter_date', 'to_address', 'kind_attn', 'signatory_name', 'signatory_designation', 'signatory_mobile'] as $key) {
+            $values[$key] = isset($values[$key]) && trim((string) $values[$key]) !== '' ? trim((string) $values[$key]) : null;
+        }
+
+        return $values;
+    }
+
+    private function allowed(Request $request): User
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->canOpen('dispatch_letter'), 403, 'You do not have access to Dispatch Letters.');
+
+        return $user;
+    }
+}

@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\RecordsTimeline;
+use Illuminate\Database\Eloquent\Model;
+
+/** A dispatch letter asking a college to vet structural designs and drawings (one or more projects). */
+class VettingLetter extends Model
+{
+    use RecordsTimeline;
+
+    protected $fillable = [
+        'ref_no', 'letter_date', 'to_address', 'kind_attn', 'projects', 'enclosures',
+        'signatory_name', 'signatory_designation', 'signatory_mobile',
+        'created_by', 'updated_by',
+    ];
+
+    protected $casts = [
+        'letter_date' => 'date',
+        'projects' => 'array',
+        'enclosures' => 'array',
+    ];
+
+    public function toApi(): array
+    {
+        $projects = is_array($this->projects) ? $this->projects : [];
+
+        return [
+            'id' => $this->id,
+            'ref_no' => $this->ref_no ?? '',
+            'letter_date' => $this->letter_date?->format('Y-m-d') ?? '',
+            'to_address' => $this->to_address ?? '',
+            'kind_attn' => $this->kind_attn ?? '',
+            'projects' => $projects,
+            'enclosures' => is_array($this->enclosures) ? $this->enclosures : [],
+            'signatory_name' => $this->signatory_name ?? '',
+            'signatory_designation' => $this->signatory_designation ?? '',
+            'signatory_mobile' => $this->signatory_mobile ?? '',
+            'updated_at' => $this->updated_at?->toIso8601String(),
+            'updated_by' => $this->updated_by ? User::find($this->updated_by)?->name : null,
+        ];
+    }
+}

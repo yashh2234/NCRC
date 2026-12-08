@@ -27,6 +27,7 @@ class TeamController extends Controller
         'Enquiries' => ['inquiries', 'created_by', 'created_at'],
         'Quotations' => ['quotations', 'created_by', 'created_at'],
         'Proposals' => ['proposals', 'created_by', 'created_at'],
+        'Dispatch letters' => ['vetting_letters', 'created_by', 'created_at'],
         'Tenders' => ['tenders', 'created_by', 'created_at'],
         'Invoices' => ['bills', 'created_by', 'created_at'],
         'Performa invoices' => ['performa_invoices', 'created_by', 'created_at'],

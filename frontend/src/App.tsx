@@ -19,6 +19,7 @@ import { ClientsPage } from './pages/ClientsPage'
 import { AnalyticsPage } from './pages/AnalyticsPage'
 import QuotationsPage from './pages/QuotationsPage'
 import { ProposalsPage } from './pages/ProposalsPage'
+import { VettingLettersPage } from './pages/VettingLettersPage'
 import WorkOrdersPage from './pages/WorkOrdersPage'
 import OutsourcePage from './pages/OutsourcePage'
 import { JobTypesPage } from './pages/JobTypesPage'
@@ -103,6 +104,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'inquiries', label: 'Enquiries' },
         { key: 'quotations', label: 'Quotations' },
         { key: 'proposals', label: 'Proposals' },
+        { key: 'dispatch_letter', label: 'Dispatch Letter' },
       ],
     },
     {
@@ -260,6 +262,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'clients': return <ClientsPage />
       case 'quotations': return <QuotationsPage fromInquiry={quoteFrom} onFromInquiryHandled={clearQuoteFrom} />
       case 'proposals': return <ProposalsPage />
+      case 'dispatch_letter': return <VettingLettersPage />
       case 'work_orders': return <WorkOrdersPage />
       case 'inquiries': return <InquiriesPage onMoveToQuotation={canQuote ? moveToQuotation : undefined} />
       // Work Desk: My day, Tasks and Meetings

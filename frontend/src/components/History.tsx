@@ -6,7 +6,7 @@ import { dateTimeOf } from '../lib/time'
 
 /** Kinds of records with a history (backend Timeline::TYPES) */
 export type HistoryType =
-  | 'Inquiry' | 'Proposal' | 'Quotation' | 'Tender' | 'WorkOrder'
+  | 'Inquiry' | 'Proposal' | 'VettingLetter' | 'Quotation' | 'Tender' | 'WorkOrder'
   | 'Bill' | 'PerformaInvoice' | 'PurchaseOrder' | 'DailyExpense'
   | 'Registration' | 'Report' | 'UlrLink' | 'OutsourceAssignment' | 'Vendor'
 

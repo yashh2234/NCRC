@@ -39,7 +39,7 @@ class User extends Authenticatable
 
     /** Sidebar features that can be switched on per user (must match the frontend FEATURES list). */
     public const FEATURE_KEYS = [
-        'tenders', 'inquiries', 'registrations', 'quotations', 'proposals', 'work_orders', 'outsource', 'reports',
+        'tenders', 'inquiries', 'registrations', 'quotations', 'proposals', 'dispatch_letter', 'work_orders', 'outsource', 'reports',
         'ulr_add', 'ulr_register', 'final_reports', 'billing', 'due_reports', 'expenses',
         'purchase_orders', 'documents', 'equipment', 'hr_letters', 'admin', 'mail', 'documents_site', 'quotation_approve', 'report_approve', 'bill_approve', 'leave_approve', 'attendance_edit', 'salary_approve', 'attendance_view', 'website_cms',
     ];

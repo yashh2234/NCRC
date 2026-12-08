@@ -1,0 +1,120 @@
+/**
+ * Dispatch letter for vetting, printed on the Namotech letterhead (header repeats on every page, footer at the foot of
+ * each page). One project: "label : value" lines (Word template A); two or more: a table (template B).
+ * "Save as PDF" in the print dialog gives the PDF.
+ */
+import { GST_NO, dmy, filledProjects, letterSubject, type VettingLetterInput } from './vettingLetters'
+import { addPrintBackBar } from './printBack'
+
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
+const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).map(esc).join('<br>')
+
+/** Space of the letterhead images (A4 wide): header 41 mm, footer 35.5 mm, plus a gap */
+const TOP_MM = 46
+const BOTTOM_MM = 40
+
+const CSS = `
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:1.35;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
+.toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
+.toolbar span{opacity:.8}
+.lh{width:100%;border-collapse:collapse}.lh>*>tr>td{padding:0}
+.lh-hdr{height:${TOP_MM}mm;vertical-align:top}.lh-hdr img,.lh-ftr img{display:block;width:100%}
+.lh-sp{height:${BOTTOM_MM}mm}
+.wm{position:fixed;left:27%;top:34%;width:46%;z-index:0;pointer-events:none}
+.letter{position:relative;z-index:1;padding:0 20mm}
+p{margin:0 0 9pt}
+.ref{display:flex;justify-content:space-between;font-weight:bold;margin-bottom:12pt}
+.to{margin-bottom:9pt}
+.attn,.sub{margin-bottom:9pt}
+.sub{font-weight:bold}
+.sub span,.attn span{font-weight:bold}
+.details{width:100%;border-collapse:collapse;margin:2pt 0 10pt}
+.details td{padding:2pt 4pt;vertical-align:top}
+.details td:first-child{width:38%;font-weight:bold;padding-left:0}.details td:nth-child(2){width:3%}
+.grid{width:100%;border-collapse:collapse;margin:2pt 0 10pt;font-size:11pt;line-height:1.25}
+.grid th,.grid td{border:1px solid #000;padding:3pt 5pt;vertical-align:top;text-align:left}
+.grid th{font-weight:bold;text-align:center;background:#f1f1f1}
+.grid td:first-child{text-align:center;width:8%}
+.grid tr{break-inside:avoid;page-break-inside:avoid}
+.sign{margin-top:12pt;break-inside:avoid;page-break-inside:avoid}
+.sign p{margin:0 0 3pt}
+.sign .gap{height:16mm}
+.encl{margin-top:12pt;break-inside:avoid;page-break-inside:avoid}
+.encl p{margin:0 0 3pt}
+.encl .item{padding-left:6mm;text-indent:-6mm;margin-left:6mm}
+@media print{.toolbar{display:none}.lh-ftr{position:fixed;left:0;right:0;bottom:0}}
+@media screen{body{background:#e5e7eb}.lh-page{width:210mm;margin:16px auto;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.18);position:relative}
+.lh-sp{display:none}.wm{position:absolute;top:30%}.lh-body>td{padding-bottom:6mm!important}}
+`
+
+function detailsHtml(l: VettingLetterInput): string {
+  const list = filledProjects(l)
+  if (list.length <= 1) {
+    const p = list[0] ?? { name: '', contractor: '', department: '', structure: '' }
+    const row = (label: string, value: string) => `<tr><td>${label}</td><td>:</td><td>${esc(value) || '–'}</td></tr>`
+    return `<p>With reference to the above cited subject, we are submitting the following structural design and drawings for vetting by your esteemed institution. The project details are as under:</p>
+<table class="details">
+${row('Name of Work / Project', p.name)}
+${row('Name of Contractor', p.contractor || 'Not applicable')}
+${row('Name of Department / Client', p.department)}
+${row('Type of Structure', p.structure)}
+</table>
+<p>We request you to kindly examine the enclosed documents and issue the vetting certificate at the earliest. Kindly also intimate the vetting charges, payment procedure and expected timeline. Our structural engineer will be available for any clarification required.</p>`
+  }
+  const rows = list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.contractor) || 'N.A.'}</td><td>${esc(p.department)}</td><td>${esc(p.structure)}</td></tr>`).join('')
+  return `<p>With reference to the above cited subject, we are submitting the structural design and drawings of the following projects for vetting by your esteemed institution:</p>
+<table class="grid"><thead><tr><th>S. No.</th><th>Name of Work / Project</th><th>Name of Contractor (if any)</th><th>Name of Department</th><th>Type of Structure / Built-up Area</th></tr></thead><tbody>${rows}</tbody></table>
+<p>We request you to kindly examine the enclosed documents and issue separate vetting certificates for each project at the earliest. Kindly intimate the vetting charges, payment procedure and expected timeline.</p>
+<p>All projects shall be billed and paid separately.</p>`
+}
+
+export function vettingLetterHtml(l: VettingLetterInput, opts: { toolbar?: boolean } = {}): string {
+  const origin = window.location.origin
+  const img = (name: string) => `${origin}/letterhead/${name}`
+  const encl = l.enclosures.filter((e) => e.on && e.text.trim())
+  const title = ['Vetting letter', l.ref_no].filter(Boolean).join(' ')
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>
+${opts.toolbar === false ? '' : '<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose “Save as PDF” as the printer to get a PDF. Paper: A4, margins: none.</span></div>'}
+<div class="lh-page"><img class="wm" src="${img('watermark.jpg')}" alt="">
+<table class="lh"><thead><tr><td class="lh-hdr"><img src="${img('header.jpg')}" alt="Namotech Consultancy Services LLP"></td></tr></thead>
+<tfoot><tr><td><div class="lh-sp"></div></td></tr></tfoot>
+<tbody><tr class="lh-body"><td><div class="letter">
+<div class="ref"><span>Ref. No.: ${esc(l.ref_no)}</span><span>Date: ${esc(dmy(l.letter_date))}</span></div>
+<p style="margin-bottom:2pt">To,</p>
+<div class="to">${lines(l.to_address)}</div>
+${l.kind_attn.trim() ? `<div class="attn"><span>Kind Attn.:</span> ${esc(l.kind_attn)}</div>` : ''}
+<div class="sub">Sub.: ${esc(letterSubject(l))}</div>
+<p>Respected Sir / Madam,</p>
+${detailsHtml(l)}
+<div class="sign">
+<p>Thanking you,</p>
+<p>Yours faithfully,</p>
+<p><b>For: Namotech Consultancy Services LLP</b></p>
+<div class="gap"></div>
+<p><b>Authorised Signatory</b></p>
+${l.signatory_name.trim() ? `<p>Name: ${esc(l.signatory_name)}</p>` : ''}
+${l.signatory_designation.trim() ? `<p>Designation: ${esc(l.signatory_designation)}</p>` : ''}
+${l.signatory_mobile.trim() ? `<p>Mob.: ${esc(l.signatory_mobile)}</p>` : ''}
+<p>GST No.: ${GST_NO}</p>
+</div>
+${encl.length ? `<div class="encl"><p><b>Encl.:</b></p>${encl.map((e, i) => `<p class="item">${i + 1}. ${esc(e.text)}</p>`).join('')}</div>` : ''}
+</div></td></tr></tbody></table>
+<div class="lh-ftr"><img src="${img('footer.jpg')}" alt=""></div></div>
+</body></html>`
+}
+
+/** Opens the letter in a new tab, ready to print. Pass a window opened during the click so pop-ups are allowed. */
+export function openVettingLetterPrint(l: VettingLetterInput, target?: Window | null): void {
+  const w = target ?? window.open('', '_blank')
+  if (!w) { window.alert('Allow pop-ups for this site to print the letter.'); return }
+  w.document.open()
+  w.document.write(vettingLetterHtml(l))
+  w.document.close()
+  addPrintBackBar(w)
+  w.focus()
+}

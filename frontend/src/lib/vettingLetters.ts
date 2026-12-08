@@ -1,0 +1,106 @@
+/**
+ * Business → Dispatch Letter: letters asking a college to vet structural designs and drawings.
+ * One project prints as "label : value" lines, two or more as a table (the two layouts of the Word template).
+ */
+import { request } from './api'
+
+export interface VettingProject {
+  name: string
+  contractor: string
+  department: string
+  structure: string
+}
+
+export interface Enclosure {
+  text: string
+  on: boolean
+}
+
+export interface VettingLetterInput {
+  ref_no: string
+  letter_date: string
+  to_address: string
+  kind_attn: string
+  projects: VettingProject[]
+  enclosures: Enclosure[]
+  signatory_name: string
+  signatory_designation: string
+  signatory_mobile: string
+}
+
+export interface VettingLetter extends VettingLetterInput {
+  id: number
+  updated_at: string | null
+  updated_by: string | null
+}
+
+export interface Signatory { id: number; name: string; mobile: string; designation: string }
+
+export const DEFAULT_TO = [
+  'The Principal',
+  'Engineering College Bharatpur (formerly Government Engineering College, Bharatpur)',
+  'Village Shyorana, NH-11, Bharatpur, Rajasthan – 321303',
+].join('\n')
+
+export const DEFAULT_ATTN = 'Head of Department / Professor-in-Charge (Consultancy), Department of Civil Engineering'
+
+export const GST_NO = '08AALFN6352M1ZO'
+
+/** Enclosures of a letter for one project (template A) */
+export const SINGLE_ENCLOSURES: Enclosure[] = [
+  { text: 'Structural design calculations / design basis report – 1 set', on: true },
+  { text: 'Structural drawings (GA, foundation, column, beam, slab details) – sheets', on: true },
+  { text: 'Architectural drawings', on: true },
+  { text: 'Soil investigation report (SBC)', on: false },
+  { text: 'Soft copy of analysis model (STAAD / ETABS) – on request', on: false },
+]
+
+/** Enclosures of a letter for several projects (template B) */
+export const MULTI_ENCLOSURES: Enclosure[] = [
+  { text: 'Design calculations and drawings of each project as per the list above, in separate folders', on: true },
+  { text: 'Soil investigation report(s), where applicable', on: true },
+  { text: 'Soft copy of analysis model(s) – on request', on: true },
+]
+
+export const emptyProject = (): VettingProject => ({ name: '', contractor: '', department: '', structure: '' })
+
+export function emptyLetter(): VettingLetterInput {
+  return {
+    ref_no: '',
+    letter_date: new Date().toISOString().slice(0, 10),
+    to_address: DEFAULT_TO,
+    kind_attn: DEFAULT_ATTN,
+    projects: [emptyProject()],
+    enclosures: SINGLE_ENCLOSURES.map((e) => ({ ...e })),
+    signatory_name: 'Mr. Omendra Gupta',
+    signatory_designation: 'Partner',
+    signatory_mobile: '8824311122',
+  }
+}
+
+/** Projects with something typed in */
+export const filledProjects = (l: Pick<VettingLetterInput, 'projects'>) =>
+  l.projects.filter((p) => p.name.trim() || p.contractor.trim() || p.department.trim() || p.structure.trim())
+
+/** "Sub.:" line: the project's name, or how many projects */
+export function letterSubject(l: Pick<VettingLetterInput, 'projects'>): string {
+  const list = filledProjects(l)
+  if (list.length > 1) return `Request for Vetting of Structural Design and Drawings of ${list.length} Projects (details below)`
+  return `Request for Vetting of Structural Design and Drawings – ${list[0]?.name.trim() || '…'}`
+}
+
+/** 2026-12-08 → 08/12/2026 */
+export const dmy = (iso: string) => {
+  const m = (iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso || ''
+}
+
+export const vettingApi = {
+  list: () => request<{ data: VettingLetter[] }>('/vetting-letters').then((r) => r.data),
+  get: (id: number) => request<{ data: VettingLetter }>(`/vetting-letters/${id}`).then((r) => r.data),
+  create: (data: VettingLetterInput) => request<{ data: VettingLetter }>('/vetting-letters', { method: 'POST', body: JSON.stringify(data) }).then((r) => r.data),
+  update: (id: number, data: VettingLetterInput) => request<{ data: VettingLetter }>(`/vetting-letters/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then((r) => r.data),
+  remove: (id: number) => request<{ message: string }>(`/vetting-letters/${id}`, { method: 'DELETE' }),
+  nextNumber: () => request<{ data: string }>('/vetting-letters/next-number').then((r) => r.data),
+  signatories: () => request<{ data: Signatory[] }>('/vetting-letters/signatories').then((r) => r.data),
+}

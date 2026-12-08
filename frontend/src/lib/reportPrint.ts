@@ -124,8 +124,8 @@ function fitOnePage(): void {
     const mm = 96 / 25.4
     const height = sheet.getBoundingClientRect().height
     if (keep === null) sheet.removeAttribute('style'); else sheet.setAttribute('style', keep)
-    // A4 less the letterhead header (44 mm with its gap) and footer (38.5 mm): keep in step with LETTERHEAD_MM
-    const room = (297 - 44 - 38.5 - 4) * mm
+    // A4 less the letterhead header (44 mm with its gap), footer (26 mm) and its print lift (6 mm): keep in step with LETTERHEAD_MM, PRINT_LIFT_MM
+    const room = (297 - 44 - 26 - 6 - 2) * mm
     if (height > room) root.style.setProperty('--fit', String(Math.max(0.5, Math.floor((room / height) * 1000) / 1000)))
   }
   fit()
@@ -133,8 +133,11 @@ function fitOnePage(): void {
   window.addEventListener('beforeprint', fit)
 }
 
-/** Space the letterhead takes on every page, in mm: header 41 + 3 gap, footer 35.5 + 3 gap (A4 wide images) */
-export const LETTERHEAD_MM = { top: 44, bottom: 38.5 }
+/** Space the letterhead takes on every page, in mm (A4 wide images): header 41 (red line at its foot) + 3 gap; footer 25 with its blue line 2 mm from its top, + 1 gap, so the report sits 3 mm inside each line and centred between them */
+export const LETTERHEAD_MM = { top: 44, bottom: 26 }
+
+/** In print the footer sits this far above the paper edge: printers cannot print the last few mm and cut the address line */
+const PRINT_LIFT_MM = 6
 
 const DRAFT_CSS = '.draft{position:fixed;left:0;right:0;top:42%;z-index:9;text-align:center;transform:rotate(-32deg);font-size:120pt;font-weight:800;letter-spacing:14px;color:rgba(200,0,0,.13);pointer-events:none}'
 
@@ -234,7 +237,7 @@ table + table tr:first-child>*{border-top:0}
 .foot{padding:2mm 1px 2px;page-break-inside:avoid;font-size:7.7pt}
 /* Like the Excel: the three signature lines right under the table, the QR beside them, Page No on the Note: line */
 .foot-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.sign-for{font-weight:bold}.sign-name{margin-top:1.5mm}.sign-as{font-weight:bold;margin-top:1.5mm}
+.sign-for{font-weight:bold}.sign-name{margin-top:4mm}.sign-as{font-weight:bold;margin-top:1.5mm}
 .note-row{display:flex;justify-content:space-between;align-items:baseline}
 .page-no{font-weight:bold;font-size:7.7pt;padding-right:2pt}
 .qr{text-align:center;font-size:6pt;line-height:1.2}.qr svg{display:block;margin:0 auto 1px}
@@ -243,10 +246,10 @@ table + table tr:first-child>*{border-top:0}
 /* Letterhead: header repeats at the top of each page (table head), footer fixed at the foot of each page */
 .lh{width:100%;border-collapse:collapse}.lh>*>tr>td{border:0;padding:0}
 .lh-hdr img,.lh-ftr img{display:block;width:100%}
-.lh-hdr{height:${LETTERHEAD_MM.top}mm;vertical-align:top}.lh-sp{height:${LETTERHEAD_MM.bottom}mm}
+.lh-hdr{height:${LETTERHEAD_MM.top}mm;vertical-align:top}.lh-sp{height:${LETTERHEAD_MM.bottom + PRINT_LIFT_MM}mm}
 /* The report in the middle of the letterhead: across, and down between header and footer */
 .lh-body>td{padding:0!important;vertical-align:middle}.sheet{margin:0 auto}
-@media print{.sheet{zoom:var(--fit,1)}.lh-ftr{position:fixed;left:0;right:0;bottom:0}.lh-body>td{height:${297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - 3}mm}}
+@media print{.sheet{zoom:var(--fit,1)}.lh-ftr{position:fixed;left:0;right:0;bottom:${PRINT_LIFT_MM}mm}.lh-body>td{height:${297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - PRINT_LIFT_MM - 1}mm}}
 @media screen{body{background:#e5e7eb;padding:16px}.lh-page{max-width:210mm;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 .lh-sp{display:none}.lh-hdr{height:auto;padding-bottom:3mm!important}.lh-body>td{padding:0 0 3mm!important}}
 ${draft ? DRAFT_CSS : ''}</style></head><body>${draft ? '<div class="draft" aria-hidden="true">DRAFT</div>' : ''}<div class="lh-page"><table class="lh"><thead><tr><td class="lh-hdr"><img src="${letterHeader}" alt="Namotech Consultancy"></td></tr></thead>
