@@ -36,6 +36,9 @@ class Timeline
             'report_no' => 'Report No.', 'report_date' => 'Date', 'kind' => 'Kind', 'client_name' => 'Client', 'site_location' => 'Site',
             'structure_details' => 'Structure', 'work_order' => 'Work order', 'data' => 'Results / text',
         ]],
+        'PmcReport' => ['module' => 'pmc', 'name' => 'Daily progress report', 'no' => 'report_no', 'fields' => [
+            'report_no' => 'Report No.', 'report_date' => 'Date', 'status' => 'Status', 'return_reason' => 'Sent back because', 'data' => 'Sheet',
+        ]],
         'Quotation' => ['module' => 'quotations', 'name' => 'Quotation', 'no' => 'quotation_no', 'fields' => [
             'quotation_no' => 'Quotation No.', 'date' => 'Date', 'valid_until' => 'Valid till', 'client_name' => 'Client', 'subject' => 'Subject',
             'discount' => 'Discount', 'transport' => 'Transport', 'net_amount' => 'Total', 'payment_terms' => 'Payment terms', 'status' => 'Status',

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, Mail, LogOut, UserRound, LayoutDashboard, Check, ChevronDown, ChevronRight, ListTodo, FileText, PanelLeft, FolderOpen, Smartphone, Globe } from 'lucide-react'
+import { Bell, Mail, LogOut, UserRound, LayoutDashboard, Check, ChevronDown, ChevronRight, ListTodo, FileText, PanelLeft, FolderOpen, Smartphone, Globe, HardHat } from 'lucide-react'
 import { roleLabelOf } from '../lib/profile'
 import { Avatar } from './Avatar'
 import type { LucideIcon } from 'lucide-react'
@@ -34,6 +34,8 @@ interface AppShellProps {
   groups: NavGroup[]
   /** Documents button left of Mail (documents.namotech.in) */
   showTenders: boolean
+  /** PMC (Daily Progress Reports), right below Tenders */
+  showPmc?: boolean
   showDocuments: boolean
   /** Website CMS button left of Documents (namotech.in/admin: blogs and projects) */
   showWebsiteCms: boolean
@@ -74,12 +76,13 @@ const STANDALONE_TITLES: Record<string, string> = {
   inquiries: 'Enquiries',
   proposals: 'Proposals',
   tenders: 'Tenders',
+  pmc: 'PMC',
   tasks: 'Work Desk',
   meetings: 'Work Desk',
   profile: 'My Profile',
 }
 
-export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
+export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
   const { user, logout, error } = useAuth()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
@@ -189,7 +192,7 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
 
 
   const openNotif = (n: NotificationItem) => {
-    if (!n.read) void handleMarkRead(n.id); if (n.type === 'task' && Number(n.data?.task_id)) sessionStorage.setItem('open_task', String(n.data?.task_id)); if (n.type === 'meeting' && Number(n.data?.meeting_id)) sessionStorage.setItem('open_meeting', String(n.data?.meeting_id)); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries', tender_responsible: 'tenders', task: 'tasks', meeting: 'meetings', salary: 'salary', salary_ctc: 'salary_ctc' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) }
+    if (!n.read) void handleMarkRead(n.id); if (n.type === 'task' && Number(n.data?.task_id)) sessionStorage.setItem('open_task', String(n.data?.task_id)); if (n.type === 'meeting' && Number(n.data?.meeting_id)) sessionStorage.setItem('open_meeting', String(n.data?.meeting_id)); if (n.type === 'pmc_dpr' && Number(n.data?.report_id)) sessionStorage.setItem('open_pmc_report', String(n.data?.report_id)); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries', tender_responsible: 'tenders', pmc_dpr: 'pmc', task: 'tasks', meeting: 'meetings', salary: 'salary', salary_ctc: 'salary_ctc' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) }
   }
 
   // Desktop alerts: the same push as the phone, in Chrome / Edge on the computer
@@ -291,6 +294,16 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
             >
               <FileText size={17} />
               Tenders
+            </button>
+          ) : null}
+          {showPmc ? (
+            <button
+              className={activeModule === 'pmc' ? 'active' : ''}
+              onClick={() => navigate('pmc')}
+              type="button"
+            >
+              <HardHat size={17} />
+              PMC
             </button>
           ) : null}
 

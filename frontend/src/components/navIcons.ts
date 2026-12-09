@@ -1,4 +1,4 @@
-import { FolderOpen, Gauge, FileBadge, AlertTriangle, BarChart3, Briefcase, Building2, CalendarCheck, CalendarCog, CalendarDays, CalendarOff, ClipboardCheck, ClipboardList, FileClock, FileMinus, FileSignature, FileText, FlaskConical, HandCoins, History, IndianRupee, LayoutDashboard, ListTodo, Lock, PhoneCall, Receipt, ReceiptText, ScanSearch, Send, Settings, ShieldCheck, Users, UsersRound, Wallet } from 'lucide-react'
+import { FolderOpen, Gauge, FileBadge, AlertTriangle, BarChart3, Briefcase, Building2, CalendarCheck, CalendarCog, CalendarDays, CalendarOff, ClipboardCheck, ClipboardList, FileClock, FileMinus, FileSignature, FileText, FlaskConical, HandCoins, History, IndianRupee, LayoutDashboard, ListTodo, Lock, PhoneCall, Receipt, ReceiptText, ScanSearch, Send, Settings, ShieldCheck, Users, UsersRound, Wallet, HardHat } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 /** Menu icon of each module (computer menu and phone app) */
@@ -46,6 +46,7 @@ export const iconMap: Record<string, LucideIcon> = {
   quotations: ReceiptText,
   proposals: FileSignature,
   ndt_reports: ScanSearch,
+  pmc: HardHat,
   dispatch_letter: Send,
   work_orders: FileText,
   dispatches: FileText,

@@ -196,6 +196,7 @@ export function isModuleAllowed(role: TrackerRole, moduleKey: string): boolean {
 /** Pages an admin can switch on per user in the user form (with BOX_FEATURES: backend User::FEATURE_KEYS). */
 export const FEATURES: Array<{ key: string; label: string; group: string }> = [
   { key: 'tenders', label: 'Tenders', group: 'General' },
+  { key: 'pmc', label: 'PMC (Daily Progress Reports)', group: 'General' },
   { key: 'inquiries', label: 'Enquiries', group: 'Clients' },
   { key: 'proposals', label: 'Proposals', group: 'Clients' },
   { key: 'ndt_reports', label: 'NDT Report', group: 'Clients' },

@@ -46,6 +46,7 @@ const WorkOrdersPage = lazyPage(() => import('./pages/WorkOrdersPage'))
 const OutsourcePage = lazyPage(() => import('./pages/OutsourcePage'))
 const JobTypesPage = lazyPage(() => import('./pages/JobTypesPage').then((m) => ({ default: m.JobTypesPage })))
 const PerformaPage = lazyPage(() => import('./pages/PerformaPage').then((m) => ({ default: m.PerformaPage })))
+const PmcPage = lazyPage(() => import('./pages/PmcPage').then((m) => ({ default: m.PmcPage })))
 const TenderPage = lazyPage(() => import('./pages/TenderPage').then((m) => ({ default: m.TenderPage })))
 const InquiriesPage = lazyPage(() => import('./pages/InquiriesPage').then((m) => ({ default: m.InquiriesPage })))
 const MyAttendancePage = lazyPage(() => import('./pages/MyAttendancePage').then((m) => ({ default: m.MyAttendancePage })))
@@ -224,6 +225,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
   const dashModules = useMemo(() => [
     { key: 'tasks', label: 'Work Desk' },
     ...(canUserAccess(user, 'tenders') ? [{ key: 'tenders', label: 'Tenders' }] : []),
+    ...(canUserAccess(user, 'pmc') ? [{ key: 'pmc', label: 'PMC' }] : []),
     ...groups.flatMap((g) => g.items),
     ...(canUseMail ? [{ key: 'mail', label: 'Mail' }] : []),
   ], [groups, user, canUseMail])
@@ -261,6 +263,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
     if (key.startsWith('report')) return <ReportsPage defaultType={key.startsWith('report_') ? key.replace('report_', '') : undefined} />
     switch (key) {
       case 'tenders': return <TenderPage />
+      case 'pmc': return <PmcPage />
       case 'admin': return <AdministrationPage />
       case 'users': return <UsersPage />
       case 'roles': return <RolesPage />
@@ -306,6 +309,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
     const extras = isStaffUser(user) ? [] : [
       { key: 'tasks', label: 'Work Desk' },
       ...(canUserAccess(user, 'tenders') ? [{ key: 'tenders', label: 'Tenders' }] : []),
+      ...(canUserAccess(user, 'pmc') ? [{ key: 'pmc', label: 'PMC' }] : []),
     ]
     return (
       <>
@@ -333,6 +337,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
     <AppShell
       groups={deskGroups}
       showTenders={canUserAccess(user, 'tenders')}
+      showPmc={canUserAccess(user, 'pmc')}
       showDocuments={canUserAccess(user, 'documents_site')}
       showWebsiteCms={canUserAccess(user, 'website_cms')}
       onOpenMail={canUseMail ? openMailTab : undefined}

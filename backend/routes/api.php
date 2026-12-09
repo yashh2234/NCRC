@@ -531,6 +531,19 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::delete('company-knowledge/{knowledge}', [CompanyKnowledgeController::class, 'destroy']);
     Route::apiResource('proposals', ProposalController::class);
 
+    // PMC (below Tenders): PMC projects and their Daily Progress Reports
+    Route::get('pmc', [\App\Http\Controllers\Api\PmcController::class, 'index']);
+    Route::post('pmc/projects', [\App\Http\Controllers\Api\PmcController::class, 'saveProject']);
+    Route::put('pmc/projects/{pmcProject}', [\App\Http\Controllers\Api\PmcController::class, 'saveProject']);
+    Route::delete('pmc/projects/{pmcProject}', [\App\Http\Controllers\Api\PmcController::class, 'destroyProject']);
+    Route::get('pmc/projects/{pmcProject}/reports', [\App\Http\Controllers\Api\PmcController::class, 'reports']);
+    Route::post('pmc/files', [\App\Http\Controllers\Api\PmcController::class, 'upload'])->middleware('throttle:60,1');
+    Route::get('pmc/files/{name}', [\App\Http\Controllers\Api\PmcController::class, 'file']);
+    Route::post('pmc/reports/{pmcReport}/submit', [\App\Http\Controllers\Api\PmcController::class, 'submit']);
+    Route::post('pmc/reports/{pmcReport}/approve', [\App\Http\Controllers\Api\PmcController::class, 'approve']);
+    Route::post('pmc/reports/{pmcReport}/send-back', [\App\Http\Controllers\Api\PmcController::class, 'sendBack']);
+    Route::apiResource('pmc/reports', \App\Http\Controllers\Api\PmcController::class)->except(['index'])->parameters(['reports' => 'pmcReport'])->names('pmc.reports');
+
     // Business → NDT Report (short NDT reports and structural audits)
     Route::get('ndt-reports/next-number', [\App\Http\Controllers\Api\NdtReportController::class, 'nextNumber']);
     Route::get('ndt-reports/clients', [\App\Http\Controllers\Api\NdtReportController::class, 'clients']);
