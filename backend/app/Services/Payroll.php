@@ -249,6 +249,42 @@ class Payroll
         return ['month' => substr($today, 0, 7), 'per_month' => self::EL_PER_MONTH, 'used' => $used, 'left' => max(0.0, self::EL_PER_MONTH - $used)];
     }
 
+    /** My profile: this month so far, counted as the salary sheet counts it (P, H, A, EL, EH, WO) */
+    public function myMonth(int $userId): array
+    {
+        $today = WorkCalendar::today();
+        $first = Carbon::parse(substr($today, 0, 7).'-01', 'UTC');
+        $from = $first->toDateString();
+        $to = $first->copy()->endOfMonth()->toDateString();
+        $marked = AttendanceOverride::query()->where('user_id', $userId)->whereBetween('date', [$from, $to])->get()
+            ->keyBy(fn (AttendanceOverride $o) => $o->date->toDateString());
+
+        $count = ['P' => 0, 'H' => 0, 'A' => 0, 'EL' => 0, 'EH' => 0, 'WO' => 0];
+        $used = 0.0;
+        foreach ($this->book->days([$userId], $from, $to)[$userId] ?? [] as $date => $day) {
+            if ($date > $today) {
+                break;
+            }
+            $code = ($hand = $marked->get($date)) ? $hand->code : $this->code($day, $today, $used);
+            if ($code !== null && isset($count[$code])) {
+                $count[$code]++;
+            }
+        }
+        $leave = $this->paidLeaveThisMonth($userId);
+
+        return [
+            'month' => substr($today, 0, 7),
+            'present' => $count['P'],
+            'half_days' => $count['H'],
+            'absent' => $count['A'],
+            'paid_leave_used' => $count['EL'],
+            'offs' => $count['WO'] + $count['EH'],
+            'paid_days' => $count['P'] + $count['H'] / 2 + $count['EL'] + $count['EH'] + $count['WO'],
+            'paid_leave_left' => $leave['left'],
+            'paid_leave_per_month' => $leave['per_month'],
+        ];
+    }
+
     /** The sheet's code of one day; null while the day is still to come */
     private function code(array $day, string $today, float &$elUsed): ?string
     {

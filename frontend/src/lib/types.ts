@@ -31,6 +31,8 @@ export interface LoginSession {
   logged_out_at: string | null
   last_seen_at: string | null
   active: boolean
+  /** This browser / phone */
+  current?: boolean
 }
 
 export interface FinancialSnapshot {

@@ -143,7 +143,7 @@ class AuthController extends Controller
             ->orderByDesc('logged_in_at')
             ->limit(10)
             ->get()
-            ->map(fn (LoginSession $session): array => $this->presentSession($session));
+            ->map(fn (LoginSession $session): array => $this->presentSession($session) + ['current' => (int) $session->personal_access_token_id === (int) $user?->currentAccessToken()?->id]);
 
         return response()->json([
             'data' => $sessions,
@@ -154,7 +154,8 @@ class AuthController extends Controller
     public function changePassword(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'current_password' => ['required', 'string', 'current_password'],
+            // Not asked on My profile; when sent (old Settings form) it must be right
+            'current_password' => ['nullable', 'string', 'current_password'],
             'new_password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
@@ -165,11 +166,27 @@ class AuthController extends Controller
         return response()->json(['message' => 'Password changed successfully']);
     }
 
-    /** My profile: the user changes their own email, mobile, gender and date of birth (the name and role are set by an admin) */
+    /** My profile, opened: this month so far and the user's own bank account */
+    public function profile(Request $request, \App\Services\Payroll $payroll, \App\Services\AttendanceBook $book): JsonResponse
+    {
+        $user = $request->user();
+        $kept = $book->people()->contains('id', $user->id);
+        $bank = \App\Models\SalaryBankDetail::query()->where('user_id', $user->id)->first();
+
+        return response()->json(['data' => [
+            'month' => $kept ? $payroll->myMonth($user->id) : null,
+            'bank' => $bank && ($bank->account_no || $bank->bank_name) ? ['bank_name' => $bank->bank_name, 'account_no' => $bank->account_no, 'ifsc' => $bank->ifsc] : null,
+            'kept' => $kept,
+        ]]);
+    }
+
+    /** My profile: the user changes their own name, email, mobile, gender and date of birth (the job role is set by an admin) */
     public function updateProfile(Request $request): JsonResponse
     {
         $user = $request->user();
         $values = $request->validate([
+            'firstname' => ['required', 'string', 'max:255'],
+            'lastname' => ['nullable', 'string', 'max:255'],
             // A user needs an email or a mobile number to log in
             'email' => ['nullable', 'required_without:phone', 'string', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:20', function (string $attribute, mixed $value, \Closure $fail) use ($user): void {
@@ -187,6 +204,8 @@ class AuthController extends Controller
         ], ['email.required_without' => 'Enter an email or a mobile number. One of them is needed to log in.']);
 
         $user->forceFill([
+            'firstname' => trim($values['firstname']),
+            'lastname' => trim((string) ($values['lastname'] ?? '')),
             'email' => $values['email'] ?? null,
             'phone' => User::normalizePhone($values['phone'] ?? null) ?? '',
             'gender' => (int) $values['gender'],
@@ -253,8 +272,9 @@ class AuthController extends Controller
             $trackerRole = $jobRole;
         } else {
             $roleMap = [
-                'technical'    => 'report_staff',
-                'report staff' => 'report_staff',
+                // Lab & Report is one job role
+                'technical'    => 'lab',
+                'report staff' => 'lab',
                 'lab employee' => 'lab',
                 'lab'          => 'lab',
                 'registerar'   => 'registration',

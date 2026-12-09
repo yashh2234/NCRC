@@ -18,6 +18,13 @@ import type {
   Invoice,
 } from './types'
 
+/** My profile, opened: this month so far (null when attendance isn't kept) and own bank account */
+export interface MyProfile {
+  kept: boolean
+  month: { month: string; present: number; half_days: number; absent: number; paid_leave_used: number; offs: number; paid_days: number; paid_leave_left: number; paid_leave_per_month: number } | null
+  bank: { bank_name: string | null; account_no: string | null; ifsc: string | null } | null
+}
+
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
 const configuredOrigin = BASE_URL.replace(/\/api\/?$/, '')
 const developmentOrigin = import.meta.env.DEV
@@ -290,11 +297,15 @@ export const api = {
     return request('/lab/assigned')
   },
 
-  updateProfile(data: { email: string; phone: string; gender: number; date_of_birth: string }): Promise<{ message: string; user: User }> {
+  profile(): Promise<{ data: MyProfile }> {
+    return request('/auth/profile')
+  },
+
+  updateProfile(data: { firstname: string; lastname: string; email: string; phone: string; gender: number; date_of_birth: string }): Promise<{ message: string; user: User }> {
     return request('/auth/profile', { method: 'PUT', body: JSON.stringify(data) })
   },
 
-  changePassword(data: { current_password: string; new_password: string; new_password_confirmation: string }): Promise<{ message: string }> {
+  changePassword(data: { current_password?: string; new_password: string; new_password_confirmation: string }): Promise<{ message: string }> {
     return request('/auth/change-password', { method: 'POST', body: JSON.stringify(data) })
   },
 

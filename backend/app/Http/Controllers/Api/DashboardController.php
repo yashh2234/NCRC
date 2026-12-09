@@ -31,7 +31,7 @@ class DashboardController extends Controller
         // Map group names to tracker roles
         $roleMap = [
             'technical'    => 'technical',
-            'report staff' => 'report_staff',
+            'report staff' => 'lab',
             'lab employee' => 'lab',
             'lab'          => 'lab',
             'registerar'   => 'registration',
@@ -64,7 +64,8 @@ class DashboardController extends Controller
     {
         $stageMap = [
             'registration' => ['registered', 'report-dispatched', 'registration', 'dispatch'],
-            'lab'          => ['field-site-work', 'lab-testing', 'field-work', 'lab', 'testing', 'sample-collection'],
+            // Lab & Report: field / site work, lab testing and report drafting
+            'lab'          => ['field-site-work', 'lab-testing', 'field-work', 'lab', 'testing', 'sample-collection', 'report-drafting', 'report-draft', 'drafting'],
             'report_staff' => ['report-drafting', 'report-draft', 'drafting'],
             'technical'    => ['report-review', 'technical-review', 'review', 'approval'],
             'manager'      => ['payment-pending', 'billing', 'payment', 'invoicing'],

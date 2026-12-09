@@ -79,9 +79,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
       } else if (roleFilter === 'registration') {
         list = list.filter((r) => r.is_draft || r.current_stage === 'Draft' || r.current_stage === '1. Registered' || r.current_stage === '6. Report Dispatched')
       } else if (roleFilter === 'lab') {
-        list = list.filter((r) => r.current_stage === '2. Field/Site Work' || r.current_stage === '3. Lab Testing')
-      } else if (roleFilter === 'report_staff') {
-        list = list.filter((r) => r.current_stage === '4. Report Drafting')
+        list = list.filter((r) => r.current_stage === '2. Field/Site Work' || r.current_stage === '3. Lab Testing' || r.current_stage === '4. Report Drafting')
       } else if (roleFilter === 'technical') {
         list = list.filter((r) => r.current_stage === '5. Report Review')
       } else if (roleFilter === 'manager') {
@@ -240,8 +238,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
   const filterTabs: Array<{ key: string; label: string; count?: number }> = [
     { key: 'all', label: 'All jobs' },
     { key: 'registration', label: 'Registration' },
-    { key: 'lab', label: 'Lab / Field' },
-    { key: 'report_staff', label: 'Report drafting' },
+    { key: 'lab', label: 'Lab & Report' },
     { key: 'technical', label: 'Review' },
     { key: 'manager', label: 'Payment dues' },
     { key: 'closed', label: 'Closed' },

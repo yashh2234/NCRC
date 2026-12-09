@@ -60,7 +60,7 @@ class RegistrationController extends Controller
                     $query->whereIn('current_stage', ['1. Registered', '6. Report Dispatched']);
                     break;
                 case 'lab':
-                    $query->whereIn('current_stage', ['2. Field/Site Work', '3. Lab Testing']);
+                    $query->whereIn('current_stage', ['2. Field/Site Work', '3. Lab Testing', '4. Report Drafting']);
                     break;
                 case 'report_staff':
                     $query->whereIn('current_stage', ['4. Report Drafting']);

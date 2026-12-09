@@ -90,21 +90,22 @@ const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
   },
 
   lab: {
-    label: 'Lab',
+    label: 'Lab & Report',
     color: '#059669',
     bgColor: '#ecfdf5',
-    description: 'Stages 2 (Field/Site Work) & 3 (Lab Testing) — Field work, sample collection, lab testing',
+    description: 'Stages 2 to 4 — Field/site work, sample collection, lab testing and report drafting',
     allowedModules: [
-      'dashboard', 'tenders', 'jobs', 'lab', 'outsource', 'ulr_add', 'ulr_register', 'ulr_links', 'reports', 'equipment', 'help_guide',
+      'dashboard', 'tenders', 'jobs', 'lab', 'outsource', 'ulr_add', 'ulr_register', 'ulr_links', 'reports', 'final_reports', 'equipment', 'help_guide',
     ],
     dashboardWidgets: [
       'welcome', 'my_queue', 'my_tasks', 'job_metrics',
     ],
-    ownedStages: ['2. Field/Site Work', '3. Lab Testing'],
+    ownedStages: ['2. Field/Site Work', '3. Lab Testing', '4. Report Drafting'],
   },
 
+  /** Old role, now part of Lab & Report (kept so old data still shows a name) */
   report_staff: {
-    label: 'Report',
+    label: 'Lab & Report',
     color: '#d97706',
     bgColor: '#fffbeb',
     description: 'Stage 4 (Report Drafting) — Report drafting & finalization',
@@ -244,8 +245,7 @@ export const OFFICE_ADMIN_ROLE = 'office_admin'
 export const JOB_ROLES: Array<{ key: Exclude<TrackerRole, 'admin' | 'staff'>; label: string }> = [
   { key: 'office_admin', label: 'Admin' },
   { key: 'registration', label: 'Registration' },
-  { key: 'lab', label: 'Lab' },
-  { key: 'report_staff', label: 'Report' },
+  { key: 'lab', label: 'Lab & Report' },
   { key: 'accounts', label: 'Accounts' },
   { key: 'manager', label: 'Manager' },
   { key: 'attendance_staff', label: 'Staff (attendance only)' },
@@ -319,7 +319,7 @@ export function getUserDefaultRoleTab(role?: TrackerRole): string {
   switch (role) {
     case 'registration': return 'registration'
     case 'lab': return 'lab'
-    case 'report_staff': return 'report_staff'
+    case 'report_staff': return 'lab'
     case 'manager': return 'manager'
     case 'admin': return 'all'
     default: return 'all'

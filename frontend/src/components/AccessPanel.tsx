@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { mailApi, type MailAccessUser } from '../lib/mail'
-import { BOX_FEATURES, canUserAccess, type BoxFeature } from '../lib/roleConfig'
+import { BOX_FEATURES, canUserAccess, OFFICE_ADMIN_ROLE, STAFF_ROLE, type BoxFeature } from '../lib/roleConfig'
 import type { TrackerRole } from '../lib/types'
 
 /** Administration: Mail, Documents and the approvals of every user in one table. */
@@ -38,7 +38,8 @@ export function AccessPanel() {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return users.filter((u) => !q || `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q))
+    // Nothing to give here: Staff only keeps attendance; super admins and job role Admin already have everything
+    return users.filter((u) => !u.is_admin && u.tracker_role !== STAFF_ROLE && u.tracker_role !== OFFICE_ADMIN_ROLE && (!q || `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q)))
   }, [users, query])
 
   return (
@@ -53,7 +54,7 @@ export function AccessPanel() {
           <input className="input" style={{ paddingLeft: 30 }} placeholder="Search users…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search users" />
         </div>
       </div>
-      <p className="text-muted" style={{ margin: '0 0 12px', fontSize: '0.8rem' }}>A tick is saved at once. Point at a column heading to read what it does. Admins always have everything.</p>
+      <p className="text-muted" style={{ margin: '0 0 12px', fontSize: '0.8rem' }}>A tick is saved at once. Point at a column heading to read what it does. Super admins and job role Admin are not listed: they already have everything (job role Admin all but Salary). Staff is not listed either.</p>
       {error ? <p className="hr-error">{error}</p> : loading ? <p className="text-muted">Loading…</p> : (
         <div className="hr-scroll">
           <table className="data-table access-table">
@@ -65,7 +66,7 @@ export function AccessPanel() {
               {shown.map((u) => (
                 <tr key={u.id} style={u.is_active ? undefined : { opacity: 0.55 }}>
                   <td><strong>{u.name}</strong><span className="hr-muted" style={{ display: 'block' }}>{u.email || u.username}{u.is_active ? '' : ' · inactive'}</span></td>
-                  {u.is_admin ? <td colSpan={BOX_FEATURES.length} className="hr-muted" style={{ textAlign: 'center' }}>Admin: always has all</td> : BOX_FEATURES.map((f) => (
+                  {BOX_FEATURES.map((f) => (
                     <td key={f.key}>
                       <input type="checkbox" aria-label={`${f.help.split('.')[0]}: ${u.name}`} checked={has(u, f.key)} disabled={saving !== ''} onChange={() => void toggle(u, f.key)} />
                     </td>

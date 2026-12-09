@@ -179,7 +179,7 @@ export function UsersPage() {
                   {form.tracker_role === STAFF_ROLE
                     ? 'Staff can open only My Attendance, Leave and the Holiday Calendar. No other page or approval can be given.'
                     : form.tracker_role === 'office_admin'
-                      ? 'Admin opens every page and gives every approval, except Administration (users and access) and Salary. Only a Super admin can manage users, see salary and do what only admins could do before (e.g. admin-only deletes).'
+                      ? 'Admin gets every page and every approval by itself (nothing to tick), except Administration (users and access) and Salary. Their attendance is kept like everyone else’s: check in / out, leave and salary sheet. Only a Super admin manages users and sees salary.'
                       : 'A label shown with their name. It does not change which pages they can open: tick those below.'}
                 </span>
               </label>}
@@ -199,6 +199,8 @@ export function UsersPage() {
 
                 {form.is_admin ? (
                   <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '8px 0 0' }}>This user can open every feature.</p>
+                ) : form.tracker_role === 'office_admin' ? (
+                  <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '8px 0 0' }}>Job role Admin: every page and approval is given by the role, except Administration and Salary. Nothing to tick.</p>
                 ) : (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '12px 0 6px' }}>

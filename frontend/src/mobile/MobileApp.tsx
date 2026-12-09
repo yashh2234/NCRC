@@ -4,7 +4,7 @@ import {
   ArrowLeft, Bell, BellRing, Briefcase, ChevronRight, ClipboardCheck, Download, FlaskConical, Home,
   Inbox, LayoutGrid, LogIn, LogOut, Mail, Monitor, PanelBottom, WifiOff, type LucideIcon,
 } from 'lucide-react'
-import { initialsOf } from '../lib/profile'
+import { Avatar } from '../components/Avatar'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { canUserAccess, getRoleConfig, isStaffUser } from '../lib/roleConfig'
@@ -548,7 +548,7 @@ function MoreTab({ groups, extras, canMail, onOpen, onUseDesktop, userName, role
   return (
     <div className="m-page">
       <button type="button" className="m-card m-profile m-profile--link" onClick={() => onOpen('profile')}>
-        <span className="m-avatar">{initialsOf(userName)}</span>
+        <Avatar className="m-avatar" name={userName} />
         <div><strong>{userName}</strong><span className="m-muted m-small">{roleLabel} · My profile</span></div>
         <ChevronRight size={17} />
       </button>

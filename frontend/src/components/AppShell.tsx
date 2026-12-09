@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, Mail, LogOut, UserRound, LayoutDashboard, Check, ChevronDown, ChevronRight, ListTodo, FileText, PanelLeft, FolderOpen, Smartphone, Globe } from 'lucide-react'
-import { initialsOf, roleLabelOf } from '../lib/profile'
+import { roleLabelOf } from '../lib/profile'
+import { Avatar } from './Avatar'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
@@ -535,7 +536,7 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
                 aria-haspopup="menu"
                 aria-expanded={showUserMenu}
               >
-                <span className="topbar-avatar" aria-hidden="true">{initialsOf(user?.name)}</span>
+                <Avatar className="topbar-avatar" name={user?.name} />
                 <span className="topbar-user__name">{user?.name || 'User'}</span>
                 <ChevronDown size={16} />
               </button>

@@ -12,3 +12,4 @@ export function roleLabelOf(user: User | null | undefined): string {
   if (!user) return ''
   return user.is_super_admin ? 'Super admin' : getRoleConfig(user.tracker_role ?? 'staff').label
 }
+

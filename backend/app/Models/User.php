@@ -49,7 +49,7 @@ class User extends Authenticatable
 
     /** Job roles that drive the dashboard and the job queues. */
     /** Job roles (only a label). No role = null */
-    public const JOB_ROLES = [self::OFFICE_ADMIN_ROLE, 'registration', 'lab', 'report_staff', 'accounts', 'manager', self::STAFF_ROLE];
+    public const JOB_ROLES = [self::OFFICE_ADMIN_ROLE, 'registration', 'lab', 'accounts', 'manager', self::STAFF_ROLE];
 
     /**
      * Job role "Admin": every page and every approval, but not Administration (users and access) or Salary.
@@ -234,11 +234,9 @@ class User extends Authenticatable
         if (str_contains($groupName, 'register')) {
             return 'registration';
         }
-        if (str_contains($groupName, 'lab')) {
+        // Lab & Report is one job role
+        if (str_contains($groupName, 'lab') || str_contains($groupName, 'report') || str_contains($groupName, 'technical')) {
             return 'lab';
-        }
-        if (str_contains($groupName, 'report') || str_contains($groupName, 'technical')) {
-            return 'report_staff';
         }
         if (str_contains($groupName, 'account')) {
             return 'accounts';

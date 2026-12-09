@@ -126,6 +126,7 @@ opened and has a Refresh button).
 | Tender PDFs | up to 3 per run, could run for many minutes | 1 per run, 10-minute budget, then retried later; progress every 10 s, not in a hidden tab |
 | My Tasks strip | every minute | when the dashboard opens, and on return to the tab after 2 minutes |
 | App download | one 2 MB file (860 KB compressed) before anything shows | pages download when first opened; start-up about 1.2 MB (450 KB compressed) |
+| My Profile (new) | — | one request when it opens (month, bank), no timers |
 
 Outside NCRC, but on the same limits:
 - **labellane**: the largest user in the host's log; check its traffic (bots) and its cron.

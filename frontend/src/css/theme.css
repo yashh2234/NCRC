@@ -216,7 +216,7 @@
 .topbar-user-menu .topbar-user-menu__logout svg { color: currentColor; }
 
 /* My profile */
-.profile-page { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); max-width: 860px; }
+.profile-page { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); max-width: 860px; margin: 0 auto; width: 100%; }
 .profile-card { display: flex; align-items: center; gap: 18px; }
 .profile-card h2 { margin: 0; }
 .profile-avatar {
@@ -226,6 +226,21 @@
 }
 .profile-card__meta { margin: 4px 0 0; color: var(--gray-600); }
 .profile-card__note { margin: 8px 0 0; font-size: 0.82rem; color: var(--gray-500); }
+.profile-card__text { min-width: 0; }
+.profile-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.profile-stat { display: grid; gap: 4px; padding: 14px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--gray-50); }
+.profile-stat strong { font-size: 1.5rem; color: var(--gray-900); line-height: 1.1; }
+.profile-stat span { font-size: 0.8rem; color: var(--gray-600); }
+.profile-stat--good strong { color: #15803d; }
+.profile-stat--bad strong { color: var(--brand-red, #dc2626); }
+.profile-devices { display: grid; gap: 8px; }
+.profile-device { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 12px; }
+.profile-device > svg { flex-shrink: 0; color: var(--gray-500); }
+.profile-device > div { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.profile-device strong { font-size: 0.92rem; color: var(--gray-900); display: flex; align-items: center; gap: 8px; }
+.profile-device span { font-size: 0.8rem; color: var(--gray-500); }
+.profile-device__this { padding: 1px 8px; border-radius: 999px; background: #dcfce7; color: #15803d !important; font-weight: 600; font-size: 0.72rem !important; }
+@media (max-width: 600px) { .profile-card { align-items: flex-start; } }
 
 /* Page title sits in the top bar, right of the menu button */
 .topbar h1 {
@@ -593,3 +608,5 @@ td .icon-button:disabled, td .icon-btn:disabled { opacity: .4; cursor: not-allow
   .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) .sidebar-brand { margin: 0 -12px 12px; padding: 14px 6px 4px; }
   .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) .sidebar-brand__img { height: 30px; max-width: 44px; object-fit: contain; object-position: left center; }
 }
+.profile-card__user { margin: 2px 0 0; font-size: 0.85rem; color: var(--gray-500); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.profile-username { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
