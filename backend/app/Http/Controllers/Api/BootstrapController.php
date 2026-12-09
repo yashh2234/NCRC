@@ -32,7 +32,7 @@ class BootstrapController extends Controller
         'my_tasks' => '/api/tasks?scope=mine&status=open',
     ];
 
-    /** Job role Staff: attendance, leave and holidays only (LimitAttendanceStaff refuses the rest) */
+    /** Job roles Staff and PMC have a few pages only (LimitAttendanceStaff refuses the rest) */
     private const NOT_FOR_STAFF = ['summary', 'roles', 'users', 'registrations', 'billing_due'];
 
     public function __invoke(Request $request): JsonResponse
@@ -40,7 +40,7 @@ class BootstrapController extends Controller
         /** @var User $user */
         $user = $request->user();
         $refused = [
-            ...($user->isAttendanceStaff() ? self::NOT_FOR_STAFF : []),
+            ...($user->isAttendanceStaff() || $user->isPmc() ? self::NOT_FOR_STAFF : []),
             ...($user->hasPermissionTo('view_roles') ? [] : ['roles']),
             ...($user->hasPermissionTo('view_users') ? [] : ['users']),
         ];

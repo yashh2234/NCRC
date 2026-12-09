@@ -16,7 +16,7 @@ export function CheckInGate({ page, children }: { page: string; children: ReactN
       <h2>{lock === 'waiting' ? 'Waiting for approval' : 'Check in first'}</h2>
       <p>{lock === 'waiting'
         ? 'You checked in without location. This page opens once an approver accepts your check in.'
-        : 'This page opens after you check in. Until then you can open Dashboard, Leave, My Attendance, Holidays, Work Desk and your profile.'}</p>
+        : status?.no_timing ? 'This page opens after you check in.' : 'This page opens after you check in. Until then you can open Dashboard, Leave, My Attendance, Holidays, Work Desk and your profile.'}</p>
       {lock === 'not_in' ? <button type="button" className="btn btn-primary" onClick={openCheckIn}><LogIn size={16} /> Check in</button> : null}
     </div>
   )
@@ -34,6 +34,7 @@ export function CheckInBanner() {
         ? <>Your check in without location is <strong>waiting for approval</strong>. Some pages open after it is approved.</>
         : status?.approval === 'rejected'
           ? <><strong>{status.approval_site ? 'Your site visit was not approved' : 'Your check in was not approved'}</strong>{status.approval_remark ? ` (${status.approval_remark})` : ''}. {status.approval_site ? 'Check in again from the office or a site.' : 'Turn on the location and check in again.'}</>
+          : status?.no_timing ? <><strong>You have not checked in.</strong> PMC opens after you check in.</>
           : <><strong>You have not checked in.</strong> Only Dashboard, Leave, My Attendance, Holidays, Work Desk and your profile open until you do.</>}</span>
       {lock === 'not_in' ? <button type="button" className="btn btn-primary btn-sm" onClick={openCheckIn}>Check in</button> : null}
     </div>

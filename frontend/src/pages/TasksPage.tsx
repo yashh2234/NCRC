@@ -61,7 +61,7 @@ export function TasksPage() {
     return id || null
   })
   const [users, setUsers] = useState<UserOption[]>([])
-  useEffect(() => { api.assignableUsers().then(({ data }) => setUsers(data.map((u) => ({ id: u.id, name: u.name })))).catch(() => setUsers([])) }, [])
+  useEffect(() => { api.assignableUsers(true).then(({ data }) => setUsers(data.map((u) => ({ id: u.id, name: u.name })))).catch(() => setUsers([])) }, [])
 
   const load = useCallback(() => {
     if (scope === 'repeats') return

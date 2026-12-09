@@ -14,7 +14,7 @@ import type { ModuleKey } from '../lib/types'
 import { clearDeepLink, enablePush, moduleForNotification, onServiceWorkerMessage, pushApi, readDeepLink, usePushState } from '../lib/pwa'
 import { inTab, unreadByTab, visibleTabs, type NotifCategory, type NotifTab } from '../lib/notifTabs'
 import { showSaved } from '../lib/toast'
-import { isStaffUser } from '../lib/roleConfig'
+import { isPmcUser, isStaffUser } from '../lib/roleConfig'
 import { iconMap } from './navIcons'
 import { desktopForcedOnPhone } from '../mobile/useMobile'
 
@@ -87,6 +87,8 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
   const [showUserMenu, setShowUserMenu] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
   const staff = isStaffUser(user)
+  // Job role PMC has the tasks only, without My day and Meetings
+  const deskLabel = isPmcUser(user) ? 'Tasks' : 'Work Desk'
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unread, setUnread] = useState(0)
   const [showNotifs, setShowNotifs] = useState(false)
@@ -109,7 +111,7 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
     })
   }
 
-  const pageTitle = STANDALONE_TITLES[activeModule]
+  const pageTitle = (activeModule === 'tasks' ? deskLabel : STANDALONE_TITLES[activeModule])
     ?? groups.flatMap((group) => group.items).find((item) => item.key === activeModule)?.label
     ?? 'Dashboard'
 
@@ -282,7 +284,7 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
                 type="button"
               >
                 <ListTodo size={17} />
-                Work Desk
+                {deskLabel}
               </button>
             </>
           )}

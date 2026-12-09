@@ -7,8 +7,10 @@ use App\Models\Notification;
 use App\Models\PmcProject;
 use App\Models\PmcReport;
 use App\Models\User;
+use App\Services\WorkCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -23,6 +25,11 @@ class PmcController extends Controller
 {
     private const DISK = 'local';
 
+    private const MAX_PACKAGES = 200;
+
+    /** Boxes taken off the sheet on 10 Dec 2026: not shown any more, but kept in DPRs that have them */
+    private const OLD_BOXES = ['stopped', 'stopped_hours', 'quality', 'quality_remarks', 'safety', 'safety_remarks', 'issues', 'plan'];
+
     /** Page load: the projects, the staff to pick a team from, and what this user may do (one request) */
     public function index(Request $request): JsonResponse
     {
@@ -31,13 +38,54 @@ class PmcController extends Controller
         $staff = User::query()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
             ->orderBy('firstname')->orderBy('lastname')->get()
             ->reject(fn (User $u): bool => $u->isAttendanceStaff())
-            ->map(fn (User $u): array => ['id' => $u->id, 'name' => $u->name])->values();
+            ->map(fn (User $u): array => ['id' => $u->id, 'name' => $u->name, 'pmc' => $u->isPmc()])->values();
         $names = $staff->pluck('name', 'id')->all();
 
         return response()->json(['data' => [
             'projects' => $projects->map(fn (PmcProject $p) => $p->toApi($names))->values(),
             'staff' => $staff,
             'me' => ['id' => $user->id, 'is_admin' => $user->isFullAdmin()],
+        ]]);
+    }
+
+    /**
+     * The dashboard of job role PMC: today's DPR of each active project the user is on the team of, the DPRs sent
+     * back to them, and (Project Manager) the DPRs waiting for their approval
+     */
+    public function home(Request $request): JsonResponse
+    {
+        $user = $this->allowed($request);
+        $projects = PmcProject::query()->where('is_active', true)
+            ->where(fn ($q) => $q->where('project_manager_id', $user->id)->orWhereJsonContains('site_engineer_ids', $user->id)->orWhere('senior_pm_id', $user->id))
+            ->orderBy('short_name')->get()->keyBy('id');
+        $today = WorkCalendar::today();
+        $columns = ['id', 'project_id', 'report_no', 'report_date', 'status', 'return_reason', 'submitted_by', 'created_by'];
+        $reports = PmcReport::query()->whereIn('project_id', $projects->keys())->whereDate('report_date', $today)->get($columns)->keyBy('project_id');
+        $waiting = PmcReport::query()->with('project:id,short_name')
+            ->where(fn ($q) => $q
+                // Sent back: to whoever sent it, or made it
+                ->where(fn ($q) => $q->where('status', 'returned')->where(fn ($q) => $q->where('submitted_by', $user->id)
+                    ->orWhere(fn ($q) => $q->whereNull('submitted_by')->where('created_by', $user->id))))
+                ->orWhere(fn ($q) => $q->where('status', 'submitted')->whereIn('project_id', PmcProject::query()->where('project_manager_id', $user->id)->select('id'))))
+            ->orderByDesc('report_date')->limit(50)->get($columns);
+        $names = $this->names($waiting->pluck('submitted_by')->all());
+
+        return response()->json(['data' => [
+            'date' => $today,
+            'projects' => $projects->values()->map(fn (PmcProject $p): array => [
+                'id' => $p->id,
+                'short_name' => $p->short_name ?? '',
+                'role' => match (true) {
+                    $user->id === (int) $p->project_manager_id => 'Project Manager',
+                    in_array($user->id, $p->engineerIds(), true) => 'Site Engineer',
+                    default => 'Senior PM',
+                },
+                'report' => ($r = $reports->get($p->id)) ? ['id' => $r->id, 'report_no' => $r->report_no ?? '', 'status' => $r->status] : null,
+            ]),
+            'waiting' => $waiting->map(fn (PmcReport $r): array => [
+                'id' => $r->id, 'report_no' => $r->report_no ?? '', 'report_date' => $r->report_date?->format('Y-m-d') ?? '', 'status' => $r->status,
+                'project' => $r->project?->short_name ?? '', 'return_reason' => $r->return_reason ?? '', 'submitted_by_name' => $names[$r->submitted_by] ?? '',
+            ])->values(),
         ]]);
     }
 
@@ -53,15 +101,20 @@ class PmcController extends Controller
             'site_hours' => ['nullable', 'string', 'max:200'],
             'agreement_ref' => ['nullable', 'string', 'max:200'],
             'project_manager_id' => ['nullable', 'integer', 'exists:users,id'],
-            'site_engineer_id' => ['nullable', 'integer', 'exists:users,id'],
+            'site_engineer_ids' => ['nullable', 'array', 'max:30'],
+            'site_engineer_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'senior_pm_id' => ['nullable', 'integer', 'exists:users,id'],
             'client_rep' => ['nullable', 'string', 'max:200'],
-            'work_packages' => ['nullable', 'array', 'max:40'],
+            'work_packages' => ['nullable', 'array', 'max:'.self::MAX_PACKAGES],
             'work_packages.*' => ['nullable', 'string', 'max:300'],
             'is_active' => ['nullable', 'boolean'],
         ]);
         $values['work_packages'] = array_values(array_filter(array_map(fn ($x) => trim((string) $x), $values['work_packages'] ?? []), fn ($x) => $x !== ''));
         $values['is_active'] = $values['is_active'] ?? true;
+        $values['site_engineer_ids'] = array_map('intval', array_values($values['site_engineer_ids'] ?? []));
+        // Site Engineers have the job role PMC; one chosen before may stay
+        $added = array_diff($values['site_engineer_ids'], $pmcProject?->engineerIds() ?? []);
+        abort_if($added && User::query()->whereIn('id', $added)->get()->contains(fn (User $u) => ! $u->isPmc()), 422, 'Site Engineers must have the job role PMC.');
         foreach (['client_name', 'pmc_name', 'site_hours', 'agreement_ref', 'client_rep'] as $key) {
             $values[$key] = trim((string) ($values[$key] ?? '')) ?: null;
         }
@@ -73,7 +126,7 @@ class PmcController extends Controller
             $pmcProject = PmcProject::create($values + ['created_by' => $user->id]);
         }
 
-        return response()->json(['data' => $pmcProject->toApi($this->names([$pmcProject->project_manager_id, $pmcProject->site_engineer_id, $pmcProject->senior_pm_id]))]);
+        return response()->json(['data' => $pmcProject->toApi($this->names([$pmcProject->project_manager_id, $pmcProject->senior_pm_id, ...$pmcProject->engineerIds()]))]);
     }
 
     public function destroyProject(Request $request, PmcProject $pmcProject): JsonResponse
@@ -112,6 +165,7 @@ class PmcController extends Controller
             'report_no' => $this->nextNo($project->id), 'status' => 'draft', 'created_by' => $user->id, 'updated_by' => $user->id,
         ]);
         $this->claimFiles($report);
+        $this->keepPackages($report, []);
 
         return response()->json(['data' => $this->full($report)], 201);
     }
@@ -127,8 +181,11 @@ class PmcController extends Controller
             $values += ['status' => 'draft', 'approved_by' => null, 'approved_at' => null];
         }
         $before = $pmcReport->files();
+        $old = (array) $pmcReport->data;
+        $values['data'] += array_intersect_key($old, array_flip(self::OLD_BOXES));
         $pmcReport->update($values + ['updated_by' => $user->id]);
         $this->claimFiles($pmcReport);
+        $this->keepPackages($pmcReport, $old);
         foreach (array_diff($before, $pmcReport->files()) as $gone) {
             Storage::disk(self::DISK)->delete($this->dir($pmcReport->id).'/'.$gone);
         }
@@ -266,6 +323,30 @@ class PmcController extends Controller
                 $disk->move('pmc/new/'.$name, $this->dir($report->id).'/'.$name);
             }
         }
+    }
+
+    /**
+     * A work package typed in the DPR joins the project's list, to pick next time. One the DPR had already is left
+     * alone, so a package taken off the project's list does not come back.
+     */
+    private function keepPackages(PmcReport $report, array $old): void
+    {
+        $names = fn (array $data) => collect((array) ($data['work'] ?? []))->map(fn ($w) => trim((string) (is_array($w) ? $w['package'] ?? '' : '')))
+            ->filter(fn (string $p) => $p !== '' && mb_strlen($p) <= 300)->unique(fn (string $p) => mb_strtolower($p));
+        $had = $names($old)->map(fn (string $p) => mb_strtolower($p));
+        $typed = $names((array) $report->data)->reject(fn (string $p) => $had->contains(mb_strtolower($p)));
+        if ($typed->isEmpty()) {
+            return;
+        }
+        DB::transaction(function () use ($report, $typed): void {
+            $project = PmcProject::query()->lockForUpdate()->find($report->project_id);
+            $list = collect($project?->work_packages ?? []);
+            $known = $list->map(fn ($p) => mb_strtolower(trim((string) $p)));
+            $new = $typed->reject(fn (string $p) => $known->contains(mb_strtolower($p)));
+            if ($project && $new->isNotEmpty() && $list->count() < self::MAX_PACKAGES) {
+                $project->update(['work_packages' => $list->concat($new)->take(self::MAX_PACKAGES)->values()->all()]);
+            }
+        });
     }
 
     private function notify(int $userId, PmcReport $report, string $title, string $message): void

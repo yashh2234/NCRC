@@ -91,7 +91,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
         <div className="m-sheet__head">
           <div>
             <h2>{locked ? 'Check in for today' : out ? 'Check out' : 'Check in'}</h2>
-            <p>{dmy(status.date)}{status.spells.length ? ` · ${duration(seconds)} today` : ''}</p>
+            <p>{dmy(status.date)}{status.spells.length && !status.no_timing ? ` · ${duration(seconds)} today` : ''}</p>
           </div>
           {closable ? <button type="button" className="m-icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button> : null}
         </div>
@@ -105,7 +105,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
           ) : status.forgot_on && !out ? (
             <p className="m-note m-note--warn"><TimerReset size={16} /> <span>You did not check out on {dmy(status.forgot_on)}. Ask for a correction in My Attendance if the time is wrong.</span></p>
           ) : null}
-          {status.spells.length ? <p className="m-muted">Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')}</p> : null}
+          {status.spells.length && !status.no_timing ? <p className="m-muted">Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')}</p> : null}
 
 
           <p className={`m-note ${place && !away ? 'm-note--ok' : placeProblem || away ? 'm-note--warn' : ''}`}>
@@ -141,7 +141,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
           </label>}
           {error ? <p className="m-error" role="alert">{error}</p> : null}
           {!out && status.approval === 'rejected' ? <p className="m-error">{status.approval_site ? 'Your site visit was not approved' : 'Your check in without location was not approved'}{status.approval_remark ? `: ${status.approval_remark}` : ''}. {status.approval_site ? 'It does not count for the day.' : 'Turn on the location and check in again.'}</p> : null}
-          {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>Not now (apply for leave, see tasks)</button> : null}
+          {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>{status.no_timing ? 'Not now' : 'Not now (apply for leave, see tasks)'}</button> : null}
         </div>
 
         {wfhOnly ? null : <div className="m-sheet__foot">

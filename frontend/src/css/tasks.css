@@ -123,3 +123,23 @@
 .task-repeat__days button { min-width: 48px; padding: 7px 10px; border: 1px solid #d8b4fe; border-radius: 999px; background: #fff; color: #6b21a8; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
 .task-repeat__days button.on { background: #7c3aed; border-color: #7c3aed; color: #fff; }
 .task-repeat__note { margin: 0; font-size: 0.78rem; color: #6b21a8; }
+
+/* Dashboard of the job role PMC */
+.pmc-home { display: grid; gap: 16px; }
+.pmc-home .hd-tasks { margin-bottom: 0; }
+.pmc-home__list { list-style: none; margin: 0; padding: 0; }
+.pmc-home__list li + li { border-top: 1px solid #f1f5f9; }
+.pmc-home__list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 4px; border: 0; background: none; color: #334155; text-align: left; cursor: pointer; }
+.pmc-home__list button:hover { background: #f8fafc; }
+.pmc-home__main { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.pmc-home__main strong { display: flex; align-items: center; gap: 6px; color: #0f172a; font-size: 0.95rem; }
+.pmc-home__main span { font-size: 0.82rem; color: #64748b; }
+.pmc-home__chip { flex: none; padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.pmc-home__new { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 7px 11px; border-radius: 8px; background: #0b2a63; color: #fff; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+.pmc-home__punch { display: flex; align-items: center; gap: 16px; }
+.pmc-home__punch.is-in { background: linear-gradient(135deg, #ecfdf3, #fff); border-color: #bbf7d0; }
+.pmc-home__punch.is-in strong { color: #15803d; }
+.hd--phone .pmc-home__list button { flex-wrap: wrap; gap: 8px 12px; }
+/* Phone: the project on its own line, the status and button below it */
+.hd--phone .pmc-home__list .pmc-home__main { flex: 1 0 calc(100% - 40px); }
+.hd--phone .pmc-home__list button > :last-child { margin-left: auto; }

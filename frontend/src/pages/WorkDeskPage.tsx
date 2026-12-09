@@ -12,15 +12,17 @@ const TABS: Array<[Tab, string, typeof ListTodo]> = [['day', 'My day', NotebookP
 
 /**
  * Work Desk: my day planner, tasks and meetings in one place. Opened as Meetings (a meeting notification), or with a
- * task to show, it starts on that tab; otherwise on the tab used last.
+ * task to show, it starts on that tab; otherwise on the tab used last. `tasksOnly` (job role PMC): just the tasks.
  */
-export function WorkDeskPage({ start }: { start: 'tasks' | 'meetings' }) {
+export function WorkDeskPage({ start, tasksOnly = false }: { start: 'tasks' | 'meetings'; tasksOnly?: boolean }) {
   const [tab, setTabState] = useState<Tab>(() => {
     if (start === 'meetings' || sessionStorage.getItem(OPEN_MEETING_KEY)) return 'meetings'
     if (sessionStorage.getItem(OPEN_TASK_KEY)) return 'tasks'
     return (localStorage.getItem(TAB_STORE) as Tab | null) ?? 'day'
   })
   const setTab = (t: Tab) => { localStorage.setItem(TAB_STORE, t); setTabState(t) }
+
+  if (tasksOnly) return <div className="wd"><TasksPage /></div>
 
   return (
     <div className="wd">

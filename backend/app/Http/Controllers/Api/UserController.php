@@ -56,8 +56,10 @@ class UserController extends Controller
         return response()->json(['data' => (object) $blocked]);
     }
 
-    public function assignable(): JsonResponse
+    /** tasks=1: for giving tasks, the only work job role PMC can be given here */
+    public function assignable(Request $request): JsonResponse
     {
+        $tasks = $request->boolean('tasks');
         $users = User::query()
             ->where(function ($query): void {
                 $query->whereNull('is_active')->orWhere('is_active', true);
@@ -66,7 +68,7 @@ class UserController extends Controller
             ->orderBy('lastname')
             ->get()
             // Job role Staff only keeps attendance; no work is assigned or handed over to them
-            ->reject(fn (User $user): bool => $user->isAttendanceStaff())
+            ->reject(fn (User $user): bool => $user->isAttendanceStaff() || (! $tasks && $user->isPmc()))
             ->map(fn (User $user): array => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -188,8 +190,8 @@ class UserController extends Controller
             if (array_key_exists('allowed_modules', $validated)) {
                 $payload['allowed_modules'] = $this->normalizeModules($validated['allowed_modules'], $user->fresh()?->allowed_modules ?? []);
             }
-            // Staff keeps no approval or mail boxes either
-            if (($payload['tracker_role'] ?? null) === User::STAFF_ROLE) {
+            // Staff and PMC keep no approval or mail boxes either
+            if (in_array($payload['tracker_role'] ?? null, User::FIXED_ROLES, true)) {
                 $payload['allowed_modules'] = [];
             }
 
@@ -261,10 +263,10 @@ class UserController extends Controller
         return array_values(array_intersect(User::FEATURE_KEYS, $modules));
     }
 
-    /** Job role Staff: never a full admin and no pages beyond attendance, leave and holidays */
+    /** Job roles Staff and PMC: never a full admin and no pages beyond the role's own */
     private function staffLimits(array $validated): array
     {
-        if (($validated['tracker_role'] ?? null) === User::STAFF_ROLE) {
+        if (in_array($validated['tracker_role'] ?? null, User::FIXED_ROLES, true)) {
             $validated['is_admin'] = false;
             $validated['allowed_modules'] = [];
             if ((int) ($validated['group_id'] ?? 0) === 1) {

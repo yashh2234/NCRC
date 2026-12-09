@@ -41,19 +41,21 @@ class AttendanceController extends Controller
             'seconds' => $this->book->worked($rows),
             'spells' => $rows->map(fn (Attendance $a) => $this->book->present($a)),
             // The last day ended without a check out: the user can ask for a correction
-            'forgot_on' => $last?->auto_closed ? $last->date->toDateString() : null,
+            'forgot_on' => $last?->auto_closed && ! $last->no_timing && ! $user->isPmc() ? $last->date->toDateString() : null,
             'kept' => $this->book->people()->contains('id', $user->id),
             // The app shows the check in popup and does not let it be closed
             'must_check_in' => $this->book->mustCheckIn($user),
             // Urgent work from home asked today (the latest), and whether the app must ask "site or WFH" away from the office
             'wfh' => WfhRequest::query()->with('decider')->where('user_id', $user->id)->where('date', $today)->where('status', '!=', 'cancelled')->latest('id')->first()?->toApi(),
-            'office' => $this->officeForApp(),
+            'office' => $user->isPmc() ? null : $this->officeForApp(),
             // Job role Staff: location only (no photo, note, site visit or work from home), checking in at the office
-            'gps_only' => $user->isAttendanceStaff(),
+            'gps_only' => $user->isAttendanceStaff() || $user->isPmc(),
+            // Job role PMC: the same from any place, and no times or hours are shown
+            'no_timing' => $user->isPmc(),
             // Office end on a working day without leave: a check out before it asks "check out early?" with a reason
-            'office_end' => $this->officeEndToday($user->id, $today),
+            'office_end' => $user->isPmc() ? null : $this->officeEndToday($user->id, $today),
             // No check out on an earlier day: its time is typed before checking in
-            'missed_out' => ($missed = $this->book->missedCheckOut($user->id)) ? [
+            'missed_out' => ! $user->isPmc() && ($missed = $this->book->missedCheckOut($user->id)) ? [
                 'id' => $missed->id, 'date' => $missed->date->toDateString(), 'check_in_at' => $missed->check_in_at->toIso8601String(),
             ] : null,
         ]]);
@@ -89,13 +91,18 @@ class AttendanceController extends Controller
             abort_if($values['action'] === 'in' && $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false,
                 422, 'You are not at the office. Check in when you reach the office.');
         }
-        $typed = $values['action'] === 'in' ? $this->typeMissedOut($user, $values['missed_out'] ?? null) : null;
+        // Job role PMC: the location is always needed; any place will do
+        if ($user->isPmc()) {
+            unset($values['selfie'], $values['mode'], $values['note']);
+            abort_unless(isset($values['lat'], $values['lng']), 422, 'Turn on the location and try again.');
+        }
+        $typed = $values['action'] === 'in' && ! $user->isPmc() ? $this->typeMissedOut($user, $values['missed_out'] ?? null) : null;
         // Check in / out is by location only: a photo sent by an older app is not kept
         $selfie = null;
         $located = isset($values['lat'], $values['lng']);
         abort_if($values['action'] === 'in' && ! $located && blank($values['note'] ?? null), 422, 'Allow the location, or write where you are working today.');
         // Away from the office (or no location) a check in is a site visit; working from home is asked for instead
-        $away = $located ? $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false : $this->book->hasOffice();
+        $away = $user->isPmc() ? false : ($located ? $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false : $this->book->hasOffice());
         abort_if($values['action'] === 'in' && $away && (($values['mode'] ?? null) !== 'site' || blank($values['note'] ?? null)), 422,
             'You are away from the office. Choose "At site / client visit" and write the place, or ask to work from home.');
 
@@ -120,7 +127,7 @@ class AttendanceController extends Controller
             $row->forceFill(['approval' => 'pending'])->save();
             $this->book->askApproval($row, $user, $located);
         } elseif ($side === 'in') {
-            // At the office: today's repeating tasks are given now
+            // At the office (job role PMC: anywhere): today's repeating tasks are given now
             $this->giveRepeatingTasks($user);
         }
         AdminAlert::send('team_'.$side, "{$user->name} checked {$side} {$time}", $this->book->placeText($row, $side), ['user_id' => $user->id], $user->id);

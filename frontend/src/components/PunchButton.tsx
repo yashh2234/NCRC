@@ -36,9 +36,9 @@ export function PunchButton() {
   return (
     <>
       <button className={`topbar-mail punch${status.checked_in && !waiting ? ' punch--in' : ''}`} type="button" onClick={() => setOpen(true)}
-        title={status.checked_in ? `Checked in · ${duration(seconds)} today` : 'Check in for today'} aria-label={status.checked_in ? 'Check out' : 'Check in'}>
+        title={status.checked_in && status.no_timing ? 'Checked in' : status.checked_in ? `Checked in · ${duration(seconds)} today` : 'Check in for today'} aria-label={status.checked_in ? 'Check out' : 'Check in'}>
         {status.checked_in ? <LogOut size={17} /> : <LogIn size={17} />}
-        <span>{waiting ? (status.approval_site ? 'At site · waiting approval' : 'Waiting approval') : status.checked_in && status.approval_site ? `At site · Check Out · ${duration(seconds)}` : status.checked_in ? `Check Out · ${duration(seconds)}` : status.spells.length ? 'Check In again' : 'Check In'}</span>
+        <span>{waiting ? (status.approval_site ? 'At site · waiting approval' : 'Waiting approval') : status.checked_in && status.no_timing ? 'Check Out' : status.checked_in && status.approval_site ? `At site · Check Out · ${duration(seconds)}` : status.checked_in ? `Check Out · ${duration(seconds)}` : status.spells.length ? 'Check In again' : 'Check In'}</span>
       </button>
       {open || (must && !later) ? <PunchModal status={status} seconds={seconds} locked={must && !open} onClose={() => setOpen(false)} /> : null}
     </>
@@ -105,7 +105,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
       ) : status.forgot_on && !out ? (
         <p className="hr-note hr-note--warn"><TimerReset size={15} /> <span>You did not check out on {dmy(status.forgot_on)}. If the time is wrong, ask for a correction in My Attendance.</span></p>
       ) : null}
-      {status.spells.length ? <p style={{ margin: '0 0 12px', fontSize: '0.88rem' }}>Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')} · <strong>{duration(seconds)}</strong></p> : null}
+      {status.spells.length && !status.no_timing ? <p style={{ margin: '0 0 12px', fontSize: '0.88rem' }}>Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')} · <strong>{duration(seconds)}</strong></p> : null}
       <p className={`hr-note ${place ? 'hr-note--ok' : problem ? 'hr-note--warn' : ''}`}>
         <MapPin size={15} />
         <span>{looking ? 'Finding your location…' : place ? `Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : problem}</span>
@@ -121,7 +121,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
       {error ? <p role="alert" style={{ color: '#b91c1c', margin: '10px 0 0' }}>{error}</p> : null}
       {!out && status.approval === 'rejected' ? <p className="hr-note hr-note--warn" style={{ marginTop: 10 }}><MapPin size={15} /> <span>{status.approval_site ? 'Your site visit was not approved' : 'Your check in without location was not approved'}{status.approval_remark ? `: ${status.approval_remark}` : ''}. {status.approval_site ? 'It does not count for the day.' : 'Turn on the location and check in again.'}</span></p> : null}
       {!out && !gpsOnly && !looking && !place ? <p className="hr-note" style={{ marginTop: 10 }}>Without location your check in waits for approval by an admin.</p> : null}
-      {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>Not now (apply for leave, see tasks)</button> : null}
+      {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>{status.no_timing ? 'Not now' : 'Not now (apply for leave, see tasks)'}</button> : null}
     </Modal>
   )
 }

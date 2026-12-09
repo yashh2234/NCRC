@@ -7,13 +7,14 @@ import {
 import { Avatar } from '../components/Avatar'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
-import { canUserAccess, getRoleConfig, isStaffUser } from '../lib/roleConfig'
+import { canUserAccess, getRoleConfig, isPmcUser, isStaffUser } from '../lib/roleConfig'
 import { OPEN_PUNCH_EVENT, useAttendanceStatus, useCheckInLater } from '../lib/attendanceStatus'
 import { CheckInBanner } from '../components/CheckInGate'
 import { loadNotificationFeed, loadNotificationFeedIfChanged } from '../lib/notificationFeed'
 import { duration } from '../lib/hr'
 import { iconMap } from '../components/navIcons'
 import { HomeDashboard } from '../components/HomeDashboard'
+import { PmcHome } from '../components/PmcHome'
 import { InstallButton } from '../components/InstallButton'
 import { lazyPage, PageLoading } from '../lib/lazyPage'
 import type { MyQueueItem } from '../lib/types'
@@ -97,8 +98,9 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
   ], [allModules, canMail])
   const [barTabs, setBarTabs] = useBarTabs(user?.id ?? 0)
   const staff = isStaffUser(user)
-  // Staff: their leave, the holidays and notifications; nothing else to choose from
-  const shownTabs = (staff ? ['leave', 'holidays', 'alerts'] : barTabs ?? DEFAULT_TABS).map((k) => tabChoices.find((c) => c.key === k)).filter((c): c is (typeof tabChoices)[number] => Boolean(c)).slice(0, MAX_TABS)
+  const pmc = isPmcUser(user)
+  // Staff: their leave, the holidays and notifications; PMC: tasks, PMC and notifications; nothing else to choose from
+  const shownTabs = (staff ? ['leave', 'holidays', 'alerts'] : pmc ? ['tasks', 'pmc', 'alerts'] : barTabs ?? DEFAULT_TABS).map((k) => tabChoices.find((c) => c.key === k)).filter((c): c is (typeof tabChoices)[number] => Boolean(c)).slice(0, MAX_TABS)
   const titleOf = (key: string) => SCREEN_TITLES[key] ?? allModules.find((m) => m.key === key)?.label ?? (key.startsWith('report') ? 'Lab Reports' : key)
 
   /** Opens what a notification is about; returns false when there is no screen for it */
@@ -154,7 +156,8 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
   useEffect(() => {
     if (activeModule === 'dashboard') return
     window.history.pushState({ mobileScreen: activeModule }, '')
-    const onPop = () => setActiveModule('dashboard')
+    // Back to this page's own entry: only a form inside it was closed (PMC)
+    const onPop = (e: PopStateEvent) => { if (e.state?.mobileScreen !== activeModule) setActiveModule('dashboard') }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [activeModule, setActiveModule])
@@ -233,7 +236,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
                 <HomeDashboard phone modules={[]} onOpen={setActiveModule} />
                 {renderPage('my_attendance')}
               </ModulePage>
-            ) : tab === 'home' || !['approvals', 'jobs', 'more'].includes(tab) ? (
+            ) : tab === 'home' || (pmc && tab !== 'more') || !['approvals', 'jobs', 'more'].includes(tab) ? (
               <HomeTab onCountApprovals={setApprovalCount} allModules={allModules} canMail={canMail}
                 onOpen={setActiveModule} onTab={setTab} onPunch={() => setPunchOpen(true)} />
             ) : tab === 'approvals' ? (
@@ -241,7 +244,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
             ) : tab === 'jobs' ? (
               <JobsTab onOpen={setActiveModule} />
             ) : (
-              <MoreTab groups={groups} extras={extras} canMail={canMail} onOpen={setActiveModule} onUseDesktop={onUseDesktop}
+              <MoreTab fixedTabs={pmc} groups={groups} extras={extras} canMail={canMail} onOpen={setActiveModule} onUseDesktop={onUseDesktop}
                 userName={user?.name ?? ''} roleLabel={user?.is_super_admin ? 'Super admin' : getRoleConfig(user?.tracker_role ?? 'staff').label} onLogout={() => void logout()} />
             )}
           </main>
@@ -356,6 +359,7 @@ function HomeTab({ onCountApprovals, allModules, canMail, onOpen, onTab, onPunch
   onPunch: () => void
 }) {
   const { user } = useAuth()
+  const pmc = isPmcUser(user)
   const { status, seconds } = useAttendance()
   const install = useInstallState()
   const [push, setPush] = usePushState()
@@ -364,9 +368,10 @@ function HomeTab({ onCountApprovals, allModules, canMail, onOpen, onTab, onPunch
   const [blockedHidden, setBlockedHidden] = useState(() => sessionStorage.getItem('hide_push_blocked') === '1')
 
   useEffect(() => {
-    approvalsApi.list().then((r) => onCountApprovals(r.data.length)).catch(() => undefined)
+    // Job role PMC approves only DPRs, which are on its own dashboard
+    if (!pmc) approvalsApi.list().then((r) => onCountApprovals(r.data.length)).catch(() => undefined)
     pushApi.config().then((c) => setPushKey(c.public_key)).catch(() => undefined)
-  }, [onCountApprovals])
+  }, [onCountApprovals, pmc])
 
   const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }))
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
@@ -379,7 +384,17 @@ function HomeTab({ onCountApprovals, allModules, canMail, onOpen, onTab, onPunch
         <span className="m-muted m-small">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</span>
       </div>
 
-      {status?.kept && !user?.is_super_admin ? (
+      {status?.kept && status.no_timing ? (
+        <section className={`m-card m-punch${status.spells.length ? ' m-punch--in' : ''}`}>
+          <div>
+            <strong>{status.spells.length ? 'Present today' : 'Not checked in yet'}</strong>
+            <span className="m-muted m-small">{status.checked_in ? 'You are checked in' : status.spells.length ? 'You have checked out' : 'Your location is saved'}</span>
+          </div>
+          <button type="button" className={`m-btn ${status.checked_in ? 'm-btn--danger' : 'm-btn--primary'}`} onClick={onPunch}>
+            {status.checked_in ? <><LogOut size={17} /> Check Out</> : <><LogIn size={17} /> Check In</>}
+          </button>
+        </section>
+      ) : status?.kept && !user?.is_super_admin ? (
         <section className={`m-card m-punch${status.checked_in ? ' m-punch--in' : ''}`}>
           <div>
             <span className="m-muted m-small">{status.checked_in ? (status.approval_site ? (status.approval === 'pending' ? 'At site · waiting for approval' : 'Checked in at site') : status.approval === 'pending' ? 'Checked in · waiting for approval' : 'Checked in') : status.spells.length ? 'Checked out' : 'Not checked in yet'}</span>
@@ -412,7 +427,7 @@ function HomeTab({ onCountApprovals, allModules, canMail, onOpen, onTab, onPunch
       ) : null}
 
       {/* The user's own dashboard: the same cards as on the computer, laid out for the phone */}
-      <HomeDashboard phone modules={[...allModules, ...(canMail ? [{ key: 'mail', label: 'Mail' }] : [])]} onOpen={onOpen} onApprovals={() => onTab('approvals')} />
+      {pmc ? <PmcHome phone onOpen={onOpen} /> : <HomeDashboard phone modules={[...allModules, ...(canMail ? [{ key: 'mail', label: 'Mail' }] : [])]} onOpen={onOpen} onApprovals={() => onTab('approvals')} />}
     </div>
   )
 }
@@ -530,9 +545,11 @@ function JobsTab({ onOpen }: { onOpen: (key: string) => void }) {
 
 // ─── More ────────────────────────────────────────────────────────────
 
-function MoreTab({ groups, extras, canMail, onOpen, onUseDesktop, userName, roleLabel, onLogout }: {
+function MoreTab({ fixedTabs, groups, extras, canMail, onOpen, onUseDesktop, userName, roleLabel, onLogout }: {
   groups: NavGroup[]
   extras: NavItem[]
+  /** The bottom bar cannot be changed (job role PMC) */
+  fixedTabs: boolean
   canMail: boolean
   onOpen: (key: string) => void
   onUseDesktop: () => void
@@ -570,7 +587,7 @@ function MoreTab({ groups, extras, canMail, onOpen, onUseDesktop, userName, role
       <div className="m-card m-menu">
         <button type="button" onClick={() => onOpen('m_notifications')}><Bell size={19} /><span>Notifications</span><ChevronRight size={17} /></button>
         <button type="button" onClick={() => onOpen('m_push')}><BellRing size={19} /><span>Phone alerts</span><ChevronRight size={17} /></button>
-        <button type="button" onClick={() => onOpen('m_tabs')}><PanelBottom size={19} /><span>Customise bottom bar</span><ChevronRight size={17} /></button>
+        {fixedTabs ? null : <button type="button" onClick={() => onOpen('m_tabs')}><PanelBottom size={19} /><span>Customise bottom bar</span><ChevronRight size={17} /></button>}
         {install === 'prompt' ? <button type="button" onClick={() => void promptInstall()}><Download size={19} /><span>Install app</span><ChevronRight size={17} /></button> : null}
         <button type="button" onClick={onUseDesktop}><Monitor size={19} /><span>Use computer layout</span><ChevronRight size={17} /></button>
         <button type="button" className="m-menu__danger" onClick={onLogout}><LogOut size={19} /><span>Log out</span></button>

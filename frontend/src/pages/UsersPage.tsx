@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { DataTable } from '../components/DataTable'
 import type { UserFormData, UserRecord } from '../lib/types'
 import { api } from '../lib/api'
-import { FEATURES, JOB_ROLES, STAFF_ROLE } from '../lib/roleConfig'
+import { FEATURES, isFixedRole, JOB_ROLES, PMC_ROLE, STAFF_ROLE } from '../lib/roleConfig'
 import { rupees, salaryApi, type Bank, type CtcRequest, type CtcRow } from '../lib/salary'
 import { monthName, thisMonth } from '../lib/hr'
 import { Req } from '../components/ui'
@@ -35,6 +35,7 @@ function jobRoleOf(record: UserRecord): UserFormData['tracker_role'] {
 function accessSummary(record: UserRecord): string {
   if (record.is_admin) return 'Super admin'
   if ((record.job_role || record.tracker_role) === 'office_admin') return 'Admin: all but Administration & Salary'
+  if ((record.job_role || record.tracker_role) === PMC_ROLE) return 'Dashboard, Tasks and PMC'
   if (!Array.isArray(record.allowed_modules)) return 'Role defaults'
   const n = record.allowed_modules.filter((key) => FEATURES.some((f) => f.key === key)).length
   return `${n} feature${n === 1 ? '' : 's'}`
@@ -178,6 +179,8 @@ export function UsersPage() {
                 <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 4, display: 'block' }}>
                   {form.tracker_role === STAFF_ROLE
                     ? 'Staff can open only My Attendance, Leave and the Holiday Calendar. No other page or approval can be given.'
+                    : form.tracker_role === PMC_ROLE
+                    ? 'PMC can open only the Dashboard, Tasks and PMC. They check in and out from any place, with the location; each day they check in is a full paid day, without late, half day or approval. An admin adds their leave in Edit Attendance.'
                     : form.tracker_role === 'office_admin'
                       ? 'Admin gets every page and every approval by itself (nothing to tick), except Administration (users and access) and Salary. Their attendance is kept like everyone else’s: check in / out, leave and salary sheet. Only a Super admin manages users and sees salary.'
                       : 'A label shown with their name. It does not change which pages they can open: tick those below.'}
@@ -191,7 +194,7 @@ export function UsersPage() {
                 }} />
               ) : null}
 
-              {form.tracker_role === STAFF_ROLE && !editingSuper ? null : <div style={{ marginTop: 16, border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 14 }}>
+              {isFixedRole(form.tracker_role) && !editingSuper ? null : <div style={{ marginTop: 16, border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 14 }}>
                 <label className="checkbox-label" style={{ fontWeight: 700 }}>
                   <input type="checkbox" checked={form.is_admin} disabled={editingSuper} title={editingSuper ? 'The super admin always has full access' : undefined} onChange={(e) => setForm((c) => ({ ...c, is_admin: e.target.checked }))} />
                   Super admin (full access: everything, including Administration, Salary and deleting)

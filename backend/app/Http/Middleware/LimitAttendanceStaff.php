@@ -9,29 +9,45 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Job role "Staff": only their own attendance, leave and the holiday calendar (plus signing in and out, their
- * notifications and the phone app's alerts). Every other call is refused, whatever the page shows.
+ * notifications and the phone app's alerts). Job role "PMC": check in / out, tasks and PMC instead.
+ * Every other call is refused, whatever the page shows.
  */
 class LimitAttendanceStaff
 {
-    /** method => path patterns (Request::is, without "api/") */
-    private const ALLOWED = [
-        '*' => [
-            'me', 'bootstrap', 'logout', 'auth/change-password', 'auth/profile', 'sessions', 'sessions/*',
-            'notifications', 'notifications/*', 'push/*', 'mobile/prefs',
-            'attendance/*',
-        ],
+    /** Signing in and out, the profile, notifications and alerts: both roles */
+    private const BASIC = [
+        'me', 'bootstrap', 'logout', 'auth/change-password', 'auth/profile', 'sessions', 'sessions/*',
+        'notifications', 'notifications/*', 'push/*', 'mobile/prefs',
+    ];
+
+    /** Job role Staff. method => path patterns (without "api/"; * stops at a slash) */
+    private const STAFF = [
+        '*' => ['attendance/*'],
         'GET' => ['leave', 'leave/preview', 'holidays', 'home-dashboard'],
         'POST' => ['leave', 'leave/*/cancel', 'holidays/*/pick'],
+    ];
+
+    /** Job role PMC */
+    private const PMC = [
+        '*' => ['tasks', 'tasks/*', 'tasks/*/*', 'pmc', 'pmc/*', 'pmc/*/*', 'pmc/*/*/*'],
+        'GET' => ['attendance/status', 'users/assignable', 'users/availability'],
+        'POST' => ['attendance/punch'],
     ];
 
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        if (! $user instanceof User || ! $user->isAttendanceStaff()) {
+        $allowed = match (true) {
+            ! $user instanceof User => null,
+            $user->isAttendanceStaff() => self::STAFF,
+            $user->isPmc() => self::PMC,
+            default => null,
+        };
+        if ($allowed === null) {
             return $next($request);
         }
 
-        $patterns = [...self::ALLOWED['*'], ...(self::ALLOWED[$request->method()] ?? [])];
+        $patterns = [...self::BASIC, ...$allowed['*'], ...($allowed[$request->method()] ?? [])];
         $path = preg_replace('#^api/#', '', $request->path());
         foreach ($patterns as $pattern) {
             if (fnmatch($pattern, $path, FNM_PATHNAME)) {
@@ -39,6 +55,8 @@ class LimitAttendanceStaff
             }
         }
 
-        return response()->json(['message' => 'Staff can use attendance, leave and the holiday calendar only.'], 403);
+        return response()->json(['message' => $user->isPmc()
+            ? 'PMC users can use the dashboard, tasks and PMC only.'
+            : 'Staff can use attendance, leave and the holiday calendar only.'], 403);
     }
 }

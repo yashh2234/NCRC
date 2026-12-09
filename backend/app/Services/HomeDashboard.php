@@ -690,7 +690,7 @@ class HomeDashboard
                 $status = $day['status'];
                 if (in_array($status, ['present', 'on_duty'], true)) {
                     $first = $firsts[$user->id.'|'.$date] ?? null;
-                    $isLate = $first && $day['off'] === null && Carbon::parse($first)->setTimezone(WorkCalendar::ZONE)->format('H:i') > $start;
+                    $isLate = $first && ! $day['no_timing'] && $day['off'] === null && Carbon::parse($first)->setTimezone(WorkCalendar::ZONE)->format('H:i') > $start;
                     $row[$isLate ? 'late' : 'on_time']++;
                 } elseif ($status === 'leave') {
                     $row['leave']++;

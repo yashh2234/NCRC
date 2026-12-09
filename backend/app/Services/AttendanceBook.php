@@ -133,10 +133,12 @@ class AttendanceBook
                 $worked = $this->worked($rows);
                 // Half day by hours: a finished working day (past, or every spell checked out) without leave on it
                 $finished = $date < $today || ($rows->isNotEmpty() && $rows->every(fn (Attendance $a) => $a->check_out_at !== null));
-                $short = $status === 'present' && $off === null && $leave === null && $halfDaySeconds > 0 && $finished && $worked < $halfDaySeconds;
+                // Checked in as job role PMC: a full day whatever the time
+                $noTiming = $rows->contains('no_timing', true);
+                $short = ! $noTiming && $status === 'present' && $off === null && $leave === null && $halfDaySeconds > 0 && $finished && $worked < $halfDaySeconds;
                 $firstIn = $rows->first()?->check_in_at;
                 $late = null;
-                if ($firstIn && $off === null && $officeStart) {
+                if ($firstIn && ! $noTiming && $off === null && $officeStart) {
                     $minutes = (int) floor(Carbon::parse($date.' '.$officeStart, WorkCalendar::ZONE)->diffInMinutes($firstIn, false));
                     $late = $minutes > 0 ? $minutes : null;
                 }
@@ -152,6 +154,7 @@ class AttendanceBook
                     'seconds' => $worked,
                     'short' => $short,
                     'late' => $late,
+                    'no_timing' => $noTiming,
                     'auto_closed' => $rows->contains(fn (Attendance $r) => $r->auto_closed && ! $r->out_entered),
                     'out_entered' => $rows->contains('out_entered', true),
                     'corrected' => $rows->contains(fn (Attendance $a) => $a->correction_id !== null),
@@ -169,10 +172,10 @@ class AttendanceBook
     /** Work after this time (Indian time) of the day does not count: the worked hours stop at 7 pm */
     public const DAY_ENDS_AT = '19:00';
 
-    /** Seconds between check in and check out, up to 7 pm of that day; a spell still open counts till now */
+    /** Seconds between check in and check out, up to 7 pm of that day; a spell still open counts till now. None for job role PMC */
     public function worked(Collection $spells): int
     {
-        return (int) $spells->sum(function (Attendance $a): int {
+        return (int) $spells->reject(fn (Attendance $a) => $a->no_timing)->sum(function (Attendance $a): int {
             $end = ($a->check_out_at ?? now())->getTimestamp();
             $cap = Carbon::parse($a->date->toDateString().' '.self::DAY_ENDS_AT, WorkCalendar::ZONE)->getTimestamp();
 
@@ -258,6 +261,8 @@ class AttendanceBook
             Attendance::create([
                 'user_id' => $row->user_id, 'date' => $row->date->toDateString(),
                 'check_in_at' => $row->check_in_at, 'check_out_at' => $row->check_out_at, 'correction_id' => $row->id,
+                // As it was checked in; a day without a check in goes by the job role
+                'no_timing' => $first?->no_timing,
                 'in_note' => mb_strimwidth($row->reason, 0, 250, '…'),
                 // Where the user was is still what was recorded
                 'in_lat' => $first?->in_lat, 'in_lng' => $first?->in_lng, 'in_accuracy' => $first?->in_accuracy, 'in_ip' => $first?->in_ip,
@@ -270,10 +275,14 @@ class AttendanceBook
         }
     }
 
-    /** @return array{present: string[], on_leave: string[], on_duty: string[], not_in: string[]}|null null on a closed day */
-    public function daySummary(string $date): ?array
+    /**
+     * `$timed`: only the people with office hours (without job role PMC)
+     *
+     * @return array{present: string[], on_leave: string[], on_duty: string[], not_in: string[]}|null null on a closed day
+     */
+    public function daySummary(string $date, bool $timed = false): ?array
     {
-        $people = $this->people();
+        $people = $this->people()->reject(fn (User $u) => $timed && $u->isPmc())->values();
         $days = $this->days($people->pluck('id')->all(), $date, $date);
         $groups = ['present' => [], 'on_leave' => [], 'on_duty' => [], 'not_in' => []];
         $open = false;
@@ -303,7 +312,7 @@ class AttendanceBook
     {
         $today = WorkCalendar::today();
         $last = Attendance::query()->where('user_id', $userId)->where('date', '<', $today)->latest('date')->latest('id')->first();
-        if (! $last || ! $last->auto_closed || $last->out_entered || $last->correction_id !== null) {
+        if (! $last || $last->no_timing || ! $last->auto_closed || $last->out_entered || $last->correction_id !== null) {
             return null;
         }
 
@@ -327,6 +336,9 @@ class AttendanceBook
     /** Minutes after the office start time of the first check in of a working day; null when not late */
     public function lateBy(Attendance $row): ?int
     {
+        if ($row->no_timing) {
+            return null;
+        }
         $date = $row->date->toDateString();
         $first = Attendance::query()->where('user_id', $row->user_id)->where('date', $date)->orderBy('check_in_at')->value('id');
         $day = $this->days([$row->user_id], $date, $date)[$row->user_id][$date] ?? null;
@@ -342,7 +354,7 @@ class AttendanceBook
     /** Minutes before the office end time of a check out on a working day; null when not early */
     public function earlyBy(Attendance $row): ?int
     {
-        if (! $row->check_out_at) {
+        if (! $row->check_out_at || $row->no_timing) {
             return null;
         }
         $date = $row->date->toDateString();

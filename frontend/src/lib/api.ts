@@ -157,8 +157,9 @@ export const api = {
   users(): Promise<{ data: UserRecord[] }> {
     return request('/users')
   },
-  assignableUsers(): Promise<{ data: Array<{ id: number; name: string; tracker_role?: string }> }> {
-    return request('/users/assignable')
+  /** `tasks`: for giving tasks (also users with job role PMC) */
+  assignableUsers(tasks = false): Promise<{ data: Array<{ id: number; name: string; tracker_role?: string }> }> {
+    return request(`/users/assignable${tasks ? '?tasks=1' : ''}`)
   },
 
   createUser(data: Record<string, unknown>): Promise<{ message: string; user: UserRecord }> {

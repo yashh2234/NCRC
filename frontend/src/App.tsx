@@ -11,12 +11,13 @@ import { Suspense, useCallback, useEffect, useRef, useState, useMemo } from 'rea
 import { lazyPage, PageLoading } from './lib/lazyPage'
 import { IS_MAIL_TAB, leaveMailTab, openMailTab } from './lib/mailTab'
 import type { ModuleKey } from './lib/types'
-import { canUserAccess, isStaffUser } from './lib/roleConfig'
+import { canUserAccess, isPmcUser, isStaffUser } from './lib/roleConfig'
 import { CheckInGate } from './components/CheckInGate'
 import { onPageFromHistory, pageFromAddress, showPageInAddress } from './lib/backNav'
 import { LoadingScreen } from './components/LoadingScreen'
 import { Toaster } from './components/Toaster'
 import { HomeDashboard } from './components/HomeDashboard'
+import { PmcHome } from './components/PmcHome'
 import { isAttendanceTab, isSalaryTab } from './lib/hubs'
 import { Briefcase, ClipboardList, Handshake, FlaskConical, Users, ReceiptText, CalendarCheck, type LucideIcon } from 'lucide-react'
 
@@ -109,7 +110,6 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'inquiries', label: 'Enquiries' },
         { key: 'quotations', label: 'Quotations' },
         { key: 'proposals', label: 'Proposals' },
-        { key: 'ndt_reports', label: 'NDT Report' },
         { key: 'dispatch_letter', label: 'Dispatch Letter' },
       ],
     },
@@ -130,6 +130,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'ulr_register', label: 'Manage ULR Register' },
         { key: 'reports', label: 'Lab Reports' },
         { key: 'final_reports', label: 'Final Reports' },
+        { key: 'ndt_reports', label: 'NDT Reports' },
         { key: 'due_reports', label: 'UID w/o Report' },
       ],
     },
@@ -275,7 +276,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'work_orders': return <WorkOrdersPage />
       case 'inquiries': return <InquiriesPage onMoveToQuotation={canQuote ? moveToQuotation : undefined} />
       // Work Desk: My day, Tasks and Meetings
-      case 'tasks': return <WorkDeskPage key="tasks" start="tasks" />
+      case 'tasks': return <WorkDeskPage key="tasks" start="tasks" tasksOnly={isPmcUser(user)} />
       case 'meetings': return <WorkDeskPage key="meetings" start="meetings" />
       case 'my_attendance': return <MyAttendancePage />
       case 'leave': return <LeavePage />
@@ -307,7 +308,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
 
   if (mobile) {
     const extras = isStaffUser(user) ? [] : [
-      { key: 'tasks', label: 'Work Desk' },
+      { key: 'tasks', label: isPmcUser(user) ? 'Tasks' : 'Work Desk' },
       ...(canUserAccess(user, 'tenders') ? [{ key: 'tenders', label: 'Tenders' }] : []),
       ...(canUserAccess(user, 'pmc') ? [{ key: 'pmc', label: 'PMC' }] : []),
     ]
@@ -353,6 +354,8 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
             <HomeDashboard modules={[]} onOpen={handleModuleChange} />
             {renderPage('my_attendance')}
           </>
+        ) : activeModule === 'dashboard' && isPmcUser(user) ? (
+          <PmcHome onOpen={handleModuleChange} />
         ) : activeModule === 'dashboard' ? (
           <HomeDashboard modules={dashModules} onOpen={(key) => { if (key === 'mail') { if (canUseMail) openMailTab() } else handleModuleChange(key) }} />
         ) : activeModule === 'attendance' || isAttendanceTab(activeModule) ? (

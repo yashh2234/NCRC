@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { mailApi, type MailAccessUser } from '../lib/mail'
-import { BOX_FEATURES, canUserAccess, OFFICE_ADMIN_ROLE, STAFF_ROLE, type BoxFeature } from '../lib/roleConfig'
+import { BOX_FEATURES, canUserAccess, isFixedRole, OFFICE_ADMIN_ROLE, type BoxFeature } from '../lib/roleConfig'
 import type { TrackerRole } from '../lib/types'
 
 /** Administration: Mail, Documents and the approvals of every user in one table. */
@@ -39,7 +39,7 @@ export function AccessPanel() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     // Nothing to give here: Staff only keeps attendance; super admins and job role Admin already have everything
-    return users.filter((u) => !u.is_admin && u.tracker_role !== STAFF_ROLE && u.tracker_role !== OFFICE_ADMIN_ROLE && (!q || `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q)))
+    return users.filter((u) => !u.is_admin && !isFixedRole(u.tracker_role) && u.tracker_role !== OFFICE_ADMIN_ROLE && (!q || `${u.name} ${u.username} ${u.email}`.toLowerCase().includes(q)))
   }, [users, query])
 
   return (

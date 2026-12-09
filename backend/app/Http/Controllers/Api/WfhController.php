@@ -27,6 +27,7 @@ class WfhController extends Controller
     {
         $user = $this->user($request);
         abort_if($user->isAttendanceStaff(), 403, 'Staff check in at the office only.');
+        abort_if($user->isPmc(), 403, 'You can check in from any place.');
         $v = $request->validate([
             'reason' => ['required', 'string', 'max:1000'],
             'lat' => ['nullable', 'numeric', 'between:-90,90'],

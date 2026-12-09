@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Camera, Check, ImagePlus, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronRight, ImagePlus, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
-  IMPACTS, MAN_CATEGORIES, QUALITY_ITEMS, STATUS_LABEL, WEATHER, dayNo, dmy, emptyData, emptyIssue, emptyMaterial, emptyPhoto, emptyPlan,
-  normalizeData, otherWork, photoBlob, pmcApi, stampPhoto, todayIso, total,
-  type CheckRow, type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow, type Tri,
+  MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SITE_ENGINEER, STATUS_LABEL, WEATHER, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
+  NEW_PMC_KEY, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total,
+  type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow,
 } from '../lib/pmc'
 import { openPmcPrint } from '../lib/pmcPrint'
+import { ComboInput } from '../components/ComboInput'
+import { UserMultiSelect } from '../components/UserMultiSelect'
 import { NoLink } from '../components/NoLink'
 import { TimeWheel } from '../components/TimeWheel'
 import { dateTimeOf } from '../lib/time'
 import { showSaved } from '../lib/toast'
+import { useMobileLayout } from '../mobile/useMobile'
 
-/** Opened from a bell notice: the report to show */
-export const OPEN_PMC_KEY = 'open_pmc_report'
 const PROJECT_KEY = 'pmc_project'
 
 const page: React.CSSProperties = { width: '100%', margin: '0 auto', padding: '0 24px', boxSizing: 'border-box' }
@@ -32,13 +33,38 @@ const tone = {
 }
 const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', color: '#475569', marginBottom: 3 }
 
+/**
+ * Phone: Back (the bar's arrow, the phone's own key or swipe) closes the open form and shows the list, instead of leaving PMC.
+ * Returns the function for the form's own Back button. `leave` says no when the user wants to stay.
+ */
+function useFormBack(leave: () => boolean, close: () => void): () => void {
+  const [phone] = useMobileLayout()
+  const latest = useRef({ leave, close })
+  useEffect(() => { latest.current = { leave, close } })
+  useEffect(() => {
+    if (!phone) return
+    const push = () => window.history.pushState({ mobileScreen: 'pmc_form' }, '')
+    if (window.history.state?.mobileScreen !== 'pmc_form') push()
+    const onPop = () => {
+      if (latest.current.leave()) latest.current.close()
+      else push()
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [phone])
+  return () => {
+    if (window.history.state?.mobileScreen === 'pmc_form') window.history.back()
+    else if (leave()) close()
+  }
+}
+
 /** Joined buttons that work like tick boxes; one or several can be on */
 function Pick<T extends string>({ options, value, onChange, multi }: {
   options: Array<{ v: T; l: string }>; value: T | T[]; onChange: (v: T | T[]) => void; multi?: boolean
 }) {
   const on = (v: T) => (Array.isArray(value) ? value.includes(v) : value === v)
   return (
-    <div className="pmc-seg" role="group">
+    <div className={`pmc-seg${multi ? ' pmc-seg--many' : ''}`} role="group">
       {options.map((o) => (
         <button key={o.v} type="button" aria-pressed={on(o.v)}
           onClick={() => {
@@ -61,7 +87,7 @@ const PMC_CSS = `
 .pmc-seg button[aria-pressed="true"]{background:#0b2a63;color:#fff}
 .pmc-ed .input{height:38px;min-height:38px;padding:7px 10px;font-size:.86rem;width:100%;min-width:0;border-radius:6px}
 .pmc-ed .input::placeholder{color:#b6c0cd}
-.pmc-tbl{width:100%;border-collapse:collapse;font-size:.88rem}
+.pmc-tbl{width:100%;min-width:0;border-collapse:collapse;font-size:.88rem}
 .pmc-tbl th{text-align:center;font-weight:600;color:#64748b;font-size:.76rem;padding:9px 10px;background:#f8fafc;border-bottom:1px solid #e2e8f0;white-space:nowrap}
 .pmc-tbl td{padding:8px 10px;border-bottom:1px solid #f1f5f9;vertical-align:middle}
 .pmc-tbl tr:last-child td{border-bottom:0}
@@ -71,6 +97,9 @@ const PMC_CSS = `
 .pmc-tbl .n{width:84px;text-align:center;padding-left:4px;padding-right:4px}
 .pmc-tbl .n .input{text-align:center;padding:6px 4px}
 .pmc-tbl tr.tot td{background:#f8fafc;font-weight:700;border-top:1px solid #e2e8f0}
+.pmc-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.pmc-nophoto{height:150px;border-radius:6px;background:#f8fafc;border:1px dashed #cbd5e1;display:flex;gap:8px;align-items:center;justify-content:center}
+.pmc-foot{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .pmc-box{border:1px solid #e2e8f0;border-radius:8px;overflow:hidden}
 .pmc-two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
 .pmc-grid{display:grid;gap:10px;align-items:center;padding:10px 8px;border-bottom:1px solid #f1f5f9;border-radius:6px}
@@ -85,22 +114,100 @@ const PMC_CSS = `
 .pmc-grid .no{font-size:.8rem;font-weight:600;color:#94a3b8;text-align:center}
 .pmc-grid .pmc-seg{width:100%}.pmc-grid .pmc-seg button{flex:1;padding:9px 4px;font-size:.76rem}
 .pmc-grid .cellx{display:flex;gap:4px;align-items:center;min-width:0}
-.pmc-grid .cellx .x{flex:none;border:0;background:none;color:#94a3b8;cursor:pointer;padding:2px;border-radius:4px;display:inline-flex}
+.pmc-grid .cellx .x{flex:none;align-self:center;border:0;background:none;color:#94a3b8;cursor:pointer;padding:2px;border-radius:4px;display:inline-flex}
 .pmc-grid .cellx .x:hover{color:#dc2626;background:#fef2f2}
 @media (max-width:1000px){
   .pmc-two{grid-template-columns:1fr}
   .pmc-top{grid-template-columns:auto 1fr}.pmc-top>div:last-child{grid-column:1/-1;justify-content:center}
   .pmc-grid.hd{display:none}
   .pmc-grid{padding:10px 0}
-  .pmc-work{grid-template-columns:26px 1fr 1fr 70px 70px}
+  .pmc-work{grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) 64px 64px}
+  .pmc-work .loc{grid-column:2/4}
   .pmc-work .pk,.pmc-work .wide,.pmc-work .st{grid-column:2/-1}
-  .pmc-mat{grid-template-columns:1fr 1fr 70px 70px}
+  .pmc-mat{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px 64px}
+  .pmc-mat .chal{grid-column:1/3}
   .pmc-mat .wide{grid-column:1/-1}.pmc-mat .seg2{grid-column:span 2}
-  .pmc-team{grid-template-columns:1fr 1fr}
-  .pmc-team .pk,.pmc-team .wide{grid-column:1/-1}
+  .pmc-team{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .pmc-team .pk,.pmc-team .wide,.pmc-team .pmc-seg,.pmc-team>.input{grid-column:1/-1}
+}
+@media (max-width:768px){
+  .pmc-ed,.pmc-page{padding:0!important}
+  .pmc-page>.surface{padding:14px!important;border-radius:16px;margin-bottom:12px!important}
+  .pmc-ed>fieldset>div,.pmc-ed>.pmc-end{padding:14px!important;border-radius:16px!important;margin-bottom:12px!important}
+  .pmc-ed h3{font-size:1rem!important;margin-bottom:12px!important}
+  .pmc-ed h3>span{display:block;margin:3px 0 0!important;line-height:1.35}
+  .pmc-ed h3>.ghost-button{display:flex!important;width:100%;margin:10px 0 0!important}
+  .pmc-ed .input{height:44px;border-radius:10px}
+  .pmc-ed button.dd-box--chips{height:auto;min-height:44px}
+  .pmc-top{position:static!important;display:flex;gap:10px;padding:10px 14px!important;border-radius:16px!important;margin-bottom:12px!important;box-shadow:none!important}
+  .pmc-top>.pmc-title{flex:1;min-width:0;justify-content:space-between!important}
+  .pmc-top>.pmc-title>b{white-space:normal!important;line-height:1.35}
+  .pmc-top>.pmc-acts{display:none!important}
+  .m-content--module .pmc-top>.pmc-back{display:none}
+  .pmc-date{width:100%!important}
+  .pmc-seg{max-width:100%;border-radius:10px}
+  .pmc-grid .pmc-seg button{min-height:42px;font-size:.82rem}
+  .pmc-wx{width:100%}
+  .pmc-seg--many{display:flex;width:100%}
+  .pmc-seg--many button{flex:1 1 auto;min-height:42px;padding:0 4px;font-size:.76rem}
+  .pmc-grid:not(.hd){position:relative;gap:8px;padding:12px;margin-bottom:10px;border:1px solid #e2e8f0;border-radius:12px;background:#fbfcfe}
+  .pmc-grid .cellx .x{width:40px;height:40px;align-items:center;justify-content:center}
+  .pmc-team .pk:first-child{font-size:.76rem;font-weight:600;color:#64748b;margin-bottom:-4px}
+  .pmc-team .pk.cellx{font-size:.98rem;font-weight:600;min-height:28px}
+  .pmc-team .pk.cellx .x{position:absolute;top:6px;right:6px}
+  .pmc-work{grid-template-columns:68px 68px minmax(0,1fr)}
+  .pmc-work .no,.pmc-work .pk,.pmc-work .wide,.pmc-work .loc{grid-column:1/-1}
+  .pmc-work .st{grid-column:auto}
+  .pmc-work .no{text-align:left;font-size:.8rem;color:#64748b;line-height:24px}
+  .pmc-work .no::before{content:'Work '}
+  .pmc-work .cellx .x{position:absolute;top:4px;right:6px}
+  .pmc-mat{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 68px 68px}
+  .pmc-box{border-radius:12px}
+  .pmc-tbl th{padding:8px 4px;font-size:.7rem}
+  .pmc-tbl td{padding:5px 4px;font-size:.86rem;line-height:1.25}
+  .pmc-tbl th:first-child,.pmc-tbl td:first-child{padding-left:10px}
+  .pmc-tbl .n{width:56px;padding-left:3px;padding-right:3px}
+  .pmc-tbl .n .input{padding:4px 2px;height:42px}
+  .pmc-photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .pmc-nophoto{flex-direction:column}
+  .pmc-nophoto .btn{width:112px}
+  .pmc-foot .btn{flex:1 1 40%!important;min-height:46px!important;padding:0 8px!important}
+  .pmc-projects{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
+  .pmc-projects>button{flex:0 0 auto;max-width:82%}
+  .pmc-heads{display:grid!important;grid-template-columns:1fr 1fr;width:100%;margin:0!important}
+  .pmc-heads:has(>.btn:only-child){display:flex!important;width:auto!important;margin-left:auto!important}
+  .pmc-page>.surface>.surface-heading:has(.btn:only-child){flex-direction:row!important;align-items:center}
+  .pmc-page>.surface>.surface-heading:has(.btn:only-child)>div{width:auto!important}
+  .pmc-addline{width:100%!important;margin:4px 0 0!important}
+  .pmc-photos+.pmc-addline{margin-top:10px!important}
+  .pmc-new{display:grid!important;grid-template-columns:minmax(0,1fr) auto;width:100%}
+  .pmc-new>.input{width:100%!important;height:44px;border-radius:10px}
+  .pmc-new>.btn{min-height:44px!important}
+  .pmc-about summary{font-weight:600;color:#0b2a63;min-height:28px;line-height:28px;cursor:pointer}
+  .pmc-about dl{margin:6px 0 0;display:grid;gap:8px}
+  .pmc-about dt{font-size:.74rem;color:#64748b}
+  .pmc-about dd{margin:0;overflow-wrap:anywhere}
+  .pmc-cards{display:grid;gap:10px}
+  .pmc-card{border:1px solid #e2e8f0;border-radius:14px;background:#fff;overflow:hidden}
+  .pmc-card__main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;width:100%;padding:12px 14px;border:0;background:none;text-align:left;font:inherit;color:#0f172a;cursor:pointer}
+  .pmc-card__main:active{background:#f7f9fc}
+  .pmc-card__main small{font-size:.82rem;color:#64748b;line-height:1.35}
+  .pmc-card__main small.why{grid-column:1/-1;color:#b91c1c}
+  .pmc-card__acts{display:flex;border-top:1px solid #eef2f7}
+  .pmc-card__acts button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;border:0;border-left:1px solid #eef2f7;background:none;font:inherit;font-size:.84rem;font-weight:600;color:#334155;cursor:pointer}
+  .pmc-card__acts button:first-child{border-left:0}
+  .pmc-card__acts button.del{color:#b91c1c}
+}
+@media (max-width:375px){
+  .pmc-tbl .n{width:44px;padding-left:2px;padding-right:2px}
+  .pmc-tbl th{font-size:.62rem;letter-spacing:0}
+  .pmc-tbl td{font-size:.8rem}
+  .pmc-mat,.pmc-work{column-gap:6px}
+  .pmc-mat{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 56px 56px}
+  .pmc-work{grid-template-columns:56px 56px minmax(0,1fr)}
+  .pmc-grid .pmc-seg button{font-size:.76rem;padding:0 2px}
 }
 `
-const TRI: Array<{ v: Exclude<Tri, ''>; l: string }> = [{ v: 'yes', l: 'Yes' }, { v: 'no', l: 'No' }, { v: 'na', l: 'NA' }]
 
 function StatusChip({ status }: { status: PmcReportRow['status'] }) {
   const s = STATUS_LABEL[status] ?? STATUS_LABEL.draft
@@ -110,20 +217,20 @@ function StatusChip({ status }: { status: PmcReportRow['status'] }) {
 const printInput = (project: PmcProject, r: Pick<PmcReport, 'report_no' | 'report_date' | 'status' | 'submitted_by_name' | 'created_by_name' | 'submitted_at' | 'approved_by_name' | 'approved_at' | 'data'>) => ({
   project, report_no: r.report_no, report_date: r.report_date, status: r.status, data: r.data,
   prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at,
-  checked_by: r.status === 'approved' ? r.approved_by_name : '', checked_at: r.status === 'approved' ? r.approved_at : null,
 })
 
 const canCheck = (me: PmcIndex['me'], project: PmcProject) => me.is_admin || project.project_manager_id === me.id
 
 /** PMC (below Tenders): projects and their Daily Progress Reports (format NCS/PMC/F-01), checked by the Project Manager */
 export function PmcPage() {
+  const [phone] = useMobileLayout()
   const [index, setIndex] = useState<PmcIndex | null>(null)
   const [error, setError] = useState('')
   const [projectId, setProjectId] = useState<number>(() => Number(localStorage.getItem(PROJECT_KEY)) || 0)
   const [reports, setReports] = useState<PmcReportRow[]>([])
   const [loadedFor, setLoadedFor] = useState(0)
   const [editingProject, setEditingProject] = useState<PmcProject | 'new' | null>(null)
-  const [editing, setEditing] = useState<{ report: PmcReport | null; date: string; key: number } | null>(null)
+  const [editing, setEditing] = useState<{ report: PmcReport | null; date: string; key: number; /** The project's work packages may have grown */ saved?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [newDate, setNewDate] = useState(todayIso())
   const keyRef = useRef(0)
@@ -141,11 +248,18 @@ export function PmcPage() {
   }
   useEffect(() => { if (project) { localStorage.setItem(PROJECT_KEY, String(project.id)); void loadReports(project.id) } }, [project?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Opened from a bell notice
+  // Opened from a bell notice or the PMC dashboard
   useEffect(() => {
     if (!index) return
     const id = Number(sessionStorage.getItem(OPEN_PMC_KEY))
+    const newFor = Number(sessionStorage.getItem(NEW_PMC_KEY))
     sessionStorage.removeItem(OPEN_PMC_KEY)
+    sessionStorage.removeItem(NEW_PMC_KEY)
+    if (!id && newFor && index.projects.some((p) => p.id === newFor && p.is_active)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setProjectId(newFor)
+      setEditing({ report: null, date: todayIso(), key: ++keyRef.current })
+    }
     if (!id) return
     pmcApi.get(id).then((r) => { setProjectId(r.project_id); setEditing({ report: r, date: r.report_date, key: ++keyRef.current }) })
       .catch(() => window.alert('This report is no longer there.'))
@@ -190,9 +304,9 @@ export function PmcPage() {
 
   if (editing && project) {
     return (
-      <ReportEditor key={editing.key} project={project} me={index.me} initial={editing.report} date={editing.date}
+      <ReportEditor key={editing.key} project={project} staff={index.staff} me={index.me} initial={editing.report} date={editing.date}
         previous={reports.find((r) => r.report_date < editing.date) ?? null}
-        onClose={() => { setEditing(null); void loadReports(project.id) }} />
+        onClose={() => { setEditing(null); void loadReports(project.id); if (editing.saved) void loadIndex() }} onSaved={() => setEditing((e) => (e ? { ...e, saved: true } : e))} />
     )
   }
 
@@ -210,17 +324,18 @@ export function PmcPage() {
   const mayCheck = project ? canCheck(index.me, project) : false
 
   return (
-    <div style={page}>
+    <div style={page} className="pmc-page" data-m-nofab="">
+      <style>{PMC_CSS}</style>
       <section className="surface" style={{ marginBottom: 14 }}>
         <div className="surface-heading" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div><p className="section-label">Project Management Consultancy</p><h2>PMC projects</h2></div>
-          <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-            {project && mayCheck ? <button type="button" className="btn btn-secondary" onClick={() => setEditingProject(project)}><Pencil size={15} /> Edit project</button> : null}
+          <div className="pmc-heads" style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+            {project && mayCheck ? <button type="button" data-m-icon="no" className="btn btn-secondary" onClick={() => setEditingProject(project)}><Pencil size={15} /> Edit project</button> : null}
             <button type="button" className="btn btn-primary" onClick={() => setEditingProject('new')}><Plus size={16} /> New project</button>
           </div>
         </div>
         {index.projects.length === 0 ? <p className="empty-state">No projects yet. Click “New project”.</p> : (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="pmc-projects" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {index.projects.map((p) => (
               <button key={p.id} type="button" onClick={() => setProjectId(p.id)} aria-pressed={project?.id === p.id}
                 style={{
@@ -233,11 +348,21 @@ export function PmcPage() {
             ))}
           </div>
         )}
-        {project ? (
+        {project && phone ? (
+          <details className="pmc-about" style={{ marginTop: 12, fontSize: '0.88rem', color: '#334155', padding: '8px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12 }}>
+            <summary>Project details</summary>
+            <dl>
+              {[
+                ['Project', project.project], ['Client', project.client_name], ['Client representative', project.client_rep],
+                ['Project Manager', project.project_manager || 'Not set (an admin checks the DPRs)'], ['Site Engineers', project.site_engineers.join(', ')], ['Senior PM', project.senior_pm],
+              ].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            </dl>
+          </details>
+        ) : project ? (
           <div style={{ marginTop: 14, fontSize: '0.88rem', color: '#334155', display: 'grid', gap: 4, padding: '12px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <div><b>Project:</b> {project.project}</div>
             <div><b>Client:</b> {project.client_name || '-'} &nbsp;·&nbsp; <b>Client representative:</b> {project.client_rep || '-'}</div>
-            <div><b>Project Manager:</b> {project.project_manager || <span style={{ color: '#b45309' }}>not set (an admin checks the DPRs)</span>} &nbsp;·&nbsp; <b>Site Engineer:</b> {project.site_engineer || '-'} &nbsp;·&nbsp; <b>Senior PM:</b> {project.senior_pm || '-'}</div>
+            <div><b>Project Manager:</b> {project.project_manager || <span style={{ color: '#b45309' }}>not set (an admin checks the DPRs)</span>} &nbsp;·&nbsp; <b>Site Engineers:</b> {project.site_engineers.join(', ') || '-'} &nbsp;·&nbsp; <b>Senior PM:</b> {project.senior_pm || '-'}</div>
           </div>
         ) : null}
       </section>
@@ -249,13 +374,31 @@ export function PmcPage() {
               <p className="section-label">{project.short_name}</p>
               <h2>Daily Progress Reports ({reports.length}){toCheck && mayCheck ? <span style={{ ...hint, color: '#b45309', fontWeight: 600 }}>{toCheck} to check</span> : null}</h2>
             </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="pmc-new" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <input type="date" className="input" style={{ width: 160 }} value={newDate} max={todayIso()} onChange={(e) => setNewDate(e.target.value)} aria-label="Date of the new DPR" />
               <button type="button" className="btn btn-primary" disabled={busy || !newDate || !project.is_active} onClick={startNew}><Plus size={16} /> New DPR</button>
             </div>
           </div>
           {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
-          <div style={{ overflowX: 'auto' }}>
+          {phone ? (
+            <div className="pmc-cards">
+              {reports.length === 0 || loadedFor !== project.id ? <p className="empty-state">{loadedFor !== project.id ? 'Loading…' : 'No DPRs yet. Pick the date and tap “New DPR”.'}</p> : reports.map((r) => (
+                <div key={r.id} className="pmc-card">
+                  <button type="button" className="pmc-card__main" disabled={busy} onClick={() => void open(r, 'edit')}>
+                    <b>{r.report_no || 'DPR'} · {dmy(r.report_date)}</b>
+                    <StatusChip status={r.status} />
+                    <small>{[r.day_no ? `Day ${r.day_no}` : '', r.submitted_by_name || r.created_by_name].filter(Boolean).join(' · ')}{r.status === 'approved' && r.approved_by_name ? <><br />Checked by {r.approved_by_name}</> : null}</small>
+                    <ChevronRight size={17} color="#94a3b8" style={{ justifySelf: 'end' }} />
+                    {r.status === 'returned' && r.return_reason ? <small className="why">Sent back: {r.return_reason}</small> : null}
+                  </button>
+                  <div className="pmc-card__acts">
+                    <button type="button" data-m-icon="no" disabled={busy} onClick={() => void open(r, 'print')}><Printer size={16} /> Print / PDF</button>
+                    {r.status !== 'approved' || index.me.is_admin ? <button type="button" data-m-icon="no" className="del" onClick={() => void remove(r)}><Trash2 size={16} /> Delete</button> : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <div style={{ overflowX: 'auto' }}>
             <table className="data-table" style={{ minWidth: 760 }}>
               <thead><tr><th>Report No.</th><th>Date</th><th>Day</th><th>Status</th><th>Prepared by</th><th>Checked by</th><th>Actions</th></tr></thead>
               <tbody>
@@ -278,7 +421,7 @@ export function PmcPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
         </section>
       ) : null}
     </div>
@@ -292,7 +435,7 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
 }) {
   const [f, setF] = useState<PmcProjectInput>(() => project ? { ...project } : {
     short_name: '', project: '', client_name: '', pmc_name: 'Namotech Consultancy & Research Centre Pvt. Ltd.', start_date: '',
-    site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, site_engineer_id: null, senior_pm_id: null,
+    site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, site_engineer_ids: [], senior_pm_id: null,
     client_rep: '', work_packages: [], is_active: true,
   })
   const [packages, setPackages] = useState(() => (project?.work_packages ?? []).join('\n'))
@@ -316,7 +459,8 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
     if (!project || !window.confirm(`Delete the project ${project.short_name}?`)) return
     try { await pmcApi.deleteProject(project.id); onClose({ ...project, id: 0 }) } catch (e) { window.alert((e as Error).message) }
   }
-  const person = (k: 'project_manager_id' | 'site_engineer_id' | 'senior_pm_id', text: string) => (
+  const back = useFormBack(() => true, () => onClose(null))
+  const person = (k: 'project_manager_id' | 'senior_pm_id', text: string) => (
     <label><span style={label}>{text}</span>
       <select className="input" value={f[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
         <option value="">-</option>
@@ -329,8 +473,9 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
   )
 
   return (
-    <div style={{ ...page, maxWidth: 900 }}>
-      <button type="button" className="ghost-button" onClick={() => onClose(null)}><ArrowLeft size={16} /> Back</button>
+    <div style={{ ...page, maxWidth: 900 }} className="pmc-page" data-m-nofab="">
+      <style>{PMC_CSS}</style>
+      <button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button>
       <div style={{ ...card, marginTop: 10 }}>
         <h3 style={head}>{project ? 'Edit project' : 'New PMC project'}</h3>
         <div style={{ display: 'grid', gap: 10 }}>
@@ -343,24 +488,28 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
           <div style={grid(240)}>
             {text('client_name', 'Client')}
             {text('pmc_name', 'PMC')}
-            {text('client_rep', 'Client representative (Received by)')}
+            {text('client_rep', 'Client representative')}
             {text('site_hours', 'Site hours')}
             {text('agreement_ref', 'Agreement clause (in “How to fill”)', 'PMC Agreement Cl. 7.1–7.2')}
           </div>
           <div style={grid(220)}>
             {person('project_manager_id', 'Project Manager (checks the DPRs)')}
-            {person('site_engineer_id', 'Site Engineer (prepares the DPRs)')}
             {person('senior_pm_id', 'Senior Project Manager')}
           </div>
-          <label><span style={label}>Work packages, one per line (section 2 of the DPR; an “Other” line is added)</span>
+          <div><span style={label}>Site Engineers (prepare the DPRs; users with the job role PMC)</span>
+            <UserMultiSelect users={staff.filter((s) => s.pmc || f.site_engineer_ids.includes(s.id))} value={f.site_engineer_ids} onChange={(ids) => set('site_engineer_ids', ids)}
+              placeholder="Choose one or more" ariaLabel="Site Engineers" />
+            {staff.some((s) => s.pmc) ? null : <span style={{ ...label, color: '#b45309', marginTop: 4 }}>No user has the job role PMC yet. An admin sets it in Manage Users.</span>}
+          </div>
+          <label><span style={label}>Work packages, one per line (the list to pick from in the DPR; a new one typed in a DPR is added here)</span>
             <textarea className="input" rows={8} value={packages} onChange={(e) => setPackages(e.target.value)} /></label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input type="checkbox" checked={f.is_active} onChange={(e) => set('is_active', e.target.checked)} /> Active (uncheck when the project is over)
           </label>
         </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+        <div className="pmc-foot" style={{ justifyContent: 'flex-start', marginTop: 14 }}>
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save project'}</button>
-          {project && isAdmin ? <button type="button" className="btn btn-secondary" onClick={() => void remove()}><Trash2 size={16} /> Delete</button> : null}
+          {project && isAdmin ? <button type="button" data-m-icon="no" className="btn btn-secondary" onClick={() => void remove()}><Trash2 size={16} /> Delete</button> : null}
         </div>
       </div>
     </div>
@@ -380,8 +529,8 @@ function Photo({ file, reportId }: { file: string; reportId: number | null }) {
   return src ? <img src={src} alt="" style={{ width: '100%', height: 150, objectFit: 'cover', borderRadius: 6, display: 'block' }} /> : <div style={{ height: 150, background: '#f1f5f9', borderRadius: 6 }} />
 }
 
-function ReportEditor({ project, me, initial, date, previous, onClose }: {
-  project: PmcProject; me: PmcIndex['me']; initial: PmcReport | null; date: string; previous: PmcReportRow | null; onClose: () => void
+function ReportEditor({ project, staff, me, initial, date, previous, onClose, onSaved }: {
+  project: PmcProject; staff: PmcIndex['staff']; me: PmcIndex['me']; initial: PmcReport | null; date: string; previous: PmcReportRow | null; onClose: () => void; onSaved: () => void
 }) {
   const [report, setReport] = useState<PmcReport | null>(initial)
   const [reportDate, setReportDate] = useState(date)
@@ -393,6 +542,15 @@ function ReportEditor({ project, me, initial, date, previous, onClose }: {
   const status = report?.status ?? 'draft'
   const checker = canCheck(me, project)
   const locked = status === 'approved' && !checker
+  const [phone] = useMobileLayout()
+  const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
+  // Phone: the empty material lines wait behind "Another material"
+  const [materialsOpen, setMaterialsOpen] = useState(1)
+  const materialsShown = phone ? Math.max(materialsOpen, d.materials.findLastIndex((m) => Object.values(m).some(Boolean)) + 1) : d.materials.length
+  const addMaterial = () => {
+    setMaterialsOpen(materialsShown + 1)
+    if (materialsShown >= d.materials.length) up((x) => ({ ...x, materials: [...x.materials, emptyMaterial()] }))
+  }
 
   const up = (fn: (x: PmcData) => PmcData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
   const setRow = <K extends keyof PmcData>(k: K, i: number, patch: Partial<PmcData[K] extends Array<infer R> ? R : never>) =>
@@ -406,6 +564,7 @@ function ReportEditor({ project, me, initial, date, previous, onClose }: {
       const saved = id ? await pmcApi.update(id, body) : await pmcApi.create(body)
       setReport(saved)
       setDirty(false)
+      onSaved()
       if (!quiet) showSaved('DPR saved')
       return saved
     } catch (e) {
@@ -448,7 +607,7 @@ function ReportEditor({ project, me, initial, date, previous, onClose }: {
     if (!previous) return
     try {
       const last = normalizeData((await pmcApi.get(previous.id)).data, project)
-      up((x) => ({ ...x, manpower: last.manpower, machinery: last.machinery, team: x.team.map((t, i) => ({ ...t, name: t.name || last.team[i]?.name || '' })) }))
+      up((x) => ({ ...x, manpower: last.manpower, machinery: last.machinery, team: x.team.map((t) => ({ ...t, name: t.name || last.team.find((l) => l.position === t.position)?.name || '' })) }))
       showSaved(`Manpower and machinery copied from ${previous.report_no}`)
     } catch (e) {
       window.alert((e as Error).message)
@@ -469,25 +628,31 @@ function ReportEditor({ project, me, initial, date, previous, onClose }: {
   }
 
   const day = dayNo(project.start_date, reportDate)
+  // Site Engineers of the day: ticked in the list (job role PMC), one attendance line each, between the two managers
+  const engineers = d.team.filter((t) => t.position === SITE_ENGINEER)
+  const engineerUsers = staff.filter((s) => s.pmc || engineers.some((t) => t.name === s.name))
+  const pickEngineers = (ids: number[]) => up((x) => {
+    const names = engineerUsers.filter((s) => ids.includes(s.id)).map((s) => s.name)
+    const known = new Set(engineerUsers.map((s) => s.name))
+    const kept = x.team.filter((t) => t.position === SITE_ENGINEER && (names.includes(t.name) || (t.name !== '' && !known.has(t.name))))
+    const added = names.filter((n) => !kept.some((t) => t.name === n)).map((n) => teamRow(SITE_ENGINEER, n))
+    return { ...x, team: [...x.team.filter((t) => t.position === PROJECT_MANAGER), ...kept, ...added, ...x.team.filter((t) => t.position === SENIOR_PM)] }
+  })
+  // Packages typed in this DPR can be picked again on its other lines once saved
+  const packages = [...new Set([...project.work_packages, ...(report?.data.work ?? []).map((w) => w.package ?? '').filter(Boolean)])]
+  const removeWork = (i: number) => {
+    if (!isBlankWork(d.work[i]) && !window.confirm(`Delete line ${i + 1}${d.work[i].package ? ` (${d.work[i].package})` : ''}?`)) return
+    up((x) => { const work = x.work.filter((_, j) => j !== i); return { ...x, work: work.length ? work : [emptyWork()] } })
+  }
   const photosIn = d.photos.filter((p) => p.file).length
-  const checks = (k: 'quality' | 'safety', rows: CheckRow[]) => rows.map((q, i) => (
-    <div key={q.item} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', padding: '5px 0', borderBottom: '1px solid #f1f5f9' }}>
-      <span style={{ flex: '1 1 220px', fontSize: '0.88rem' }}>{q.item}</span>
-      {k === 'quality' && QUALITY_ITEMS[i]?.extra ? (
-        <input style={{ ...cell, width: 90 }} className="input" placeholder={QUALITY_ITEMS[i].extra} value={q.extra} onChange={(e) => setRow(k, i, { extra: e.target.value })} />
-      ) : null}
-      <Pick options={TRI} value={q.status} onChange={(v) => setRow(k, i, { status: v as Tri })} />
-    </div>
-  ))
-
-  /** Print, send / check and Save: at the top and again at the foot of the form */
+  /** Print, send / check and Save: at the top (not on a phone) and at the foot of the form */
   const actions = (
     <>
-        <button type="button" className="btn" style={tone.print} onClick={() => void print()}><Printer size={16} /> Print / PDF</button>
-        {status === 'draft' || status === 'returned' ? <button type="button" className="btn" style={tone.send} disabled={saving} onClick={() => void act('submit')}><Send size={16} /> Send for checking</button> : null}
+        <button type="button" data-m-icon="no" className="btn" style={tone.print} onClick={() => void print()}><Printer size={16} /> Print / PDF</button>
+        {status === 'draft' || status === 'returned' ? <button type="button" data-m-icon="no" className="btn" style={tone.send} disabled={saving} onClick={() => void act('submit')}><Send size={16} /> Send for checking</button> : null}
         {status === 'submitted' && checker ? <>
           <button type="button" className="btn btn-primary" style={{ background: '#047857' }} disabled={saving} onClick={() => void act('approve')}><Check size={16} /> Approve</button>
-          <button type="button" className="btn" style={tone.back} disabled={saving} onClick={() => void act('back')}><Undo2 size={16} /> Send back</button>
+          <button type="button" data-m-icon="no" className="btn" style={tone.back} disabled={saving} onClick={() => void act('back')}><Undo2 size={16} /> Send back</button>
         </> : null}
         {!locked ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button> : null}
     </>
@@ -497,12 +662,12 @@ function ReportEditor({ project, me, initial, date, previous, onClose }: {
     <div style={page} className="pmc-ed">
       <style>{PMC_CSS}</style>
       <div className="pmc-top" style={{ position: 'sticky', top: 0, zIndex: 3, ...card, padding: '10px 14px', boxShadow: '0 2px 8px rgba(15,23,42,.06)' }}>
-        <div><button type="button" className="ghost-button" onClick={() => { if (!dirty || window.confirm('Leave without saving your changes?')) onClose() }}><ArrowLeft size={16} /> Back</button></div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+        <div className="pmc-back"><button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button></div>
+        <div className="pmc-title" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
           <b style={{ color: '#0b2a63', whiteSpace: 'nowrap' }}>{report?.report_no || 'New DPR'} · {dmy(reportDate)}{day !== null ? ` · Day ${day}` : ''}</b>
           <StatusChip status={status} />
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{actions}</div>
+        <div className="pmc-acts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{actions}</div>
       </div>
       {status === 'returned' && report?.return_reason ? <p style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}><b>Sent back:</b> {report.return_reason}</p> : null}
       {status === 'submitted' && !checker ? <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>Waiting for {project.project_manager || 'an admin'} to check it.</p> : null}
@@ -511,55 +676,54 @@ function ReportEditor({ project, me, initial, date, previous, onClose }: {
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
         <div style={card}>
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <label style={{ width: 180 }}><span style={label}>Date</span><input type="date" className="input" value={reportDate} max={todayIso()} onChange={(e) => { setReportDate(e.target.value); setDirty(true) }} /></label>
-            <div><span style={label}>Weather</span>
+            <label className="pmc-date" style={{ width: 180 }}><span style={label}>Date</span><input type="date" className="input" value={reportDate} max={todayIso()} onChange={(e) => { setReportDate(e.target.value); setDirty(true) }} /></label>
+            <div className="pmc-wx"><span style={label}>Weather</span>
               <Pick multi options={WEATHER.map((w) => ({ v: w, l: w }))} value={d.weather} onChange={(v) => up((x) => ({ ...x, weather: v as string[] }))} />
-            </div>
-            <div><span style={label}>Work stopped?</span>
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Pick options={[{ v: 'no', l: 'No' }, { v: 'yes', l: 'Yes' }]} value={d.stopped} onChange={(v) => up((x) => ({ ...x, stopped: v as PmcData['stopped'] }))} />
-                {d.stopped === 'yes' ? <input className="input" style={{ ...cell, width: 80 }} placeholder="hrs" value={d.stopped_hours} onChange={(e) => up((x) => ({ ...x, stopped_hours: e.target.value }))} /> : null}
-              </div>
             </div>
           </div>
         </div>
 
         <div style={card}>
           <h3 style={head}>1 · PMC team attendance{project.site_hours ? <span style={hint}>Site hours {project.site_hours}</span> : null}</h3>
+          <div style={{ maxWidth: 560, marginBottom: 12 }}><span style={label}>Site Engineers today</span>
+            <UserMultiSelect users={engineerUsers} value={engineerUsers.filter((s) => engineers.some((t) => t.name === s.name)).map((s) => s.id)} onChange={pickEngineers}
+              disabled={locked} placeholder="Choose one or more" ariaLabel="Site Engineers today" />
+          </div>
           <div className="pmc-grid pmc-team hd"><span className="l">Position</span><span>Name</span><span>Attendance</span><span>In</span><span>Out</span><span>Substitute / Remarks</span></div>
           {d.team.map((t, i) => (
-            <div key={t.position} className="pmc-grid pmc-team">
+            <div key={t.position === SITE_ENGINEER ? `${t.position} ${i}` : t.position} className="pmc-grid pmc-team">
               <span className="pk">{t.position}</span>
-              <input className="input" placeholder="Name" aria-label={`${t.position} name`} value={t.name} onChange={(e) => setRow('team', i, { name: e.target.value })} />
-              <Pick options={i < 2 ? [{ v: 'present', l: 'Present' }, { v: 'absent', l: 'Absent' }, { v: 'leave', l: 'Leave' }] : [{ v: 'visited', l: 'Visited today' }, { v: 'no_visit', l: 'No visit' }]}
+              {t.position === SITE_ENGINEER ? (
+                <span className="pk cellx"><span style={{ flex: 1 }}>{t.name}</span>
+                  <button type="button" className="x" title="Remove" aria-label={`Remove ${t.name}`} onClick={() => up((x) => ({ ...x, team: x.team.filter((_, j) => j !== i) }))}><X size={14} /></button></span>
+              ) : <input className="input" placeholder="Name" aria-label={`${t.position} name`} value={t.name} onChange={(e) => setRow('team', i, { name: e.target.value })} />}
+              <Pick options={t.position !== SENIOR_PM ? [{ v: 'present', l: 'Present' }, { v: 'absent', l: 'Absent' }, { v: 'leave', l: 'Leave' }] : [{ v: 'visited', l: 'Visited today' }, { v: 'no_visit', l: 'No visit' }]}
                 value={t.status} onChange={(v) => setRow('team', i, { status: v as string })} />
-              <TimeWheel value={t.in} ariaLabel={`${t.position} in`} placeholder="In" onChange={(v) => setRow('team', i, { in: v })} />
-              <TimeWheel value={t.out} ariaLabel={`${t.position} out`} placeholder="Out" onChange={(v) => setRow('team', i, { out: v })} />
+              <TimeWheel pickOnly value={t.in} ariaLabel={`${t.position} in`} placeholder="In" onChange={(v) => setRow('team', i, { in: v })} />
+              <TimeWheel pickOnly value={t.out} ariaLabel={`${t.position} out`} placeholder="Out" onChange={(v) => setRow('team', i, { out: v })} />
               <input className="input wide" placeholder="Substitute / Remarks" aria-label="Substitute / Remarks" value={t.remarks} onChange={(e) => setRow('team', i, { remarks: e.target.value })} />
             </div>
           ))}
         </div>
 
         <div style={card}>
-          <h3 style={head}>2 · Work done today<span style={hint}>What was done, where and how much. Leave unused rows blank.</span></h3>
+          <h3 style={head}>2 · Work done today<span style={hint}>Pick the work package or type a new one; a new one is kept for next time.</span></h3>
           <div className="pmc-grid pmc-work hd"><span>#</span><span className="l">Work package</span><span>Activity done today</span><span>Location / Grid</span><span>Qty</span><span>Unit</span><span>Status</span></div>
           {d.work.map((w, i) => (
             <div key={i} className="pmc-grid pmc-work">
               <span className="no">{i + 1}</span>
-              {w.other ? (
-                <span className="pk cellx">
-                  <input className="input" placeholder="Other: work package" value={w.package} onChange={(e) => setRow('work', i, { package: e.target.value })} />
-                  {d.work.filter((x) => x.other).length > 1 ? <button type="button" className="x" title="Remove line" onClick={() => up((x) => ({ ...x, work: x.work.filter((_, j) => j !== i) }))}><X size={14} /></button> : null}
-                </span>
-              ) : <span className="pk">{w.package}</span>}
+              <span className="pk cellx">
+                <ComboInput value={w.package} options={packages} other={false} placeholder="Pick or type" ariaLabel={`Work package ${i + 1}`} style={{ flex: 1, minWidth: 0 }} onChange={(v) => setRow('work', i, { package: v })} />
+                <button type="button" className="x" title="Delete line" aria-label={`Delete line ${i + 1}`} onClick={() => removeWork(i)}><Trash2 size={15} /></button>
+              </span>
               <input className="input wide" placeholder="Activity done today" value={w.activity} onChange={(e) => setRow('work', i, { activity: e.target.value })} />
-              <input className="input" placeholder="Location / Grid" value={w.location} onChange={(e) => setRow('work', i, { location: e.target.value })} />
+              <input className="input loc" placeholder="Location / Grid" value={w.location} onChange={(e) => setRow('work', i, { location: e.target.value })} />
               <input className="input" placeholder="Qty" inputMode="decimal" value={w.qty} onChange={(e) => setRow('work', i, { qty: e.target.value })} />
               <input className="input" placeholder="Unit" value={w.unit} onChange={(e) => setRow('work', i, { unit: e.target.value })} />
               <span className="st"><Pick options={[{ v: 'on_time', l: 'On time' }, { v: 'delayed', l: 'Delayed' }]} value={w.status} onChange={(v) => setRow('work', i, { status: v as 'on_time' })} /></span>
             </div>
           ))}
-          <button type="button" className="ghost-button" style={addLine} onClick={() => up((x) => ({ ...x, work: [...x.work, otherWork()] }))}><Plus size={14} /> Another “Other” line</button>
+          <button type="button" className="ghost-button pmc-addline" style={addLine} onClick={() => up((x) => ({ ...x, work: [...x.work, emptyWork()] }))}><Plus size={14} /> Add work</button>
         </div>
 
         <div style={card}>
@@ -598,70 +762,31 @@ function ReportEditor({ project, me, initial, date, previous, onClose }: {
         <div style={card}>
           <h3 style={head}>4 · Materials received today<span style={hint}>Check challan, quantity and quality on arrival</span></h3>
           <div className="pmc-grid pmc-mat hd"><span className="l">Material</span><span>Challan No.</span><span>Qty</span><span>Unit</span><span>Supplied by</span><span>Condition</span></div>
-          {d.materials.map((m, i) => (
+          {d.materials.slice(0, materialsShown).map((m, i) => (
             <div key={i} className="pmc-grid pmc-mat">
               <span className="wide cellx">
                 <input className="input" placeholder="Material" value={m.material} onChange={(e) => setRow('materials', i, { material: e.target.value })} />
                 {d.materials.length > 4 ? <button type="button" className="x" title="Remove line" onClick={() => up((x) => ({ ...x, materials: x.materials.filter((_, j) => j !== i) }))}><X size={14} /></button> : null}
               </span>
-              <input className="input" placeholder="Challan No." value={m.challan} onChange={(e) => setRow('materials', i, { challan: e.target.value })} />
+              <input className="input chal" placeholder="Challan No." value={m.challan} onChange={(e) => setRow('materials', i, { challan: e.target.value })} />
               <input className="input" placeholder="Qty" inputMode="decimal" value={m.qty} onChange={(e) => setRow('materials', i, { qty: e.target.value })} />
               <input className="input" placeholder="Unit" value={m.unit} onChange={(e) => setRow('materials', i, { unit: e.target.value })} />
               <span className="seg2"><Pick options={[{ v: 'client', l: 'Client' }, { v: 'contractor', l: 'Contractor' }]} value={m.by} onChange={(v) => setRow('materials', i, { by: v as 'client' })} /></span>
               <span className="seg2"><Pick options={[{ v: 'ok', l: 'OK' }, { v: 'rejected', l: 'Rejected' }]} value={m.cond} onChange={(v) => setRow('materials', i, { cond: v as 'ok' })} /></span>
             </div>
           ))}
-          <button type="button" className="ghost-button" style={addLine} onClick={() => up((x) => ({ ...x, materials: [...x.materials, emptyMaterial()] }))}><Plus size={14} /> Another material</button>
+          <button type="button" className="ghost-button pmc-addline" style={addLine} onClick={addMaterial}><Plus size={14} /> Another material</button>
         </div>
 
         <div style={card}>
-          <h3 style={head}>5 · Quality & safety check<span style={hint}>One answer per line</span></h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18 }}>
-            <div><b style={{ fontSize: '0.88rem' }}>Quality</b>{checks('quality', d.quality)}
-              <input className="input" style={{ ...cell, marginTop: 6 }} placeholder="Remarks" value={d.quality_remarks} onChange={(e) => up((x) => ({ ...x, quality_remarks: e.target.value }))} /></div>
-            <div><b style={{ fontSize: '0.88rem' }}>Safety</b>{checks('safety', d.safety)}
-              <input className="input" style={{ ...cell, marginTop: 6 }} placeholder="Remarks" value={d.safety_remarks} onChange={(e) => up((x) => ({ ...x, safety_remarks: e.target.value }))} /></div>
-          </div>
-        </div>
-
-        <div style={card}>
-          <h3 style={head}>6 · Issues, hold-ups & decisions needed<span style={hint}>Drawings, material, labour, weather, Client approvals</span></h3>
-          {d.issues.map((x, i) => (
-            <div key={i} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
-              <b style={{ fontSize: '0.85rem' }}>{i + 1}.</b>
-              <input className="input" style={{ ...cell, flex: '3 1 240px' }} placeholder="Issue / hold-up" value={x.issue} onChange={(e) => setRow('issues', i, { issue: e.target.value })} />
-              <Pick multi options={IMPACTS.map((m) => ({ v: m, l: m }))} value={x.impact} onChange={(v) => setRow('issues', i, { impact: v as string[] })} />
-              <input className="input" style={{ ...cell, flex: '1 1 110px' }} placeholder="Action by" value={x.by} onChange={(e) => setRow('issues', i, { by: e.target.value })} />
-              <input className="input" style={{ ...cell, flex: '1 1 110px' }} placeholder="Needed by" value={x.needed} onChange={(e) => setRow('issues', i, { needed: e.target.value })} />
-            </div>
-          ))}
-          <button type="button" className="ghost-button" style={addLine} onClick={() => up((x) => ({ ...x, issues: [...x.issues, emptyIssue()] }))}><Plus size={14} /> Another issue</button>
-        </div>
-
-        <div style={card}>
-          <h3 style={head}>7 · Plan for tomorrow</h3>
-          {d.plan.map((x, i) => (
-            <div key={i} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #f1f5f9' }}>
-              <b style={{ fontSize: '0.85rem' }}>{i + 1}.</b>
-              <input className="input" style={{ ...cell, flex: '3 1 240px' }} placeholder="Planned activity" value={x.activity} onChange={(e) => setRow('plan', i, { activity: e.target.value })} />
-              <input className="input" style={{ ...cell, flex: '1 1 110px' }} placeholder="Location" value={x.location} onChange={(e) => setRow('plan', i, { location: e.target.value })} />
-              <input className="input" style={{ ...cell, flex: '1 1 120px' }} placeholder="Contractor" value={x.contractor} onChange={(e) => setRow('plan', i, { contractor: e.target.value })} />
-              <span style={{ fontSize: '0.8rem', color: '#475569' }}>Inspection?</span>
-              <Pick options={[{ v: 'yes', l: 'Yes' }, { v: 'no', l: 'No' }]} value={x.insp} onChange={(v) => setRow('plan', i, { insp: v as 'yes' })} />
-            </div>
-          ))}
-          <button type="button" className="ghost-button" style={addLine} onClick={() => up((x) => ({ ...x, plan: [...x.plan, emptyPlan()] }))}><Plus size={14} /> Another activity</button>
-        </div>
-
-        <div style={card}>
-          <h3 style={head}>8 · Site photographs<span style={hint}>At least 4. The date and time are written on each photo. {photosIn} added.</span></h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
+          <h3 style={head}>5 · Site photographs<span style={hint}>At least 4. The date and time are written on each photo. {photosIn} added.</span></h3>
+          <div className="pmc-photos">
             {d.photos.map((p, i) => (
               <div key={i} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 8 }}>
                 <b style={{ fontSize: '0.82rem' }}>Photo {i + 1}</b>
                 <div style={{ margin: '6px 0' }}>
                   {p.file ? <Photo file={p.file} reportId={id} /> : (
-                    <div style={{ height: 150, borderRadius: 6, background: '#f8fafc', border: '1px dashed #cbd5e1', display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+                    <div className="pmc-nophoto">
                       {uploading === i ? 'Uploading…' : <>
                         <label className="btn btn-secondary" style={{ cursor: 'pointer' }}><Camera size={15} /> Camera
                           <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void addPhoto(i, e.target.files?.[0]); e.target.value = '' }} /></label>
@@ -673,17 +798,17 @@ function ReportEditor({ project, me, initial, date, previous, onClose }: {
                 </div>
                 <input className="input" style={{ ...cell, marginBottom: 4 }} placeholder="Location" value={p.location} onChange={(e) => setRow('photos', i, { location: e.target.value })} />
                 <input className="input" style={cell} placeholder="Activity" value={p.activity} onChange={(e) => setRow('photos', i, { activity: e.target.value })} />
-                {p.file ? <button type="button" className="ghost-button" style={{ marginTop: 4 }} onClick={() => setRow('photos', i, { file: '' })}><Trash2 size={14} /> Remove photo</button>
-                  : i >= 4 ? <button type="button" className="ghost-button" style={{ marginTop: 4 }} onClick={() => up((x) => ({ ...x, photos: x.photos.filter((_, j) => j !== i) }))}><X size={14} /> Remove</button> : null}
+                {p.file ? <button type="button" data-m-icon="no" className="ghost-button" style={{ marginTop: 4 }} onClick={() => setRow('photos', i, { file: '' })}><Trash2 size={14} /> Remove photo</button>
+                  : i >= 4 ? <button type="button" data-m-icon="no" className="ghost-button" style={{ marginTop: 4 }} onClick={() => up((x) => ({ ...x, photos: x.photos.filter((_, j) => j !== i) }))}><X size={14} /> Remove</button> : null}
               </div>
             ))}
           </div>
-          <button type="button" className="ghost-button" style={addLine} onClick={() => up((x) => ({ ...x, photos: [...x.photos, emptyPhoto()] }))}><Plus size={14} /> Another photo</button>
+          <button type="button" className="ghost-button pmc-addline" style={addLine} onClick={() => up((x) => ({ ...x, photos: [...x.photos, emptyPhoto()] }))}><Plus size={14} /> Another photo</button>
         </div>
       </fieldset>
-      <div style={{ ...card, padding: '14px', textAlign: 'center' }}>
+      <div className="pmc-end" style={{ ...card, padding: '14px', textAlign: 'center' }}>
         {dirty ? <div style={{ fontSize: '0.82rem', color: '#b45309', marginBottom: 8 }}>Changes not saved yet</div> : null}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>{actions}</div>
+        <div className="pmc-foot">{actions}</div>
       </div>
     </div>
   )

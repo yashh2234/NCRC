@@ -4,7 +4,6 @@
  */
 import { BASE_URL, getToken, request } from './api'
 
-export type Tri = '' | 'yes' | 'no' | 'na'
 export type ReportStatus = 'draft' | 'submitted' | 'approved' | 'returned'
 
 export interface PmcProject {
@@ -17,42 +16,32 @@ export interface PmcProject {
   site_hours: string
   agreement_ref: string
   project_manager_id: number | null
-  site_engineer_id: number | null
+  /** Users with the job role PMC */
+  site_engineer_ids: number[]
   senior_pm_id: number | null
   project_manager: string
-  site_engineer: string
+  site_engineers: string[]
   senior_pm: string
   client_rep: string
   work_packages: string[]
   is_active: boolean
 }
-export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'site_engineer' | 'senior_pm'>
+export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'site_engineers' | 'senior_pm'>
 
 export interface TeamRow { position: string; name: string; status: string; in: string; out: string; remarks: string }
-export interface WorkRow { package: string; other?: boolean; activity: string; location: string; qty: string; unit: string; status: '' | 'on_time' | 'delayed' }
+export interface WorkRow { package: string; activity: string; location: string; qty: string; unit: string; status: '' | 'on_time' | 'delayed' }
 export interface ManRow { cat: string; civil: string; peb: string; others: string }
 export interface MachineRow { name: string; nos: string; hours: string }
 export interface MaterialRow { material: string; challan: string; qty: string; unit: string; by: '' | 'client' | 'contractor'; cond: '' | 'ok' | 'rejected' }
-export interface CheckRow { item: string; status: Tri; extra: string }
-export interface IssueRow { issue: string; impact: string[]; by: string; needed: string }
-export interface PlanRow { activity: string; location: string; contractor: string; insp: '' | 'yes' | 'no' }
 export interface PmcPhoto { file: string; location: string; activity: string }
 
 export interface PmcData {
   weather: string[]
-  stopped: '' | 'no' | 'yes'
-  stopped_hours: string
   team: TeamRow[]
   work: WorkRow[]
   manpower: ManRow[]
   machinery: MachineRow[]
   materials: MaterialRow[]
-  quality: CheckRow[]
-  quality_remarks: string
-  safety: CheckRow[]
-  safety_remarks: string
-  issues: IssueRow[]
-  plan: PlanRow[]
   photos: PmcPhoto[]
 }
 
@@ -75,7 +64,7 @@ export interface PmcReportRow {
 }
 export interface PmcReport extends PmcReportRow { data: PmcData }
 
-export interface PmcStaff { id: number; name: string }
+export interface PmcStaff { id: number; name: string; /** Job role PMC: can be a Site Engineer */ pmc: boolean }
 export interface PmcIndex { projects: PmcProject[]; staff: PmcStaff[]; me: { id: number; is_admin: boolean } }
 
 export const WEATHER = ['Sunny', 'Cloudy', 'Rain', 'Hot / Dusty', 'Cold / Fog']
@@ -84,20 +73,6 @@ export const MAN_CATEGORIES = [
   'Machine Operator / Driver', 'Helper / Labour',
 ]
 export const MACHINES = ['JCB / Excavator', 'Hydra / Crane', 'Transit Mixer', 'Concrete Mixer', 'Vibrator / Needle', 'Roller / Compactor', 'Tractor / Dumper', 'Water Tanker']
-/** extra: what the line asks for besides the tick (cube sets, NCR number) */
-export const QUALITY_ITEMS: Array<{ item: string; extra?: string }> = [
-  { item: 'Latest approved drawings used' },
-  { item: 'Inspection done before concreting (pour card signed)' },
-  { item: 'Concrete cubes cast', extra: 'Sets' },
-  { item: 'Curing done on previous pours' },
-  { item: 'Material test done today' },
-  { item: 'NCR raised today', extra: 'No.' },
-]
-export const SAFETY_ITEMS = [
-  'Helmets, shoes & jackets worn', 'Excavations / pits barricaded', 'Lifting work safe (hydra / crane)', 'Electrical connections safe',
-  'Housekeeping & access clear', 'Any accident / near miss today',
-]
-export const IMPACTS = ['Time', 'Cost', 'Quality']
 export const STATUS_LABEL: Record<ReportStatus, { label: string; color: string; background: string }> = {
   draft: { label: 'Draft', color: '#475569', background: '#f1f5f9' },
   submitted: { label: 'To check', color: '#b45309', background: '#fef3c7' },
@@ -108,38 +83,32 @@ export const STATUS_LABEL: Record<ReportStatus, { label: string; color: string; 
 export const FOOTER_LINE = 'Namotech Consultancy, Jaipur • +91 9549519222 • info@namotech.in • www.namotech.in'
 export const FORMAT_NO = 'Format NCS/PMC/F-01 Rev 0'
 
-const emptyWork = (pkg: string, other = false): WorkRow => ({ package: pkg, other, activity: '', location: '', qty: '', unit: '', status: '' })
+export const emptyWork = (): WorkRow => ({ package: '', activity: '', location: '', qty: '', unit: '', status: '' })
 export const emptyMaterial = (): MaterialRow => ({ material: '', challan: '', qty: '', unit: '', by: '', cond: '' })
-export const emptyIssue = (): IssueRow => ({ issue: '', impact: [], by: '', needed: '' })
-export const emptyPlan = (): PlanRow => ({ activity: '', location: '', contractor: '', insp: '' })
 export const emptyPhoto = (): PmcPhoto => ({ file: '', location: '', activity: '' })
-export const otherWork = () => emptyWork('', true)
+export const isBlankWork = (w: WorkRow) => ![w.package, w.activity, w.location, w.qty, w.unit, w.status].some((v) => v.trim())
+
+export const PROJECT_MANAGER = 'Project Manager'
+export const SITE_ENGINEER = 'Site Engineer'
+export const SENIOR_PM = 'Senior Project Manager'
+export const teamRow = (position: string, name: string): TeamRow => ({ position, name, status: '', in: '', out: '', remarks: '' })
 
 export function emptyData(project: PmcProject): PmcData {
   return {
     weather: [],
-    stopped: '',
-    stopped_hours: '',
     team: [
-      { position: 'Project Manager', name: project.project_manager, status: '', in: '', out: '', remarks: '' },
-      { position: 'Site Engineer', name: project.site_engineer, status: '', in: '', out: '', remarks: '' },
-      { position: 'Senior Project Manager', name: project.senior_pm, status: '', in: '', out: '', remarks: '' },
+      teamRow(PROJECT_MANAGER, project.project_manager),
+      ...project.site_engineers.map((name) => teamRow(SITE_ENGINEER, name)),
+      teamRow(SENIOR_PM, project.senior_pm),
     ],
-    work: [...project.work_packages.map((p) => emptyWork(p)), emptyWork('', true)],
+    work: [emptyWork()],
     manpower: MAN_CATEGORIES.map((cat) => ({ cat, civil: '', peb: '', others: '' })),
     machinery: MACHINES.map((name) => ({ name, nos: '', hours: '' })),
     materials: [emptyMaterial(), emptyMaterial(), emptyMaterial(), emptyMaterial()],
-    quality: QUALITY_ITEMS.map((q) => ({ item: q.item, status: '', extra: '' })),
-    quality_remarks: '',
-    safety: SAFETY_ITEMS.map((item) => ({ item, status: '', extra: '' })),
-    safety_remarks: '',
-    issues: [emptyIssue(), emptyIssue(), emptyIssue()],
-    plan: [emptyPlan(), emptyPlan(), emptyPlan()],
     photos: [emptyPhoto(), emptyPhoto(), emptyPhoto(), emptyPhoto()],
   }
 }
 
-const str = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v))
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
 const pad = <T>(list: T[], n: number, make: () => T) => [...list, ...Array.from({ length: Math.max(0, n - list.length) }, make)]
 
@@ -155,22 +124,20 @@ const noNulls = (v: unknown): unknown => {
 export function normalizeData(raw: Partial<PmcData> | null | undefined, project: PmcProject): PmcData {
   const base = emptyData(project)
   const d = (raw && typeof raw === 'object' ? noNulls(raw) : {}) as Partial<PmcData>
-  const team = arr<TeamRow>(d.team)
+  const team = arr<TeamRow>(d.team).map((t) => ({ ...teamRow('', ''), ...t }))
+  const one = (position: string) => team.find((t) => t.position === position) ?? base.team.find((t) => t.position === position)!
+  const filled = (t: TeamRow) => [t.name, t.status, t.in, t.out, t.remarks].some((v) => v.trim())
+  // Before 10 Dec 2026 every DPR had all the project's packages (with `other`): the ones without any work are left out
+  const work = arr<WorkRow & { other?: boolean }>(d.work)
+    .filter((w) => w.other === undefined || w.activity || w.location || w.qty || w.unit || w.status || (w.other && w.package))
+    .map((w): WorkRow => ({ package: w.package, activity: w.activity, location: w.location, qty: w.qty, unit: w.unit, status: w.status }))
   return {
     weather: arr<string>(d.weather).filter((w) => WEATHER.includes(w)),
-    stopped: d.stopped === 'yes' || d.stopped === 'no' ? d.stopped : '',
-    stopped_hours: str(d.stopped_hours),
-    team: base.team.map((b, i) => ({ ...b, ...(team[i] ?? {}), position: b.position })),
-    work: arr<WorkRow>(d.work).length ? arr<WorkRow>(d.work).map((w) => ({ ...emptyWork(''), ...w })) : base.work,
+    team: team.length ? [one(PROJECT_MANAGER), ...team.filter((t) => t.position === SITE_ENGINEER && filled(t)), one(SENIOR_PM)] : base.team,
+    work: work.length ? work : base.work,
     manpower: base.manpower.map((b) => ({ ...b, ...(arr<ManRow>(d.manpower).find((m) => m.cat === b.cat) ?? {}) })),
     machinery: base.machinery.map((b) => ({ ...b, ...(arr<MachineRow>(d.machinery).find((m) => m.name === b.name) ?? {}) })),
     materials: pad(arr<MaterialRow>(d.materials).map((m) => ({ ...emptyMaterial(), ...m })), 4, emptyMaterial),
-    quality: base.quality.map((b, i) => ({ ...b, ...(arr<CheckRow>(d.quality)[i] ?? {}), item: b.item })),
-    quality_remarks: str(d.quality_remarks),
-    safety: base.safety.map((b, i) => ({ ...b, ...(arr<CheckRow>(d.safety)[i] ?? {}), item: b.item })),
-    safety_remarks: str(d.safety_remarks),
-    issues: pad(arr<IssueRow>(d.issues).map((x) => ({ ...emptyIssue(), ...x, impact: arr<string>(x.impact) })), 3, emptyIssue),
-    plan: pad(arr<PlanRow>(d.plan).map((x) => ({ ...emptyPlan(), ...x })), 3, emptyPlan),
     photos: pad(arr<PmcPhoto>(d.photos).map((x) => ({ ...emptyPhoto(), ...x })), 4, emptyPhoto),
   }
 }
@@ -193,6 +160,19 @@ export const dmy = (iso: string) => {
   const m = (iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso || ''
 }
+/** Opened from a bell notice or the PMC dashboard: the report to show */
+export const OPEN_PMC_KEY = 'open_pmc_report'
+/** From the PMC dashboard: the project to start today's DPR for */
+export const NEW_PMC_KEY = 'new_pmc_report'
+
+/** The dashboard of job role PMC */
+export interface PmcHomeData {
+  date: string
+  projects: Array<{ id: number; short_name: string; role: string; report: Pick<PmcReportRow, 'id' | 'report_no' | 'status'> | null }>
+  /** Sent back to me, or waiting for my approval */
+  waiting: Array<Pick<PmcReportRow, 'id' | 'report_no' | 'report_date' | 'status' | 'return_reason' | 'submitted_by_name'> & { project: string }>
+}
+
 export const todayIso = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -268,6 +248,7 @@ export const blobToDataUrl = (blob: Blob) => new Promise<string>((resolve, rejec
 type ReportBody = { project_id?: number; report_date: string; data: PmcData }
 
 export const pmcApi = {
+  home: () => request<{ data: PmcHomeData }>('/pmc/home').then((r) => r.data),
   index: () => request<{ data: PmcIndex }>('/pmc').then((r) => r.data),
   saveProject: (p: PmcProjectInput, id?: number) =>
     request<{ data: PmcProject }>(id ? `/pmc/projects/${id}` : '/pmc/projects', { method: id ? 'PUT' : 'POST', body: JSON.stringify(p) }).then((r) => r.data),

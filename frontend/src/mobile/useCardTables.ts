@@ -85,6 +85,8 @@ function compactButtons(root: HTMLElement): void {
     const skip = !svg || !text
       || button.classList.contains('btn-primary')
       || button.closest('[role="tablist"], .ui-modal__footer, .m-lab, .tb-app, .gm-app, .date-input, .combo-trigger')
+      // A dropdown's chosen people have an x of their own: the box is not an icon button
+      || button.classList.contains('dd-box')
       || !ICON_ONLY.test(svg.getAttribute('class') ?? '')
     button.dataset.mIcon = skip ? 'no' : 'yes'
     if (skip) continue
@@ -99,7 +101,7 @@ const CREATE = /^\+?\s*(create|new|add)\b/i
 
 /**
  * The page's main create button floats at the bottom right, the same place on every page
- * (it stays the same React element: only its position changes).
+ * (it stays the same React element: only its position changes). Not on pages marked data-m-nofab.
  */
 function floatingAction(root: HTMLElement): void {
   const current = root.querySelector<HTMLElement>('.m-fab')
@@ -111,7 +113,7 @@ function floatingAction(root: HTMLElement): void {
   const candidate = [...buttons.filter((b) => b.hasAttribute('data-m-fab')), ...buttons].find((b) =>
     CREATE.test((b.textContent ?? '').trim())
     && b.getClientRects().length > 0
-    && !b.closest('.ui-modal, .modal-overlay, table, form, .m-lab, [role="dialog"], .proposal-editor-head'))
+    && !b.closest('.ui-modal, .modal-overlay, table, form, .m-lab, [role="dialog"], .proposal-editor-head, [data-m-nofab]'))
   candidate?.classList.add('m-fab')
 }
 

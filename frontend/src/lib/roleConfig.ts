@@ -38,6 +38,13 @@ export const STAFF_PAGES = ['attendance', 'my_attendance', 'leave', 'holidays', 
 export const STAFF_ROLE = 'attendance_staff'
 export const isStaffUser = (user: AccessUser | null | undefined) => Boolean(user && !user.is_admin && user.tracker_role === STAFF_ROLE)
 
+/** Job role PMC (site people): all they can open. Check in / out from any place, without times */
+export const PMC_PAGES = ['dashboard', 'tasks', 'pmc', 'profile'] as const
+export const PMC_ROLE = 'pmc'
+export const isPmcUser = (user: AccessUser | null | undefined) => Boolean(user && !user.is_admin && user.tracker_role === PMC_ROLE)
+/** Job roles whose pages are fixed: nothing to tick (backend User::FIXED_ROLES) */
+export const isFixedRole = (role: string | null | undefined) => role === STAFF_ROLE || role === PMC_ROLE
+
 const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
   admin: {
     label: 'Administrator',
@@ -161,6 +168,16 @@ const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
     ownedStages: [],
   },
 
+  pmc: {
+    label: 'PMC',
+    color: '#0b2a63',
+    bgColor: '#eef2fb',
+    description: 'Dashboard, Tasks and PMC only',
+    allowedModules: [...PMC_PAGES],
+    dashboardWidgets: [],
+    ownedStages: [],
+  },
+
   // No job role set
   staff: {
     label: '',
@@ -199,7 +216,6 @@ export const FEATURES: Array<{ key: string; label: string; group: string }> = [
   { key: 'pmc', label: 'PMC (Daily Progress Reports)', group: 'General' },
   { key: 'inquiries', label: 'Enquiries', group: 'Clients' },
   { key: 'proposals', label: 'Proposals', group: 'Clients' },
-  { key: 'ndt_reports', label: 'NDT Report', group: 'Clients' },
   { key: 'dispatch_letter', label: 'Dispatch Letter (vetting)', group: 'Clients' },
   { key: 'registrations', label: 'Client Registrations', group: 'Clients' },
   { key: 'quotations', label: 'Quotations', group: 'Clients' },
@@ -209,6 +225,7 @@ export const FEATURES: Array<{ key: string; label: string; group: string }> = [
   { key: 'ulr_add', label: 'Add ULR', group: 'Reports' },
   { key: 'ulr_register', label: 'ULR Register', group: 'Reports' },
   { key: 'final_reports', label: 'Final Reports', group: 'Reports' },
+  { key: 'ndt_reports', label: 'NDT Reports', group: 'Reports' },
   { key: 'due_reports', label: 'UID w/o Report', group: 'Reports' },
   { key: 'billing', label: 'Invoice', group: 'Billing' },
   { key: 'expenses', label: 'Daily Expenses', group: 'Office' },
@@ -250,6 +267,7 @@ export const JOB_ROLES: Array<{ key: Exclude<TrackerRole, 'admin' | 'staff'>; la
   { key: 'lab', label: 'Lab & Report' },
   { key: 'accounts', label: 'Accounts' },
   { key: 'manager', label: 'Manager' },
+  { key: 'pmc', label: 'PMC (site)' },
   { key: 'attendance_staff', label: 'Staff (attendance only)' },
 ]
 
@@ -276,6 +294,7 @@ export function canUserAccess(user: AccessUser | null | undefined, requestedKey:
   const moduleKey = requestedKey === 'credit_notes' || requestedKey === 'performa' ? 'billing' : requestedKey
   if (moduleKey === 'my_attendance' && user.is_super_admin) return false
   if (isStaffUser(user)) return (STAFF_PAGES as readonly string[]).includes(moduleKey)
+  if (isPmcUser(user)) return (PMC_PAGES as readonly string[]).includes(moduleKey)
   if (ALWAYS_ALLOWED.includes(moduleKey)) return true
   if (user.is_admin) return true
   // Salary approvers see the month's sheet (not advances or CTC)

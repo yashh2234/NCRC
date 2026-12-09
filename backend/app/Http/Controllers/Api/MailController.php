@@ -79,6 +79,7 @@ class MailController extends Controller
         ]);
 
         abort_if($values['enabled'] && $user->isAttendanceStaff(), 422, 'Staff can use attendance, leave and holidays only. Change their job role first.');
+        abort_if($values['enabled'] && $user->isPmc(), 422, 'PMC users can use the dashboard, tasks and PMC only. Change their job role first.');
         $modules = $user->allowed_modules ?? array_values(array_intersect(User::FEATURE_KEYS, $values['defaults'] ?? []));
         $module = $values['module'] ?? 'mail';
         $modules = array_values(array_diff($modules, [$module]));

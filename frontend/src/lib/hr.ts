@@ -67,6 +67,8 @@ export interface AttendanceStatus {
   office?: { lat: number; lng: number; radius: number } | null
   /** Job role Staff: location only (no photo, note, site visit or work from home); check in at the office only */
   gps_only?: boolean
+  /** Job role PMC: location only, from any place; no times or hours are shown */
+  no_timing?: boolean
   /** "HH:mm" office end on a working day without leave: checking out before it asks for a reason */
   office_end?: string | null
   /** Checked in without location: waiting for an approver (pending), or the last one turned down (rejected) */

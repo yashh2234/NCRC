@@ -49,7 +49,7 @@ class User extends Authenticatable
 
     /** Job roles that drive the dashboard and the job queues. */
     /** Job roles (only a label). No role = null */
-    public const JOB_ROLES = [self::OFFICE_ADMIN_ROLE, 'registration', 'lab', 'accounts', 'manager', self::STAFF_ROLE];
+    public const JOB_ROLES = [self::OFFICE_ADMIN_ROLE, 'registration', 'lab', 'accounts', 'manager', self::PMC_ROLE, self::STAFF_ROLE];
 
     /**
      * Job role "Admin": every page and every approval, but not Administration (users and access) or Salary.
@@ -62,6 +62,15 @@ class User extends Authenticatable
 
     /** Job role "Staff": attendance, leave and the holiday calendar only; no other page can be given */
     public const STAFF_ROLE = 'attendance_staff';
+
+    /**
+     * Job role "PMC" (site people): Dashboard, Tasks and PMC only; no other page can be given. They check in and out
+     * from any place with the location; a check in is a full paid day (no late, early, hours or approval).
+     */
+    public const PMC_ROLE = 'pmc';
+
+    /** Job roles with fixed pages: nothing is ticked for them, and they are never a full admin */
+    public const FIXED_ROLES = [self::STAFF_ROLE, self::PMC_ROLE];
 
     /** Permissions granted by the "Administration" feature (manage users). */
     private const USER_ADMIN_PERMISSIONS = ['view_users', 'create_users', 'update_users', 'delete_users', 'view_roles'];
@@ -105,6 +114,11 @@ class User extends Authenticatable
         return ($this->attributes['tracker_role'] ?? null) === self::STAFF_ROLE && ! $this->isFullAdmin();
     }
 
+    public function isPmc(): bool
+    {
+        return ($this->attributes['tracker_role'] ?? null) === self::PMC_ROLE && ! $this->isFullAdmin();
+    }
+
     /** 98290 12345, +91-9829012345, 09829012345 → 9829012345; null when it is not a 10 digit mobile number */
     public static function normalizePhone(?string $phone): ?string
     {
@@ -139,6 +153,9 @@ class User extends Authenticatable
     /** The pages and approvals the user has: the ticked ones; for the Admin job role, all but Administration and Salary */
     public function effectiveModules(): array
     {
+        if ($this->isPmc()) {
+            return ['pmc'];
+        }
         $ticked = $this->allowed_modules ?? [];
         if (! $this->isOfficeAdmin()) {
             return $ticked;

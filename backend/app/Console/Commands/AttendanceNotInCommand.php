@@ -7,7 +7,7 @@ use App\Services\AttendanceBook;
 use App\Services\WorkCalendar;
 use Illuminate\Console\Command;
 
-/** At 10:00 on working days: admins get the names of those not checked in yet (leave and on-duty are left out) */
+/** At 10:00 on working days: admins get the names of those not checked in yet (leave and on-duty are left out, and job role PMC, which has no office hours) */
 class AttendanceNotInCommand extends Command
 {
     protected $signature = 'attendance:not-in';
@@ -17,7 +17,7 @@ class AttendanceNotInCommand extends Command
     public function handle(AttendanceBook $book): int
     {
         // null on a holiday or weekly off
-        $groups = $book->daySummary(WorkCalendar::today());
+        $groups = $book->daySummary(WorkCalendar::today(), timed: true);
         if ($groups === null || ! $groups['not_in']) {
             return self::SUCCESS;
         }

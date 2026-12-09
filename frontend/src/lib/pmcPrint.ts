@@ -3,7 +3,7 @@
  * footer with the page number. "Save as PDF" in the print dialog gives the PDF. Not yet approved → DRAFT across it.
  */
 import {
-  FOOTER_LINE, FORMAT_NO, IMPACTS, QUALITY_ITEMS, WEATHER, blobToDataUrl, dayNo, dmy, photoBlob, total,
+  FOOTER_LINE, FORMAT_NO, SENIOR_PM, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
 import { addPrintBackBar } from './printBack'
@@ -21,8 +21,6 @@ export interface PmcPrintInput {
   status: ReportStatus
   prepared_by: string
   prepared_at: string | null
-  checked_by: string
-  checked_at: string | null
   data: PmcData
 }
 
@@ -71,6 +69,9 @@ u{text-decoration:none;border-bottom:.8px solid #334155;font-weight:600}
 .ph>div:nth-child(odd){border-right:1px solid #b8c4d8}
 .pbox{height:57mm;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-style:italic}
 .pbox img{max-width:100%;max-height:57mm;object-fit:contain;display:block}
+/* Up to 4 photos have the page to themselves */
+.ph.big .pbox{height:96mm}
+.ph.big .pbox img{max-height:96mm}
 .cap{border-top:1px solid #b8c4d8;padding:1mm 1.6mm;font-size:7.8pt;color:#475569;background:#f8fafc}
 .sig{margin-top:3mm}
 .sig td{height:8mm;vertical-align:top}
@@ -87,7 +88,6 @@ function header(p: PmcProject, img: (n: string) => string): string {
 }
 const footer = (page: number) => `<div class="ft"><span>${esc(FOOTER_LINE)}</span><span>${esc(FORMAT_NO)}&nbsp; | &nbsp;Page ${page} of 2</span></div>`
 const bar = (no: number, title: string, hint = '') => `<div class="bar">${no}&nbsp; ${esc(title)}${hint ? `<em>${esc(hint)}</em>` : ''}</div>`
-const tri = (v: string) => cbs([[v === 'yes', 'Yes'], [v === 'no', 'No'], [v === 'na', 'NA']])
 
 function pageOne(r: PmcPrintInput): string {
   const { project: p, data: d } = r
@@ -97,13 +97,14 @@ function pageOne(r: PmcPrintInput): string {
 <tr><td class="k">Project</td><td colspan="5">${esc(p.project)}</td></tr>
 <tr><td class="k">Client</td><td colspan="2">${esc(p.client_name)}</td><td class="k">PMC</td><td colspan="2">${esc(p.pmc_name)}</td></tr>
 <tr><td class="k">Report No.</td><td>${esc(r.report_no || 'DPR / ______')}</td><td class="k">Date</td><td>${mDay ? `${mDay} / ${mMonth} / ${mYear}` : '____ / ____ / 20____'}</td><td class="k">Day No.</td><td>${day !== null ? `<b>${day}</b>` : '______'} <span style="color:#64748b">(from Commencement)</span></td></tr>
-<tr><td class="k">Weather</td><td colspan="3">${cbs(WEATHER.map((w) => [d.weather.includes(w), w]))}</td><td class="k">Work stopped?</td><td>${cbs([[d.stopped === 'no', 'No'], [d.stopped === 'yes', 'Yes:']])} ${blank(d.stopped === 'yes' ? d.stopped_hours : '', 8)} hrs</td></tr></table>`
+<tr><td class="k">Weather</td><td colspan="5">${cbs(WEATHER.map((w) => [d.weather.includes(w), w]))}</td></tr></table>`
 
-  const team = d.team.map((t, i) => `<tr><td class="b">${esc(t.position)}</td><td>${esc(t.name)}</td><td>${i < 2
+  const team = d.team.map((t) => `<tr><td class="b">${esc(t.position)}</td><td>${esc(t.name)}</td><td>${t.position !== SENIOR_PM
     ? cbs([[t.status === 'present', 'Present'], [t.status === 'absent', 'Absent'], [t.status === 'leave', 'Leave']])
     : cbs([[t.status === 'visited', 'Visited today'], [t.status === 'no_visit', 'No visit']])}</td><td class="c">${esc(t.in)}</td><td class="c">${esc(t.out)}</td><td>${esc(t.remarks)}</td></tr>`).join('')
 
-  const work = d.work.map((w, i) => `<tr><td>${i + 1}</td><td>${w.other ? `Other: ${blank(w.package, 30)}` : esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c">${esc(w.qty)}</td><td class="c">${esc(w.unit)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
+  const done = d.work.filter((w) => !isBlankWork(w))
+  const work = (done.length ? done : [emptyWork()]).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c">${esc(w.qty)}</td><td class="c">${esc(w.unit)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
 
   const man = d.manpower.map((m) => `<tr><td>${esc(m.cat)}</td><td class="c">${esc(m.civil)}</td><td class="c">${esc(m.peb)}</td><td class="c">${esc(m.others)}</td><td class="c b">${total([m.civil, m.peb, m.others])}</td></tr>`).join('')
   const manTotal = `<tr><td class="b">TOTAL</td><td class="c b">${total(d.manpower.map((m) => m.civil))}</td><td class="c b">${total(d.manpower.map((m) => m.peb))}</td><td class="c b">${total(d.manpower.map((m) => m.others))}</td><td class="c b">${total(d.manpower.flatMap((m) => [m.civil, m.peb, m.others]))}</td></tr>`
@@ -140,13 +141,6 @@ fit();window.addEventListener('load',fit);document.querySelectorAll('img').forEa
 
 function pageTwo(r: PmcPrintInput, photos: Map<string, string>): string {
   const { project: p, data: d } = r
-  const quality = d.quality.map((q, i) => {
-    const extra = QUALITY_ITEMS[i]?.extra
-    return `<tr><td>${esc(q.item)}${extra ? `&nbsp; ${extra}: ${blank(q.extra, 10)}` : ''}</td><td>${tri(q.status)}</td></tr>`
-  }).join('')
-  const safety = d.safety.map((s) => `<tr><td>${esc(s.item)}</td><td>${tri(s.status)}</td></tr>`).join('')
-  const issues = d.issues.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.issue)}</td><td>${cbs(IMPACTS.map((m) => [x.impact.includes(m), m]))}</td><td>${esc(x.by)}</td><td>${esc(x.needed)}</td></tr>`).join('')
-  const plan = d.plan.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.activity)}</td><td>${esc(x.location)}</td><td>${esc(x.contractor)}</td><td>${cbs([[x.insp === 'yes', 'Yes'], [x.insp === 'no', 'No']])}</td></tr>`).join('')
   const pics = d.photos.slice(0, 4).map((x, i) => {
     const src = x.file ? photos.get(x.file) : ''
     return `<div><div class="pbox">${src ? `<img src="${src}" alt="">` : `Photo ${i + 1}`}</div><div class="cap">Photo ${i + 1}:&nbsp; Location ${blank(x.location, 22)}&nbsp;&nbsp; Activity ${blank(x.activity, 34)}</div></div>`
@@ -155,20 +149,10 @@ function pageTwo(r: PmcPrintInput, photos: Map<string, string>): string {
   const more = extraPics.length ? `<div class="ph" style="border-top:1px solid #b8c4d8;margin-top:2mm">${extraPics.map((x, i) => `<div><div class="pbox"><img src="${photos.get(x.file)}" alt=""></div><div class="cap">Photo ${i + 5}:&nbsp; Location ${blank(x.location, 22)}&nbsp;&nbsp; Activity ${blank(x.activity, 34)}</div></div>`).join('')}</div>` : ''
   const date = (iso: string | null) => (iso ? dmy(iso.slice(0, 10)) : '')
   return `<div class="in">${header(p, imgOf)}
-<div class="sec" style="margin-top:0">${bar(5, 'QUALITY & SAFETY CHECK', 'Tick one box per line')}
-<div class="two"><table class="mm"><colgroup><col style="width:64%"><col style="width:36%"></colgroup><tr><th>Quality</th><th>Status</th></tr>${quality}<tr><td class="k">Remarks:</td><td>${esc(d.quality_remarks)}</td></tr></table>
-<table class="mm"><colgroup><col style="width:64%"><col style="width:36%"></colgroup><tr><th>Safety</th><th>Status</th></tr>${safety}<tr><td class="k">Remarks:</td><td>${esc(d.safety_remarks)}</td></tr></table></div></div>
-<div class="sec">${bar(6, 'ISSUES, HOLD-UPS & DECISIONS NEEDED', 'Drawings, material, labour, weather, Client approvals')}
-<table class="w"><colgroup><col style="width:3.5%"><col style="width:40%"><col style="width:25%"><col style="width:15%"><col style="width:16.5%"></colgroup>
-<tr><th>#</th><th>Issue / Hold-up</th><th>Impact</th><th>Action by</th><th>Needed by</th></tr>${issues}</table></div>
-<div class="sec">${bar(7, 'PLAN FOR TOMORROW')}
-<table class="mm"><colgroup><col style="width:3.5%"><col style="width:40%"><col style="width:16%"><col style="width:20%"><col style="width:20.5%"></colgroup>
-<tr><th>#</th><th>Planned Activity</th><th>Location</th><th>Contractor</th><th>Inspection Needed?</th></tr>${plan}</table></div>
-<div class="sec">${bar(8, 'SITE PHOTOGRAPHS', 'Date-stamped photos; one line caption each')}<div class="ph">${pics}</div>${more}</div>
-<table class="sig"><colgroup><col style="width:33.3%"><col style="width:33.3%"><col style="width:33.4%"></colgroup>
-<tr><th style="background:#0b2a63;color:#fff">Prepared by – Site Engineer</th><th style="background:#0b2a63;color:#fff">Checked by – Project Manager</th><th style="background:#0b2a63;color:#fff">Received by – Client Representative</th></tr>
-<tr><td>Name: <b>${esc(r.prepared_by)}</b></td><td>Name: <b>${esc(r.checked_by)}</b></td><td>Name: <b>${esc(p.client_rep)}</b></td></tr>
-<tr><td>Sign: <span style="display:inline-block;width:24mm"></span> Date: ${esc(date(r.prepared_at))}</td><td>Sign: <span style="display:inline-block;width:24mm"></span> Date: ${esc(date(r.checked_at))}</td><td>Sign: <span style="display:inline-block;width:24mm"></span> Date:</td></tr></table></div>
+<div class="sec" style="margin-top:0">${bar(5, 'SITE PHOTOGRAPHS', 'Date-stamped photos; one line caption each')}<div class="ph${extraPics.length ? '' : ' big'}">${pics}</div>${more}</div>
+<table class="sig" style="width:50%;margin:3mm auto 0"><tr><th style="background:#0b2a63;color:#fff">Prepared by – Site Engineer</th></tr>
+<tr><td>Name: <b>${esc(r.prepared_by)}</b></td></tr>
+<tr><td>Sign: <span style="display:inline-block;width:34mm"></span> Date: ${esc(date(r.prepared_at))}</td></tr></table></div>
 ${footer(2)}`
 }
 

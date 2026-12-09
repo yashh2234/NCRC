@@ -533,6 +533,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
 
     // PMC (below Tenders): PMC projects and their Daily Progress Reports
     Route::get('pmc', [\App\Http\Controllers\Api\PmcController::class, 'index']);
+    Route::get('pmc/home', [\App\Http\Controllers\Api\PmcController::class, 'home']);
     Route::post('pmc/projects', [\App\Http\Controllers\Api\PmcController::class, 'saveProject']);
     Route::put('pmc/projects/{pmcProject}', [\App\Http\Controllers\Api\PmcController::class, 'saveProject']);
     Route::delete('pmc/projects/{pmcProject}', [\App\Http\Controllers\Api\PmcController::class, 'destroyProject']);
