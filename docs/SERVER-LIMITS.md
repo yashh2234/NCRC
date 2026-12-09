@@ -110,6 +110,7 @@ opened and has a Refresh button).
 | `mail:outbox` | every minute | mails that could not be sent at once |
 | `tender:analyse` | every minute | reads 1 waiting PDF (AI) within a 10-minute budget; out of time = tried again later |
 | `jobs:check-sla`, `mail:check`, `tasks:due`, `meetings:remind` | every 5 min | |
+| `quotations:remind` | every 10 min | quotations waiting 2 office hours (10:00–19:00, working days): approvers reminded, then every 2 office hours; does nothing outside office hours |
 | `jobs:auto-transition` | every 15 min | |
 | `jobs:send-reminders`, `attendance:close` | hourly | |
 | `tasks:repeat`, `attendance:summary`, `attendance:not-in`, `notify:reminders` | daily | Indian time |

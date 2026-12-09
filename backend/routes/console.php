@@ -36,6 +36,9 @@ Schedule::command('tasks:repeat')->dailyAt('09:30')->timezone('Asia/Kolkata')->w
 // Tasks: "due in 1 hour" to the doer; overdue to the doer, the giver and the admins (each once)
 Schedule::command('tasks:due')->everyFiveMinutes()->withoutOverlapping();
 
+// Quotations waiting for approval: approvers reminded every 2 office hours until someone acts
+Schedule::command('quotations:remind')->everyTenMinutes()->withoutOverlapping();
+
 // Meetings: tomorrow's from 17:00, and 15 minutes before one with a time (each once)
 Schedule::command('meetings:remind')->everyFiveMinutes()->withoutOverlapping();
 

@@ -26,7 +26,8 @@ export const EXCEL_TEMPLATE_OPTIONS = [
   ['cc_core', 'CC Core'], ['cc_cube', 'CC Cube'], ['cement_ppc', 'Cement PPC'], ['cement_opc_33', 'Cement OPC-33'], ['cement_opc_43', 'Cement OPC-43'], ['cement_opc_53', 'Cement OPC-53'], ['chequered_tile_22mm', 'Chequered Tile 22 mm'],
   ['clay_bricks', 'Clay Bricks'], ['flyash_bricks', 'Fly Ash Bricks'], ['fcdc_ferro_cover', 'FCDC Ferro Cover'],
   ['grit_10mm', 'Grit 10mm'], ['grit_20mm', 'Grit 20mm'], ['gsb_iii_mix', 'GSB-III Mix'], ['interlocking_60mm', 'Interlocking 60mm'], ['interlocking_80mm', 'Interlocking 80mm'], ['interlocking_100mm', 'Interlocking 100mm'],
-  ['kerb_stone', 'Kerb Stone'], ['m30_mix', 'M-30 Mix'], ['main_hole_cover_hd20', 'Main Hole Cover HD 20'],
+  ['hdpe_pipe', 'HDPE Pipe'], ['kerb_stone', 'Kerb Stone'], ['m30_mix', 'M-30 Mix'], ['main_hole_cover_hd20', 'Main Hole Cover HD 20'],
+  ['pipe_np2', 'Pipe NP2'], ['pipe_np3', 'Pipe NP3'], ['pipe_np4', 'Pipe NP4'],
   ['sand', 'Sand'], ['soil_omc_mdd_cbr', 'Soil OMC MDD & CBR'],
   ['steel_fe415', 'Steel Fe-415'], ['steel_fe415d', 'Steel Fe-415D'], ['steel_fe500', 'Steel Fe-500'],
   ['steel_fe500d', 'Steel Fe-500D'], ['steel_fe550', 'Steel Fe-550'], ['steel_fe550d', 'Steel Fe-550D'],
@@ -131,6 +132,9 @@ export function resolveExcelTemplateKey(reportType: string, material: string): s
   if (lower.includes('bm-ii') || lower.includes('bituminous macadam')) return 'bm_ii_mix'
   if (lower.includes('m-30')) return 'm30_mix'
   if (lower.includes('kerb')) return 'kerb_stone'
+  if (lower.includes('hdpe')) return 'hdpe_pipe'
+  const np = lower.replace(/\s|-/g, '').match(/np([234])/)
+  if (np && lower.includes('pipe')) return `pipe_np${np[1]}`
   if (lower.includes('22mm')) return 'chequered_tile_22mm'
   if (lower.includes('tile')) return 'verified_floor_tile'
   if (lower.includes('20mm')) return 'grit_20mm'

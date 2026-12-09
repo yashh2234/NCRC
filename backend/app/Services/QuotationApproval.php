@@ -36,6 +36,7 @@ class QuotationApproval
             'approval_remark' => null,
             'approval_requested_by' => $user->id,
             'approval_requested_at' => now(),
+            'approval_reminded_at' => null,
             'approved_content' => $before !== null && $quotation->approval === 'approved' ? $before : $quotation->approved_content,
         ])->save();
 
@@ -108,12 +109,12 @@ class QuotationApproval
     }
 
     /** @return \Illuminate\Support\Collection<int, User> */
-    private function approvers()
+    public function approvers()
     {
         return User::query()->get()->filter(fn (User $u) => $u->is_active !== false && $u->canApproveQuotations());
     }
 
-    private function notify(int $userId, Quotation $quotation, string $title, string $message): void
+    public function notify(int $userId, Quotation $quotation, string $title, string $message): void
     {
         Notification::create([
             'user_id' => $userId, 'type' => 'quotation_approval', 'title' => $title,

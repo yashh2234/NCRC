@@ -1309,8 +1309,128 @@ function coverFormat(key: string, title: string, groupText: string, location: st
 const ferro = coverFormat('fcdc_ferro_cover', 'TEST RESULTS (As per IS : 12592-2002, Ferro Cover)', 'Cover FCDC Class AA Loading (1000X800)', '', 'Cracks Not found', 'cover_type')
 const manhole = coverFormat('main_hole_cover_hd20', 'TEST RESULTS (As per IS : 12592-2002, Manhole Cover)', 'Main Hole Ring & Cover HD', 'SFRC Mainhole cover', 'Crack Not found', 'hole_type')
 
+/**
+ * Precast concrete pipes NP2 / NP3 / NP4 (IS 458), as on the lab's pipe report sheets (NCS 103029, 103193, 103453).
+ * Code values exactly as in "Pipe Report data.xlsx": [dia mm, tolerance ± mm, length m, kN / linear m, required load kN].
+ */
+type PipeCode = [string, string, string, string, string]
+const PIPE_CODES: Record<'NP2' | 'NP3' | 'NP4', PipeCode[]> = {
+  NP2: [['200', '3', '2.5', '11.77', '29.43'], ['250', '3', '2.5', '12.55', '31.3'], ['300', '3', '2.5', '13.48', '33.7'], ['450', '5', '3', '16.18', '48.54'], ['600', '5', '3', '18.88', '56.64']],
+  NP3: [['200', '3', '2.5', '14.5', '36.25'], ['300', '3', '3', '15.5', '38.75'], ['450', '5', '3', '21.56', '53.9'], ['600', '5', '3', '28.74', '86.22'], ['1000', '10', '3', '47.9', '143.7']],
+  NP4: [['200', '3', '1.25', '26.4', '33'], ['300', '3', '3', '26.4', '79.2'], ['450', '5', '3', '36.9', '110.7'], ['600', '5', '3', '46.3', '138.9'], ['900', '10', '1.25', '66.3', '82.87']],
+}
+const PIPE_OTHER = 'other'
+/** Up to 3 decimals, no trailing zeros (29.425, 31.375) */
+const upTo3 = (x: number) => String(Number(x.toFixed(3)))
+
+/** The code values of the picked size; another size: what was typed (required load = kN/m × length) */
+function pipeCode(cls: keyof typeof PIPE_CODES, v: Values) {
+  const row = PIPE_CODES[cls].find((r) => r[0] === (v.pipe_dia || PIPE_CODES[cls][0][0]))
+  if (row) return { table: true, dia: row[0], tol: row[1], len: row[2], kn: row[3], load: row[4] }
+  const len = num(v.o_len)
+  const kn = num(v.o_kn)
+  return { table: false, dia: v.o_dia ?? '', tol: v.o_tol ?? '', len: v.o_len ?? '', kn: v.o_kn ?? '', load: len !== null && kn !== null ? upTo3(len * kn) : '' }
+}
+
+function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
+  const remarks = (v: Values): Values => {
+    const code = pipeCode(cls, v)
+    const out: Values = {}
+    const dia = num(code.dia)
+    const tol = num(code.tol)
+    const found = rowIds(v, 'd_n', 3).map((id) => num(v[`d${id}`])).filter((x): x is number => x !== null)
+    if (found.length && dia !== null && tol !== null) out.d_rem = found.every((x) => Math.abs(x - dia) <= tol + 1e-9) ? 'Ok' : 'Not Ok'
+    const req = num(code.load)
+    const loads = rowIds(v, 'l_n', 3).map((id) => num(v[`l${id}`])).filter((x): x is number => x !== null)
+    if (loads.length && req !== null) {
+      out.l_rem = loads.every((x) => x >= req)
+        ? `All Observation is greater than ${code.load} kN  Hence Ok`
+        : `Observation is less than ${code.load} kN  Hence Not Ok`
+    }
+    return out
+  }
+  const letters = (k: number) => String.fromCharCode(97 + k)
+  return {
+    key: `pipe_${cls.toLowerCase()}`,
+    name: () => `Pipe ${cls}`,
+    labels: {
+      customer_details: 'Name of Client', agency_name: 'Name of Dept.', reference_no: 'Reference No.', material_details: 'Material Identification Details',
+      source_location: 'Source/Location', work_order_no: 'Work Order No', sample_date: 'Date of sample receipt', sample_tested_date: 'Date of sample tested',
+      sampled_by: 'Sampled by/Condition of Sample',
+    },
+    selects: [{ key: 'pipe_dia', label: `Pipe diameter (${cls})`, options: [...PIPE_CODES[cls].map((r): [string, string] => [r[0], `${r[0]} mm  (± ${r[1]} mm, ${r[2]} m, ${r[3]} kN/m → ${r[4]} kN)`]), [PIPE_OTHER, 'Other size (type the code values)']] }],
+    defaults: (v) => ({ pipe_dia: PIPE_CODES[cls][0][0], ...remarks(v) }),
+    blocks: (v) => {
+      const code = pipeCode(cls, v)
+      const title = `(1) Precast Concrete Pipes : ${code.dia || '—'}mm, ${cls}`
+      const dIds = rowIds(v, 'd_n', 3)
+      const lIds = rowIds(v, 'l_n', 3)
+      const diaCell = code.table ? t(code.dia, { rs: dIds.length }) : i('o_dia', { rs: dIds.length })
+      const tolCell = code.table ? t(`${code.dia}mm  ± ${code.tol}mm`, { rs: dIds.length }) : i('o_tol', { rs: dIds.length, prefix: '± ' })
+      const lenCell = code.table ? t(code.len, { rs: lIds.length }) : i('o_len', { rs: lIds.length })
+      const knCell = code.table ? t(code.kn, { rs: lIds.length }) : i('o_kn', { rs: lIds.length })
+      return [
+        {
+          title: 'Test Results as per IS Code :  458-2021',
+          heading: '( A )  Dimension : Diameter',
+          widths: [8, 18, 24, 22, 28],
+          head: [[t('S.No'), t('Diameter    (mm)'), t('As Per Code'), t('Finding  (mm)'), t('Remark')]],
+          refs: [null, ...listRefs(dIds, 'd_n', 3)],
+          rows: [
+            [t(title, { cs: 5, left: true, bold: true })],
+            ...dIds.map((id, k): Row => [t(letters(k)), ...(k === 0 ? [diaCell, tolCell] : []), i(`d${id}`), ...(k === 0 ? [i('d_rem', { rs: dIds.length })] : [])]),
+          ],
+        },
+        {
+          heading: '( B )  Load Test : To Produce 0.25mm Crack',
+          widths: [8, 18, 24, 22, 28],
+          head: [[t('S.No'), t('Length (meter)'), t('As Per Code  (in kN/Linear mtr)'), t('Crack Observed at Load (kN)'), t('Remark')]],
+          refs: [null, ...listRefs(lIds, 'l_n', 3)],
+          rows: [
+            [t(title, { cs: 5, left: true, bold: true })],
+            ...lIds.map((id, k): Row => [t(letters(k)), ...(k === 0 ? [lenCell, knCell] : []), i(`l${id}`), ...(k === 0 ? [i('l_rem', { rs: lIds.length, wide: true })] : [])]),
+          ],
+          after: code.table ? [] : [() => (code.load ? `Required load = ${code.kn} kN/m × ${code.len} m = ${code.load} kN` : 'Type the length and kN / linear m of this size.')],
+        },
+      ]
+    },
+  }
+}
+const pipeNp2 = pipeFormat('NP2')
+const pipeNp3 = pipeFormat('NP3')
+const pipeNp4 = pipeFormat('NP4')
+
+/** HDPE pipe (IS 4984), as on NCS 100848: the 4 tests with their limits typed per pipe; more tests can be added */
+const HDPE_TESTS: Array<[string, string, string, string]> = [
+  ['Permissible Working Pressure', ' IS-4984: 2016', 'Mpa', 'Max. 0.60 Mpa'],
+  ['Outside Diameter', ' IS-4984: 2016', 'mm', '110+0.7 mm'],
+  ['Wall Thickness', ' IS-4984: 2016', 'mm', '6.5 to 7.3 mm'],
+  ['Density', ' IS-7328: 2026', 'Kg/m3', '930 to 960 Kg/m3'],
+]
+const hdpePipe: LabFormat = {
+  key: 'hdpe_pipe',
+  labels: {
+    customer_details: 'Name of Dept.', agency_name: 'Name of  Agency', reference_no: 'Reference letter No.', material_details: 'Material Identification',
+    source_location: 'Source/Location', work_order_no: 'Work Order No', sample_date: 'Date of Sample Receipt', sample_tested_date: 'Date of Sample Tested',
+    sampled_by: 'Sampled by/Condition',
+  },
+  defaults: () => Object.fromEntries(HDPE_TESTS.flatMap(([name, method, unit, limit], k) => [
+    [`h${k + 1}_name`, name], [`h${k + 1}_method`, method.trim()], [`h${k + 1}_unit`, unit], [`h${k + 1}_limit`, limit],
+  ])),
+  blocks: (v) => {
+    const ids = rowIds(v, 'h_n', HDPE_TESTS.length)
+    return [{
+      title: 'TEST RESULTS (As Per IS-4984: 2016)',
+      widths: [7, 27, 18, 14, 10, 24],
+      head: [[t('S. N'), t('Name of Test'), t('Method of Test '), t('Test Results'), t('Unit'), t('Limits as Per Specification')]],
+      refs: listRefs(ids, 'h_n', HDPE_TESTS.length),
+      rows: ids.map((id, k): Row => [t(String(k + 1)), i(`h${id}_name`, { left: true }), i(`h${id}_method`), i(`h${id}_result`), i(`h${id}_unit`), i(`h${id}_limit`)]),
+    }]
+  },
+}
+
 export const LAB_FORMATS: Record<string, LabFormat> = Object.fromEntries(
-  [cube, core, bricks, flyash, interlocking60, interlocking80, interlocking100, kerb, sand, grit10, grit20, water, ...cements, acc, tile22, floorTile, soil, bitumenLoose, dbmDensity, ferro, manhole, gsb, wmm, bm2, m30].map((f) => [f.key, f]),
+  [cube, core, bricks, flyash, interlocking60, interlocking80, interlocking100, kerb, sand, grit10, grit20, water, ...cements, acc, tile22, floorTile, soil, bitumenLoose, dbmDensity, ferro, manhole, gsb, wmm, bm2, m30, pipeNp2, pipeNp3, pipeNp4, hdpePipe].map((f) => [f.key, f]),
 )
 
 export const hasLabFormat = (key: string | undefined | null): key is string => !!key && key in LAB_FORMATS

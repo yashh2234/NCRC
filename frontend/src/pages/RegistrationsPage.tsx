@@ -177,6 +177,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
       agency_name: reg.agency_name,
       reporting_address: reg.reporting_address,
       mobile_no: reg.mobile_no,
+      client_email: reg.client_email ?? '',
       name_of_work: reg.name_of_work,
       work_order_no: reg.work_order_no ?? '',
       reference: reg.reference ?? '',
@@ -268,7 +269,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
           <ExportMenu className="btn btn-outline" title="Registrations" filename="registrations" rows={filtered} rowKey={(r) => String(r.id)} selection={ticks}
             columns={[
               { label: 'UID No', value: (r) => r.uid_no }, { label: 'Date', value: (r) => displayDate(r.received_date) }, { label: 'Agency Name', value: (r) => r.agency_name },
-              { label: 'Reporting Address', value: (r) => r.reporting_address }, { label: 'Mobile No.', value: (r) => r.mobile_no }, { label: 'Name Of Work', value: (r) => r.name_of_work },
+              { label: 'Reporting Address', value: (r) => r.reporting_address }, { label: 'Mobile No.', value: (r) => r.mobile_no }, { label: 'Client Email', value: (r) => r.client_email ?? '' }, { label: 'Name Of Work', value: (r) => r.name_of_work },
               { label: 'Sample Details', value: (r) => r.sample_details }, { label: 'Current Stage', value: (r) => r.current_stage ?? '1. Registered' },
               { label: 'Currently With', value: (r) => r.currently_with }, { label: 'Payment Status', value: (r) => r.payment_status ?? 'Not Invoiced' },
               { label: 'Total Payment', value: (r) => r.total_payment }, { label: 'Advance Payment', value: (r) => r.advance_payment }, { label: 'Payment Dues', value: (r) => r.balance_dues },
@@ -352,6 +353,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
               mobile_no: (
                 <span style={{ fontSize: '0.82rem', color: '#334155', whiteSpace: 'nowrap' }}>
                   {registration.mobile_no || '-'}
+                  {registration.client_email ? <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b' }}>{registration.client_email}</span> : null}
                 </span>
               ),
               name_of_work: (

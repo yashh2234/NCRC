@@ -29,6 +29,8 @@ export interface Tender {
   closingTime: string
   openingDate: string
   eligibility: string
+  /** Once eligibility is checked: Yes / No ('' = not answered) */
+  eligible: string
   decision: string
   submissionStatus: string
   responsible: string

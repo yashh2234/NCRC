@@ -147,6 +147,7 @@ export interface Registration {
   agency_name: string
   reporting_address: string
   mobile_no: string
+  client_email?: string
   name_of_work: string
   work_order_no?: string
   reference?: string
@@ -216,6 +217,7 @@ export interface RegistrationFormData {
   agency_name: string
   reporting_address: string
   mobile_no: string
+  client_email?: string
   name_of_work: string
   work_order_no?: string
   reference?: string

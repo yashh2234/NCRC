@@ -46,7 +46,7 @@ const TABS = [
 
 const emptyForm: RegistrationFormData = {
   uid_no: '', received_date: new Date().toISOString().slice(0, 10),
-  agency_name: '', reporting_address: '', mobile_no: '',
+  agency_name: '', reporting_address: '', mobile_no: '', client_email: '',
   name_of_work: '', work_order_no: '', reference: '', work: '', report_status: '',
   sample_details: '', sample_details_1: '', sample_details_2: '', sample_details_3: '', sample_details_4: '',
   sample_items: '',
@@ -784,6 +784,17 @@ export function RegistrationWizard({
                 />
               </FormField>
             </div>
+
+            <FormField label="Client Email">
+              <input
+                type="email"
+                value={form.client_email ?? ''}
+                onChange={(e) => update({ client_email: e.target.value.trim() })}
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="e.g. client@example.com"
+              />
+            </FormField>
 
             <FormField label="Reporting Address / Department Details" required>
               <textarea

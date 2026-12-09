@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CalendarClock, Plus, Search, Trash2, Pencil, PhoneCall, History, FileText } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { CalendarClock, Plus, Search, Trash2, Pencil, PhoneCall, History, FileText, ChevronRight, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { DateRangeFilter } from '../components/DateRangeFilter'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Req } from '../components/ui'
@@ -9,7 +10,7 @@ import { UserMultiSelect } from '../components/UserMultiSelect'
 import { useAvailability } from '../lib/availability'
 import { Modal } from '../components/Modal'
 import {
-  type Inquiry, type InquiryInput, type InquiryCallInput, type InquiryStatus, type InquiryCompany, type InquiryGst,
+  type Inquiry, type InquiryActivity, type InquiryInput, type InquiryCallInput, type InquiryStatus, type InquiryCompany, type InquiryGst,
   INQUIRY_COMPANIES, INQUIRY_GST, companyShort, gstShort,
   INQUIRY_STATUSES, CLOSED_STATUSES, WORK_CATEGORIES, ENQUIRY_SOURCES, SOURCE_DETAIL,
   statusInfo, followUpState, formatDate, formatDateTime,
@@ -48,6 +49,19 @@ function CategoryChips({ categories }: { categories: string[] }) {
 
 const asOption = (x: string) => ({ value: x, label: x })
 
+type SortKey = 'received' | 'client' | 'source' | 'category' | 'handover' | 'status' | 'follow_up'
+const STATUS_ORDER = Object.fromEntries(INQUIRY_STATUSES.map((x, i) => [x.key, i])) as Record<string, number>
+/** What each sortable column compares by; empty values always go last */
+const SORT_VALUE: Record<SortKey, (i: Inquiry) => string | number | null> = {
+  received: (i) => i.received_date || null,
+  client: (i) => i.client_name?.toLowerCase() || null,
+  source: (i) => i.source?.toLowerCase() || null,
+  category: (i) => i.work_categories[0]?.toLowerCase() ?? null,
+  handover: (i) => i.assigned_to_name?.toLowerCase() || null,
+  status: (i) => STATUS_ORDER[i.status] ?? 99,
+  follow_up: (i) => (CLOSED_STATUSES.includes(i.status) ? null : i.next_follow_up || null),
+}
+
 /** onMoveToQuotation: opens Quotations with a new quotation filled in from the enquiry (only for people who can open Quotations) */
 export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inquiry: Inquiry) => void } = {}) {
   const { user } = useAuth()
@@ -67,6 +81,12 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
   const [handoverFilter, setHandoverFilter] = useState('')
   const [sourceFilter, setSourceFilter] = useState('')
   const [dueOnly, setDueOnly] = useState(false)
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' } | null>(null)
+  // Call history opened under a row: loaded when opened, not with the list
+  const [openHistory, setOpenHistory] = useState<number | null>(null)
+  const [histories, setHistories] = useState<Record<number, InquiryActivity[] | 'error'>>({})
 
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -93,12 +113,42 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
     const people = inq.assigned_ids ?? []
     if (handoverFilter === 'me' ? myId === null || !people.includes(myId) : handoverFilter === 'none' ? people.length > 0 : handoverFilter && !people.includes(Number(handoverFilter))) return false
     if (dueOnly && !followUpState(inq)) return false
+    if (fromDate && (!inq.received_date || inq.received_date < fromDate)) return false
+    if (toDate && (!inq.received_date || inq.received_date > toDate)) return false
     if (search) {
       const text = `${inq.inquiry_no} ${inq.client_name} ${inq.mobile_no} ${inq.email} ${inq.source} ${inq.source_detail} ${inq.location} ${inq.budget} ${inq.notes} ${inq.assigned_to_name ?? ''}`.toLowerCase()
       if (!text.includes(search.toLowerCase())) return false
     }
     return true
-  }), [inquiries, statusFilter, categoryFilter, sourceFilter, handoverFilter, dueOnly, search, myId])
+  }).sort((a, b) => {
+    if (!sort) return 0
+    const x = SORT_VALUE[sort.key](a), y = SORT_VALUE[sort.key](b)
+    if (x === y) return 0
+    if (x === null) return 1
+    if (y === null) return -1
+    return (x < y ? -1 : 1) * (sort.dir === 'asc' ? 1 : -1)
+  }), [inquiries, statusFilter, categoryFilter, sourceFilter, handoverFilter, dueOnly, fromDate, toDate, search, myId, sort])
+
+  const sortBy = (key: SortKey) => setSort((cur) => (cur?.key !== key ? { key, dir: key === 'received' ? 'desc' : 'asc' } : cur.dir === (key === 'received' ? 'desc' : 'asc') ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : null))
+  const SortHead = ({ k, label, center }: { k: SortKey; label: string; center?: boolean }) => {
+    const on = sort?.key === k
+    const Icon = !on ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown
+    return (
+      <th className={center ? 'inq-c' : undefined} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+        <button type="button" className="inq-sort" onClick={() => sortBy(k)} title={`Sort by ${label.toLowerCase()}`}>
+          {label} <Icon size={12} style={{ opacity: on ? 1 : 0.35 }} />
+        </button>
+      </th>
+    )
+  }
+
+  const toggleHistory = (id: number) => {
+    if (openHistory === id) { setOpenHistory(null); return }
+    setOpenHistory(id)
+    if (Array.isArray(histories[id])) return
+    api.inquiry(id).then(({ data }) => setHistories((h) => ({ ...h, [id]: data.activities ?? [] })))
+      .catch(() => setHistories((h) => ({ ...h, [id]: 'error' })))
+  }
 
   const dueCount = inquiries.filter((i) => followUpState(i)).length
   // Tick rows to export only those
@@ -185,6 +235,7 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
       const { data } = await api.logInquiryCall(detail.id, { ...call, next_follow_up: call.next_follow_up || null })
       setDetail(data)
       replaceInList(data)
+      if (data.activities) setHistories((h) => ({ ...h, [data.id]: data.activities ?? [] }))
       setCall((c) => ({ ...c, remark: '', next_follow_up: null }))
     } catch (e) {
       window.alert((e as Error).message || 'Could not save call')
@@ -193,7 +244,7 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
     }
   }
 
-  const filtersActive = search || statusFilter || categoryFilter || sourceFilter || handoverFilter || dueOnly
+  const filtersActive = search || statusFilter || categoryFilter || sourceFilter || handoverFilter || dueOnly || fromDate || toDate
 
   // Converted and Not interested sit in their own table below, like Past tenders
   const openList = filtered.filter((i) => !CLOSED_STATUSES.includes(i.status))
@@ -207,8 +258,8 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
             <table className="data-table inq-table" style={{ minWidth: 1420 }}>
               <thead>
                 <tr>
-                  <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Enquiry No.</th><th>Client Name</th><th>Client Number</th><th className="inq-c">Source</th><th>Location</th><th className="inq-c">Rate / Price / Budget</th><th className="inq-c">Company / GST</th>
-                  <th className="inq-c">Work Category</th><th>Notes</th><th>Handover To</th><th className="inq-c">Status</th><th className="inq-c">Next Follow-up</th><th className="inq-c">Actions</th>
+                  <th className="tick-col"><SelectAllBox selection={ticks} /></th><SortHead k="received" label="Enquiry No. / Date" /><SortHead k="client" label="Client Name" /><th>Client Number</th><SortHead k="source" label="Source" center /><th>Location</th><th className="inq-c">Rate / Price / Budget</th><th className="inq-c">Company / GST</th>
+                  <SortHead k="category" label="Work Category" center /><th>Notes</th><SortHead k="handover" label="Handover To" /><SortHead k="status" label="Status" center /><SortHead k="follow_up" label="Next Follow-up" center /><th className="inq-c">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -216,10 +267,15 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
                   <tr><td colSpan={14} className="empty-state">{empty}</td></tr>
                 ) : list.map((inq) => {
                   const due = followUpState(inq)
+                  const history = histories[inq.id]
                   return (
-                    <tr key={inq.id} className={[due ? `inq-row--${due}` : '', ticks.isTicked(String(inq.id)) ? 'row-ticked' : ''].filter(Boolean).join(' ') || undefined}>
+                    <Fragment key={inq.id}>
+                    <tr className={[due ? `inq-row--${due}` : '', ticks.isTicked(String(inq.id)) ? 'row-ticked' : ''].filter(Boolean).join(' ') || undefined}>
                       <td className="tick-col"><RowBox selection={ticks} rowKey={String(inq.id)} /></td>
                       <td style={{ whiteSpace: 'nowrap' }}>
+                        <button type="button" className="inq-expand" aria-expanded={openHistory === inq.id} title={openHistory === inq.id ? 'Hide follow-up history' : 'Show follow-up history'} onClick={() => toggleHistory(inq.id)}>
+                          {openHistory === inq.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </button>
                         <NoLink title="Open enquiry" onClick={() => openEdit(inq)}>{inq.inquiry_no}</NoLink>
                         <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{formatDate(inq.received_date)}</div>
                       </td>
@@ -247,6 +303,30 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
                         <button className="icon-button" type="button" title="Delete enquiry" onClick={() => void deleteInquiry(inq)}><Trash2 size={16} /></button>
                       </td>
                     </tr>
+                    {openHistory === inq.id ? (
+                      <tr className="inq-history-row">
+                        <td colSpan={14}>
+                          {history === undefined ? <span className="inq-history-empty">Loading…</span>
+                            : history === 'error' ? <span className="inq-history-empty">Could not load the history.</span>
+                            : history.length === 0 ? <span className="inq-history-empty">No calls logged yet.</span>
+                            : (
+                              <ol className="inq-history">
+                                {history.map((a) => (
+                                  <li key={a.id}>
+                                    <span className="inq-history__when">{formatDateTime(a.created_at)}</span>
+                                    <span className="inq-history__who">{a.user_name || '-'}</span>
+                                    {a.status ? <StatusBadge status={a.status} /> : null}
+                                    <span className="inq-history__remark">{a.remark || <em style={{ color: '#94a3b8' }}>No remark</em>}</span>
+                                    {a.next_follow_up ? <span className="inq-history__next">Next: {formatDate(a.next_follow_up)}</span> : null}
+                                    {a.assigned_to_name ? <span className="inq-history__next">Handover: {a.assigned_to_name}</span> : null}
+                                  </li>
+                                ))}
+                              </ol>
+                            )}
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   )
                 })}
               </tbody>
@@ -273,6 +353,18 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
         .inq-row--overdue > td { background: ${FOLLOW_UP_STYLES.overdue.background} !important; }
         .inq-row--today > td { background: ${FOLLOW_UP_STYLES.today.background} !important; }
         .inq-table .inq-c { text-align: center; }
+        .inq-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; white-space: nowrap; }
+        .inq-sort:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+        .inq-expand { border: none; background: none; padding: 2px; margin-right: 2px; cursor: pointer; color: #64748b; vertical-align: middle; border-radius: 4px; }
+        .inq-expand:hover { background: #f1f5f9; color: #0f172a; }
+        .inq-history-row > td { background: #f8fafc !important; padding: 10px 16px 12px 48px !important; }
+        .inq-history-empty { color: #94a3b8; font-size: 0.84rem; }
+        .inq-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+        .inq-history li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.82rem; border-left: 2px solid #cbd5e1; padding-left: 10px; }
+        .inq-history__when { color: #64748b; white-space: nowrap; min-width: 130px; }
+        .inq-history__who { font-weight: 600; white-space: nowrap; }
+        .inq-history__remark { color: #1e293b; flex: 1 1 260px; }
+        .inq-history__next { color: #475569; white-space: nowrap; font-size: 0.78rem; }
         .inq-status-pill { border: 1px solid rgba(0,0,0,0.12); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
       `}</style>
 
@@ -289,8 +381,9 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
           options={[{ value: '', label: 'All sources' }, ...ENQUIRY_SOURCES.map(asOption), { value: 'none', label: 'Not recorded' }]} />
         <Dropdown filter ariaLabel="Handover" value={handoverFilter} onChange={setHandoverFilter}
           options={[{ value: '', label: 'Handover: anyone' }, { value: 'me', label: 'Handed over to me' }, { value: 'none', label: 'Not handed over' }, ...users.map((u) => ({ value: String(u.id), label: u.name }))]} />
+        <DateRangeFilter start={fromDate} end={toDate} onApply={(a, b) => { setFromDate(a); setToDate(b) }} onClear={() => { setFromDate(''); setToDate('') }} />
         <button type="button" className={`input dd-box dd-toggle${dueOnly ? ' dd-box--set' : ''}`} aria-pressed={dueOnly} onClick={() => setDueOnly((d) => !d)}><CalendarClock size={16} /> Follow-ups due</button>
-        {filtersActive ? <button type="button" className="ghost-button" onClick={() => { setSearch(''); setStatusFilter(''); setCategoryFilter(''); setSourceFilter(''); setHandoverFilter(''); setDueOnly(false) }}>Clear</button> : null}
+        {filtersActive ? <button type="button" className="ghost-button" onClick={() => { setSearch(''); setStatusFilter(''); setCategoryFilter(''); setSourceFilter(''); setHandoverFilter(''); setDueOnly(false); setFromDate(''); setToDate('') }}>Clear</button> : null}
       </div>
 
       <section className="surface">

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Copy, Eye, EyeOff, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
 import {
   MULTI_ENCLOSURES, OPTIONAL_FIELDS, SIGNATORIES, SINGLE_ENCLOSURES, autoSubject, dmy, shown, type OptionalField, emptyLetter, emptyProject, filledProjects, letterSubject, vettingApi,
   type VettingLetter, type VettingLetterInput, type VettingProject,
 } from '../lib/vettingLetters'
 import { openVettingLetterPrint, vettingLetterHtml } from '../lib/vettingLetterPrint'
-import { HistoryButton } from '../components/History'
 import { NoLink } from '../components/NoLink'
 import { dateTimeOf } from '../lib/time'
 import { showSaved } from '../lib/toast'
@@ -134,10 +133,8 @@ export function VettingLettersPage() {
                     <td style={{ whiteSpace: 'normal', maxWidth: 220, fontSize: '0.82rem', color: '#475569' }}>{l.to_address.split('\n').slice(0, 2).join(', ') || '-'}</td>
                     <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: '#64748b' }}>{fmtUpdated(l.updated_at)}{l.updated_by ? <span style={{ display: 'block' }}>{l.updated_by}</span> : null}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <HistoryButton type="VettingLetter" id={l.id} title={`Dispatch letter ${l.ref_no}`} />
-                      <button className="icon-button" type="button" title="Edit" onClick={() => setEditing({ id: l.id, form: formOf(l), key: ++editorKey })}><Pencil size={16} /></button>
                       <button className="icon-button" type="button" title="Print / PDF" onClick={() => openVettingLetterPrint(formOf(l))}><Printer size={16} /></button>
-                      <button className="icon-button" type="button" title="Make a copy as a new letter" disabled={opening} onClick={() => void startNew(l)}><Copy size={16} /></button>
+                      <button className="icon-button" type="button" title="Edit" onClick={() => setEditing({ id: l.id, form: formOf(l), key: ++editorKey })}><Pencil size={16} /></button>
                       <button className="icon-button" type="button" title="Delete" onClick={() => void remove(l)}><Trash2 size={16} /></button>
                     </td>
                   </tr>

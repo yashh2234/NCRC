@@ -18,7 +18,7 @@ class Registration extends Model
     protected $fillable = [
         'iClientId', 'client_id', 'job_id', 'sno', 'uid_no', 'ulr_no', 'month',
         'received_date', 'agency_name', 'mobile_no', 'reporting_address',
-        'name_of_work', 'work', 'work_order_no', 'reference', 'dist',
+        'client_email', 'name_of_work', 'work', 'work_order_no', 'reference', 'dist',
         'payment_followup', 'advance_payment', 'balance_dues', 'total_payment',
         'financial_remark', 'mode_of_payment',
         'new_back', 'new_back_1', 'new_back_2', 'new_back_3', 'new_back_4',

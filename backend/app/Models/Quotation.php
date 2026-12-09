@@ -49,6 +49,7 @@ class Quotation extends Model
         'approval_at' => 'datetime',
         'approval_requested_by' => 'integer',
         'approval_requested_at' => 'datetime',
+        'approval_reminded_at' => 'datetime',
         'approved_content' => 'array',
     ];
 

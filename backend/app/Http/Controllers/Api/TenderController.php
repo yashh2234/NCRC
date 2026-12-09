@@ -188,6 +188,7 @@ class TenderController extends Controller
         $rules['tenderId'] = ['required', 'string', 'max:255'];
         $rules['bidType'] = ['nullable', 'in:amount,percent'];
         $rules['emdDeposited'] = ['nullable', 'in:Yes,No'];
+        $rules['eligible'] = ['nullable', 'in:Yes,No'];
         $rules['closingTime'] = ['nullable', 'date_format:H:i'];
         if ($isNew) {
             $rules['closingDate'] = ['required', 'date'];
@@ -197,7 +198,13 @@ class TenderController extends Controller
         $rules['contactPhone'] = ['nullable', 'string', 'max:100'];
         $rules['emdMode'] = ['nullable', 'in:Online,Offline'];
 
-        return $this->mapFields($request->validate($rules));
+        $values = $this->mapFields($request->validate($rules));
+        // "Are we eligible?" only means something once eligibility has been checked
+        if ($values['eligibility'] !== 'Yes') {
+            $values['eligible'] = '';
+        }
+
+        return $values;
     }
 
     /** camelCase API payload => database columns (missing / null values become ''). */

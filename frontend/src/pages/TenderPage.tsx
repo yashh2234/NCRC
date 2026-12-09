@@ -23,7 +23,7 @@ type ColumnKey = TenderField | 'daysLeft' | 'dates' | 'contact'
 
 const emptyTender: TenderInput = {
   tenderId: '', title: '', department: '', contactName: '', contactDesignation: '', contactPhone: '', portal: '', location: '', value: '', bidValue: '', bidType: 'amount', emd: '-', emdDeposited: '', emdMode: '', fee: '-',
-  openDate: '', preBidDate: '', queryDate: '', closingDate: '', closingTime: '', openingDate: '', eligibility: 'Pending',
+  openDate: '', preBidDate: '', queryDate: '', closingDate: '', closingTime: '', openingDate: '', eligibility: 'Pending', eligible: '',
   decision: 'Under Review', submissionStatus: 'Not Started', responsible: '', requirements: '',
   tenderLink: '', driveLink: '', remarks: '',
 }
@@ -424,6 +424,18 @@ export function TenderPage() {
         </span>
       )
     }
+    if (key === 'eligibility') {
+      if (tender.eligibility !== 'Yes' || !tender.eligible) return tender.eligibility || '-'
+      const yes = tender.eligible === 'Yes'
+      return (
+        <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+          <span>Checked</span>
+          <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700, whiteSpace: 'nowrap', background: yes ? '#dcfce7' : '#fee2e2', color: yes ? '#15803d' : '#b91c1c' }}>
+            {yes ? 'Eligible' : 'Not eligible'}
+          </span>
+        </span>
+      )
+    }
     if (key === 'emdDeposited') {
       if (!tender.emdDeposited) return '-'
       const yes = tender.emdDeposited === 'Yes'
@@ -460,7 +472,25 @@ export function TenderPage() {
       )
     }
     if (key.endsWith('Date')) return <input className="input" type="date" value={form[key]} onChange={(e) => update(key, e.target.value)} />
-    if (key === 'eligibility') return <Select searchable={false} className="input" value={form[key]} onChange={(e) => update(key, e.target.value)}><option>Pending</option><option>Yes</option><option>No</option></Select>
+    if (key === 'eligibility') {
+      return (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <Select searchable={false} className="input" style={{ flex: 1, minWidth: 0 }} value={form.eligibility} onChange={(e) => { const value = e.target.value; setForm((prev) => ({ ...prev, eligibility: value, eligible: value === 'Yes' ? prev.eligible : '' })) }}>
+            <option>Pending</option><option>Yes</option><option>No</option>
+          </Select>
+          {form.eligibility === 'Yes' ? (
+            <label style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, margin: 0 }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#475569' }}>Are we eligible?</span>
+              <Select searchable={false} className="input" value={form.eligible} onChange={(e) => update('eligible', e.target.value)} aria-label="Are we eligible?">
+                <option value="">-- Select --</option>
+                <option>Yes</option>
+                <option>No</option>
+              </Select>
+            </label>
+          ) : null}
+        </div>
+      )
+    }
     if (key === 'decision') return <Select searchable={false} className="input" value={form[key]} onChange={(e) => update(key, e.target.value)}><option>Bid</option><option>No Bid</option><option>Under Review</option></Select>
     if (key === 'submissionStatus') return <Select searchable={false} className="input" value={form[key]} onChange={(e) => update(key, e.target.value)}><option>Not Started</option><option>In Progress</option><option>Submitted</option><option>Won</option><option>Lost</option><option>Not Participated</option></Select>
     if (key === 'responsible') {
