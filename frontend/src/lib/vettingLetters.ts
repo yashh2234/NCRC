@@ -37,6 +37,8 @@ export interface VettingLetterInput {
   signatory_name: string
   signatory_designation: string
   signatory_mobile: string
+  /** false = the mobile number is kept but not printed */
+  show_mobile: boolean
 }
 
 export interface VettingLetter extends VettingLetterInput {
@@ -45,7 +47,11 @@ export interface VettingLetter extends VettingLetterInput {
   updated_by: string | null
 }
 
-export interface Signatory { id: number; name: string; mobile: string; designation: string }
+/** The two people who sign dispatch letters (Name dropdown) */
+export const SIGNATORIES = [
+  { name: 'Mr. Omendra Gupta', designation: 'Partner', mobile: '8824311122' },
+  { name: 'Mr. Saksham Gupta', designation: 'Partner', mobile: '' },
+]
 
 export const DEFAULT_TO = [
   'The Principal',
@@ -54,8 +60,6 @@ export const DEFAULT_TO = [
 ].join('\n')
 
 export const DEFAULT_ATTN = 'Head of Department / Professor-in-Charge (Consultancy), Department of Civil Engineering'
-
-export const GST_NO = '08AALFN6352M1ZO'
 
 /** Enclosures of a letter for one project (template A) */
 export const SINGLE_ENCLOSURES: Enclosure[] = [
@@ -87,6 +91,7 @@ export function emptyLetter(): VettingLetterInput {
     signatory_name: 'Mr. Omendra Gupta',
     signatory_designation: 'Partner',
     signatory_mobile: '8824311122',
+    show_mobile: true,
   }
 }
 
@@ -119,5 +124,4 @@ export const vettingApi = {
   update: (id: number, data: VettingLetterInput) => request<{ data: VettingLetter }>(`/vetting-letters/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then((r) => r.data),
   remove: (id: number) => request<{ message: string }>(`/vetting-letters/${id}`, { method: 'DELETE' }),
   nextNumber: () => request<{ data: string }>('/vetting-letters/next-number').then((r) => r.data),
-  signatories: () => request<{ data: Signatory[] }>('/vetting-letters/signatories').then((r) => r.data),
 }

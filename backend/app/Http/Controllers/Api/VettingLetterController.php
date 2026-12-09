@@ -61,21 +61,6 @@ class VettingLetterController extends Controller
         return response()->json(['data' => $this->nextRef()]);
     }
 
-    /** People who can sign: active users with their mobile and designation */
-    public function signatories(Request $request): JsonResponse
-    {
-        $this->allowed($request);
-        $people = User::query()->where('is_active', true)->with('designationRef')->orderBy('firstname')->orderBy('lastname')->get()
-            ->map(fn (User $u) => [
-                'id' => $u->id,
-                'name' => $u->name,
-                'mobile' => (string) ($u->phone ?? ''),
-                'designation' => (string) ($u->designationRef?->name ?? ''),
-            ]);
-
-        return response()->json(['data' => $people]);
-    }
-
     private function nextRef(): string
     {
         $now = now();
@@ -115,6 +100,7 @@ class VettingLetterController extends Controller
             'signatory_name' => ['nullable', 'string', 'max:150'],
             'signatory_designation' => ['nullable', 'string', 'max:150'],
             'signatory_mobile' => ['nullable', 'string', 'max:30'],
+            'show_mobile' => ['nullable', 'boolean'],
         ], [
             'projects.required' => 'Add at least one project.',
         ]);
@@ -137,6 +123,8 @@ class VettingLetterController extends Controller
         foreach (['ref_no', 'letter_date', 'to_address', 'kind_attn', 'subject', 'signatory_name', 'signatory_designation', 'signatory_mobile'] as $key) {
             $values[$key] = isset($values[$key]) && trim((string) $values[$key]) !== '' ? trim((string) $values[$key]) : null;
         }
+
+        $values['show_mobile'] = (bool) ($values['show_mobile'] ?? true);
 
         return $values;
     }

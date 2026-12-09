@@ -12,7 +12,7 @@ class VettingLetter extends Model
 
     protected $fillable = [
         'ref_no', 'letter_date', 'to_address', 'kind_attn', 'subject', 'projects', 'enclosures',
-        'signatory_name', 'signatory_designation', 'signatory_mobile',
+        'signatory_name', 'signatory_designation', 'signatory_mobile', 'show_mobile',
         'created_by', 'updated_by',
     ];
 
@@ -20,6 +20,7 @@ class VettingLetter extends Model
         'letter_date' => 'date',
         'projects' => 'array',
         'enclosures' => 'array',
+        'show_mobile' => 'boolean',
     ];
 
     public function toApi(): array
@@ -38,6 +39,7 @@ class VettingLetter extends Model
             'signatory_name' => $this->signatory_name ?? '',
             'signatory_designation' => $this->signatory_designation ?? '',
             'signatory_mobile' => $this->signatory_mobile ?? '',
+            'show_mobile' => $this->show_mobile ?? true,
             'updated_at' => $this->updated_at?->toIso8601String(),
             'updated_by' => $this->updated_by ? User::find($this->updated_by)?->name : null,
         ];

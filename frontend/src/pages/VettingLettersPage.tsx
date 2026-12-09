@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Copy, Eye, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Copy, Eye, EyeOff, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
 import {
-  MULTI_ENCLOSURES, OPTIONAL_FIELDS, SINGLE_ENCLOSURES, autoSubject, dmy, shown, type OptionalField, emptyLetter, emptyProject, filledProjects, letterSubject, vettingApi,
-  type Signatory, type VettingLetter, type VettingLetterInput, type VettingProject,
+  MULTI_ENCLOSURES, OPTIONAL_FIELDS, SIGNATORIES, SINGLE_ENCLOSURES, autoSubject, dmy, shown, type OptionalField, emptyLetter, emptyProject, filledProjects, letterSubject, vettingApi,
+  type VettingLetter, type VettingLetterInput, type VettingProject,
 } from '../lib/vettingLetters'
 import { openVettingLetterPrint, vettingLetterHtml } from '../lib/vettingLetterPrint'
 import { HistoryButton } from '../components/History'
@@ -26,6 +26,7 @@ const formOf = (l: VettingLetter): VettingLetterInput => {
     ref_no: l.ref_no, letter_date: l.letter_date, to_address: l.to_address, kind_attn: l.kind_attn, subject: l.subject ?? '',
     projects: l.projects.length ? l.projects : blank.projects, enclosures: l.enclosures,
     signatory_name: l.signatory_name, signatory_designation: l.signatory_designation, signatory_mobile: l.signatory_mobile,
+    show_mobile: l.show_mobile ?? true,
   }
 }
 
@@ -72,6 +73,7 @@ export function VettingLettersPage() {
       form.signatory_name = last.signatory_name
       form.signatory_designation = last.signatory_designation
       form.signatory_mobile = last.signatory_mobile
+      form.show_mobile = last.show_mobile ?? true
     }
     try { form.ref_no = await vettingApi.nextNumber() } catch { form.ref_no = '' }
     setOpening(false)
@@ -156,11 +158,9 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
   const [form, setForm] = useState<VettingLetterInput>(initial)
   const [savedJson] = useState(() => (id ? JSON.stringify(initial) : ''))
   const [saving, setSaving] = useState(false)
-  const [people, setPeople] = useState<Signatory[]>([])
   const dirty = JSON.stringify(form) !== savedJson
   const set = <K extends keyof VettingLetterInput>(key: K, value: VettingLetterInput[K]) => setForm((f) => ({ ...f, [key]: value }))
 
-  useEffect(() => { vettingApi.signatories().then(setPeople).catch(() => {}) }, [])
   useEffect(() => {
     if (!dirty) return
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault() }
@@ -186,11 +186,15 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
       return { ...p, hidden: hide ? [...hidden, key] : hidden }
     }) }))
 
-  const pickSigner = (idText: string) => {
-    const p = people.find((x) => String(x.id) === idText)
+  /** Name picked: fills that person's designation and mobile */
+  const pickSigner = (name: string) => {
+    const p = SIGNATORIES.find((x) => x.name === name)
     if (!p) return
-    setForm((f) => ({ ...f, signatory_name: p.name, signatory_designation: p.designation || f.signatory_designation, signatory_mobile: p.mobile || f.signatory_mobile }))
+    setForm((f) => ({ ...f, signatory_name: p.name, signatory_designation: p.designation, signatory_mobile: p.mobile }))
   }
+  // A name saved before the dropdown (not one of the two) stays selectable
+  const signerNames = SIGNATORIES.map((p) => p.name)
+  if (form.signatory_name && !signerNames.includes(form.signatory_name)) signerNames.push(form.signatory_name)
 
   const save = async () => {
     if (!filledProjects(form).some((p) => p.name.trim())) { window.alert('Enter the name of work of at least one project.'); return }
@@ -311,16 +315,25 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
 
           <div style={card}>
             <h3 style={{ margin: '0 0 8px', fontSize: '1rem' }}>Authorised signatory</h3>
-            <label style={{ display: 'block', marginBottom: 10 }}><span>Pick from staff (fills name, designation and mobile)</span>
-              <select className="input" value="" onChange={(e) => pickSigner(e.target.value)}>
-                <option value="">— Choose a person —</option>
-                {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.designation ? ` – ${p.designation}` : ''}</option>)}
-              </select>
-            </label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-              <label><span>Name</span><input className="input" value={form.signatory_name} onChange={(e) => set('signatory_name', e.target.value)} /></label>
+              <label><span>Name</span>
+                <select className="input" value={form.signatory_name} onChange={(e) => pickSigner(e.target.value)}>
+                  {form.signatory_name ? null : <option value="">— Choose —</option>}
+                  {signerNames.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
               <label><span>Designation</span><input className="input" value={form.signatory_designation} onChange={(e) => set('signatory_designation', e.target.value)} /></label>
-              <label><span>Mobile</span><input className="input" value={form.signatory_mobile} onChange={(e) => set('signatory_mobile', e.target.value)} /></label>
+              <label>
+                <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  Mobile{form.show_mobile ? '' : ' (hidden)'}
+                  <button type="button" title={form.show_mobile ? 'Hide the mobile number in the letter' : 'Show the mobile number in the letter'}
+                    onClick={(e) => { e.preventDefault(); set('show_mobile', !form.show_mobile) }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 0, background: 'none', padding: 0, color: '#2563eb', fontSize: '0.78rem', cursor: 'pointer' }}>
+                    {form.show_mobile ? <><EyeOff size={14} /> Hide</> : <><Eye size={14} /> Show</>}
+                  </button>
+                </span>
+                <input className="input" value={form.signatory_mobile} onChange={(e) => set('signatory_mobile', e.target.value)} style={form.show_mobile ? undefined : { color: '#94a3b8', textDecoration: 'line-through' }} />
+              </label>
             </div>
           </div>
         </div>

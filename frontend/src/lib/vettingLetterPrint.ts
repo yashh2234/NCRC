@@ -1,9 +1,10 @@
 /**
  * Dispatch letter for vetting, printed on the Namotech letterhead (header repeats on every page, footer at the foot of
- * each page). One project: "label : value" lines (Word template A); two or more: a table (template B).
+ * each page). One project: "label : value" lines (Word template A); two or more: a table (template B), or a numbered
+ * list of names when contractor, department and structure are all blank or taken out.
  * "Save as PDF" in the print dialog gives the PDF.
  */
-import { GST_NO, dmy, filledProjects, letterSubject, shown, type OptionalField, type VettingLetterInput, type VettingProject } from './vettingLetters'
+import { dmy, filledProjects, letterSubject, shown, type OptionalField, type VettingLetterInput, type VettingProject } from './vettingLetters'
 import { addPrintBackBar } from './printBack'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
@@ -40,6 +41,7 @@ p{margin:0 0 9pt}
 .grid th{font-weight:bold;text-align:center;background:#f1f1f1}
 .grid td:first-child{text-align:center;width:8%}
 .grid tr{break-inside:avoid;page-break-inside:avoid}
+.plist{margin:2pt 0 10pt;padding-left:8mm}.plist li{margin:0 0 4pt;padding-left:2mm}
 .sign{margin-top:12pt;break-inside:avoid;page-break-inside:avoid}
 .sign p{margin:0 0 3pt}
 .sign .gap{height:16mm}
@@ -71,12 +73,19 @@ ${shown(p, 'structure') ? row('Type of Structure', p.structure) : ''}
     ['department', 'Name of Department', (p) => esc(p.department)],
     ['structure', 'Type of Structure / Built-up Area', (p) => esc(p.structure)],
   ]
-  const used = cols.filter(([key]) => list.some((p) => shown(p, key)))
-  const rows = list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td>${used.map(([key, , cell]) => `<td>${shown(p, key) ? cell(p) : '–'}</td>`).join('')}</tr>`).join('')
-  return `<p>With reference to the above cited subject, we are submitting the structural design and drawings of the following projects for vetting by your esteemed institution:</p>
-<table class="grid"><thead><tr><th>S. No.</th><th>Name of Work / Project</th>${used.map(([, head]) => `<th>${head}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
-<p>We request you to kindly examine the enclosed documents and issue separate vetting certificates for each project at the earliest. Kindly intimate the vetting charges, payment procedure and expected timeline.</p>
+  // A column prints only while some project has it in the letter and filled in
+  const used = cols.filter(([key]) => list.some((p) => shown(p, key) && p[key].trim()))
+  const intro = '<p>With reference to the above cited subject, we are submitting the structural design and drawings of the following projects for vetting by your esteemed institution:</p>'
+  const closing = `<p>We request you to kindly examine the enclosed documents and issue separate vetting certificates for each project at the earliest. Kindly intimate the vetting charges, payment procedure and expected timeline.</p>
 <p>All projects shall be billed and paid separately.</p>`
+  // Nothing but the names: a numbered list instead of a table
+  if (!used.length) return `${intro}
+<ol class="plist">${list.map((p) => `<li>${esc(p.name)}</li>`).join('')}</ol>
+${closing}`
+  const rows = list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td>${used.map(([key, , cell]) => `<td>${shown(p, key) ? cell(p) : '–'}</td>`).join('')}</tr>`).join('')
+  return `${intro}
+<table class="grid"><thead><tr><th>S. No.</th><th>Name of Work / Project</th>${used.map(([, head]) => `<th>${head}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
+${closing}`
 }
 
 export function vettingLetterHtml(l: VettingLetterInput, opts: { toolbar?: boolean } = {}): string {
@@ -106,8 +115,7 @@ ${detailsHtml(l)}
 <p><b>Authorised Signatory</b></p>
 ${l.signatory_name.trim() ? `<p>Name: ${esc(l.signatory_name)}</p>` : ''}
 ${l.signatory_designation.trim() ? `<p>Designation: ${esc(l.signatory_designation)}</p>` : ''}
-${l.signatory_mobile.trim() ? `<p>Mob.: ${esc(l.signatory_mobile)}</p>` : ''}
-<p>GST No.: ${GST_NO}</p>
+${l.show_mobile !== false && l.signatory_mobile.trim() ? `<p>Mob.: ${esc(l.signatory_mobile)}</p>` : ''}
 </div>
 ${encl.length ? `<div class="encl"><p><b>Encl.:</b></p>${encl.map((e, i) => `<p class="item">${i + 1}. ${esc(e.text)}</p>`).join('')}</div>` : ''}
 </div></td></tr></tbody></table>

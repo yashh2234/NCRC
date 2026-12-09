@@ -534,7 +534,6 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
 
     // Business → Dispatch Letter (vetting of structural designs)
     Route::get('vetting-letters/next-number', [\App\Http\Controllers\Api\VettingLetterController::class, 'nextNumber']);
-    Route::get('vetting-letters/signatories', [\App\Http\Controllers\Api\VettingLetterController::class, 'signatories']);
     Route::apiResource('vetting-letters', \App\Http\Controllers\Api\VettingLetterController::class)->parameters(['vetting-letters' => 'vettingLetter']);
 
     Route::get('bills/next-number', [BillController::class, 'nextNumber']);
