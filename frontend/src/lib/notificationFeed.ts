@@ -31,5 +31,10 @@ export function loadNotificationFeed(fresh = false): Promise<NotificationFeed> {
 export async function loadNotificationFeedIfChanged(): Promise<NotificationFeed | null> {
   const { stamp } = await api.notificationState()
   if (lastStamp !== undefined && stamp === lastStamp) return null
-  return loadNotificationFeed(true)
+  const feed = await loadNotificationFeed(true)
+  window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED))
+  return feed
 }
+
+/** Sent when the timer found new (or read) notifications: e.g. My Tasks loads again (a task given or changed) */
+export const NOTIFICATIONS_CHANGED = 'notifications-changed'

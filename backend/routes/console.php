@@ -44,4 +44,4 @@ Schedule::command('notify:reminders')->dailyAt('09:30')->timezone('Asia/Kolkata'
 Schedule::command('knowledge:refresh')->weeklyOn(1, '03:30')->withoutOverlapping();
 
 // Tender PDFs not read yet (closed tab, busy AI). Last in the list: reading one can take minutes.
-Schedule::command('tender:analyse')->everyMinute()->withoutOverlapping(10);
+Schedule::command('tender:analyse')->everyMinute()->withoutOverlapping(15);

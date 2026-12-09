@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ListTodo } from 'lucide-react'
 import { OPEN_TASK_KEY, byUrgency, isOverdue, takePrimedMyOpenTasks, tasksApi, type Task } from '../lib/tasks'
 import { DueText, PriorityPill } from '../pages/TasksPage'
+import { NOTIFICATIONS_CHANGED } from '../lib/notificationFeed'
 
 const SHOWN = 5
 
@@ -9,19 +10,30 @@ const SHOWN = 5
 export function MyTasksStrip({ onOpen }: { onOpen: (key: string) => void }) {
   const [tasks, setTasks] = useState<Task[]>([])
   const load = useCallback(() => { tasksApi.list('mine', 'open').then(({ data }) => setTasks([...data].sort(byUrgency))).catch(() => {}) }, [])
-  // No timer (the hosting allows few requests at once): loaded when the dashboard opens (after the Work Desk too,
-  // so a changed task shows), and when the user comes back to the tab after 2 minutes or more
+  // No timer of its own (the hosting allows few requests at once). Loaded when the dashboard opens (after the Work
+  // Desk too, so a changed task shows); when the bell's check finds new notifications (a task given, changed or
+  // due: this also works in the installed app, whose window never counts as hidden); and when the user comes back
+  // to the tab or window after 2 minutes or more.
   useEffect(() => {
     const primed = takePrimedMyOpenTasks()
     if (primed) setTasks([...primed].sort(byUrgency))
     else load()
-    let hidden = 0
+    let away = 0
+    const leave = () => { away = Date.now() }
     const back = () => {
-      if (document.visibilityState !== 'visible') { hidden = Date.now(); return }
-      if (hidden && Date.now() - hidden > 120000) load()
+      if (document.visibilityState !== 'visible') { leave(); return }
+      if (away && Date.now() - away > 120000) { away = 0; load() }
     }
     document.addEventListener('visibilitychange', back)
-    return () => document.removeEventListener('visibilitychange', back)
+    window.addEventListener('blur', leave)
+    window.addEventListener('focus', back)
+    window.addEventListener(NOTIFICATIONS_CHANGED, load)
+    return () => {
+      document.removeEventListener('visibilitychange', back)
+      window.removeEventListener('blur', leave)
+      window.removeEventListener('focus', back)
+      window.removeEventListener(NOTIFICATIONS_CHANGED, load)
+    }
   }, [load])
 
   if (!tasks.length) return null

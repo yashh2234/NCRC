@@ -108,7 +108,7 @@ opened and has a Refresh button).
 | Command | How often | Notes |
 |---|---|---|
 | `mail:outbox` | every minute | mails that could not be sent at once |
-| `tender:analyse` | every minute | reads 1 waiting PDF (AI) within a 4-minute budget; out of time = tried again later |
+| `tender:analyse` | every minute | reads 1 waiting PDF (AI) within a 10-minute budget; out of time = tried again later |
 | `jobs:check-sla`, `mail:check`, `tasks:due`, `meetings:remind` | every 5 min | |
 | `jobs:auto-transition` | every 15 min | |
 | `jobs:send-reminders`, `attendance:close` | hourly | |
@@ -123,7 +123,7 @@ opened and has a Refresh button).
 | Notification bell | the last 150 notifications downloaded every minute by every open tab | a two-number check every minute; the list only when it changed |
 | Home dashboard | about 70 queries, every 2 minutes per open tab | kept 2 minutes per user on the server; no timer; Refresh builds it again |
 | Login token | "last used" written to the database on every request | at most every 10 minutes (`App\Models\PersonalAccessToken`) |
-| Tender PDFs | up to 3 per run, could run for many minutes | 1 per run, 4-minute budget, then retried later; progress every 10 s, not in a hidden tab |
+| Tender PDFs | up to 3 per run, could run for many minutes | 1 per run, 10-minute budget, then retried later; progress every 10 s, not in a hidden tab |
 | My Tasks strip | every minute | when the dashboard opens, and on return to the tab after 2 minutes |
 | App download | one 2 MB file (860 KB compressed) before anything shows | pages download when first opened; start-up about 1.2 MB (450 KB compressed) |
 

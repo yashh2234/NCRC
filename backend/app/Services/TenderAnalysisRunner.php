@@ -20,7 +20,7 @@ class TenderAnalysisRunner
     private const STALE_MINUTES = 8;
 
     /** One PDF per scheduler run, at most this long: the hosting kills processes that run for many minutes */
-    private const BUDGET_SECONDS = 240;
+    private const BUDGET_SECONDS = 600;
 
     public function __construct(private TenderDocumentAnalyzer $analyzer, private TenderFieldFiller $filler) {}
 
