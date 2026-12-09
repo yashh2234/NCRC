@@ -33,7 +33,7 @@ export function CheckInBanner() {
       <span>{lock === 'waiting'
         ? <>Your check in without location is <strong>waiting for approval</strong>. Some pages open after it is approved.</>
         : status?.approval === 'rejected'
-          ? <><strong>Your check in was not approved</strong>{status.approval_remark ? ` (${status.approval_remark})` : ''}. Turn on the location and check in again.</>
+          ? <><strong>{status.approval_site ? 'Your site visit was not approved' : 'Your check in was not approved'}</strong>{status.approval_remark ? ` (${status.approval_remark})` : ''}. {status.approval_site ? 'Check in again from the office or a site.' : 'Turn on the location and check in again.'}</>
           : <><strong>You have not checked in.</strong> Only Dashboard, Leave, My Attendance, Holidays, Work Desk and your profile open until you do.</>}</span>
       {lock === 'not_in' ? <button type="button" className="btn btn-primary btn-sm" onClick={openCheckIn}>Check in</button> : null}
     </div>

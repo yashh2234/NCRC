@@ -277,6 +277,9 @@ button.m-card:active { background: #f7f9fc; }
 
 .m-profile { display: flex; align-items: center; gap: 14px; padding: 16px; }
 .m-profile > div { display: flex; flex-direction: column; }
+.m-profile--link { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.m-profile--link > div { flex: 1; min-width: 0; }
+.m-profile--link > svg { color: var(--gray-400, #9ca3af); }
 .m-avatar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--m-navy); color: #fff; font-weight: 800; font-size: 1.2rem; }
 
 /* Notifications */

@@ -92,6 +92,8 @@ class AttendanceBook
         $picks = $this->calendar->optionalPicks($from, $to);
         $leaves = $this->leaves->approvedByDay($from, $to);
         $officeStart = $this->calendar->settings()['office_start'] ?? '10:00';
+        // Fewer worked hours than this on a working day = half day (0 = off)
+        $halfDaySeconds = (int) round((float) ($this->calendar->settings()['half_day_hours'] ?? 0) * 3600);
         // Urgent work from home approved by an admin: no check in that day
         $homes = WfhRequest::query()->with('decider')->whereIn('user_id', $userIds)->whereBetween('date', [$from, $to])->where('status', 'approved')->get()
             ->keyBy(fn (WfhRequest $w) => $w->user_id.'|'.$w->date->toDateString());
@@ -129,6 +131,9 @@ class AttendanceBook
                 }
 
                 $worked = $this->worked($rows);
+                // Half day by hours: a finished working day (past, or every spell checked out) without leave on it
+                $finished = $date < $today || ($rows->isNotEmpty() && $rows->every(fn (Attendance $a) => $a->check_out_at !== null));
+                $short = $status === 'present' && $off === null && $leave === null && $halfDaySeconds > 0 && $finished && $worked < $halfDaySeconds;
                 $firstIn = $rows->first()?->check_in_at;
                 $late = null;
                 if ($firstIn && $off === null && $officeStart) {
@@ -145,12 +150,15 @@ class AttendanceBook
                     'in' => $rows->first()?->check_in_at->toIso8601String(),
                     'out' => $rows->isNotEmpty() && $rows->every(fn (Attendance $a) => $a->check_out_at !== null) ? $rows->max('check_out_at')->toIso8601String() : null,
                     'seconds' => $worked,
+                    'short' => $short,
                     'late' => $late,
                     'auto_closed' => $rows->contains(fn (Attendance $r) => $r->auto_closed && ! $r->out_entered),
                     'out_entered' => $rows->contains('out_entered', true),
                     'corrected' => $rows->contains(fn (Attendance $a) => $a->correction_id !== null),
                     'no_location' => $rows->contains(fn (Attendance $a) => $a->in_lat === null && $a->correction_id === null),
                     'wfh' => $home ? ['by' => $home->decider?->name, 'reason' => $home->reason] : null,
+                    // Checked in at a site / client visit and not checked out yet (a site check in has a location and an approval)
+                    'on_site' => ($last = $rows->last()) !== null && $last->check_out_at === null && $last->in_lat !== null && $last->approval !== null,
                 ];
             }
         }
@@ -379,7 +387,8 @@ class AttendanceBook
     }
 
     /** A check in without location: tell the approvers (in the app and on the phone) */
-    public function askApproval(Attendance $row, User $user): void
+    /** `$site`: checked in away from the office as a site / client visit (with location) */
+    public function askApproval(Attendance $row, User $user, bool $site = false): void
     {
         $time = $row->check_in_at->setTimezone(WorkCalendar::ZONE)->format('H:i');
         foreach (self::checkinApprovers() as $to) {
@@ -388,7 +397,7 @@ class AttendanceBook
             }
             Notification::create([
                 'user_id' => $to->id, 'type' => 'attendance',
-                'title' => "{$user->name} checked in without location",
+                'title' => $site ? "{$user->name} checked in at a site" : "{$user->name} checked in without location",
                 'message' => mb_strimwidth("At {$time}: ".($row->in_note ?: 'no note').'. Approve or turn down in Team attendance.', 0, 400, '…'),
                 'data' => ['attendance_id' => $row->id, 'user_id' => $user->id, 'checkin_approval' => true], 'created_at' => now(),
             ]);

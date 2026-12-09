@@ -82,7 +82,7 @@ export function MyAttendancePage() {
                       {d.off_name || d.leave ? <span className="hr-muted" style={{ display: 'block' }}>{d.leave ? `${d.leave.name}${d.leave.half ? ` (${d.leave.half} half)` : ''}` : d.off_name}</span> : null}
                     </td>
                     <td>{spells.filter((x) => x.date === d.date).map((x, i) => <SpellLine key={x.id} spell={x} late={i === 0 ? d.late : null} />)}</td>
-                    <td style={{ fontWeight: 700 }}>{d.seconds ? duration(d.seconds) : '-'}</td>
+                    <td style={{ fontWeight: 700 }}>{d.seconds ? duration(d.seconds) : '-'}{d.short ? <> <Pill color="#b45309" background="#fef3c7">Half day</Pill></> : null}</td>
                     <td>{d.date <= today && !waiting ? <button type="button" className="icon-button" title="Ask for a correction" onClick={() => setCorrecting(d)}><Pencil size={15} /></button> : null}</td>
                   </tr>
                 )

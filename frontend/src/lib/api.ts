@@ -290,6 +290,10 @@ export const api = {
     return request('/lab/assigned')
   },
 
+  updateProfile(data: { email: string; phone: string; gender: number; date_of_birth: string }): Promise<{ message: string; user: User }> {
+    return request('/auth/profile', { method: 'PUT', body: JSON.stringify(data) })
+  },
+
   changePassword(data: { current_password: string; new_password: string; new_password_confirmation: string }): Promise<{ message: string }> {
     return request('/auth/change-password', { method: 'POST', body: JSON.stringify(data) })
   },

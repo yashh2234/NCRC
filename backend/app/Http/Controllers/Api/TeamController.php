@@ -230,6 +230,7 @@ class TeamController extends Controller
             'daily_summary' => ['required', 'boolean'],
             'office_start' => ['required', 'date_format:H:i'],
             'office_end' => ['required', 'date_format:H:i', 'after:office_start'],
+            'half_day_hours' => ['required', 'numeric', 'between:0,12'],
         ]);
         foreach (['weekly_off', 'saturdays_off', 'hidden_users'] as $key) {
             $values[$key] = array_values(array_unique(array_map('intval', $values[$key])));
@@ -240,6 +241,7 @@ class TeamController extends Controller
         $values['optional_limit'] = (int) $values['optional_limit'];
         $values['office_radius'] = (int) $values['office_radius'];
         $values['daily_summary'] = (bool) $values['daily_summary'];
+        $values['half_day_hours'] = round((float) $values['half_day_hours'], 2);
         // The office is off on Sundays only: no Saturday offs and no optional holidays to choose
         $values['weekly_off'] = [0];
         $values['saturdays_off'] = [];

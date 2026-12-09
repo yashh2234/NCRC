@@ -28,8 +28,10 @@ Schedule::command('attendance:close')->hourly()->withoutOverlapping();
 Schedule::command('attendance:summary')->dailyAt('10:00')->timezone('Asia/Kolkata');
 Schedule::command('attendance:not-in')->dailyAt('10:00')->timezone('Asia/Kolkata');
 
-// Repeating tasks: today's copy for each user, at 09:00 (not on Sundays, holidays or leave)
-Schedule::command('tasks:repeat')->dailyAt('09:00')->timezone('Asia/Kolkata')->withoutOverlapping();
+// Repeating tasks at 09:30 (not on Sundays, holidays or leave) — only for people whose attendance isn't kept,
+// or who are already checked in at the office. Everyone else gets theirs at office check-in
+// (or when a no-location check-in is approved); none on WFH or site days.
+Schedule::command('tasks:repeat')->dailyAt('09:30')->timezone('Asia/Kolkata')->withoutOverlapping();
 
 // Tasks: "due in 1 hour" to the doer; overdue to the doer, the giver and the admins (each once)
 Schedule::command('tasks:due')->everyFiveMinutes()->withoutOverlapping();

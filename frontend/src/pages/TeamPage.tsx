@@ -138,10 +138,11 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
                     )) : <span className="hr-muted">-</span>}</td>
                     <td className="hr-c">{u.spells.length ? u.spells.map((x) => (
                       <div key={x.id} className="hr-cell-line hr-cell-line--place">
-                        {x.corrected ? <span className="hr-muted">-</span> : <Place place={x.check_out_at && x.out && !x.auto_closed && !x.out_entered ? x.out : x.in} />}
+                        {/* A site visit shows where it was checked in; otherwise the latest place (check out, once there) */}
+                        {x.corrected ? <span className="hr-muted">-</span> : x.in.at_office === false || !(x.check_out_at && x.out && !x.auto_closed && !x.out_entered) ? <Place place={x.in} site /> : <Place place={x.out!} />}
                       </div>
                     )) : <span className="hr-muted">-</span>}</td>
-                    <td style={{ fontWeight: 700 }}>{u.day.seconds ? duration(u.day.seconds) : '-'}</td>
+                    <td style={{ fontWeight: 700 }}>{u.day.seconds ? duration(u.day.seconds) : '-'}{u.day.short ? <> <Pill color="#b45309" background="#fef3c7">Half day</Pill></> : null}</td>
                   </tr>
                 )
               })}
@@ -154,7 +155,7 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
 }
 
 /** Urgent work from home asked at check in: a full admin approves or rejects it */
-/** Check ins without location: approve (counts as present) or turn down (closed; they check in again) */
+/** Check ins without location or at a site: approve (counts as present, paid) or turn down (closed; does not count) */
 function CheckinPanel({ date, reload, onDecided }: { date: string; reload: number; onDecided: () => void }) {
   const [rows, setRows] = useState<CheckinRequest[]>([])
   const [busy, setBusy] = useState(0)
@@ -162,7 +163,7 @@ function CheckinPanel({ date, reload, onDecided }: { date: string; reload: numbe
   const load = useCallback(() => { hrApi.checkinRequests(date).then(setRows).catch(() => setRows([])) }, [date])
   useEffect(() => { load() }, [load, reload])
   const decide = async (r: CheckinRequest, approve: boolean) => {
-    const remark = approve ? '' : window.prompt(`Why is the check in of ${r.user_name} turned down?`)?.trim() ?? ''
+    const remark = approve ? '' : window.prompt(`Why is the ${r.site ? 'site visit' : 'check in'} of ${r.user_name} turned down?`)?.trim() ?? ''
     if (!approve && !remark) return
     setBusy(r.id)
     setError('')
@@ -171,13 +172,14 @@ function CheckinPanel({ date, reload, onDecided }: { date: string; reload: numbe
   if (!rows.length) return null
   const waiting = rows.filter((r) => r.status === 'pending')
   return (
-    <section className="wfh-panel" aria-label="Check ins without location">
-      <h3><MapPinOff size={17} /> Check in without location{waiting.length ? ` · ${waiting.length} waiting` : ''}</h3>
+    <section className="wfh-panel" aria-label="Check ins to approve">
+      <h3><MapPinOff size={17} /> Site visits and check ins without location{waiting.length ? ` · ${waiting.length} waiting` : ''}</h3>
+      <p className="hr-muted" style={{ margin: '0 0 8px' }}>The day counts as present (and is paid) only once approved.</p>
       {error ? <p className="hr-error">{error}</p> : null}
       {rows.map((r) => (
         <div key={r.id} className="wfh-row">
           <div className="wfh-row__main">
-            <strong>{r.user_name}</strong> <span className="hr-muted" style={{ display: 'inline' }}>in at {r.check_in_at ? clock(r.check_in_at) : ''} · no location</span>
+            <strong>{r.user_name}</strong> <span className="hr-muted" style={{ display: 'inline' }}>in at {r.check_in_at ? clock(r.check_in_at) : ''} · {r.site ? <>at site{r.lat != null && r.lng != null ? <> · <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noreferrer">location</a></> : null}</> : 'no location'}</span>
             <span>{r.note || 'No note'}</span>
           </div>
           {r.status === 'pending' ? (
@@ -316,7 +318,7 @@ function Register({ onUser }: { onUser: (id: number) => void }) {
             ))}
           </tfoot>
         </table>
-        <p className="hr-muted" style={{ marginTop: 10 }}>P present · A absent · H holiday · WO weekly off · ½ half day leave · OD on duty · P/H, P/WO worked on a holiday or weekly off · * no check out, ended at the office closing time · dot: attendance not kept yet. Beside it: hours.</p>
+        <p className="hr-muted" style={{ marginTop: 10 }}>P present · ½P half day (fewer hours than the half day limit) · A absent · H holiday · WO weekly off · ½ half day leave · OD on duty · P/H, P/WO worked on a holiday or weekly off · * no check out, ended at the office closing time · dot: attendance not kept yet. Beside it: hours.</p>
       </div>
     </section>
   )
@@ -434,6 +436,10 @@ function Settings() {
             <label>Ends at <TimeWheel ariaLabel="Office ends at" required style={{ width: 150 }} value={form.office_end ?? '19:00'} onChange={(office_end) => set({ office_end })} /></label>
           </div>
           <p className="hr-muted">Checking in after the start tells the admins “late”; checking out before the end, “left early”.</p>
+          <div className="hr-set-row">
+            <label>Half day under <input className="input" style={{ width: 80 }} type="number" min={0} max={12} step={0.5} required value={form.half_day_hours ?? 5} onChange={(e) => set({ half_day_hours: Number(e.target.value) })} /> hours</label>
+          </div>
+          <p className="hr-muted">A working day with fewer worked hours (check in to check out, up to 7 pm) counts as a half day: ½P in the register, half pay in salary. 0 = off.</p>
         </section>
 
         <section className="hr-set-card">
@@ -491,7 +497,7 @@ function UserModal({ id, onClose }: { id: number; onClose: () => void }) {
                   <td style={{ whiteSpace: 'nowrap' }}><strong>{dmy(d.date)}</strong> <span className="hr-muted">{weekday(d.date)}</span></td>
                   <td><Pill color={s.color} background={s.background}>{s.label}</Pill>{d.leave || d.off_name ? <span className="hr-muted" style={{ display: 'block' }}>{d.leave?.name ?? d.off_name}</span> : null}</td>
                   <td>{data.spells.filter((x) => x.date === d.date).map((x, i) => <SpellLine key={x.id} spell={x} late={i === 0 ? d.late : null} />)}</td>
-                  <td style={{ fontWeight: 700 }}>{d.seconds ? duration(d.seconds) : '-'}</td>
+                  <td style={{ fontWeight: 700 }}>{d.seconds ? duration(d.seconds) : '-'}{d.short ? <> <Pill color="#b45309" background="#fef3c7">Half day</Pill></> : null}</td>
                 </tr>
               )
             })}

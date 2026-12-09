@@ -4,6 +4,7 @@ import {
   ArrowLeft, Bell, BellRing, Briefcase, ChevronRight, ClipboardCheck, Download, FlaskConical, Home,
   Inbox, LayoutGrid, LogIn, LogOut, Mail, Monitor, PanelBottom, WifiOff, type LucideIcon,
 } from 'lucide-react'
+import { initialsOf } from '../lib/profile'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { canUserAccess, getRoleConfig, isStaffUser } from '../lib/roleConfig'
@@ -44,7 +45,7 @@ const BUILTIN_TABS: Array<{ key: string; label: string; icon: LucideIcon }> = [
 ]
 const DEFAULT_TABS = ['approvals', 'jobs']
 /** Screens of the phone app itself; everything else is a module page */
-const SCREEN_TITLES: Record<string, string> = { m_notifications: 'Notifications', m_push: 'Phone alerts', m_tabs: 'Bottom bar', mail: 'Mail' }
+const SCREEN_TITLES: Record<string, string> = { m_notifications: 'Notifications', m_push: 'Phone alerts', m_tabs: 'Bottom bar', mail: 'Mail', profile: 'My Profile' }
 
 interface Props {
   groups: NavGroup[]
@@ -380,7 +381,7 @@ function HomeTab({ onCountApprovals, allModules, canMail, onOpen, onTab, onPunch
       {status?.kept && !user?.is_super_admin ? (
         <section className={`m-card m-punch${status.checked_in ? ' m-punch--in' : ''}`}>
           <div>
-            <span className="m-muted m-small">{status.checked_in ? 'Checked in' : status.spells.length ? 'Checked out' : 'Not checked in yet'}</span>
+            <span className="m-muted m-small">{status.checked_in ? (status.approval_site ? (status.approval === 'pending' ? 'At site · waiting for approval' : 'Checked in at site') : status.approval === 'pending' ? 'Checked in · waiting for approval' : 'Checked in') : status.spells.length ? 'Checked out' : 'Not checked in yet'}</span>
             <strong className="m-punch__time">{duration(seconds)}</strong>
             <span className="m-muted m-small">worked today</span>
           </div>
@@ -546,10 +547,11 @@ function MoreTab({ groups, extras, canMail, onOpen, onUseDesktop, userName, role
 
   return (
     <div className="m-page">
-      <section className="m-card m-profile">
-        <span className="m-avatar">{userName.trim().charAt(0).toUpperCase() || 'U'}</span>
-        <div><strong>{userName}</strong><span className="m-muted m-small">{roleLabel}</span></div>
-      </section>
+      <button type="button" className="m-card m-profile m-profile--link" onClick={() => onOpen('profile')}>
+        <span className="m-avatar">{initialsOf(userName)}</span>
+        <div><strong>{userName}</strong><span className="m-muted m-small">{roleLabel} · My profile</span></div>
+        <ChevronRight size={17} />
+      </button>
 
       {sections.map((s) => (
         <div key={s.label}>

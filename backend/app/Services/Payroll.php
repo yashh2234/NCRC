@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Log;
 /**
  * A month's salary from attendance, by the rules of the office salary sheet:
  *   P  present (checked in) or On Duty / Site ........ paid
- *   H  half day leave ................................ half paid
+ *   H  half day leave, or fewer hours than the half day limit .. half paid
  *   EL extra leave: approved leave or an absent day, first 2 a month .. paid (unused ones are lost)
  *   EH extra holiday: the holiday calendar ........... paid
  *   WO weekly off (Sundays) .......................... paid
@@ -66,7 +66,8 @@ class Payroll
         foreach ($users as $user) {
             $codes = [];
             $count = array_fill_keys(array_keys(self::PAY), 0);
-            $elUsed = 0;
+            // Extra leave used this month: 1 for each leave / absent day, as they come
+            $elUsed = 0.0;
             foreach ($days[$user->id] ?? [] as $date => $day) {
                 // Marked by hand: that code, in place of what the app works out
                 $hand = $marked->get("{$user->id}|{$date}");
@@ -80,8 +81,10 @@ class Payroll
                     'date' => $date, 'code' => $code, 'status' => $day['status'], 'note' => $day['off_name'] ?? $day['leave']['name'] ?? null,
                     'in' => $day['in'], 'out' => $day['out'], 'marked' => $hand ? ['reason' => $hand->reason] : null,
                 ];
-                if ($code !== null) {
-                    $count[$code]++;
+            }
+            foreach ($codes as $c) {
+                if ($c['code'] !== null) {
+                    $count[$c['code']]++;
                 }
             }
             $payDays = array_sum(array_map(fn ($code, $n) => self::PAY[$code] * $n, array_keys($count), $count));
@@ -217,8 +220,37 @@ class Payroll
         SalaryCtcChange::create(['user_id' => $user->id, 'ctc' => $ctc, 'from_month' => $fromMonth, 'note' => $note, 'created_by' => $by->id]);
     }
 
+    /**
+     * The paid leave (extra leave) of this month for one user, as the salary counts it: used by leave / absent days
+     * so far and by approved full-day leave still ahead.
+     *
+     * @return array{month: string, per_month: int, used: float, left: float}
+     */
+    public function paidLeaveThisMonth(int $userId): array
+    {
+        $today = WorkCalendar::today();
+        $first = Carbon::parse(substr($today, 0, 7).'-01', 'UTC');
+        $from = $first->toDateString();
+        $to = $first->copy()->endOfMonth()->toDateString();
+        $marked = AttendanceOverride::query()->where('user_id', $userId)->whereBetween('date', [$from, $to])->get()
+            ->keyBy(fn (AttendanceOverride $o) => $o->date->toDateString());
+
+        $used = 0.0;
+        foreach ($this->book->days([$userId], $from, $to)[$userId] ?? [] as $date => $day) {
+            if ($hand = $marked->get($date)) {
+                $used += $hand->code === 'EL' ? 1 : 0;
+            } elseif ($date <= $today) {
+                $this->code($day, $today, $used);
+            } elseif ($day['status'] === 'leave' && ($day['leave']['code'] ?? '') !== 'LWP' && $used + 1 <= self::EL_PER_MONTH) {
+                $used++;
+            }
+        }
+
+        return ['month' => substr($today, 0, 7), 'per_month' => self::EL_PER_MONTH, 'used' => $used, 'left' => max(0.0, self::EL_PER_MONTH - $used)];
+    }
+
     /** The sheet's code of one day; null while the day is still to come */
-    private function code(array $day, string $today, int &$elUsed): ?string
+    private function code(array $day, string $today, float &$elUsed): ?string
     {
         // Approved leave and holidays ahead are known, but nothing counts before the day comes
         if ($day['date'] > $today || in_array($day['status'], ['future', 'not_in', 'waiting'], true)) {
@@ -227,7 +259,7 @@ class Payroll
         $leave = $day['leave'];
         $halfLeave = $leave && $leave['half'] && ! $leave['counts_present'];
         if ($day['status'] === 'leave') {
-            if (($leave['code'] ?? '') === 'LWP' || $elUsed >= self::EL_PER_MONTH) {
+            if (($leave['code'] ?? '') === 'LWP' || $elUsed + 1 > self::EL_PER_MONTH) {
                 return 'A';
             }
             $elUsed++;
@@ -236,14 +268,15 @@ class Payroll
         }
 
         // An absent day takes one of the month's 2 extra leaves while any is left (in date order, shared with approved leave)
-        if ($day['status'] === 'absent' && $elUsed < self::EL_PER_MONTH) {
+        if ($day['status'] === 'absent' && $elUsed + 1 <= self::EL_PER_MONTH) {
             $elUsed++;
 
             return 'EL';
         }
 
-        return match ($day['status']) {
-            'present' => $halfLeave ? 'H' : 'P',
+        $code = match ($day['status']) {
+            // Half day leave, or fewer worked hours than the half day limit (Team Attendance > Settings)
+            'present' => $halfLeave || ! empty($day['short']) ? 'H' : 'P',
             'on_duty' => 'P',
             'half_leave' => 'H',
             'holiday' => 'EH',
@@ -251,5 +284,7 @@ class Payroll
             // work from home, and days before the user was added
             default => 'A',
         };
+        // A half day is always half paid: extra leave is only for full leave / absent days
+        return $code;
     }
 }

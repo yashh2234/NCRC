@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Attendance;
 use App\Models\Notification;
 use App\Models\Task;
 use App\Models\TaskEvent;
@@ -11,12 +12,31 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Makes the day's copy of each repeating task, in the morning. Not on Sundays, office holidays,
- * the user's optional holiday or a day of full leave; never twice on one day.
+ * Makes the day's copy of each repeating task. Not on Sundays, office holidays, the user's optional holiday or a day
+ * of full leave; never twice on one day. Someone whose attendance is kept gets it only once checked in at the office
+ * (a check in without location: once approved), so nothing on a work-from-home day or while at a site; it is made at
+ * that check in. Users without attendance (super admin, hidden) get it in the morning run.
  */
 class TaskRepeater
 {
-    public function __construct(private WorkCalendar $calendar, private LeaveBook $leaves) {}
+    public function __construct(private WorkCalendar $calendar, private LeaveBook $leaves, private AttendanceBook $book) {}
+
+    /** @var array<int, true>|null ids of the users whose attendance is kept */
+    private ?array $kept = null;
+
+    /** At a check in at the office (or an approved one without location): today's copies for this user */
+    public function forUser(User $user, ?string $date = null): int
+    {
+        $date ??= WorkCalendar::today();
+        $made = 0;
+        foreach (TaskRepeat::query()->with(['assignee', 'creator'])->where('active', true)->where('assigned_to', $user->id)->get() as $repeat) {
+            if ($this->makeFor($repeat, $date)) {
+                $made++;
+            }
+        }
+
+        return $made;
+    }
 
     /** @return int how many tasks were made */
     public function run(?string $date = null): int
@@ -42,7 +62,7 @@ class TaskRepeater
         if (! $user || $user->is_active === false || $user->isAttendanceStaff()) {
             return null;
         }
-        if (! $this->workingDay($user->id, $date)) {
+        if (! $this->workingDay($user->id, $date) || ! $this->inOffice($user->id, $date)) {
             return null;
         }
 
@@ -79,6 +99,19 @@ class TaskRepeater
         ]);
 
         return $task;
+    }
+
+    /** Attendance not kept, or checked in at the office that day (not a site visit; without location: approved) */
+    private function inOffice(int $userId, string $date): bool
+    {
+        $this->kept ??= array_fill_keys($this->book->people()->pluck('id')->map(fn ($id) => (int) $id)->all(), true);
+        if (! isset($this->kept[$userId])) {
+            return true;
+        }
+
+        return Attendance::query()->where('user_id', $userId)->where('date', $date)
+            ->where(fn ($q) => $q->whereNull('approval')->orWhere(fn ($q) => $q->where('approval', 'approved')->whereNull('in_lat')))
+            ->exists();
     }
 
     /** Not a weekly off, office holiday, the user's optional holiday, or full-day leave (on-duty counts as working) */

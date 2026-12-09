@@ -10,6 +10,7 @@ export interface User {
   lastname: string
   phone: string
   gender: number
+  date_of_birth?: string | null
   is_admin: boolean
   /** The system's own account: no attendance and leave of its own */
   is_super_admin?: boolean

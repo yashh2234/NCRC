@@ -5,7 +5,7 @@ import { Pill, RequestPill } from '../components/HrBits'
 import { Modal } from '../components/Modal'
 import { Req } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { dmy, hrApi, num, stamp, todayIso, type LeaveBalance, type LeaveInput, type LeaveRequest, type LeaveType } from '../lib/hr'
+import { dmy, hrApi, num, stamp, todayIso, type LeaveBalance, type LeaveInput, type LeaveRequest, type LeaveType, type PaidLeave } from '../lib/hr'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
@@ -59,8 +59,9 @@ function MyLeave({ year }: { year: number }) {
   const [requests, setRequests] = useState<LeaveRequest[]>([])
   const [error, setError] = useState('')
   const [applying, setApplying] = useState(false)
+  const [paid, setPaid] = useState<PaidLeave | null>(null)
 
-  const load = useCallback(() => hrApi.leave(year).then((d) => { setBalances(d.balances); setRequests(d.requests); setError('') }).catch((e: Error) => setError(e.message)), [year])
+  const load = useCallback(() => hrApi.leave(year).then((d) => { setBalances(d.balances); setRequests(d.requests); setPaid(d.paid_leave ?? null); setError('') }).catch((e: Error) => setError(e.message)), [year])
   useEffect(() => { void load() }, [load])
 
   const cancel = async (r: LeaveRequest) => {
@@ -72,6 +73,13 @@ function MyLeave({ year }: { year: number }) {
     <>
       {error ? <p className="hr-error">{error}</p> : null}
       <div className="hr-tiles">
+        {paid ? (
+          <div className="hr-tile" style={{ borderTop: '3px solid #1d4ed8' }}>
+            <span>Paid leave this month</span>
+            <strong>{num(paid.left)}</strong>
+            <small>left of {paid.per_month} · {num(paid.used)} used · unused ones are lost at month end</small>
+          </div>
+        ) : null}
         {balances.map((b) => (
           <div key={b.leave_type_id} className="hr-tile" style={{ borderTop: `3px solid ${b.color}` }}>
             <span>{b.name}</span>
@@ -104,12 +112,12 @@ function MyLeave({ year }: { year: number }) {
           </table>
         </div>
       </section>
-      {applying ? <ApplyModal balances={balances.filter((b) => b.active)} onClose={() => setApplying(false)} onSaved={() => { setApplying(false); void load() }} /> : null}
+      {applying ? <ApplyModal balances={balances.filter((b) => b.active)} paid={paid} onClose={() => setApplying(false)} onSaved={() => { setApplying(false); void load() }} /> : null}
     </>
   )
 }
 
-function ApplyModal({ balances, onClose, onSaved }: { balances: LeaveBalance[]; onClose: () => void; onSaved: () => void }) {
+function ApplyModal({ balances, paid, onClose, onSaved }: { balances: LeaveBalance[]; paid: PaidLeave | null; onClose: () => void; onSaved: () => void }) {
   const [form, setForm] = useState<LeaveInput>({ leave_type_id: balances[0]?.leave_type_id ?? 0, from_date: todayIso(), to_date: todayIso(), half: null, reason: '' })
   const [days, setDays] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
@@ -140,6 +148,7 @@ function ApplyModal({ balances, onClose, onSaved }: { balances: LeaveBalance[]; 
 
   return (
     <Modal title="Apply for leave" size={560} onClose={onClose} onSubmit={save} saving={saving} saveLabel="Send application" saveDisabled={!from || !to || days === 0}>
+      {paid ? <p className="hr-note" style={{ margin: '0 0 12px' }}>This month: <strong>{num(paid.left)} of {paid.per_month}</strong> paid leaves left. Leave beyond that is unpaid.</p> : null}
       <div className="hr-form">
         <label className="wide"><span>Leave type<Req /></span>
           <Select className="input" value={form.leave_type_id} onChange={(e) => set({ leave_type_id: Number(e.target.value) })}>

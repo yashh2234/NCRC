@@ -34,7 +34,7 @@ export type DashboardWidget =
   | 'payment_followups'
 
 /** All that a user with job role Staff can open */
-export const STAFF_PAGES = ['attendance', 'my_attendance', 'leave', 'holidays'] as const
+export const STAFF_PAGES = ['attendance', 'my_attendance', 'leave', 'holidays', 'profile'] as const
 export const STAFF_ROLE = 'attendance_staff'
 export const isStaffUser = (user: AccessUser | null | undefined) => Boolean(user && !user.is_admin && user.tracker_role === STAFF_ROLE)
 
@@ -235,7 +235,7 @@ export type BoxFeature = (typeof BOX_FEATURES)[number]['key']
 const FEATURE_KEYS = new Set(FEATURES.map((f) => f.key))
 
 /** Always available to every signed-in user. */
-const ALWAYS_ALLOWED = ['dashboard', 'help_guide', 'tasks', 'meetings', 'attendance', 'my_attendance', 'leave', 'holidays']
+const ALWAYS_ALLOWED = ['dashboard', 'profile', 'help_guide', 'tasks', 'meetings', 'attendance', 'my_attendance', 'leave', 'holidays']
 
 /** Job role Admin: every page and approval except Administration and Salary (the server adds them; see User::effectiveModules) */
 export const OFFICE_ADMIN_ROLE = 'office_admin'

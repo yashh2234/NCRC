@@ -301,7 +301,7 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
                 </Select>
               </label>
             ) : null}
-            {repeat ? <p className="task-repeat__note">A new task is sent each morning at 9:00. Not on Sundays, holidays or the user’s leave.</p> : null}
+            {repeat ? <p className="task-repeat__note">A new task is sent when the user checks in at the office (9:30 for users whose attendance isn’t kept). Not on Sundays, holidays, leave, work from home or site days.</p> : null}
           </div>
         ) : null}
         <div className="task-form__row task-form__row--stack">

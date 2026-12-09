@@ -187,7 +187,45 @@
   background: var(--gray-50);
   border-color: var(--color-border-strong);
 }
-.topbar-user:hover svg { color: var(--brand-red, #dc2626); }
+.topbar-user:hover svg { color: var(--gray-700); }
+.topbar-user { padding: 0 12px 0 4px; }
+.topbar-user-wrap { position: relative; }
+.topbar-avatar {
+  display: inline-grid; place-items: center; flex-shrink: 0;
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--brand-red, #dc2626); color: #fff;
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em;
+}
+.topbar-user-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60;
+  min-width: 220px; padding: 6px;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+.topbar-user-menu__who { display: grid; gap: 2px; padding: 8px 10px 10px; border-bottom: 1px solid var(--color-border); margin-bottom: 4px; }
+.topbar-user-menu__who strong { font-size: 0.9rem; color: var(--gray-900); }
+.topbar-user-menu__who span { font-size: 0.78rem; color: var(--gray-500); }
+.topbar-user-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 10px; border: 0; border-radius: 8px; background: none;
+  color: var(--gray-800); font-size: 0.88rem; text-align: left; cursor: pointer;
+}
+.topbar-user-menu button:hover { background: var(--gray-50); }
+.topbar-user-menu button svg { color: var(--gray-500); }
+.topbar-user-menu .topbar-user-menu__logout { color: var(--brand-red, #dc2626); }
+.topbar-user-menu .topbar-user-menu__logout svg { color: currentColor; }
+
+/* My profile */
+.profile-page { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); max-width: 860px; }
+.profile-card { display: flex; align-items: center; gap: 18px; }
+.profile-card h2 { margin: 0; }
+.profile-avatar {
+  display: inline-grid; place-items: center; flex-shrink: 0;
+  width: 72px; height: 72px; border-radius: 50%;
+  background: var(--brand-red, #dc2626); color: #fff; font-size: 1.6rem; font-weight: 700;
+}
+.profile-card__meta { margin: 4px 0 0; color: var(--gray-600); }
+.profile-card__note { margin: 8px 0 0; font-size: 0.82rem; color: var(--gray-500); }
 
 /* Page title sits in the top bar, right of the menu button */
 .topbar h1 {

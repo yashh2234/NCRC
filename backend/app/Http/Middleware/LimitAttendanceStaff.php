@@ -16,8 +16,8 @@ class LimitAttendanceStaff
     /** method => path patterns (Request::is, without "api/") */
     private const ALLOWED = [
         '*' => [
-            'me', 'bootstrap', 'logout', 'auth/change-password', 'sessions', 'sessions/*',
-            'notifications', 'notifications/*', 'push/*', 'track/ping', 'track/page', 'mobile/prefs',
+            'me', 'bootstrap', 'logout', 'auth/change-password', 'auth/profile', 'sessions', 'sessions/*',
+            'notifications', 'notifications/*', 'push/*', 'mobile/prefs',
             'attendance/*',
         ],
         'GET' => ['leave', 'leave/preview', 'holidays', 'home-dashboard'],

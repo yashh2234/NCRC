@@ -27,6 +27,8 @@ interface AuthState {
   refresh: () => Promise<void>
   clearError: () => void
   setStatus: (status: string) => void
+  /** After the user saves their own profile */
+  setMe: (user: User) => void
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -176,6 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refresh: loadWorkspace,
         clearError,
         setStatus,
+        setMe: setUser,
       }}
     >
       {children}

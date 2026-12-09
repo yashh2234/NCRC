@@ -24,6 +24,8 @@ class LeaveController extends Controller
 
         return response()->json(['data' => [
             'balances' => $this->book->balances($user->id, $year),
+            // The salary's 2 paid leaves a month: what is left this month
+            'paid_leave' => app(\App\Services\Payroll::class)->paidLeaveThisMonth($user->id),
             'requests' => LeaveRequest::query()->with(['type', 'decider'])->where('user_id', $user->id)->whereYear('from_date', $year)
                 ->orderByDesc('from_date')->orderByDesc('id')->get()->map(fn (LeaveRequest $r) => $this->present($r)),
         ]]);

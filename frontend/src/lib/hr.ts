@@ -18,6 +18,8 @@ export interface AttendanceDay {
   in: string | null
   out: string | null
   seconds: number
+  /** Fewer worked hours than the half day limit (Settings): a half day */
+  short?: boolean
   /** Minutes after the office start of the first check in; null when on time */
   late?: number | null
   auto_closed: boolean
@@ -70,6 +72,8 @@ export interface AttendanceStatus {
   /** Checked in without location: waiting for an approver (pending), or the last one turned down (rejected) */
   approval?: 'pending' | 'approved' | 'rejected' | null
   approval_remark?: string | null
+  /** The check in waiting for approval was a site visit (pages stay open) */
+  approval_site?: boolean
 }
 
 /** A check in without location, waiting for an approver */
@@ -84,6 +88,10 @@ export interface CheckinRequest {
   remark: string | null
   decided_by: string | null
   decided_at: string | null
+  /** Checked in away from the office as a site / client visit (with location); otherwise without location */
+  site?: boolean
+  lat?: number | null
+  lng?: number | null
 }
 
 export interface WfhRequest {
@@ -201,6 +209,9 @@ export interface UserDetail {
 }
 export interface LoginRow { id: number; user_id: number; name: string; device: string; ip: string | null; logged_in_at: string | null; last_seen_at: string | null; logged_out_at: string | null; signed_in: boolean; this_one: boolean }
 export interface FailedLoginRow { id: number; email: string; name: string | null; device: string; ip: string | null; created_at: string }
+/** The salary's paid leaves of this month (2 a month; unused ones are lost) */
+export interface PaidLeave { month: string; per_month: number; used: number; left: number }
+
 export interface HrSettings {
   weekly_off: number[]
   saturdays_off: number[]
@@ -210,6 +221,8 @@ export interface HrSettings {
   office_lng: number | null
   office_radius: number
   daily_summary: boolean
+  /** Fewer worked hours than this on a working day = half day */
+  half_day_hours: number
   /** HH:MM; checking in after it is "late" for the admins */
   office_start: string
   /** HH:MM; checking out before it on a working day is "left early" for the admins */
@@ -226,7 +239,7 @@ export const hrApi = {
   requestCorrection: (body: { date: string; check_in: string; check_out: string; reason: string }) => data(request<{ data: Correction }>('/attendance/corrections', json('POST', body))),
   withdrawCorrection: (id: number) => request<{ message: string }>(`/attendance/corrections/${id}`, json('DELETE')),
 
-  leave: (year: number) => data(request<{ data: { balances: LeaveBalance[]; requests: LeaveRequest[] } }>(`/leave?year=${year}`)),
+  leave: (year: number) => data(request<{ data: { balances: LeaveBalance[]; requests: LeaveRequest[]; paid_leave?: PaidLeave } }>(`/leave?year=${year}`)),
   leaveDays: (from: string, to: string, half: string | null) => request<{ days: number }>(`/leave/preview?from_date=${from}&to_date=${to}${half ? `&half=${half}` : ''}`).then((r) => r.days),
   applyLeave: (body: LeaveInput) => data(request<{ data: LeaveRequest }>('/leave', json('POST', body))),
   cancelLeave: (id: number) => data(request<{ data: LeaveRequest }>(`/leave/${id}/cancel`, json('POST'))),
@@ -327,7 +340,7 @@ export function dayCode(d: AttendanceDay): string {
   if (d.status === 'leave') return d.leave?.code ?? 'L'
   if (d.status === 'half_leave') return `½${d.leave?.code ?? 'L'}`
   if (d.status === 'on_duty') return d.leave?.code ?? 'OD'
-  if (d.status === 'present') return d.leave?.half ? `P ½${d.leave.code}` : d.off ? `P/${d.off === 'holiday' ? 'H' : 'WO'}` : 'P'
+  if (d.status === 'present') return d.leave?.half ? `P ½${d.leave.code}` : d.off ? `P/${d.off === 'holiday' ? 'H' : 'WO'}` : d.short ? '½P' : 'P'
   return DAY_STATUS[d.status].code
 }
 
@@ -349,11 +362,13 @@ export const moduleName = (key: string) => MODULE_NAMES[key] ?? key.replace(/_/g
 export const mapUrl = (p: PunchPlace) => (p.lat !== null && p.lng !== null ? `https://www.google.com/maps?q=${p.lat},${p.lng}` : '')
 
 /** "At office" / "1.2 km from office" / "Location" */
-export function placeText(p: PunchPlace): string {
+/** `site`: a check in, where away from the office means a site / client visit (its place is in the note) */
+export function placeText(p: PunchPlace, site = false): string {
   if (p.lat === null) return p.note ? 'No location' : '-'
   if (p.at_office) return 'At office'
-  if (p.meters !== null) return p.meters < 1000 ? `${p.meters} m from office` : `${(p.meters / 1000).toFixed(1)} km from office`
-  return 'Location'
+  const far = p.meters === null ? '' : p.meters < 1000 ? `${p.meters} m from office` : `${(p.meters / 1000).toFixed(1)} km from office`
+  if (site && p.at_office === false) return far ? `On site · ${far}` : 'On site'
+  return far || 'Location'
 }
 
 // ─── Location of the device ──────────────────────────────────────────────

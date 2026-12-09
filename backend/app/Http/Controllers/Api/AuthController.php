@@ -165,6 +165,37 @@ class AuthController extends Controller
         return response()->json(['message' => 'Password changed successfully']);
     }
 
+    /** My profile: the user changes their own email, mobile, gender and date of birth (the name and role are set by an admin) */
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $values = $request->validate([
+            // A user needs an email or a mobile number to log in
+            'email' => ['nullable', 'required_without:phone', 'string', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:20', function (string $attribute, mixed $value, \Closure $fail) use ($user): void {
+                if (trim((string) $value) === '') {
+                    return;
+                }
+                if (User::normalizePhone((string) $value) === null) {
+                    $fail('Enter a 10 digit mobile number starting with 6, 7, 8 or 9 (for example 9829012345).');
+                } elseif (User::withPhone((string) $value, $user->id)->isNotEmpty()) {
+                    $fail('Another user already has this mobile number. It is used to log in, so it must be different for each user.');
+                }
+            }],
+            'gender' => ['required', 'integer', \Illuminate\Validation\Rule::in([1, 2])],
+            'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before:today'],
+        ], ['email.required_without' => 'Enter an email or a mobile number. One of them is needed to log in.']);
+
+        $user->forceFill([
+            'email' => $values['email'] ?? null,
+            'phone' => User::normalizePhone($values['phone'] ?? null) ?? '',
+            'gender' => (int) $values['gender'],
+            'date_of_birth' => $values['date_of_birth'] ?? null,
+        ])->save();
+
+        return response()->json(['message' => 'Profile saved', 'user' => $this->presentUser($user->fresh())]);
+    }
+
     /** Mails a code; the answer is the same for addresses that belong to nobody. */
     public function forgotPassword(Request $request, PasswordReset $reset): JsonResponse
     {
@@ -249,6 +280,7 @@ class AuthController extends Controller
             'lastname' => $user->lastname,
             'phone' => $user->phone,
             'gender' => $user->gender,
+            'date_of_birth' => $user->date_of_birth?->format('Y-m-d'),
             'is_admin' => $isAdmin,
             'is_super_admin' => $user->isSuperAdmin(),
             'name' => $user->name,

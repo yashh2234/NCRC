@@ -36,6 +36,8 @@ class AttendanceController extends Controller
             // Checked in without location: waiting for an approver (pending), or the last one turned down (rejected, with why)
             'approval' => $rows->last()?->approval,
             'approval_remark' => $rows->last()?->approval_remark,
+            // That check in was a site visit (with location): it waits for approval only for pay, pages stay open
+            'approval_site' => $rows->last()?->in_lat !== null,
             'seconds' => $this->book->worked($rows),
             'spells' => $rows->map(fn (Attendance $a) => $this->book->present($a)),
             // The last day ended without a check out: the user can ask for a correction
@@ -112,10 +114,14 @@ class AttendanceController extends Controller
 
         $side = $values['action'] === 'in' ? 'in' : 'out';
         $time = ($side === 'in' ? $row->check_in_at : $row->check_out_at)->setTimezone(WorkCalendar::ZONE)->format('H:i');
-        // No location (GPS off or not working): the check in waits for an approver
-        if ($side === 'in' && ! $located) {
+        // No location (GPS off or not working), or a site / client visit away from the office: the check in waits for
+        // an approver, and the day counts (and is paid) only once approved
+        if ($side === 'in' && (! $located || $away)) {
             $row->forceFill(['approval' => 'pending'])->save();
-            $this->book->askApproval($row, $user);
+            $this->book->askApproval($row, $user, $located);
+        } elseif ($side === 'in') {
+            // At the office: today's repeating tasks are given now
+            $this->giveRepeatingTasks($user);
         }
         AdminAlert::send('team_'.$side, "{$user->name} checked {$side} {$time}", $this->book->placeText($row, $side), ['user_id' => $user->id], $user->id);
         if ($side === 'in' && ($late = $this->book->lateBy($row))) {
@@ -277,5 +283,15 @@ class AttendanceController extends Controller
         }
 
         return HrSetting::values()['office_end'] ?? '19:00';
+    }
+
+    /** Today's copies of the user's repeating tasks; a problem there must not stop the check in */
+    private function giveRepeatingTasks(User $user): void
+    {
+        try {
+            app(\App\Services\TaskRepeater::class)->forUser($user);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }

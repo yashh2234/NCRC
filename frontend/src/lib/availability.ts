@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { request } from './api'
 
-export interface Blocked { status: 'leave' | 'absent' | 'not_in'; label: string }
+export interface Blocked { status: 'leave' | 'absent' | 'not_in' | 'on_site'; label: string }
 export type BlockedMap = Record<number, Blocked>
 
 /** checkin: tasks also need the person checked in today. to: leave on any day from date to to (a visit) */

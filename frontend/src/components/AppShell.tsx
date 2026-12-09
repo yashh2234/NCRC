@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, Mail, LogOut, LayoutDashboard, Check, ChevronDown, ChevronRight, ListTodo, FileText, PanelLeft, FolderOpen, Smartphone, Globe } from 'lucide-react'
+import { Bell, Mail, LogOut, UserRound, LayoutDashboard, Check, ChevronDown, ChevronRight, ListTodo, FileText, PanelLeft, FolderOpen, Smartphone, Globe } from 'lucide-react'
+import { initialsOf, roleLabelOf } from '../lib/profile'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
@@ -12,7 +13,7 @@ import type { ModuleKey } from '../lib/types'
 import { clearDeepLink, enablePush, moduleForNotification, onServiceWorkerMessage, pushApi, readDeepLink, usePushState } from '../lib/pwa'
 import { inTab, unreadByTab, visibleTabs, type NotifCategory, type NotifTab } from '../lib/notifTabs'
 import { showSaved } from '../lib/toast'
-import { getRoleConfig, isStaffUser } from '../lib/roleConfig'
+import { isStaffUser } from '../lib/roleConfig'
 import { iconMap } from './navIcons'
 import { desktopForcedOnPhone } from '../mobile/useMobile'
 
@@ -74,10 +75,13 @@ const STANDALONE_TITLES: Record<string, string> = {
   tenders: 'Tenders',
   tasks: 'Work Desk',
   meetings: 'Work Desk',
+  profile: 'My Profile',
 }
 
 export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
   const { user, logout, error } = useAuth()
+  const [showUserMenu, setShowUserMenu] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
   const staff = isStaffUser(user)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unread, setUnread] = useState(0)
@@ -176,6 +180,7 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setShowNotifs(false)
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setShowUserMenu(false)
     }
     document.addEventListener('mousedown', handleClick)
     return () => document.removeEventListener('mousedown', handleClick)
@@ -521,16 +526,34 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
             </div>
 
             {/* Actions */}
-            <button
-              className="topbar-user"
-              onClick={() => void logout()}
-              type="button"
-              title={[user?.is_super_admin ? 'Super admin' : getRoleConfig(user?.tracker_role ?? 'staff').label, 'Log out'].filter(Boolean).join(' · ')}
-              aria-label={`Log out ${user?.name ?? ''}`}
-            >
-              <span className="topbar-user__name">{user?.name || 'User'}</span>
-              <LogOut size={16} />
-            </button>
+            <div className="topbar-user-wrap" ref={userMenuRef}>
+              <button
+                className="topbar-user"
+                onClick={() => setShowUserMenu((v) => !v)}
+                type="button"
+                title={[user?.name, roleLabelOf(user)].filter(Boolean).join(' · ')}
+                aria-haspopup="menu"
+                aria-expanded={showUserMenu}
+              >
+                <span className="topbar-avatar" aria-hidden="true">{initialsOf(user?.name)}</span>
+                <span className="topbar-user__name">{user?.name || 'User'}</span>
+                <ChevronDown size={16} />
+              </button>
+              {showUserMenu ? (
+                <div className="topbar-user-menu" role="menu">
+                  <div className="topbar-user-menu__who">
+                    <strong>{user?.name || user?.username}</strong>
+                    <span>{roleLabelOf(user)}</span>
+                  </div>
+                  <button type="button" role="menuitem" onClick={() => { setShowUserMenu(false); onModuleChange('profile') }}>
+                    <UserRound size={16} /> My profile
+                  </button>
+                  <button type="button" role="menuitem" className="topbar-user-menu__logout" onClick={() => { setShowUserMenu(false); void logout() }}>
+                    <LogOut size={16} /> Log out
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
 

@@ -11,13 +11,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * A check in without location (GPS off or not working) waits for an approver: a full admin or anyone allowed to
+ * A check in without location (GPS off or not working), or at a site / client visit away from the office, waits for
+ * an approver: a full admin or anyone allowed to
  * edit attendance. Until then the day shows "Waiting" and the person cannot be given work. Turned down, the
  * check in is closed and does not count; the person checks in again.
  */
 class CheckinApprovalController extends Controller
 {
-    /** The check ins of a day (default today) made without location, waiting ones first */
+    /** The check ins of a day (default today) waiting for approval or decided (no location / site visit), waiting first */
     public function index(Request $request): JsonResponse
     {
         $this->approver($request);
@@ -48,13 +49,21 @@ class CheckinApprovalController extends Controller
         if (! $approve && $attendance->check_out_at === null) {
             $attendance->forceFill(['check_out_at' => now(), 'auto_closed' => true])->save();
         }
+        // Approved without location (not a site visit): today's repeating tasks are given now
+        if ($approve && $attendance->in_lat === null && $attendance->user) {
+            try {
+                app(\App\Services\TaskRepeater::class)->forUser($attendance->user, $attendance->date->toDateString());
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         Notification::create([
             'user_id' => $attendance->user_id, 'type' => 'attendance',
             'title' => $approve ? 'Check in approved' : 'Check in not approved',
             'message' => mb_strimwidth($approve
                 ? "{$by->name} approved your check in.".($remark ? " · {$remark}" : '')
-                : "{$by->name}: {$remark}. Turn on the location and check in again.", 0, 400, '…'),
+                : ($attendance->in_lat !== null ? "{$by->name}: {$remark}. The site visit does not count." : "{$by->name}: {$remark}. Turn on the location and check in again."), 0, 400, '…'),
             'data' => ['attendance_id' => $attendance->id], 'created_at' => now(),
         ]);
 
@@ -66,6 +75,8 @@ class CheckinApprovalController extends Controller
         return [
             'id' => $a->id, 'user_id' => $a->user_id, 'user_name' => $a->user?->name, 'date' => $a->date?->format('Y-m-d'),
             'check_in_at' => $a->check_in_at?->toIso8601String(), 'note' => $a->in_note,
+            // With a location it was a site / client visit away from the office
+            'site' => $a->in_lat !== null, 'lat' => $a->in_lat, 'lng' => $a->in_lng,
             'status' => $a->approval, 'remark' => $a->approval_remark,
             'decided_by' => $a->approver?->name, 'decided_at' => $a->approved_at?->toIso8601String(),
         ];

@@ -90,7 +90,7 @@ export function useCheckInLater(date: string | undefined) {
 }
 
 /** Pages that open before check in (or while a check in without location waits for approval) */
-export const OPEN_BEFORE_CHECK_IN = new Set(['dashboard', 'leave', 'my_attendance', 'holidays', 'tasks'])
+export const OPEN_BEFORE_CHECK_IN = new Set(['dashboard', 'leave', 'my_attendance', 'holidays', 'tasks', 'profile'])
 
 /**
  * Limited until check in: a working day without a check in, or a check in without location not approved yet.
@@ -98,6 +98,7 @@ export const OPEN_BEFORE_CHECK_IN = new Set(['dashboard', 'leave', 'my_attendanc
  */
 export function checkInLock(status: AttendanceStatus | null): 'none' | 'not_in' | 'waiting' {
   if (!status?.kept) return 'none'
-  if (status.checked_in) return status.approval === 'pending' ? 'waiting' : 'none'
+  // A site visit waiting for approval only waits for pay; a check in without location also locks pages
+  if (status.checked_in) return status.approval === 'pending' && !status.approval_site ? 'waiting' : 'none'
   return status.must_check_in ? 'not_in' : 'none'
 }

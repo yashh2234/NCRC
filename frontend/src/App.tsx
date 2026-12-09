@@ -50,6 +50,7 @@ const InquiriesPage = lazyPage(() => import('./pages/InquiriesPage').then((m) =>
 const MyAttendancePage = lazyPage(() => import('./pages/MyAttendancePage').then((m) => ({ default: m.MyAttendancePage })))
 const WorkDeskPage = lazyPage(() => import('./pages/WorkDeskPage').then((m) => ({ default: m.WorkDeskPage })))
 const LeavePage = lazyPage(() => import('./pages/LeavePage').then((m) => ({ default: m.LeavePage })))
+const ProfilePage = lazyPage(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
 const HolidaysPage = lazyPage(() => import('./pages/HolidaysPage').then((m) => ({ default: m.HolidaysPage })))
 const TeamPage = lazyPage(() => import('./pages/TeamPage').then((m) => ({ default: m.TeamPage })))
 const SalaryPage = lazyPage(() => import('./pages/SalaryPage').then((m) => ({ default: m.SalaryPage })))
@@ -273,6 +274,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'my_attendance': return <MyAttendancePage />
       case 'leave': return <LeavePage />
       case 'holidays': return <HolidaysPage />
+      case 'profile': return <ProfilePage />
       case 'team': return <TeamPage />
       case 'attendance_edit': return <AttendanceEditPage />
       case 'salary': case 'salary_advances': case 'salary_ctc': return <SalaryPage key={key} view={key} />

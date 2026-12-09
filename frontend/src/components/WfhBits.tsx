@@ -15,12 +15,12 @@ export function AwayChoice({ status, mode, onMode }: { status: AttendanceStatus;
       <p className="wfh-choice__lead">You are not at the office. Where are you working?</p>
       <button type="button" className={`wfh-opt${mode === 'site' ? ' on' : ''}`} aria-pressed={mode === 'site'} onClick={() => onMode('site')}>
         <Building2 size={18} />
-        <span><strong>At site / client visit</strong><small>Write the site or client below. You are checked in.</small></span>
+        <span><strong>At site / client visit</strong><small>Write the site or client below. An admin approves it; the day counts once approved. No tasks until you check out.</small></span>
       </button>
       <button type="button" className={`wfh-opt wfh-opt--home${mode === 'wfh' ? ' on' : ''}`} aria-pressed={mode === 'wfh'} disabled={Boolean(rejected)} onClick={() => onMode('wfh')}>
         <House size={18} />
         <span>
-          <strong>Urgent work from home</strong>
+          <strong>Work from home</strong>
           <small>{rejected ? `Not approved today${rejected.remark ? `: ${rejected.remark}` : ''}` : 'An admin approves it first. Not counted as present.'}</small>
         </span>
       </button>
@@ -28,7 +28,7 @@ export function AwayChoice({ status, mode, onMode }: { status: AttendanceStatus;
   )
 }
 
-/** The reason for urgent work from home, sent to the admins */
+/** The reason for work from home, sent to the admins */
 export function WfhAsk({ place }: { place: DevicePlace | null }) {
   const [reason, setReason] = useState('')
   const [sending, setSending] = useState(false)
@@ -44,7 +44,7 @@ export function WfhAsk({ place }: { place: DevicePlace | null }) {
   return (
     <div className="wfh-ask">
       <label>
-        <span>What urgent work do you need to do? (needed)</span>
+        <span>What work do you need to do? (needed)</span>
         <textarea className="input" rows={3} maxLength={1000} value={reason} autoFocus placeholder="e.g. Client needs the revised report today" onChange={(e) => setReason(e.target.value)} />
       </label>
       {error ? <p className="hr-error" role="alert">{error}</p> : null}

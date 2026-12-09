@@ -38,7 +38,7 @@ export function PunchButton() {
       <button className={`topbar-mail punch${status.checked_in && !waiting ? ' punch--in' : ''}`} type="button" onClick={() => setOpen(true)}
         title={status.checked_in ? `Checked in · ${duration(seconds)} today` : 'Check in for today'} aria-label={status.checked_in ? 'Check out' : 'Check in'}>
         {status.checked_in ? <LogOut size={17} /> : <LogIn size={17} />}
-        <span>{waiting ? 'Waiting approval' : status.checked_in ? `Check Out · ${duration(seconds)}` : status.spells.length ? 'Check In again' : 'Check In'}</span>
+        <span>{waiting ? (status.approval_site ? 'At site · waiting approval' : 'Waiting approval') : status.checked_in && status.approval_site ? `At site · Check Out · ${duration(seconds)}` : status.checked_in ? `Check Out · ${duration(seconds)}` : status.spells.length ? 'Check In again' : 'Check In'}</span>
       </button>
       {open || (must && !later) ? <PunchModal status={status} seconds={seconds} locked={must && !open} onClose={() => setOpen(false)} /> : null}
     </>
@@ -119,7 +119,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
         </label>
       )}
       {error ? <p role="alert" style={{ color: '#b91c1c', margin: '10px 0 0' }}>{error}</p> : null}
-      {!out && status.approval === 'rejected' ? <p className="hr-note hr-note--warn" style={{ marginTop: 10 }}><MapPin size={15} /> <span>Your check in without location was not approved{status.approval_remark ? `: ${status.approval_remark}` : ''}. Turn on the location and check in again.</span></p> : null}
+      {!out && status.approval === 'rejected' ? <p className="hr-note hr-note--warn" style={{ marginTop: 10 }}><MapPin size={15} /> <span>{status.approval_site ? 'Your site visit was not approved' : 'Your check in without location was not approved'}{status.approval_remark ? `: ${status.approval_remark}` : ''}. {status.approval_site ? 'It does not count for the day.' : 'Turn on the location and check in again.'}</span></p> : null}
       {!out && !gpsOnly && !looking && !place ? <p className="hr-note" style={{ marginTop: 10 }}>Without location your check in waits for approval by an admin.</p> : null}
       {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>Not now (apply for leave, see tasks)</button> : null}
     </Modal>

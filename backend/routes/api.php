@@ -92,6 +92,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('/bootstrap', \App\Http\Controllers\Api\BootstrapController::class);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
+    Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::get('/sessions', [AuthController::class, 'sessions']);
     Route::delete('/sessions/{session}', [AuthController::class, 'revokeSession']);
     // Home dashboard: the user's own cards

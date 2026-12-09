@@ -17,9 +17,10 @@ export function RequestPill({ status }: { status: LeaveRequest['status'] }) {
 }
 
 /** "At office" with a link to the map, and the note written at check in / out */
-export function Place({ place }: { place: PunchPlace }) {
+/** `site`: the check in side (away from the office = a site visit) */
+export function Place({ place, site = false }: { place: PunchPlace; site?: boolean }) {
   const url = mapUrl(place)
-  const text = placeText(place)
+  const text = placeText(place, site)
   const title = [place.accuracy !== null ? `within about ${place.accuracy} m` : '', place.ip ? `IP ${place.ip}` : ''].filter(Boolean).join(' · ')
   return (
     <span style={{ fontSize: '0.78rem', color: place.at_office === false ? '#b45309' : '#475569' }} title={title}>
@@ -103,7 +104,7 @@ export function SpellLine({ spell, late }: { spell: Spell; late?: number | null 
           {late ? <Pill color="#b91c1c" background="#fee2e2">Late {lateText(late)}</Pill> : null}
           {spell.corrected ? <Pill color="#6d28d9" background="#ede9fe">corrected</Pill> : null}
         </span>
-        <span className="hr-spell__place"><Place place={spell.in} />{spell.in.selfie ? <SelfieButton spellId={spell.id} side="in" at={spell.check_in_at} /> : null}</span>
+        <span className="hr-spell__place"><Place place={spell.in} site />{spell.in.selfie ? <SelfieButton spellId={spell.id} side="in" at={spell.check_in_at} /> : null}</span>
       </div>
       {spell.check_out_at || outMark ? <div className="hr-spell__side">
         <span className="hr-spell__label">Out</span>

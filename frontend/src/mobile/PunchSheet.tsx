@@ -140,7 +140,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
             <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>}
           {error ? <p className="m-error" role="alert">{error}</p> : null}
-          {!out && status.approval === 'rejected' ? <p className="m-error">Your check in without location was not approved{status.approval_remark ? `: ${status.approval_remark}` : ''}. Turn on the location and check in again.</p> : null}
+          {!out && status.approval === 'rejected' ? <p className="m-error">{status.approval_site ? 'Your site visit was not approved' : 'Your check in without location was not approved'}{status.approval_remark ? `: ${status.approval_remark}` : ''}. {status.approval_site ? 'It does not count for the day.' : 'Turn on the location and check in again.'}</p> : null}
           {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>Not now (apply for leave, see tasks)</button> : null}
         </div>
 

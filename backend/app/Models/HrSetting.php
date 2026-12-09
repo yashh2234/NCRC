@@ -21,6 +21,8 @@ class HrSetting extends Model
         'office_start' => '10:00',
         // Checking out before this on a working day tells the admins "left early"
         'office_end' => '19:00',
+        // A working day with check ins but fewer worked hours than this is a half day (half pay)
+        'half_day_hours' => 5,
     ];
 
     protected $table = 'hr_settings';

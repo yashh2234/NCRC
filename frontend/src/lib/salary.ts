@@ -5,7 +5,7 @@ export type PayCode = 'P' | 'H' | 'EL' | 'EH' | 'WO' | 'A'
 
 export const PAY_CODES: Array<{ code: PayCode; label: string; pay: string; color: string; background: string }> = [
   { code: 'P', label: 'Present / On site', pay: 'paid', color: '#15803d', background: '#dcfce7' },
-  { code: 'H', label: 'Half day', pay: '½ paid', color: '#b45309', background: '#fef3c7' },
+  { code: 'H', label: 'Half day (half-day leave, or fewer hours than the half day limit)', pay: '½ paid', color: '#b45309', background: '#fef3c7' },
   { code: 'EL', label: 'Extra leave (first 2 leaves or absent days of the month)', pay: 'paid', color: '#1d4ed8', background: '#dbeafe' },
   { code: 'EH', label: 'Extra holiday (holiday calendar)', pay: 'paid', color: '#7c3aed', background: '#ede9fe' },
   { code: 'WO', label: 'Week off (Sunday)', pay: 'paid', color: '#475569', background: '#f1f5f9' },

@@ -6,7 +6,7 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Who can be given work on a day: nobody on leave, and (for tasks) nobody who has not checked in yet.
+ * Who can be given work on a day: nobody on leave, and (for tasks) nobody who has not checked in yet or is at a site.
  * Super admins never block (they keep no attendance rules here), nor do people whose attendance is not kept.
  * A Super admin may still give work to someone blocked: the screen warns, the server lets it through.
  */
@@ -77,6 +77,11 @@ class Availability
     /** @return array{status: string, label: string}|null */
     private function reason(array $day, bool $needCheckIn): ?array
     {
+        // Checked in at a site / client visit (until they check out there): no tasks
+        if ($needCheckIn && ! empty($day['on_site'])) {
+            return ['status' => 'on_site', 'label' => 'On site'];
+        }
+
         return match ($day['status'] ?? null) {
             'leave' => ['status' => 'leave', 'label' => 'On leave'],
             // Checked in without location, not approved yet
