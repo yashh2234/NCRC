@@ -25,7 +25,7 @@ body{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:1.35;c
 .lh{width:100%;border-collapse:collapse}.lh>*>tr>td{padding:0}
 .lh-hdr{height:${TOP_MM}mm;vertical-align:top}.lh-hdr img,.lh-ftr img{display:block;width:100%}
 .lh-sp{height:${BOTTOM_MM}mm}
-.wm{position:fixed;left:27%;top:34%;width:46%;z-index:0;pointer-events:none}
+.wm{position:absolute;left:27%;top:30%;width:46%;z-index:0;pointer-events:none}
 .letter{position:relative;z-index:1;padding:0 20mm}
 p{margin:0 0 9pt}
 .ref{display:flex;justify-content:space-between;font-weight:bold;margin-bottom:12pt}
@@ -44,14 +44,26 @@ p{margin:0 0 9pt}
 .plist{margin:2pt 0 10pt;padding-left:8mm}.plist li{margin:0 0 4pt;padding-left:2mm}
 .sign{margin-top:12pt;break-inside:avoid;page-break-inside:avoid}
 .sign p{margin:0 0 3pt}
-.sign .gap{height:16mm}
+.sign .seal{height:20mm;margin:1mm 0 2pt}.sign .seal img{height:20mm;width:auto;display:block}
 .encl{margin-top:12pt;break-inside:avoid;page-break-inside:avoid}
 .encl p{margin:0 0 3pt}
 .encl .item{padding-left:6mm;text-indent:-6mm;margin-left:6mm}
-@media print{.toolbar{display:none}.lh-ftr{position:fixed;left:0;right:0;bottom:0}}
-@media screen{body{background:#e5e7eb}.lh-page{width:210mm;margin:16px auto;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.18);position:relative}
-.lh-sp{display:none}.wm{position:absolute;top:30%}.lh-body>td{padding-bottom:6mm!important}}
+/* Always one A4 page: the letter is shrunk to fit between the header and the footer (fitOnePage) */
+.lh-page{width:210mm;height:297mm;overflow:hidden;position:relative;background:#fff}
+.lh-ftr{position:absolute;left:0;right:0;bottom:0}
+@media print{.toolbar{display:none}.lh-page{height:296mm}}
+@media screen{body{background:#e5e7eb}.lh-page{margin:16px auto;box-shadow:0 2px 12px rgba(0,0,0,.18)}
+.lh-sp{display:none}}
 `
+
+/** Shrinks the letter (zoom) when it would run past the footer, so it always prints on one page */
+const FIT_SCRIPT = `(function(){
+var mm=96/25.4,room=(296-${TOP_MM}-${BOTTOM_MM})*mm;
+function fit(){var l=document.querySelector('.letter');if(!l)return;l.style.zoom='1';
+var h=l.getBoundingClientRect().height;if(h>room)l.style.zoom=String(Math.max(.5,room/h));}
+fit();window.addEventListener('load',fit);window.addEventListener('beforeprint',fit);
+document.querySelectorAll('img').forEach(function(i){i.addEventListener('load',fit)});
+})()`
 
 function detailsHtml(l: VettingLetterInput): string {
   const list = filledProjects(l)
@@ -111,7 +123,7 @@ ${detailsHtml(l)}
 <p>Thanking you,</p>
 <p>Yours faithfully,</p>
 <p><b>For: Namotech Consultancy Services LLP</b></p>
-<div class="gap"></div>
+<div class="seal"><img src="${img('seal-ncs.png')}" alt="" onerror="this.remove()"></div>
 <p><b>Authorised Signatory</b></p>
 ${l.signatory_name.trim() ? `<p>Name: ${esc(l.signatory_name)}</p>` : ''}
 ${l.signatory_designation.trim() ? `<p>Designation: ${esc(l.signatory_designation)}</p>` : ''}
@@ -120,6 +132,7 @@ ${l.show_mobile !== false && l.signatory_mobile.trim() ? `<p>Mob.: ${esc(l.signa
 ${encl.length ? `<div class="encl"><p><b>Encl.:</b></p>${encl.map((e, i) => `<p class="item">${i + 1}. ${esc(e.text)}</p>`).join('')}</div>` : ''}
 </div></td></tr></tbody></table>
 <div class="lh-ftr"><img src="${img('footer.jpg')}" alt=""></div></div>
+<script>${FIT_SCRIPT}</script>
 </body></html>`
 }
 
