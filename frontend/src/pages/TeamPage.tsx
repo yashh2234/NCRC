@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Download, House, MapPin, Printer, X, MapPinOff } from 'lucide-react'
+import { Check, Download, House, MapPin, Printer, RefreshCw, X, MapPinOff } from 'lucide-react'
 import { DateInput } from '../components/DateInput'
 import { Pill, Place, RequestPill, SpellLine } from '../components/HrBits'
 import { Modal } from '../components/Modal'
-import { useTracking } from '../lib/useTracking'
 import { useAuth } from '../lib/auth'
 import {
   DAY_STATUS, addDays, clock, dayCode, dmy, downloadCsv, duration, hrApi, locate, monthName, stamp, thisMonth, todayIso, weekday,
@@ -19,7 +18,6 @@ const hours = (seconds: number) => Math.round((seconds / 3600) * 100) / 100
 
 /** Attendance of all users (full admins). */
 export function TeamPage() {
-  useTracking('team')
   const { user } = useAuth()
   // "Watch attendance" (not an admin): Today and the register only
   const watcher = !user?.is_admin
@@ -80,12 +78,17 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
   const [reload, setReload] = useState(0)
   const isToday = date === todayIso()
 
+  const [loading, setLoading] = useState(false)
+
+  // Loaded when the page opens and with Refresh: no timer (the hosting allows few requests at once)
   useEffect(() => {
     let current = true
-    const load = () => hrApi.today(date).then((d) => { if (current) { setUsers(d.users); setError(''); onWaiting(d.corrections) } }).catch((e: Error) => { if (current) setError(e.message) })
-    void load()
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, 60000)
-    return () => { current = false; window.clearInterval(timer) }
+    setLoading(true)
+    hrApi.today(date)
+      .then((d) => { if (current) { setUsers(d.users); setError(''); onWaiting(d.corrections) } })
+      .catch((e: Error) => { if (current) setError(e.message) })
+      .finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
   }, [date, onWaiting, reload])
 
   const count = (...s: AttendanceDay['status'][]) => users.filter((u) => s.includes(u.day.status)).length
@@ -94,30 +97,31 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
       <div className="hr-bar">
         <DateInput value={date} ariaLabel="Date" onChange={(d) => setDate(d || todayIso())} />
         <strong>{weekday(date)}{users[0]?.day.off_name ? ` · ${users[0].day.off_name}` : ''}</strong>
+        <span className="hr-bar__grow" />
+        <button type="button" className="btn btn-outline" disabled={loading} onClick={() => setReload((n) => n + 1)}><RefreshCw size={15} /> {loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
       {error ? <p className="hr-error">{error}</p> : null}
-      {watcher ? null : <CheckinPanel date={date} onDecided={() => setReload((n) => n + 1)} />}
-      {watcher ? null : <WfhPanel date={date} onDecided={() => setReload((n) => n + 1)} />}
+      {watcher ? null : <CheckinPanel date={date} reload={reload} onDecided={() => setReload((n) => n + 1)} />}
+      {watcher ? null : <WfhPanel date={date} reload={reload} onDecided={() => setReload((n) => n + 1)} />}
       <div className="hr-tiles">
         <div className="hr-tile"><span>Present</span><strong style={{ color: '#15803d' }}>{count('present')}</strong></div>
         <div className="hr-tile"><span>On leave</span><strong style={{ color: '#1d4ed8' }}>{count('leave', 'half_leave')}</strong></div>
         <div className="hr-tile"><span>On duty</span><strong style={{ color: '#0e7490' }}>{count('on_duty')}</strong></div>
         {count('wfh') ? <div className="hr-tile"><span>WFH (urgent)</span><strong style={{ color: '#6d28d9' }}>{count('wfh')}</strong></div> : null}
         <div className="hr-tile"><span>{isToday ? 'Not checked in' : 'Absent'}</span><strong style={{ color: '#b91c1c' }}>{count('not_in', 'absent')}</strong></div>
-        {isToday ? <div className="hr-tile"><span>Online now</span><strong>{users.filter((u) => u.online).length}</strong></div> : null}
       </div>
       <section className="surface">
         <div className="hr-scroll">
           <table className="data-table hr-today" style={{ minWidth: 960 }}>
             {/* Fixed shares, so the check in column does not take the spare width and the times never wrap */}
-            <colgroup><col style={{ width: '16%' }} /><col style={{ width: '14%' }} /><col style={{ width: '14%' }} /><col style={{ width: '14%' }} /><col style={{ width: '18%' }} /><col style={{ width: '10%' }} /><col style={{ width: '14%' }} /></colgroup>
-            <thead><tr><th>Name</th><th>Status</th><th className="hr-c">Check in</th><th className="hr-c">Check out</th><th className="hr-c">Location</th><th>Hours</th><th>Last seen</th></tr></thead>
+            <colgroup><col style={{ width: '18%' }} /><col style={{ width: '16%' }} /><col style={{ width: '16%' }} /><col style={{ width: '16%' }} /><col style={{ width: '22%' }} /><col style={{ width: '12%' }} /></colgroup>
+            <thead><tr><th>Name</th><th>Status</th><th className="hr-c">Check in</th><th className="hr-c">Check out</th><th className="hr-c">Location</th><th>Hours</th></tr></thead>
             <tbody>
               {users.map((u) => {
                 const s = DAY_STATUS[u.day.status]
                 return (
                   <tr key={u.user_id}>
-                    <td style={{ whiteSpace: 'nowrap' }}><span title={u.online ? 'Online' : 'Offline'} style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 9, marginRight: 8, background: isToday && u.online ? '#16a34a' : '#cbd5e1' }} /><NameButton id={u.user_id} name={u.name} onUser={onUser} /></td>
+                    <td style={{ whiteSpace: 'nowrap' }}><NameButton id={u.user_id} name={u.name} onUser={onUser} /></td>
                     <td><Pill color={s.color} background={s.background}>{s.label || '-'}</Pill>{u.day.wfh ? <span className="hr-muted" style={{ display: 'block' }}>WFH approved{u.day.wfh.by ? ` by ${u.day.wfh.by}` : ''}: {u.day.wfh.reason}</span> : null}{u.day.leave ? <span className="hr-muted" style={{ display: 'block' }}>{u.day.leave.name}{u.day.leave.half ? ` (${u.day.leave.half} half)` : ''}</span> : null}</td>
                     <td className="hr-c">{u.spells.length ? u.spells.map((x, i) => (
                       <div key={x.id} className="hr-cell-line">
@@ -138,7 +142,6 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
                       </div>
                     )) : <span className="hr-muted">-</span>}</td>
                     <td style={{ fontWeight: 700 }}>{u.day.seconds ? duration(u.day.seconds) : '-'}</td>
-                    <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{stamp(u.last_seen)}</td>
                   </tr>
                 )
               })}
@@ -152,16 +155,12 @@ function Today({ onUser, onWaiting, watcher = false }: { onUser: (id: number) =>
 
 /** Urgent work from home asked at check in: a full admin approves or rejects it */
 /** Check ins without location: approve (counts as present) or turn down (closed; they check in again) */
-function CheckinPanel({ date, onDecided }: { date: string; onDecided: () => void }) {
+function CheckinPanel({ date, reload, onDecided }: { date: string; reload: number; onDecided: () => void }) {
   const [rows, setRows] = useState<CheckinRequest[]>([])
   const [busy, setBusy] = useState(0)
   const [error, setError] = useState('')
   const load = useCallback(() => { hrApi.checkinRequests(date).then(setRows).catch(() => setRows([])) }, [date])
-  useEffect(() => {
-    load()
-    const t = window.setInterval(() => { if (document.visibilityState === 'visible') load() }, 30000)
-    return () => window.clearInterval(t)
-  }, [load])
+  useEffect(() => { load() }, [load, reload])
   const decide = async (r: CheckinRequest, approve: boolean) => {
     const remark = approve ? '' : window.prompt(`Why is the check in of ${r.user_name} turned down?`)?.trim() ?? ''
     if (!approve && !remark) return
@@ -197,16 +196,12 @@ function CheckinPanel({ date, onDecided }: { date: string; onDecided: () => void
   )
 }
 
-function WfhPanel({ date, onDecided }: { date: string; onDecided: () => void }) {
+function WfhPanel({ date, reload, onDecided }: { date: string; reload: number; onDecided: () => void }) {
   const [rows, setRows] = useState<WfhRequest[]>([])
   const [busy, setBusy] = useState(0)
   const [error, setError] = useState('')
   const load = useCallback(() => { hrApi.wfhRequests(date).then(setRows).catch(() => setRows([])) }, [date])
-  useEffect(() => {
-    load()
-    const t = window.setInterval(() => { if (document.visibilityState === 'visible') load() }, 30000)
-    return () => window.clearInterval(t)
-  }, [load])
+  useEffect(() => { load() }, [load, reload])
   const decide = async (r: WfhRequest, approve: boolean) => {
     const remark = approve ? '' : window.prompt(`Why is work from home not approved for ${r.name}?`)?.trim() ?? ''
     if (!approve && !remark) return

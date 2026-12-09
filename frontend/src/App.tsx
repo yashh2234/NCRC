@@ -1,50 +1,14 @@
 import { AuthProvider, useAuth } from './lib/auth'
 import { LoginPage } from './pages/LoginPage'
-import { UsersPage } from './pages/UsersPage'
-import { RegistrationsPage } from './pages/RegistrationsPage'
-import { BillingPage } from './pages/BillingPage'
-import { ReportsPage } from './pages/ReportsPage'
-import { RolesPage } from './pages/RolesPage'
-import { ExpensesPage } from './pages/ExpensesPage'
-import { PurchaseOrdersPage } from './pages/PurchaseOrdersPage'
-import { DocumentsPage } from './pages/DocumentsPage'
-import { EquipmentPage } from './pages/EquipmentPage'
-import { HrLettersPage } from './pages/HrLettersPage'
-import { DueReportsPage } from './pages/DueReportsPage'
-import { FinalReportsPage } from './pages/FinalReportsPage'
-import { UlrLinkPage } from './pages/UlrLinkPage'
-import { UlrRegisterPage } from './pages/UlrRegisterPage'
-import { WorkflowTemplatesPage } from './pages/WorkflowTemplatesPage'
-import { ClientsPage } from './pages/ClientsPage'
-import { AnalyticsPage } from './pages/AnalyticsPage'
-import QuotationsPage from './pages/QuotationsPage'
-import { ProposalsPage } from './pages/ProposalsPage'
-import { VettingLettersPage } from './pages/VettingLettersPage'
-import WorkOrdersPage from './pages/WorkOrdersPage'
-import OutsourcePage from './pages/OutsourcePage'
-import { JobTypesPage } from './pages/JobTypesPage'
-import { PerformaPage } from './pages/PerformaPage'
-import { TenderPage } from './pages/TenderPage'
-import { InquiriesPage } from './pages/InquiriesPage'
 import type { Inquiry } from './lib/inquiries'
-import { MyAttendancePage } from './pages/MyAttendancePage'
-import { WorkDeskPage } from './pages/WorkDeskPage'
-import { LeavePage } from './pages/LeavePage'
-import { HolidaysPage } from './pages/HolidaysPage'
-import { TeamPage } from './pages/TeamPage'
-import { SalaryPage } from './pages/SalaryPage'
-import { AttendanceEditPage } from './pages/AttendanceEditPage'
-import { usePresence } from './lib/useTracking'
-import { AdministrationPage } from './pages/AdministrationPage'
 import { AppShell } from './components/AppShell'
 import { TenderAnalysesDock, TenderAnalysesProvider } from './components/TenderAnalyses'
 import { useTenderAnalyses } from './lib/tenderAnalyses'
-import { MailPage } from './pages/MailPage'
-import { TenderSummaryTab } from './pages/TenderSummaryTab'
 import { TENDER_SUMMARY_TAB } from './lib/tenderTab'
 import { MobileApp } from './mobile/MobileApp'
 import { useMobileLayout } from './mobile/useMobile'
-import { useCallback, useEffect, useRef, useState, useMemo } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, useMemo } from 'react'
+import { lazyPage, PageLoading } from './lib/lazyPage'
 import { IS_MAIL_TAB, leaveMailTab, openMailTab } from './lib/mailTab'
 import type { ModuleKey } from './lib/types'
 import { canUserAccess, isStaffUser } from './lib/roleConfig'
@@ -53,10 +17,48 @@ import { onPageFromHistory, pageFromAddress, showPageInAddress } from './lib/bac
 import { LoadingScreen } from './components/LoadingScreen'
 import { Toaster } from './components/Toaster'
 import { HomeDashboard } from './components/HomeDashboard'
-import { AttendanceHub } from './pages/AttendanceHub'
-import { SalaryHub } from './pages/SalaryHub'
 import { isAttendanceTab, isSalaryTab } from './lib/hubs'
 import { Briefcase, ClipboardList, Handshake, FlaskConical, Users, ReceiptText, CalendarCheck, type LucideIcon } from 'lucide-react'
+
+// Each page is downloaded when it is first opened (the app was one 2 MB file before anything showed)
+const UsersPage = lazyPage(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })))
+const RegistrationsPage = lazyPage(() => import('./pages/RegistrationsPage').then((m) => ({ default: m.RegistrationsPage })))
+const BillingPage = lazyPage(() => import('./pages/BillingPage').then((m) => ({ default: m.BillingPage })))
+const ReportsPage = lazyPage(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const RolesPage = lazyPage(() => import('./pages/RolesPage').then((m) => ({ default: m.RolesPage })))
+const ExpensesPage = lazyPage(() => import('./pages/ExpensesPage').then((m) => ({ default: m.ExpensesPage })))
+const PurchaseOrdersPage = lazyPage(() => import('./pages/PurchaseOrdersPage').then((m) => ({ default: m.PurchaseOrdersPage })))
+const DocumentsPage = lazyPage(() => import('./pages/DocumentsPage').then((m) => ({ default: m.DocumentsPage })))
+const EquipmentPage = lazyPage(() => import('./pages/EquipmentPage').then((m) => ({ default: m.EquipmentPage })))
+const HrLettersPage = lazyPage(() => import('./pages/HrLettersPage').then((m) => ({ default: m.HrLettersPage })))
+const DueReportsPage = lazyPage(() => import('./pages/DueReportsPage').then((m) => ({ default: m.DueReportsPage })))
+const FinalReportsPage = lazyPage(() => import('./pages/FinalReportsPage').then((m) => ({ default: m.FinalReportsPage })))
+const UlrLinkPage = lazyPage(() => import('./pages/UlrLinkPage').then((m) => ({ default: m.UlrLinkPage })))
+const UlrRegisterPage = lazyPage(() => import('./pages/UlrRegisterPage').then((m) => ({ default: m.UlrRegisterPage })))
+const WorkflowTemplatesPage = lazyPage(() => import('./pages/WorkflowTemplatesPage').then((m) => ({ default: m.WorkflowTemplatesPage })))
+const ClientsPage = lazyPage(() => import('./pages/ClientsPage').then((m) => ({ default: m.ClientsPage })))
+const AnalyticsPage = lazyPage(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })))
+const QuotationsPage = lazyPage(() => import('./pages/QuotationsPage'))
+const ProposalsPage = lazyPage(() => import('./pages/ProposalsPage').then((m) => ({ default: m.ProposalsPage })))
+const VettingLettersPage = lazyPage(() => import('./pages/VettingLettersPage').then((m) => ({ default: m.VettingLettersPage })))
+const WorkOrdersPage = lazyPage(() => import('./pages/WorkOrdersPage'))
+const OutsourcePage = lazyPage(() => import('./pages/OutsourcePage'))
+const JobTypesPage = lazyPage(() => import('./pages/JobTypesPage').then((m) => ({ default: m.JobTypesPage })))
+const PerformaPage = lazyPage(() => import('./pages/PerformaPage').then((m) => ({ default: m.PerformaPage })))
+const TenderPage = lazyPage(() => import('./pages/TenderPage').then((m) => ({ default: m.TenderPage })))
+const InquiriesPage = lazyPage(() => import('./pages/InquiriesPage').then((m) => ({ default: m.InquiriesPage })))
+const MyAttendancePage = lazyPage(() => import('./pages/MyAttendancePage').then((m) => ({ default: m.MyAttendancePage })))
+const WorkDeskPage = lazyPage(() => import('./pages/WorkDeskPage').then((m) => ({ default: m.WorkDeskPage })))
+const LeavePage = lazyPage(() => import('./pages/LeavePage').then((m) => ({ default: m.LeavePage })))
+const HolidaysPage = lazyPage(() => import('./pages/HolidaysPage').then((m) => ({ default: m.HolidaysPage })))
+const TeamPage = lazyPage(() => import('./pages/TeamPage').then((m) => ({ default: m.TeamPage })))
+const SalaryPage = lazyPage(() => import('./pages/SalaryPage').then((m) => ({ default: m.SalaryPage })))
+const AttendanceEditPage = lazyPage(() => import('./pages/AttendanceEditPage').then((m) => ({ default: m.AttendanceEditPage })))
+const AdministrationPage = lazyPage(() => import('./pages/AdministrationPage').then((m) => ({ default: m.AdministrationPage })))
+const MailPage = lazyPage(() => import('./pages/MailPage').then((m) => ({ default: m.MailPage })))
+const TenderSummaryTab = lazyPage(() => import('./pages/TenderSummaryTab').then((m) => ({ default: m.TenderSummaryTab })))
+const AttendanceHub = lazyPage(() => import('./pages/AttendanceHub').then((m) => ({ default: m.AttendanceHub })))
+const SalaryHub = lazyPage(() => import('./pages/SalaryHub').then((m) => ({ default: m.SalaryHub })))
 
 interface NavItem {
   key: string
@@ -251,7 +253,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
   const clearQuoteFrom = useCallback(() => setQuoteFrom(null), [])
 
   /** The screen of a module; the same pages are used on the computer and in the phone app */
-  const renderPage = (key: string): React.ReactNode => <CheckInGate page={key}>{pageOf(key)}</CheckInGate>
+  const renderPage = (key: string): React.ReactNode => <CheckInGate page={key}><Suspense fallback={<PageLoading />}>{pageOf(key)}</Suspense></CheckInGate>
   const pageOf = (key: string): React.ReactNode => {
     if (key.startsWith('report')) return <ReportsPage defaultType={key.startsWith('report_') ? key.replace('report_', '') : undefined} />
     switch (key) {
@@ -334,6 +336,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       onModuleChange={handleModuleChange}
     >
       <div className="view visible">
+        <Suspense fallback={<PageLoading />}>
         {activeModule === 'dashboard' && isStaffUser(user) ? (
           <>
             {/* Staff: My day (hours, this month, leave, next holiday) above the month */}
@@ -349,6 +352,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         ) : isSalaryTab(activeModule) ? (
           <SalaryHub user={user} tab={activeModule} onTab={(key) => setActiveModule(key)} />
         ) : renderPage(activeModule)}
+        </Suspense>
       </div>
     </AppShell>
     <TenderAnalysesDock />
@@ -359,11 +363,10 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
 /** Mail in its own browser tab (#mail) */
 function MailTab() {
   const { user } = useAuth()
-  usePresence()
   useEffect(() => { document.title = 'Mail · Namotech Software' }, [])
   if (!user) return <LoadingScreen />
   if (!canUserAccess(user, 'mail')) return <div className="loading-screen"><p>You do not have access to Mail.</p></div>
-  return <MailPage onBack={leaveMailTab} />
+  return <Suspense fallback={<LoadingScreen />}><MailPage onBack={leaveMailTab} /></Suspense>
 }
 
 /** One tender summary in its own browser tab (#tender-summary?id=12) */
@@ -371,7 +374,7 @@ function TenderSummaryOnly({ id }: { id: number }) {
   const { user } = useAuth()
   if (!user) return <LoadingScreen />
   if (!canUserAccess(user, 'tenders')) return <div className="loading-screen"><p>You do not have access to Tenders.</p></div>
-  return <TenderSummaryTab id={id} />
+  return <Suspense fallback={<LoadingScreen />}><TenderSummaryTab id={id} /></Suspense>
 }
 
 export default function App() {

@@ -5,6 +5,7 @@ namespace App\Providers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,6 +23,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->ensureLegacyClientRegistrationsView();
+        // "Last used" on the login token: saved at most every 10 minutes, not with every request
+        Sanctum::usePersonalAccessTokenModel(\App\Models\PersonalAccessToken::class);
         // Admins are told about new enquiries, work orders, quotations sent… (bell + phone)
         \App\Services\AdminActivity::register();
     }

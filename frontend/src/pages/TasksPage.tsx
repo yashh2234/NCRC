@@ -11,7 +11,6 @@ import { Pill } from '../components/HrBits'
 import { DateInput } from '../components/DateInput'
 import { TimeWheel } from '../components/TimeWheel'
 import { showSaved } from '../lib/toast'
-import { useTracking } from '../lib/useTracking'
 import { stamp } from '../lib/hr'
 import {
   OPEN_TASK_KEY, PRIORITIES, TASK_STATUS, WEEKDAY_SHORT, byUrgency, dueText, fileSize, hmText, isOpenTask, isOverdue, repeatText, tasksApi,
@@ -48,7 +47,6 @@ export function DueText({ task }: { task: Pick<Task, 'due_at' | 'status'> }) {
 }
 
 export function TasksPage() {
-  useTracking('tasks')
   const { user } = useAuth()
   const isAdmin = Boolean(user?.is_admin)
   const [scope, setScope] = useState<Scope>('all')

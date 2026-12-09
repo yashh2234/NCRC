@@ -67,20 +67,23 @@ export function HomeDashboard({ onOpen, modules, phone = false, onApprovals }: P
   const editingRef = useRef(false)
   useEffect(() => { editingRef.current = editing }, [editing])
 
-  const load = useCallback(() => {
+  const load = useCallback((fresh = false) => {
     setLoading(true)
-    homeDashboardApi.get(range).then((d) => { setDash(d); setError('') }).catch((e: Error) => setError(e.message)).finally(() => setLoading(false))
+    homeDashboardApi.get(range, fresh).then((d) => { setDash(d); setError('') }).catch((e: Error) => setError(e.message)).finally(() => setLoading(false))
   }, [range])
   const chooseRange = (next: DashRange) => { localStorage.setItem('dash_range', JSON.stringify(next)); setRange(next) }
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
-  // Auto-refresh: every 2 minutes while it is on screen, and when the user comes back to the tab / app
+  // No timer (the hosting allows few requests at once): loaded on open, with Refresh, and when the user comes back
+  // to the tab after a while (the server answers from its 2-minute copy when it has one)
   useEffect(() => {
-    const visible = () => document.visibilityState === 'visible'
-    const timer = window.setInterval(() => { if (visible() && !editingRef.current) load() }, 120000)
-    const back = () => { if (visible() && !editingRef.current) load() }
+    let hidden = 0
+    const back = () => {
+      if (document.visibilityState !== 'visible') { hidden = Date.now(); return }
+      if (hidden && Date.now() - hidden > 120000 && !editingRef.current) load()
+    }
     document.addEventListener('visibilitychange', back)
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', back) }
+    return () => document.removeEventListener('visibilitychange', back)
   }, [load])
 
   const twoCols = useWide() && !phone
@@ -96,12 +99,12 @@ export function HomeDashboard({ onOpen, modules, phone = false, onApprovals }: P
       <div className="hd-head">
         <PeriodPicker value={range} range={dash?.range} compareText={dash?.compare} onChange={chooseRange} />
         <div className="hd-head__actions">
-          <button type="button" className="hd-icon-btn" title="Refresh" aria-label="Refresh" disabled={loading} onClick={load}><RefreshCw size={16} className={loading ? 'hd-spin' : undefined} /></button>
+          <button type="button" className="hd-icon-btn" title="Refresh" aria-label="Refresh" disabled={loading} onClick={() => load(true)}><RefreshCw size={16} className={loading ? 'hd-spin' : undefined} /></button>
           {dash ? <button type="button" className="hd-edit-btn" onClick={() => setEditing(true)}><Settings2 size={16} /> {phone ? 'Edit' : 'Edit dashboard'}</button> : null}
         </div>
       </div>
 
-      {error ? <p role="alert" className="hd-error">{error} <button type="button" className="hd-link" onClick={load}>Try again</button></p> : null}
+      {error ? <p role="alert" className="hd-error">{error} <button type="button" className="hd-link" onClick={() => load(true)}>Try again</button></p> : null}
       {!dash && loading ? <div className="hd-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="hd-card hd-card--skeleton" />)}</div> : null}
 
       {dash ? (

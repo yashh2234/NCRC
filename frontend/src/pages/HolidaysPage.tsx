@@ -5,7 +5,6 @@ import { Pill } from '../components/HrBits'
 import { Modal } from '../components/Modal'
 import { Req } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { useTracking } from '../lib/useTracking'
 import { dmy, hrApi, monthName, thisMonth, todayIso, weekday, type Holiday, type HolidayYear } from '../lib/hr'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
@@ -13,7 +12,6 @@ import { showSaved } from '../lib/toast'
 interface HolidayForm { date: string; name: string; type: 'holiday' | 'optional'; tentative: boolean }
 
 export function HolidaysPage() {
-  useTracking('holidays')
   const { user } = useAuth()
   const isAdmin = Boolean(user?.is_admin)
   const [month, setMonth] = useState(thisMonth)

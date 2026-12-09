@@ -96,9 +96,18 @@ export interface PushPrefs { categories: Record<string, boolean>; /** One switch
 export interface PushKind { key: string; label: string; /** Attendance, New work, Reminders */ group: string }
 export interface PushConfig { public_key: string | null; prefs: PushPrefs; categories: Array<{ key: string; label: string }>; kinds: PushKind[]; devices: number }
 
+/** Asked once per page (it came with the start-up request, or the first caller asks); saving the choices asks again */
+let pushConfig: Promise<PushConfig> | null = null
+export function primePushConfig(config: PushConfig | null | undefined) {
+  if (config) pushConfig = Promise.resolve(config)
+}
+
 export const pushApi = {
-  config: () => request<PushConfig>('/push/config'),
-  savePrefs: (prefs: PushPrefs) => request<{ prefs: PushPrefs }>('/push/prefs', { method: 'PUT', body: JSON.stringify(prefs) }),
+  config: (): Promise<PushConfig> => {
+    pushConfig ??= request<PushConfig>('/push/config').catch((e: unknown) => { pushConfig = null; throw e })
+    return pushConfig
+  },
+  savePrefs: (prefs: PushPrefs) => { pushConfig = null; return request<{ prefs: PushPrefs }>('/push/prefs', { method: 'PUT', body: JSON.stringify(prefs) }) },
   test: () => request<{ message: string }>('/push/test', { method: 'POST' }),
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowLeft, Bell, BellRing, Briefcase, ChevronRight, ClipboardCheck, Download, FlaskConical, Home,
@@ -7,15 +7,14 @@ import {
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { canUserAccess, getRoleConfig, isStaffUser } from '../lib/roleConfig'
-import { usePresence } from '../lib/useTracking'
 import { OPEN_PUNCH_EVENT, useAttendanceStatus, useCheckInLater } from '../lib/attendanceStatus'
 import { CheckInBanner } from '../components/CheckInGate'
-import { loadNotificationFeed } from '../lib/notificationFeed'
+import { loadNotificationFeed, loadNotificationFeedIfChanged } from '../lib/notificationFeed'
 import { duration } from '../lib/hr'
 import { iconMap } from '../components/navIcons'
 import { HomeDashboard } from '../components/HomeDashboard'
 import { InstallButton } from '../components/InstallButton'
-import { MailPage } from '../pages/MailPage'
+import { lazyPage, PageLoading } from '../lib/lazyPage'
 import type { MyQueueItem } from '../lib/types'
 import {
   clearDeepLink, enablePush, moduleForNotification, onServiceWorkerMessage, promptInstall, pushApi, readDeepLink, setAppBadge,
@@ -29,6 +28,9 @@ import { MAX_TABS, useBarTabs } from './mobileApi'
 import { ApprovalsTab } from './ApprovalsTab'
 import { approvalsApi } from './mobileApi'
 import { NotificationsScreen, PushSettingsScreen, type NotificationItem } from './NotificationScreens'
+
+/** Downloaded when Mail is first opened */
+const MailPage = lazyPage(() => import('../pages/MailPage').then((m) => ({ default: m.MailPage })))
 
 interface NavItem { key: string; label: string }
 interface NavGroup { label: string; icon: LucideIcon; items: NavItem[] }
@@ -59,7 +61,6 @@ interface Props {
 
 export function MobileApp({ groups, extras, canMail, activeModule, setActiveModule, renderPage, onOpenAnalysis, onUseDesktop }: Props) {
   const { user, logout } = useAuth()
-  usePresence()
   const online = useOnline()
   const [tab, setTab] = useState<Tab>(() => readDeepLink().tab || 'home')
   const [punchOpen, setPunchOpen] = useState(() => readDeepLink().punch)
@@ -75,6 +76,13 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
       setNotifications(feed.data)
       setUnread(feed.count)
       setAppBadge(feed.count)
+    } catch { /* keep the last list */ }
+  }, [])
+  /** The timer and coming back to the app: a small check; the list is asked again only when something changed */
+  const checkNotifs = useCallback(async () => {
+    try {
+      const feed = await loadNotificationFeedIfChanged()
+      if (feed) { setNotifications(feed.data); setUnread(feed.count); setAppBadge(feed.count) }
     } catch { /* keep the last list */ }
   }, [])
 
@@ -130,15 +138,15 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadNotifs()
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadNotifs() }, 60000)
-    const back = () => { if (document.visibilityState === 'visible') void loadNotifs() }
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void checkNotifs() }, 60000)
+    const back = () => { if (document.visibilityState === 'visible') void checkNotifs() }
     document.addEventListener('visibilitychange', back)
     const off = onServiceWorkerMessage((msg) => {
       if (msg.type === 'push-received') void loadNotifs()
       if (msg.type === 'open-url' && msg.url) void openFromUrl(msg.url)
     })
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', back); off() }
-  }, [loadNotifs, openFromUrl])
+  }, [loadNotifs, checkNotifs, openFromUrl])
 
   // Android back button / swipe: from a module back to the tabs, not out of the app
   useEffect(() => {
@@ -189,7 +197,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
             ) : activeModule === 'm_tabs' ? (
               <TabsSettingsScreen choices={tabChoices} selected={shownTabs.map((t) => t.key)} onSave={setBarTabs} />
             ) : activeModule === 'mail' ? (
-              <MailPage onBack={goBack} />
+              <Suspense fallback={<PageLoading />}><MailPage onBack={goBack} /></Suspense>
             ) : <ModulePage moduleKey={activeModule}>{renderPage(activeModule)}</ModulePage>}
           </main>
         </>
@@ -215,7 +223,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
                 onMarkAll={(category) => void api.markAllNotificationsRead(undefined, category).then(() => loadNotifs(true))}
                 onSpam={(n, spam) => void api.markNotificationSpam(n.id, spam).then(() => loadNotifs(true)).catch((e: Error) => window.alert(e.message))} />
             ) : tab === 'mail' && canMail ? (
-              <MailPage onBack={() => setTab('home')} />
+              <Suspense fallback={<PageLoading />}><MailPage onBack={() => setTab('home')} /></Suspense>
             ) : tab !== 'home' && tab !== 'more' && !BUILTIN_TABS.some((b) => b.key === tab) && allModules.some((m) => m.key === tab) ? (
               <ModulePage moduleKey={tab}>{renderPage(tab)}</ModulePage>
             ) : staff && tab !== 'more' ? (

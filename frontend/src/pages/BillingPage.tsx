@@ -8,7 +8,6 @@ import { request } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { documentMailUrl, openMailWindow } from '../lib/mailTab'
 import { canUserAccess } from '../lib/roleConfig'
-import { useTracking } from '../lib/useTracking'
 import {
   COMPANIES, billToInput, billsApi, creditNoteApproval, creditNoteInput, calcBill, dotDate, emptyBill, emptyItem, itemAmount, money2, today,
   type Bill, type BillCompany, type BillInput, type BillItem,
@@ -56,7 +55,6 @@ const companyBadge = (c: BillCompany) => (
 export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '', onCreateHandled, mode = 'invoices' }: BillingPageProps) {
   const isCn = mode === 'credit_notes'
   const [notice, setNotice] = useState('')
-  useTracking('billing')
   const [list, setList] = useState<Bill[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

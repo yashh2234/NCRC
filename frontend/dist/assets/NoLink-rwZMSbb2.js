@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-DSkn_uSy.js";var t=e();function n({onClick:e,children:n,title:r=`Open`,strike:i=!1}){return(0,t.jsx)(`button`,{type:`button`,className:`no-link${i?` no-link--strike`:``}`,title:r,onClick:t=>{t.stopPropagation(),e()},children:n})}export{n as t};

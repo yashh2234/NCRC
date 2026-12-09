@@ -4,8 +4,7 @@ import { Bell, Mail, LogOut, LayoutDashboard, Check, ChevronDown, ChevronRight, 
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
-import { usePresence } from '../lib/useTracking'
-import { loadNotificationFeed } from '../lib/notificationFeed'
+import { loadNotificationFeed, loadNotificationFeedIfChanged } from '../lib/notificationFeed'
 import { PunchButton } from './PunchButton'
 import { CheckInBanner } from './CheckInGate'
 import { InstallButton } from './InstallButton'
@@ -14,7 +13,6 @@ import { clearDeepLink, enablePush, moduleForNotification, onServiceWorkerMessag
 import { inTab, unreadByTab, visibleTabs, type NotifCategory, type NotifTab } from '../lib/notifTabs'
 import { showSaved } from '../lib/toast'
 import { getRoleConfig, isStaffUser } from '../lib/roleConfig'
-import { mailApi } from '../lib/mail'
 import { iconMap } from './navIcons'
 import { desktopForcedOnPhone } from '../mobile/useMobile'
 
@@ -81,7 +79,6 @@ const STANDALONE_TITLES: Record<string, string> = {
 export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
   const { user, logout, error } = useAuth()
   const staff = isStaffUser(user)
-  usePresence()
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unread, setUnread] = useState(0)
   const [showNotifs, setShowNotifs] = useState(false)
@@ -159,14 +156,22 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
     } catch { }
   }, [])
 
+  /** The timer: a small check; the list is asked again only when something changed */
+  const checkNotifs = useCallback(async () => {
+    try {
+      const feed = await loadNotificationFeedIfChanged()
+      if (feed) { setNotifications(feed.data); setUnread(feed.count) }
+    } catch { }
+  }, [])
+
   useEffect(() => {
     void loadNotifs()
     // Poll so new notifications show up without reloading the page
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void loadNotifs()
+      if (document.visibilityState === 'visible') void checkNotifs()
     }, 60000)
     return () => window.clearInterval(timer)
-  }, [loadNotifs])
+  }, [loadNotifs, checkNotifs])
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -176,38 +181,6 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
     return () => document.removeEventListener('mousedown', handleClick)
   }, [])
 
-  // Unread count for the Mail button. The server check also creates the new-mail bell notifications.
-  const [mailUnread, setMailUnread] = useState<number | null>(null)
-  const canMail = Boolean(onOpenMail)
-  const loadMailUnread = useCallback(async (fresh = false) => {
-    try {
-      const res = await mailApi.unread(fresh)
-      setMailUnread((previous) => {
-        if (res.unread !== null && previous !== null && res.unread > previous) void loadNotifs(true)
-        return res.unread
-      })
-    } catch { /* keep the last count */ }
-  }, [loadNotifs])
-
-  useEffect(() => {
-    if (!canMail) return
-    let last = Date.now()
-    void loadMailUnread(true)
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void loadMailUnread()
-    }, 3 * 60 * 1000)
-    // Back from the Mail tab: what was read there is no longer unread
-    const back = () => {
-      if (document.visibilityState !== 'visible' || Date.now() - last < 20000) return
-      last = Date.now()
-      void loadMailUnread(true)
-    }
-    document.addEventListener('visibilitychange', back)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', back)
-    }
-  }, [canMail, loadMailUnread])
 
   const openNotif = (n: NotificationItem) => {
     if (!n.read) void handleMarkRead(n.id); if (n.type === 'task' && Number(n.data?.task_id)) sessionStorage.setItem('open_task', String(n.data?.task_id)); if (n.type === 'meeting' && Number(n.data?.meeting_id)) sessionStorage.setItem('open_meeting', String(n.data?.meeting_id)); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries', tender_responsible: 'tenders', task: 'tasks', meeting: 'meetings', salary: 'salary', salary_ctc: 'salary_ctc' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) }
@@ -499,7 +472,6 @@ export function AppShell({ groups, showTenders, showDocuments, showWebsiteCms, o
             {onOpenMail ? (
               <button className="topbar-mail" onClick={openMail} type="button" title="Check mails" aria-label="Check mails">
                 <Mail size={17} /> <span>Mail</span>
-                {mailUnread ? <span className="topbar-mail__badge" aria-label={`${mailUnread} unread`}>{mailUnread > 99 ? '99+' : mailUnread}</span> : null}
               </button>
             ) : null}
             {/* Notifications */}

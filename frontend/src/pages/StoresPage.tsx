@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
-import { useTracking } from '../lib/useTracking'
 import { showSaved } from '../lib/toast'
 
 interface Store {
@@ -11,7 +10,6 @@ interface Store {
 }
 
 export function StoresPage() {
-    useTracking('stores')
     const [stores, setStores] = useState<Store[]>([])
     const [loading, setLoading] = useState(true)
     const [view, setView] = useState<'list' | 'form'>('list')

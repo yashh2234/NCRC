@@ -94,7 +94,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export interface BootPart { status: number; body: unknown }
 export interface ApiNotification { id: number; type: string; title: string; message: string | null; data: Record<string, unknown> | null; read: boolean; created_at: string | null; time_ago: string | null; category?: NotifCategory; can_mark?: boolean }
-export interface NotificationFeed { data: ApiNotification[]; count: number }
+export interface NotificationFeed { data: ApiNotification[]; count: number; stamp?: string }
 
 export const api = {
   forgotPassword(email: string): Promise<{ message: string }> {
@@ -307,8 +307,13 @@ export const api = {
     return request('/notifications/feed')
   },
 
+  /** Changes when a notification arrives or is read anywhere: the feed is asked again only then */
+  notificationState(): Promise<{ stamp: string }> {
+    return request('/notifications/state')
+  },
+
   /** Opening the page: each part as the single request would have answered it (status 403: not for this user) */
-  bootstrap(): Promise<{ parts: Record<'me' | 'summary' | 'roles' | 'users' | 'registrations' | 'billing_due' | 'sessions' | 'notifications' | 'attendance', BootPart> }> {
+  bootstrap(): Promise<{ parts: Record<'me' | 'summary' | 'roles' | 'users' | 'registrations' | 'billing_due' | 'sessions' | 'notifications' | 'attendance' | 'push' | 'my_tasks', BootPart> }> {
     return request('/bootstrap')
   },
 
@@ -326,33 +331,6 @@ export const api = {
     return request(`/notifications/${id}/spam`, { method: 'POST', body: JSON.stringify({ spam }) })
   },
 
-  trackPing(): Promise<{ ok: boolean }> {
-    return request('/track/ping', { method: 'POST' })
-  },
-
-  trackPage(page: string): Promise<{ ok: boolean }> {
-    return request('/track/page', { method: 'POST', body: JSON.stringify({ page }) })
-  },
-
-  trackSummary(): Promise<{
-    online_users: Array<{ id: number; name: string; last_activity_at: string }>
-    online_count: number
-    today_active_users: number
-    today_activities: number
-    user_activity_today: Array<{ id: number; name: string; today_actions: number }>
-    today_reports_generated: number
-    today_samples_registered: number
-  }> {
-    return request('/track/summary')
-  },
-
-  userActivity(userId?: number): Promise<{
-    user: { id: number; name: string; username: string; is_active: boolean; is_admin: boolean; last_activity_at: string | null; online: boolean } | null
-    activities: Array<{ id: number; action: string; module: string | null; details: string | null; ip_address: string | null; created_at: string | null; time_ago: string | null }>
-    total_today: number
-  }> {
-    return request(`/track/user${userId ? `/${userId}` : ''}`)
-  },
 
   search(q: string): Promise<{ data: Array<{ type: string; id: number; uid_no: string; title: string; subtitle: string; mobile: string | null }> }> {
     return request(`/search?q=${encodeURIComponent(q)}`)

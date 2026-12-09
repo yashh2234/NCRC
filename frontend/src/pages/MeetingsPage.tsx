@@ -8,7 +8,6 @@ import { Req } from '../components/ui'
 import { DateInput } from '../components/DateInput'
 import { TimeWheel } from '../components/TimeWheel'
 import { showSaved, showToast } from '../lib/toast'
-import { useTracking } from '../lib/useTracking'
 import {
   KIND_COLORS, MEETING_KINDS, OPEN_MEETING_KEY, addDays, addMonths, fromYmd, meetingsApi, minutes, monthStart, onDay, time12, todayYmd, weekStart,
   type LinkOption, type Meeting, type MeetingInput, type MeetingKind,
@@ -45,7 +44,6 @@ const plusHour = (hhmm: string) => {
 }
 
 export function MeetingsPage() {
-  useTracking('meetings')
   const { user } = useAuth()
   const isAdmin = Boolean(user?.is_admin)
   const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches

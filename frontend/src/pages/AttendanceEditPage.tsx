@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
 import { AttendanceDayEditor } from '../components/AttendanceDayEditor'
-import { useTracking } from '../lib/useTracking'
 import { dmy, monthName, thisMonth, todayIso, weekday } from '../lib/hr'
 import { PAY_CODES, attendanceEditApi, codeStyle, type EditMonth, type SalaryDay } from '../lib/salary'
 
 /** Edit Attendance (full admins and users given "Attendance"): everyone's days of a month; click a day to change it. */
 export function AttendanceEditPage() {
-  useTracking('attendance_edit')
   const [month, setMonth] = useState(thisMonth)
   const [sheet, setSheet] = useState<EditMonth | null>(null)
   const [error, setError] = useState('')

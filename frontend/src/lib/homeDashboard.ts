@@ -88,7 +88,8 @@ export interface DashRange { period: DashPeriod; from?: string; to?: string; com
 const query = (r: DashRange) => new URLSearchParams({ period: r.period, compare: r.compare, ...(r.period === 'custom' && r.from && r.to ? { from: r.from, to: r.to } : {}) }).toString()
 
 export const homeDashboardApi = {
-  get: (range: DashRange) => request<{ data: HomeDashboardData }>(`/home-dashboard?${query(range)}`).then((r) => r.data),
+  /** fresh: build it again (Refresh button); otherwise the server may answer with what it built in the last 2 minutes */
+  get: (range: DashRange, fresh = false) => request<{ data: HomeDashboardData }>(`/home-dashboard?${query(range)}${fresh ? '&fresh=1' : ''}`).then((r) => r.data),
   /** null = back to the automatic choice */
   save: (cards: string[] | null, range: DashRange) => request<{ data: HomeDashboardData }>(`/home-dashboard/layout?${query(range)}`, { method: 'PUT', body: JSON.stringify({ cards }) }).then((r) => r.data),
 }

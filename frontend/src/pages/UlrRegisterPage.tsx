@@ -2,7 +2,6 @@ import { useMemo, useCallback, useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronsUpDown, ChevronUp, Search, Trash2, X } from 'lucide-react'
 import { Pagination } from '../components/Pagination'
 import { api } from '../lib/api'
-import { useTracking } from '../lib/useTracking'
 import { Modal } from '../components/Modal'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { Select } from '../components/Select'
@@ -34,7 +33,6 @@ const COLUMNS: Array<[SortCol, string]> = [
 interface Message { type: 'success' | 'error'; text: string }
 
 export function UlrRegisterPage() {
-  useTracking('ulr_register')
 
   const [applied, setApplied] = useState({ start: '', end: '' })
 

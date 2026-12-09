@@ -1,0 +1,4 @@
+import{r as e}from"./rolldown-runtime-QTnfLwEv.js";import{s as t}from"./jsx-runtime-DSkn_uSy.js";var n=e(t(),1);function r(e){if(e==null||typeof e==`boolean`)return``;if(typeof e==`string`)return e;if(typeof e==`number`||typeof e==`bigint`)return String(e);if(Array.isArray(e))return e.map(r).join(``).replace(/\s+/g,` `).trim();if((0,n.isValidElement)(e)){let t=e.props;if(typeof t[`data-export`]==`string`||typeof t[`data-export`]==`number`)return String(t[`data-export`]);if(e.type===`button`||e.type===`svg`||e.type===`input`||e.type===`select`||e.type===`textarea`)return``;if(e.type===`br`)return`
+`;let n=r(t.children);return e.type===`div`||e.type===`p`||e.type===`li`?`${n}\n`:n}return``}function i(e){return r(e).split(`
+`).map(e=>e.replace(/\s+/g,` `).trim()).filter(Boolean).join(`
+`)}export{r as n,i as t};

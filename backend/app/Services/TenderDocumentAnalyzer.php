@@ -84,6 +84,28 @@ TXT;
         $this->progress = $progress;
     }
 
+    /** Unix time by which the reading must stop: the hosting kills a process that runs too long */
+    private ?int $deadline = null;
+
+    public function until(?int $deadline): void
+    {
+        $this->deadline = $deadline;
+    }
+
+    /** Seconds left for one call (never more than asked); out of time = BUSY, so it is tried again later */
+    private function within(int $seconds): int
+    {
+        if ($this->deadline === null) {
+            return $seconds;
+        }
+        $left = $this->deadline - time();
+        if ($left < 15) {
+            throw new RuntimeException('Reading the PDF took too long this time; it will be tried again in a few minutes.', self::BUSY);
+        }
+
+        return min($seconds, $left);
+    }
+
     /** @return array<string, mixed> normalised summary */
     /** @param string|string[] $pdfPaths one PDF, or the PDFs of one tender (NIT, bid document, corrigendum …) read as one */
     public function analyze(string|array $pdfPaths): array
@@ -195,6 +217,7 @@ TXT;
 
         // Large files are processed before they can be used.
         for ($i = 0; $name && ($file['state'] ?? 'ACTIVE') === 'PROCESSING' && $i < 30; $i++) {
+            $this->within(17);
             sleep(2);
             $file = $this->send('get', "/v1beta/{$name}", null, 30)->json() ?? [];
         }
@@ -211,7 +234,7 @@ TXT;
             ($this->progress)();
         }
 
-        return Http::withHeaders(['x-goog-api-key' => (string) $this->apiKey])->timeout($timeout)->acceptJson();
+        return Http::withHeaders(['x-goog-api-key' => (string) $this->apiKey])->timeout($this->within($timeout))->acceptJson();
     }
 
     /** @param int[] $waits seconds to wait before each retry when Gemini answers busy */
@@ -228,6 +251,7 @@ TXT;
             }
 
             if (in_array($response->status(), [500, 503], true) && $attempt < count($waits)) {
+                $this->within($waits[$attempt] + 15);
                 sleep($waits[$attempt]);
                 continue;
             }

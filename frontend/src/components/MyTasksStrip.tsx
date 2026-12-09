@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ListTodo } from 'lucide-react'
-import { OPEN_TASK_KEY, byUrgency, isOverdue, tasksApi, type Task } from '../lib/tasks'
+import { OPEN_TASK_KEY, byUrgency, isOverdue, takePrimedMyOpenTasks, tasksApi, type Task } from '../lib/tasks'
 import { DueText, PriorityPill } from '../pages/TasksPage'
 
 const SHOWN = 5
@@ -9,13 +9,19 @@ const SHOWN = 5
 export function MyTasksStrip({ onOpen }: { onOpen: (key: string) => void }) {
   const [tasks, setTasks] = useState<Task[]>([])
   const load = useCallback(() => { tasksApi.list('mine', 'open').then(({ data }) => setTasks([...data].sort(byUrgency))).catch(() => {}) }, [])
+  // No timer (the hosting allows few requests at once): loaded when the dashboard opens (after the Work Desk too,
+  // so a changed task shows), and when the user comes back to the tab after 2 minutes or more
   useEffect(() => {
-    load()
-    const visible = () => document.visibilityState === 'visible'
-    const timer = window.setInterval(() => { if (visible()) load() }, 60000)
-    const back = () => { if (visible()) load() }
+    const primed = takePrimedMyOpenTasks()
+    if (primed) setTasks([...primed].sort(byUrgency))
+    else load()
+    let hidden = 0
+    const back = () => {
+      if (document.visibilityState !== 'visible') { hidden = Date.now(); return }
+      if (hidden && Date.now() - hidden > 120000) load()
+    }
     document.addEventListener('visibilitychange', back)
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', back) }
+    return () => document.removeEventListener('visibilitychange', back)
   }, [load])
 
   if (!tasks.length) return null

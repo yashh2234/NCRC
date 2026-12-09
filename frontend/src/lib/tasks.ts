@@ -151,6 +151,17 @@ async function postForm<T>(path: string, form: FormData): Promise<T> {
   return payload as T
 }
 
+/** My open tasks, already fetched by the page's start-up request (used once, within a minute) */
+let primedMine: { data: Task[]; at: number } | null = null
+export function primeMyOpenTasks(data: Task[] | null | undefined) {
+  if (data) primedMine = { data, at: Date.now() }
+}
+export function takePrimedMyOpenTasks(): Task[] | null {
+  const primed = primedMine
+  primedMine = null
+  return primed && Date.now() - primed.at < 60000 ? primed.data : null
+}
+
 export const tasksApi = {
   list: (scope: 'mine' | 'sent' | 'all', status: 'open' | 'closed' | 'any') => request<{ data: Task[] }>(`/tasks?scope=${scope}&status=${status}`),
   get: (id: number) => request<{ data: Task }>(`/tasks/${id}`),

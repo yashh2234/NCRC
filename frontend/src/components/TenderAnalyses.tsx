@@ -5,7 +5,7 @@ import {
   type TenderAnalysesState, type TenderAnalysis, type TenderUpload,
 } from '../lib/tenderAnalyses'
 
-const POLL_MS = 4000
+const POLL_MS = 10000
 /** Waiting for a busy AI: nothing happens for minutes */
 const SLOW_POLL_MS = 20000
 
@@ -27,7 +27,8 @@ export function TenderAnalysesProvider({ enabled, onOpen, children }: { enabled:
   const waiting = analyses.some((a) => a.status === 'queued')
   useEffect(() => {
     if (!working && !waiting) return
-    const timer = window.setInterval(() => void refresh(), working ? POLL_MS : SLOW_POLL_MS)
+    // Not while the tab is hidden: it catches up when the user comes back
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, working ? POLL_MS : SLOW_POLL_MS)
     return () => window.clearInterval(timer)
   }, [working, waiting, refresh])
 

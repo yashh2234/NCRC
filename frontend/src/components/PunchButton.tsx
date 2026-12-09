@@ -13,7 +13,7 @@ export { PUNCH_EVENT }
 /** Check In / Check Out in the top bar. */
 export function PunchButton() {
   // Shared with the rest of the page; asked again every 5 minutes on screen (checked in on another computer, a new day)
-  const { status, loadedAt } = useAttendanceStatus({ pollMs: 5 * 60000 })
+  const { status, loadedAt } = useAttendanceStatus()
   const [now, setNow] = useState(0)
   const [open, setOpen] = useState(false)
 

@@ -47,7 +47,7 @@ const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
     allowedModules: [
       'dashboard', 'tenders', 'jobs', 'inquiries', 'registrations', 'quotations', 'proposals', 'work_orders', 'outsource',
       'reports', 'ulr_add', 'ulr_register', 'ulr_links', 'final_reports', 'billing', 'due_reports',
-      'admin', 'users', 'user_tracking', 'expenses', 'purchase_orders',
+      'admin', 'users', 'expenses', 'purchase_orders',
       'lab', 'documents', 'roles', 'permissions', 'settings', 'analytics',
       'workflow_templates', 'clients', 'job_types', 'help_guide', 'equipment', 'hr_letters',
     ],

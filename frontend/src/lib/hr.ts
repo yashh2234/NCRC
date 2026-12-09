@@ -190,7 +190,7 @@ export interface HolidayYear {
   optional_used: number
 }
 
-export interface TeamUserDay { user_id: number; name: string; online: boolean; last_seen: string | null; day: AttendanceDay; spells: Spell[] }
+export interface TeamUserDay { user_id: number; name: string; day: AttendanceDay; spells: Spell[] }
 export interface RegisterUser { user_id: number; name: string; days: AttendanceDay[] }
 export interface UserDetail {
   user_id: number

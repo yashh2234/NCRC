@@ -8,7 +8,6 @@ use App\Http\Controllers\Api\PushController;
 use App\Http\Controllers\Api\MobileController;
 use App\Http\Controllers\Api\TimelineController;
 use App\Http\Controllers\Api\SearchController;
-use App\Http\Controllers\Api\TrackingController;
 use App\Http\Controllers\Api\BillingController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\DashboardController;
@@ -178,6 +177,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
     Route::get('/notifications/feed', [NotificationController::class, 'feed']);
+    Route::get('/notifications/state', [NotificationController::class, 'state']);
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
     Route::post('/notifications/{notification}/spam', [NotificationController::class, 'spam']);
@@ -263,10 +263,6 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::put('settings', [TeamController::class, 'saveSettings']);
     });
 
-    Route::post('/track/ping', [TrackingController::class, 'ping']);
-    Route::post('/track/page', [TrackingController::class, 'page']);
-    Route::get('/track/summary', [TrackingController::class, 'summary']);
-    Route::get('/track/user/{userId?}', [TrackingController::class, 'userActivity']);
 
     Route::get('reports/{type}/{id}/print', [ReportController::class, 'printReport']);
     Route::get('due-reports', [DueReportsController::class, 'index']);

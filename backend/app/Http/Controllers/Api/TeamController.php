@@ -46,15 +46,12 @@ class TeamController extends Controller
         $ids = $people->pluck('id')->all();
         $days = $this->book->days($ids, $date, $date);
         $spells = Attendance::query()->whereIn('user_id', $ids)->where('date', $date)->orderBy('check_in_at')->get()->groupBy('user_id');
-        $online = now()->subMinutes(3);
 
         return response()->json(['data' => [
             'date' => $date,
             'users' => $people->map(fn (User $u): array => [
                 'user_id' => $u->id,
                 'name' => $u->name,
-                'online' => $u->last_activity_at !== null && Carbon::parse($u->last_activity_at)->gte($online),
-                'last_seen' => $u->last_activity_at ? Carbon::parse($u->last_activity_at)->toIso8601String() : null,
                 'day' => $days[$u->id][$date],
                 'spells' => ($spells->get($u->id) ?? collect())->map(fn (Attendance $a) => $this->book->present($a))->values(),
             ]),
@@ -140,7 +137,7 @@ class TeamController extends Controller
         $sessions = LoginSession::query()
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('logged_in_at', '>=', $start)->where('logged_in_at', '<', $end))
                 // Still signed in from an earlier login
-                ->orWhere(fn ($q) => $q->where('active', true)->where('last_seen_at', '>=', $start)))
+                ->orWhere(fn ($q) => $q->where('active', true)->where('logged_in_at', '<', $end)))
             ->orderByDesc('logged_in_at')->limit(500)->get();
 
         return response()->json(['data' => [

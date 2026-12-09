@@ -28,6 +28,8 @@ class BootstrapController extends Controller
         'sessions' => '/api/sessions',
         'notifications' => '/api/notifications/feed',
         'attendance' => '/api/attendance/status',
+        'push' => '/api/push/config',
+        'my_tasks' => '/api/tasks?scope=mine&status=open',
     ];
 
     /** Job role Staff: attendance, leave and holidays only (LimitAttendanceStaff refuses the rest) */
@@ -56,7 +58,9 @@ class BootstrapController extends Controller
     {
         $original = app('request');
         try {
-            $sub = Request::create($path, 'GET', [], $request->cookies->all(), [], $request->server->all());
+            $query = [];
+            parse_str((string) parse_url($path, PHP_URL_QUERY), $query);
+            $sub = Request::create((string) parse_url($path, PHP_URL_PATH), 'GET', $query, $request->cookies->all(), [], $request->server->all());
             $sub->headers->replace($request->headers->all());
             $sub->headers->set('Accept', 'application/json');
             $response = app(Kernel::class)->handle($sub);

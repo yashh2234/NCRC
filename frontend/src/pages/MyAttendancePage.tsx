@@ -2,11 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { PUNCH_EVENT } from '../components/PunchButton'
 import { CorrectionModal, Pill, RequestPill, SpellLine } from '../components/HrBits'
-import { useTracking } from '../lib/useTracking'
 import { DAY_STATUS, clock, dayCode, dmy, duration, hrApi, monthName, thisMonth, todayIso, weekday, type AttendanceDay, type Correction, type Spell } from '../lib/hr'
 
 export function MyAttendancePage() {
-  useTracking('my_attendance')
   const [month, setMonth] = useState(thisMonth)
   const [days, setDays] = useState<AttendanceDay[]>([])
   const [spells, setSpells] = useState<Spell[]>([])

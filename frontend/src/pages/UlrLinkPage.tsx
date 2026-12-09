@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2, CheckCircle2, AlertCircle, X, Upload } from 'lucide-react'
 import { api } from '../lib/api'
-import { useTracking } from '../lib/useTracking'
 import { Req } from '../components/ui'
 import { Select } from '../components/Select'
 
@@ -14,7 +13,6 @@ interface DropdownItem {
 }
 
 export function UlrLinkPage() {
-  useTracking('ulr_add')
 
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')

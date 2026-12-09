@@ -44,8 +44,25 @@ class NotificationController extends Controller
     {
         $list = $this->index($request)->getData(true);
         $list['count'] = $this->unreadCount($request)->getData(true)['count'];
+        $list['stamp'] = self::stamp($request->user()->id);
 
         return response()->json($list);
+    }
+
+    /**
+     * The open pages ask this every minute instead of the whole feed: two small counts. When the stamp differs from the
+     * one that came with their feed (a new notification, or one read on another device) they ask for the feed again.
+     */
+    public function state(Request $request): JsonResponse
+    {
+        return response()->json(['stamp' => self::stamp($request->user()->id)]);
+    }
+
+    private static function stamp(int $userId): string
+    {
+        $mine = Notification::query()->where('user_id', $userId);
+
+        return (int) (clone $mine)->max('id').'-'.(clone $mine)->whereNull('read_at')->count();
     }
 
     /** Unread, without spam (it does not ring the bell) */

@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import type { ReactNode } from 'react'
 import type { LoginSession, User } from './types'
 import { api, getToken, setToken } from './api'
-import { forgetPushDevice } from './pwa'
+import { forgetPushDevice, primePushConfig, type PushConfig } from './pwa'
+import { primeMyOpenTasks, type Task } from './tasks'
 import { primeNotificationFeed } from './notificationFeed'
 import { primeAttendanceStatus } from './attendanceStatus'
 import type { AttendanceStatus } from './hr'
@@ -78,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!(boot instanceof Error)) {
         if (boot.parts.notifications?.status === 200) primeNotificationFeed(boot.parts.notifications.body as NotificationFeed)
         if (boot.parts.attendance?.status === 200) primeAttendanceStatus((boot.parts.attendance.body as { data?: AttendanceStatus } | null)?.data)
+        if (boot.parts.push?.status === 200) primePushConfig(boot.parts.push.body as PushConfig)
+        if (boot.parts.my_tasks?.status === 200) primeMyOpenTasks((boot.parts.my_tasks.body as { data?: Task[] } | null)?.data)
       }
 
       const [meRes, summaryRes, roleRes, userRes, registrationRes, billingRes, sessionRes] = results

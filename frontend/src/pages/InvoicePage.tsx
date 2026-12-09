@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2, Printer, ArrowLeft } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { api } from '../lib/api'
-import { useTracking } from '../lib/useTracking'
 import type { Invoice } from '../lib/types'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
@@ -47,7 +46,6 @@ function calc(items: FormData['items'], transport: number, disc: number, state: 
 }
 
 export function InvoicePage() {
-  useTracking('invoices')
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [loading, setLoading] = useState(true)
   const [view, setView] = useState<'list' | 'form' | 'print'>('list')

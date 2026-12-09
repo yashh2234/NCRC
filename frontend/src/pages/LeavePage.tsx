@@ -5,7 +5,6 @@ import { Pill, RequestPill } from '../components/HrBits'
 import { Modal } from '../components/Modal'
 import { Req } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { useTracking } from '../lib/useTracking'
 import { dmy, hrApi, num, stamp, todayIso, type LeaveBalance, type LeaveInput, type LeaveRequest, type LeaveType } from '../lib/hr'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
@@ -17,7 +16,6 @@ type Tab = 'mine' | 'approve' | 'balances' | 'types'
 const dates = (r: LeaveRequest) => `${dmy(r.from_date)}${r.to_date !== r.from_date ? ` to ${dmy(r.to_date)}` : ''}${r.half ? ` (${r.half} half)` : ''}`
 
 export function LeavePage() {
-  useTracking('leave')
   const { user } = useAuth()
   const isAdmin = Boolean(user?.is_admin)
   const canApprove = isAdmin || Boolean(user?.allowed_modules?.includes('leave_approve'))

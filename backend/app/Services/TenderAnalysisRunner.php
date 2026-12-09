@@ -19,6 +19,9 @@ class TenderAnalysisRunner
     /** A running analysis that showed no sign of life for this long was killed with its process */
     private const STALE_MINUTES = 8;
 
+    /** One PDF per scheduler run, at most this long: the hosting kills processes that run for many minutes */
+    private const BUDGET_SECONDS = 240;
+
     public function __construct(private TenderDocumentAnalyzer $analyzer, private TenderFieldFiller $filler) {}
 
     /** Safe to call twice; only one call gets it. */
@@ -36,6 +39,7 @@ class TenderAnalysisRunner
         // Only while this attempt still owns the row (it may have been taken over or cancelled meanwhile)
         $mine = fn () => TenderAnalysis::query()->whereKey($row->id)->where('status', 'running')->where('attempts', $attempt);
         $this->analyzer->onProgress(fn () => $mine()->update(['updated_at' => now()]));
+        $this->analyzer->until(time() + self::BUDGET_SECONDS);
 
         try {
             if (empty($row->summary)) {
@@ -84,10 +88,10 @@ class TenderAnalysisRunner
             ->each(fn (TenderAnalysis $row) => $this->failed($row, $row->attempts, 'Reading the PDF was interrupted.', true));
 
         $done = 0;
-        // Every PDF is read here (the browser no longer starts it), so a new one is taken at once
+        // Every PDF is read here (the browser no longer starts it), one per run (a minute later the next one)
         $waiting = TenderAnalysis::query()->where('status', 'queued')->whereNull('closed_at')
             ->where(fn ($q) => $q->whereNull('next_try_at')->orWhere('next_try_at', '<=', now()))
-            ->orderBy('id')->limit(3)->get();
+            ->orderBy('id')->limit(1)->get();
         foreach ($waiting as $row) {
             $done += $this->run($row)->status === 'done' ? 1 : 0;
         }

@@ -11,7 +11,6 @@ import { documentMailUrl, openMailWindow } from '../lib/mailTab'
 import { canUserAccess } from '../lib/roleConfig'
 import { COMPANIES, billsApi, calcBill, dotDate, emptyItem, itemAmount, money2, type BillInput, type BillItem } from '../lib/bills'
 import { emptyPerforma, performaApi, performaToInput, type Performa } from '../lib/performa'
-import { useTracking } from '../lib/useTracking'
 import { UidSearch } from './BillingPage'
 import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
@@ -32,7 +31,6 @@ const message = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
 
 /** Performa invoices of NCS LLP */
 export function PerformaPage() {
-  useTracking('performa')
   const [list, setList] = useState<Performa[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

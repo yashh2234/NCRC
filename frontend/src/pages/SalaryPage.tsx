@@ -3,7 +3,6 @@ import { Check, CheckCircle2, Clock, Download, History, IndianRupee, Pencil, Plu
 import { AttendanceDayEditor } from '../components/AttendanceDayEditor'
 import { DateInput } from '../components/DateInput'
 import { Modal } from '../components/Modal'
-import { useTracking } from '../lib/useTracking'
 import { dmy, downloadCsv, monthName, thisMonth, todayIso, weekday } from '../lib/hr'
 import {
   PAY_CODES, codeStyle, inWords, rupees, salaryApi,
@@ -15,7 +14,6 @@ export type SalaryView = 'salary' | 'salary_advances' | 'salary_ctc'
 
 /** Salary (full admins): the monthly sheet from attendance, advances, and the fixed CTC. */
 export function SalaryPage({ view }: { view: SalaryView }) {
-  useTracking(view)
   if (view === 'salary_advances') return <Advances />
   if (view === 'salary_ctc') return <FixedCtc />
   return <Sheet />

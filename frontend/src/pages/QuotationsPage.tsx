@@ -14,7 +14,6 @@ import {
   QUOTATION_COMPANY_KEYS, QUOTATION_STATUSES, emptyQuotation, quotationToInput, quotationsApi,
   type Quotation, type QuotationApproval, type QuotationInput, type QuotationStatus,
 } from '../lib/quotations'
-import { useTracking } from '../lib/useTracking'
 import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
 import { NoLink } from '../components/NoLink'
@@ -42,7 +41,6 @@ function fromEnquiry(inq: Inquiry): QuotationInput {
 }
 
 export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { fromInquiry?: Inquiry | null; onFromInquiryHandled?: () => void } = {}) {
-  useTracking('quotations')
   const [list, setList] = useState<Quotation[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
