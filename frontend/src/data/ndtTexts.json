@@ -1,0 +1,73 @@
+{
+ "intro": [
+  "Non-destructive Testing (NDT) plays an important role in assuring that structural and mechanical components perform their function in a safe, reliable, and cost-effective manner. NDT technicians perform the necessary tests to locate the indicators and discontinuities that may cause failures or shut downs in such systems. These tests are performed in a manner that does not affect the future usefulness of the object or material – hence, the name “nondestructive.” NDT allows for careful and thorough materials evaluation without the need for deconstruction or damage. NDT can be used prior to the use of a component for the sake of quality control. NDT is also employed while components are in use to detect service related conditions caused by wear, fatigue, corrosion, stress, or other factors which affect reliability. To evaluate the properties of a material, component or system without causing damage.",
+  "The non-destructive testing of concrete and steel has a great technical and useful importance. All available methods for evaluating in-situ concrete are limited, their reliability is often questioned, and the combination of two or more techniques is emerging as an answer to all these problems. The combination of several techniques of Non-destructive testing is often implemented empirically, combining two techniques most often used to enhance the reliability of the estimate compressive strength of concrete.",
+  "The work for conducting NDT Testing and to assess building condition in response to that a detail study was carried out Namotech consultancy services LLP and outcomes are summarized in this report."
+ ],
+ "methodIntro": "The compressive strength of concrete is usually the most sought after property. This is leads to the development of a method that combines rebound hammer and the ultrasonic pulse velocity UPV. The objective of the combined tests is to evaluate the compressive strength of concrete in- situ.",
+ "rhMethod": "The Rebound Hammer test was carried out assesses the surface hardness/strength of in-situ concrete. The test was performed using “Schmidt Hammer” as per the guidelines laid in Indian Standard: 516(Part V) Section IV : 2020. The impact position of test hammer was horizontal and vertical upwards during the test at site. The results of the test tabulated in annexure I. As per IS standard below following will influencing factor of rebound hammer.",
+ "rhInfluences": [
+  [
+   "Influence of type of cement",
+   "Concrete made with high alumina cement can give strengths 100% higher than that with OPC and concrete made with super sulphated cement can give 50% lower strength than that with OPC."
+  ],
+  [
+   "Influence of type of Aggregate",
+   "Different types of aggregates used in concrete give different correlations between compressive strength and rebound numbers."
+  ],
+  [
+   "Influence of Surface condition and Moisture of concrete",
+   "The rebound hammer is suitable only for close texture concrete and is unsuitable for open texture concrete such as masonry blocks etc. A wet surface gives underestimation of strength of concrete by up to 20% lower than in an equivalent dry concrete."
+  ],
+  [
+   "Influence of curing and age",
+   "The relationship between hardness and strength varies as a function of time. The effect of age can generally be ignored for concrete between 3 days and 3 months old."
+  ],
+  [
+   "Influence of carbonation of concrete surface",
+   "Carbonated concrete gives overestimation of strength up to 50% in extreme cases. So it is recommended to conduct the test after removing the carbonated surface."
+  ]
+ ],
+ "upvMethod": "The Ultrasonic Pulse Velocity test was carried out on identified RC Members to assess the quality / uniformity of in-situ concrete. The test was performed using Indian Standard 516 (Part V) Section I: 2018. In- Direct method of transmission was adopted to scan at site by forming grids depending on the accessibility of site. . The results of the test and the corresponding reference chart are tabulated in annexure I.",
+ "upvQuality": "Quality of Concrete is judge on the basis of Probe velocity, more velocity indicate denser concrete, lesser velocity means voids or irregularities in concrete. As per IS 516 (Part V) Section I: 2018 relation between quality of concrete and velocity shown in below. As per amendment no.1 November 2019. (First revision)",
+ "significance": [
+  "This Test Method suitable for in- situ valuation & for use in research & development work. This Test method is applicable to members regardless of their size or the depth of concrete cover over the reinforcing steel. This result obtained by the use of this test method shall not be considered as a means for estimating the structural properties of the steel or of the reinforced concrete member.",
+  "The Potential measurements should be interpreted by Engineers or a Technical specialist experienced in the field of concrete materials and corrosion testing."
+ ],
+ "halfCellIntro": "IS 516 (Part 5/Sec2):2021 provides a guideline on this measurement, and the relationship between the measured potential values and the corrosion probability.",
+ "halfCellRules": [
+  "1. If potentials over an area are more positive than -0.20V CSE, there is a greater than 90% probability that no reinforcing steel corrosion is occurring is that area at the time of measurement.",
+  "2. If potentials over an area are in the range of -0.20 to -0.35 V CSE, corrosion activity of the reinforcing steel in that area is uncertain.",
+  "3. If potentials over an area are more negative than -0.35V CSE, there is a greater than 90% probability that reinforcing steel corrosion is occurring in that area at the time of measurement."
+ ],
+ "halfCellNote": "Interpretation of the result is qualitative and is based on the copper sulfate electrode (CSE). Table 4 shows the general interpretation guideline proposed by IS 516 (Part 5/Sec2):2021, where the measured potential ranges are categorized in three categories; more than 90% chance, less than 10% chance or an uncertain chance of corrosion. The cumulative frequency diagram attached vide Appendix-A, which provides an indication to probability of steel corrosion",
+ "carbonation": "Carbonation of concrete is associated with the corrosion of steel reinforcement and with shrinkage. However, it also increases both the compressive and tensile strength of concrete, so not all of its effects on concrete are bad. Carbonation is the result of the dissolution of CO2 in the concrete pore fluid and this reacts with calcium from calcium hydroxide and calcium silicate hydrate to form calcite (CaCO3). The phenolphthalein indicator solution use to identify carbonation. The results of the test are tabulated in  Scope of Work",
+ "disclaimer": "Attention is drawn to the limitation of liability, indemnification and jurisdiction issues defined there in. Any holder of this document is advised that information contained here on reflects the Company’s findings at the time of its intervention only and within the limits of Client’s instructions, if any. The Company’s sole responsibility is to its Client and this document does not exonerate parties to a transaction from exercising all their rights and obligations under the transaction documents. This document cannot be reproduced except in full, without prior written approval of the Company. Any unauthorized alteration, forgery or falsification of the content or appearance of this document is unlawful and offenders may be prosecuted to the fullest extent of the law.”",
+ "auditVisual": [
+  "Structural Audit is an overall health and performance check-up of a structure like a doctor examines a patient. Visual defect survey is generally a partial evaluation of the present condition of the structure and helps detect its serviceability condition. Thus, it is the pre-requisite procedure before the structural modification or renovation of any structure is carried out. It aims to determine how extensive the defects are and the probable cause of defects. Physical verification of the structure regarding compliance to the use of design members for distress, damages and corrosion. It ensures that the building and its premises are safe and have no risk. It analyses and suggests appropriate repairs and retrofitting measures required for the structure to perform better in its service life."
+ ],
+ "auditAuditPoints": [
+  "To save human life and structure",
+  "To understand the condition of structure",
+  "To increase life of property",
+  "To find critical areas to repair immediately",
+  "To comply with statutory requirements",
+  "To enhance life cycle of structure by suggesting preventive and corrective measures like repair and retrofitting"
+ ],
+ "auditInspectionPoints": [
+  "A.  To recognize the types of structural defects",
+  "B.  To identify any signs of material deterioration",
+  "C.  To recommend rehabilitation techniques",
+  "D.  To identify any alteration and addition in the structure, misuse which may result in overloading."
+ ],
+ "references": [
+  "J.H. Bungey, 1989, the Testing of Concrete in Structures, Surrey University Press.",
+  "CPWD Handbook on Repair and Rehabilitation of RCC Structures, Central Public Works Department (CPWD), Government of India, New Delhi, 2002.",
+  "ACI Committee 437, 1991, Strength Evaluation of Existing Concrete Buildings, American Concrete Institute.",
+  "Hand Book on Non-Destructive Testing of Concrete, Second Edition, Edited by V.M. Malhotra and N.J.Carino,   CRC Press LLC, 2004.",
+  "Non-Destructive Testing of Concrete Structures, Proceedings of the INDO-US Workshop on Non-Destructive             Testing, Indian Concrete Institute, Roorkee, 17-18 December, 1996",
+  "Non-Destructive Testing in Civil Engineering Special Issue, Materials and Structures 38, November 2005.",
+  "Guide for Evaluation of Concrete Structures Prior to Rehabilitation (ACI 364.1R-94(99)), By ACI Committee 364, Rehabilitation.",
+  "Formulation of Guidelines for Assessment of Strength and Performance of Existing Buildings and Recommendations on Retrofitting Schemes to Ensure resistance to Earthquake, Report No. SSP05441, SERC, Chennai, September 2002."
+ ]
+}

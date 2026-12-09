@@ -51,14 +51,29 @@ class Tender extends Model
         'eligibility', 'eligible', 'decision', 'submission_status', 'responsible', 'requirements',
         'tender_link', 'drive_link', 'remarks', 'created_by', 'updated_by',
         'ai_summary', 'ai_summary_file', 'ai_summary_model', 'ai_summary_at', 'ai_summary_by',
-        'document_checks',
+        'document_checks', 'ai_summary_docs',
     ];
 
     protected $casts = [
         'ai_summary' => 'array',
         'ai_summary_at' => 'datetime',
         'document_checks' => 'array',
+        'ai_summary_docs' => 'array',
     ];
+
+    /** Folder of the analysed tender PDFs (1.pdf, 2.pdf …), kept for View document */
+    public static function docsDir(int $id): string
+    {
+        return storage_path('app/private/tender-docs/'.$id);
+    }
+
+    /** The kept PDF n (1, 2 …), or null when it is not on the server */
+    public function docPath(int $n): ?string
+    {
+        $path = self::docsDir((int) $this->id).'/'.$n.'.pdf';
+
+        return $n > 0 && is_file($path) ? $path : null;
+    }
 
     /** "Pawan, Rohit Shah" → ["Pawan", "Rohit Shah"]: the responsible people are kept as names, comma separated */
     public static function responsibleNames(?string $responsible): array

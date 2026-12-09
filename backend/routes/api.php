@@ -304,6 +304,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     });
     Route::post('tenders/import', [TenderController::class, 'import']);
     Route::get('tenders/{tender}/summary', [TenderController::class, 'summary']);
+    Route::get('tenders/{tender}/documents/{n}', [TenderController::class, 'document'])->whereNumber('n');
     Route::post('tenders/{tender}/checklist', [TenderController::class, 'checkDocument']);
     Route::prefix('tender-analyses')->group(function (): void {
         Route::get('/', [TenderAnalysisController::class, 'index']);
@@ -530,6 +531,17 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::delete('company-knowledge/{knowledge}', [CompanyKnowledgeController::class, 'destroy']);
     Route::apiResource('proposals', ProposalController::class);
 
+    // Business → NDT Report (short NDT reports and structural audits)
+    Route::get('ndt-reports/next-number', [\App\Http\Controllers\Api\NdtReportController::class, 'nextNumber']);
+    Route::get('ndt-reports/clients', [\App\Http\Controllers\Api\NdtReportController::class, 'clients']);
+    Route::post('ndt-reports/files', [\App\Http\Controllers\Api\NdtReportController::class, 'upload'])->middleware('throttle:60,1');
+    Route::get('ndt-reports/files/{name}', [\App\Http\Controllers\Api\NdtReportController::class, 'file']);
+    Route::get('ndt-chapters', [\App\Http\Controllers\Api\NdtReportController::class, 'chapters']);
+    Route::post('ndt-chapters', [\App\Http\Controllers\Api\NdtReportController::class, 'saveChapter']);
+    Route::put('ndt-chapters/{ndtChapter}', [\App\Http\Controllers\Api\NdtReportController::class, 'saveChapter']);
+    Route::delete('ndt-chapters/{ndtChapter}', [\App\Http\Controllers\Api\NdtReportController::class, 'deleteChapter']);
+    Route::apiResource('ndt-reports', \App\Http\Controllers\Api\NdtReportController::class)->parameters(['ndt-reports' => 'ndtReport']);
+
     // Business → Dispatch Letter (vetting of structural designs)
     Route::get('vetting-letters/next-number', [\App\Http\Controllers\Api\VettingLetterController::class, 'nextNumber']);
     Route::apiResource('vetting-letters', \App\Http\Controllers\Api\VettingLetterController::class)->parameters(['vetting-letters' => 'vettingLetter']);
@@ -564,6 +576,9 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::put('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'update']);
         Route::delete('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'destroy']);
         Route::post('{meeting}/respond', [\App\Http\Controllers\Api\MeetingController::class, 'respond']);
+        Route::post('{meeting}/attachments', [\App\Http\Controllers\Api\MeetingController::class, 'addAttachment'])->middleware('throttle:30,1');
+        Route::get('{meeting}/attachments/{file}', [\App\Http\Controllers\Api\MeetingController::class, 'attachment']);
+        Route::delete('{meeting}/attachments/{file}', [\App\Http\Controllers\Api\MeetingController::class, 'removeAttachment']);
     });
 
     Route::prefix('tasks')->group(function (): void {

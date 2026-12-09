@@ -25,7 +25,21 @@ export interface Enclosure {
   on: boolean
 }
 
+/** vetting: letter to a college for vetting designs; standard: plain letter (subject, reference, body) */
+export type LetterKind = 'vetting' | 'standard'
+export const LETTER_KINDS: Array<{ kind: LetterKind; label: string; hint: string }> = [
+  { kind: 'vetting', label: 'Vetting letter', hint: 'To a college for vetting structural designs and drawings (projects, enclosures)' },
+  { kind: 'standard', label: 'Standard letter', hint: 'Any letter on the letterhead: To, Subject, Reference, body, Authorized Signatory' },
+]
+
 export interface VettingLetterInput {
+  kind: LetterKind
+  /** Standard letter: "Reference:" line under the subject (not printed when empty) */
+  reference: string
+  /** Standard letter: "Respected Sir," */
+  salutation: string
+  /** Standard letter: the text, paragraphs separated by an empty line */
+  body: string
   ref_no: string
   letter_date: string
   to_address: string
@@ -81,6 +95,10 @@ export const emptyProject = (): VettingProject => ({ name: '', contractor: '', d
 
 export function emptyLetter(): VettingLetterInput {
   return {
+    kind: 'vetting',
+    reference: '',
+    salutation: '',
+    body: '',
     ref_no: '',
     letter_date: new Date().toISOString().slice(0, 10),
     to_address: DEFAULT_TO,
@@ -92,6 +110,22 @@ export function emptyLetter(): VettingLetterInput {
     signatory_designation: 'Partner',
     signatory_mobile: '8824311122',
     show_mobile: true,
+  }
+}
+
+/** A new standard letter: no projects, enclosures or signatory lines (its signature is fixed) */
+export function emptyStandardLetter(): VettingLetterInput {
+  return {
+    ...emptyLetter(),
+    kind: 'standard',
+    to_address: '',
+    kind_attn: '',
+    salutation: 'Respected Sir,',
+    projects: [],
+    enclosures: [],
+    signatory_name: '',
+    signatory_designation: '',
+    signatory_mobile: '',
   }
 }
 

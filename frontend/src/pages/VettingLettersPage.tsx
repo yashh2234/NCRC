@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Eye, EyeOff, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
 import {
-  MULTI_ENCLOSURES, OPTIONAL_FIELDS, SIGNATORIES, SINGLE_ENCLOSURES, autoSubject, dmy, shown, type OptionalField, emptyLetter, emptyProject, filledProjects, letterSubject, vettingApi,
-  type VettingLetter, type VettingLetterInput, type VettingProject,
+  LETTER_KINDS, MULTI_ENCLOSURES, OPTIONAL_FIELDS, SIGNATORIES, SINGLE_ENCLOSURES, autoSubject, dmy, shown, type OptionalField, emptyLetter, emptyProject, emptyStandardLetter, filledProjects, letterSubject, vettingApi,
+  type LetterKind, type VettingLetter, type VettingLetterInput, type VettingProject,
 } from '../lib/vettingLetters'
 import { openVettingLetterPrint, vettingLetterHtml } from '../lib/vettingLetterPrint'
 import { NoLink } from '../components/NoLink'
@@ -21,9 +21,11 @@ const fmtUpdated = (iso: string | null) => {
 /** Only the fields that are saved (not id / updated_*) */
 const formOf = (l: VettingLetter): VettingLetterInput => {
   const blank = emptyLetter()
+  const standard = l.kind === 'standard'
   return {
+    kind: standard ? 'standard' : 'vetting', reference: l.reference ?? '', salutation: l.salutation ?? '', body: l.body ?? '',
     ref_no: l.ref_no, letter_date: l.letter_date, to_address: l.to_address, kind_attn: l.kind_attn, subject: l.subject ?? '',
-    projects: l.projects.length ? l.projects : blank.projects, enclosures: l.enclosures,
+    projects: l.projects.length || standard ? l.projects : blank.projects, enclosures: l.enclosures,
     signatory_name: l.signatory_name, signatory_designation: l.signatory_designation, signatory_mobile: l.signatory_mobile,
     show_mobile: l.show_mobile ?? true,
   }
@@ -50,6 +52,8 @@ export function VettingLettersPage() {
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<{ id: number | null; form: VettingLetterInput; key: number } | null>(null)
   const [opening, setOpening] = useState(false)
+  // "New letter" first asks which template
+  const [choosing, setChoosing] = useState(false)
 
   const reload = () => vettingApi.list()
     .then((data) => { setList(data); setError('') })
@@ -60,15 +64,16 @@ export function VettingLettersPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return list
-    return list.filter((l) => [l.ref_no, l.to_address, ...l.projects.flatMap((p) => [p.name, p.contractor, p.department])].join(' ').toLowerCase().includes(q))
+    return list.filter((l) => [l.ref_no, l.to_address, l.subject, l.body, ...l.projects.flatMap((p) => [p.name, p.contractor, p.department])].join(' ').toLowerCase().includes(q))
   }, [list, search])
 
   /** New: next Ref. No., today, and the signatory of the latest letter */
-  const startNew = async (from?: VettingLetter) => {
+  const startNew = async (kind: LetterKind = 'vetting') => {
+    setChoosing(false)
     setOpening(true)
-    const form = from ? { ...formOf(from), letter_date: new Date().toISOString().slice(0, 10) } : emptyLetter()
-    const last = list[0]
-    if (!from && last?.signatory_name) {
+    const form = kind === 'standard' ? emptyStandardLetter() : emptyLetter()
+    const last = list.find((l) => l.kind !== 'standard')
+    if (kind === 'vetting' && last?.signatory_name) {
       form.signatory_name = last.signatory_name
       form.signatory_designation = last.signatory_designation
       form.signatory_mobile = last.signatory_mobile
@@ -110,24 +115,36 @@ export function VettingLettersPage() {
       </div>
       <section className="surface">
         <div className="surface-heading">
-          <div><p className="section-label">Business</p><h2>Dispatch Letters – Vetting ({filtered.length})</h2></div>
-          <button type="button" className="btn btn-primary" disabled={opening} onClick={() => void startNew()}><Plus size={16} /> New letter</button>
+          <div><p className="section-label">Business</p><h2>Dispatch Letters ({filtered.length})</h2></div>
+          <button type="button" className="btn btn-primary" disabled={opening} aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}><Plus size={16} /> New letter</button>
         </div>
+        {choosing ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, margin: '0 0 14px' }} role="group" aria-label="Choose the template">
+            {LETTER_KINDS.map((k) => (
+              <button key={k.kind} type="button" disabled={opening} onClick={() => void startNew(k.kind)}
+                style={{ textAlign: 'left', border: '1px solid #cbd5e1', borderRadius: 10, padding: '12px 14px', background: '#fff', cursor: 'pointer' }}>
+                <b style={{ display: 'block', marginBottom: 4 }}>{k.label}</b>
+                <span style={{ fontSize: '0.8rem', color: '#64748b' }}>{k.hint}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 900 }}>
-            <thead><tr><th>Ref. No.</th><th>Date</th><th>Project(s)</th><th>Department / Client</th><th>To</th><th>Last updated</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Ref. No.</th><th>Date</th><th>Type</th><th>Project(s) / Subject</th><th>Department / Client</th><th>To</th><th>Last updated</th><th>Actions</th></tr></thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={7} className="empty-state">{loading ? 'Loading letters…' : list.length === 0 ? 'No letters yet. Click “New letter” to make the first one.' : 'No letters match your search.'}</td></tr>
+                <tr><td colSpan={8} className="empty-state">{loading ? 'Loading letters…' : list.length === 0 ? 'No letters yet. Click “New letter” to make the first one.' : 'No letters match your search.'}</td></tr>
               ) : filtered.map((l) => {
                 const projects = filledProjects(l)
                 return (
                   <tr key={l.id}>
                     <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open letter" onClick={() => setEditing({ id: l.id, form: formOf(l), key: ++editorKey })}>{l.ref_no || 'Open'}</NoLink></td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dmy(l.letter_date) || '-'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{l.kind === 'standard' ? 'Standard' : 'Vetting'}</td>
                     <td style={{ minWidth: 260, maxWidth: 380, whiteSpace: 'normal' }}>
-                      {projects.length > 1 ? <><b>{projects.length} projects:</b> {projects.map((p) => p.name).join('; ')}</> : projects[0]?.name || '-'}
+                      {l.kind === 'standard' ? l.subject || '-' : projects.length > 1 ? <><b>{projects.length} projects:</b> {projects.map((p) => p.name).join('; ')}</> : projects[0]?.name || '-'}
                     </td>
                     <td style={{ whiteSpace: 'normal', maxWidth: 220 }}>{[...new Set(projects.map((p) => p.department).filter(Boolean))].join('; ') || '-'}</td>
                     <td style={{ whiteSpace: 'normal', maxWidth: 220, fontSize: '0.82rem', color: '#475569' }}>{l.to_address.split('\n').slice(0, 2).join(', ') || '-'}</td>
@@ -193,8 +210,11 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
   const signerNames = SIGNATORIES.map((p) => p.name)
   if (form.signatory_name && !signerNames.includes(form.signatory_name)) signerNames.push(form.signatory_name)
 
+  const standard = form.kind === 'standard'
+
   const save = async () => {
-    if (!filledProjects(form).some((p) => p.name.trim())) { window.alert('Enter the name of work of at least one project.'); return }
+    if (standard && !form.body.trim()) { window.alert('Write the body of the letter.'); return }
+    if (!standard && !filledProjects(form).some((p) => p.name.trim())) { window.alert('Enter the name of work of at least one project.'); return }
     setSaving(true)
     try {
       if (id) await vettingApi.update(id, form)
@@ -238,6 +258,24 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
             <label style={{ display: 'block', marginTop: 12 }}><span>To (one line each)</span>
               <textarea className="input" rows={3} value={form.to_address} onChange={(e) => set('to_address', e.target.value)} style={area} />
             </label>
+            {standard ? (
+              <>
+                <label style={{ display: 'block', marginTop: 12 }}><span>Subject</span>
+                  <textarea className="input" rows={2} value={form.subject} onChange={(e) => set('subject', e.target.value)} style={area} placeholder="e.g. Certificate of Site Visit and Inspection – ………" />
+                </label>
+                <label style={{ display: 'block', marginTop: 12 }}><span>Reference <span style={{ fontWeight: 400, color: '#64748b' }}>(not printed when empty)</span></span>
+                  <textarea className="input" rows={2} value={form.reference} onChange={(e) => set('reference', e.target.value)} style={area} placeholder="e.g. RFP No. ……… dated ………" />
+                </label>
+                <label style={{ display: 'block', marginTop: 12 }}><span>Salutation</span>
+                  <input className="input" value={form.salutation} onChange={(e) => set('salutation', e.target.value)} placeholder="Respected Sir," />
+                </label>
+                <label style={{ display: 'block', marginTop: 12 }}><span>Body <span style={{ fontWeight: 400, color: '#64748b' }}>(leave an empty line between paragraphs)</span></span>
+                  <textarea className="input" rows={14} value={form.body} onChange={(e) => set('body', e.target.value)} style={area} />
+                </label>
+                <p style={{ margin: '12px 0 0', fontSize: '0.8rem', color: '#64748b' }}>Ends with: Yours faithfully, For NAMOTECH CONSULTANCY SERVICES LLP, sign + seal, Authorized Signatory.</p>
+              </>
+            ) : null}
+            {standard ? null : <>
             <label style={{ display: 'block', marginTop: 12 }}><span>Kind Attn.</span>
               <input className="input" value={form.kind_attn} onChange={(e) => set('kind_attn', e.target.value)} />
             </label>
@@ -249,8 +287,10 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
               {/* Shows the automatic subject until something is typed; clearing it brings the automatic one back */}
               <textarea className="input" rows={2} value={letterSubject(form)} onChange={(e) => set('subject', e.target.value === autoSubject(form) ? '' : e.target.value)} style={area} />
             </label>
+            </>}
           </div>
 
+          {standard ? null : <>
           <div style={card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <h3 style={{ margin: 0, fontSize: '1rem' }}>Projects ({form.projects.length})</h3>
@@ -333,6 +373,7 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
               </label>
             </div>
           </div>
+          </>}
         </div>
 
         <div style={{ position: 'sticky', top: 'calc(var(--topbar-height, 72px) + 60px)' }}>

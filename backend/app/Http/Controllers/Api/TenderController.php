@@ -11,6 +11,8 @@ use App\Services\TenderAnalysisRunner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TenderController extends Controller
 {
@@ -121,12 +123,30 @@ class TenderController extends Controller
             'model' => $tender->ai_summary_model,
             'analysed_at' => $tender->ai_summary_at?->toIso8601String(),
             'analysed_by' => $tender->ai_summary_by ? User::find($tender->ai_summary_by)?->name : null,
+            // The analysed PDFs kept on the server (View document)
+            'documents' => array_values(array_filter($tender->ai_summary_docs ?? [], fn ($d) => $tender->docPath((int) ($d['n'] ?? 0)) !== null)),
         ];
+    }
+
+    /** One analysed tender PDF, shown in the browser (View document) */
+    public function document(Tender $tender, int $n): BinaryFileResponse
+    {
+        $path = $tender->docPath($n);
+        abort_unless($path !== null, 404, 'The document is not on the server.');
+        $name = collect($tender->ai_summary_docs ?? [])->firstWhere('n', $n)['name'] ?? 'Tender document.pdf';
+
+        return response()->file($path, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.str_replace(['"', '\\', "\r", "\n"], '', $name).'"',
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
     }
 
     public function destroy(Tender $tender): JsonResponse
     {
+        $id = (int) $tender->id;
         $tender->delete();
+        File::deleteDirectory(Tender::docsDir($id));
 
         return response()->json(['message' => 'Tender deleted']);
     }

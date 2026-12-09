@@ -198,6 +198,7 @@ export const FEATURES: Array<{ key: string; label: string; group: string }> = [
   { key: 'tenders', label: 'Tenders', group: 'General' },
   { key: 'inquiries', label: 'Enquiries', group: 'Clients' },
   { key: 'proposals', label: 'Proposals', group: 'Clients' },
+  { key: 'ndt_reports', label: 'NDT Report', group: 'Clients' },
   { key: 'dispatch_letter', label: 'Dispatch Letter (vetting)', group: 'Clients' },
   { key: 'registrations', label: 'Client Registrations', group: 'Clients' },
   { key: 'quotations', label: 'Quotations', group: 'Clients' },

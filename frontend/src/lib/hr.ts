@@ -352,7 +352,7 @@ export const REQUEST_STATUS = {
 } as const
 
 const MODULE_NAMES: Record<string, string> = {
-  dashboard: 'Dashboard', inquiries: 'Enquiries', proposals: 'Proposals', dispatch_letter: 'Dispatch Letter', tenders: 'Tenders', registrations: 'Client Registrations', quotations: 'Quotations',
+  dashboard: 'Dashboard', inquiries: 'Enquiries', proposals: 'Proposals', ndt_reports: 'NDT Report', dispatch_letter: 'Dispatch Letter', tenders: 'Tenders', registrations: 'Client Registrations', quotations: 'Quotations',
   work_orders: 'Work Orders', outsource: 'Outsource', ulr_add: 'Add ULR', ulr_register: 'ULR Register', reports: 'Lab Reports', final_reports: 'Final Reports',
   billing: 'Invoice', performa: 'Performa Invoice', credit_notes: 'Credit Note', due_reports: 'UID w/o Report', expenses: 'Daily Expenses', purchase_orders: 'Purchase Order',
   admin: 'Administration', mail: 'Mail', tasks: 'Work Desk', meetings: 'Work Desk', my_attendance: 'My Attendance', leave: 'Leave', holidays: 'Holiday Calendar', team: 'Team Attendance',

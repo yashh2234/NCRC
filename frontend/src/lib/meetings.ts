@@ -1,5 +1,5 @@
 /** The office calendar: meetings and visits */
-import { request } from './api'
+import { BASE_URL, getToken, request } from './api'
 
 export type MeetingKind = 'online' | 'office' | 'visit'
 export type MeetingLinkType = 'client' | 'inquiry' | 'tender'
@@ -35,6 +35,57 @@ export interface Meeting {
   needsReply: boolean
   /** The viewer's own reply to a visit they are on (null: not asked) */
   myResponse: MeetingResponse | null
+  /** Files attached by the organiser; everyone on the meeting can open them */
+  attachments: MeetingFile[]
+}
+
+export interface MeetingFile { file: string; name: string; size: number }
+
+export const MEETING_MAX_FILES = 10
+export const MEETING_MAX_MB = 20
+
+/** "1.2 MB", "350 KB" */
+export const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
+
+const OPENS_IN_TAB = /\.(pdf|jpe?g|png|gif|webp|txt)$/i
+
+/** PDFs, pictures and text open in a new tab; other files download with their name */
+export async function openMeetingFile(meetingId: number, f: MeetingFile): Promise<void> {
+  const inTab = OPENS_IN_TAB.test(f.file)
+  const w = inTab ? window.open('', '_blank') : null
+  if (w) w.document.write('<p style="font:16px system-ui;padding:24px">Opening the file…</p>')
+  try {
+    const token = getToken()
+    const r = await fetch(`${BASE_URL}/meetings/${meetingId}/attachments/${encodeURIComponent(f.file)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!r.ok) throw new Error(r.status === 404 ? 'The file is not on the server.' : 'The file could not be opened.')
+    const url = URL.createObjectURL(await r.blob())
+    if (w) {
+      w.location.href = url
+    } else {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = f.name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000)
+  } catch (e) {
+    w?.close()
+    window.alert((e as Error).message)
+  }
+}
+
+async function uploadMeetingFile(meetingId: number, file: File): Promise<Meeting> {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  const token = getToken()
+  const r = await fetch(`${BASE_URL}/meetings/${meetingId}/attachments`, {
+    method: 'POST', headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body,
+  })
+  const payload = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(payload.message ?? (r.status === 413 ? 'The file is too large for the server.' : 'Upload failed'))
+  return payload.data as Meeting
 }
 
 export type MeetingResponse = 'waiting' | 'accepted' | 'declined'
@@ -79,6 +130,8 @@ export const meetingsApi = {
   update: (id: number, data: MeetingInput) => request<{ data: Meeting; note: string | null }>(`/meetings/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   respond: (id: number, response: 'accepted' | 'declined', note = '') => request<{ data: Meeting }>(`/meetings/${id}/respond`, { method: 'POST', body: JSON.stringify({ response, note }) }).then((r) => r.data),
   cancel: (id: number) => request<{ message: string }>(`/meetings/${id}`, { method: 'DELETE' }),
+  upload: uploadMeetingFile,
+  removeFile: (id: number, file: string) => request<{ data: Meeting }>(`/meetings/${id}/attachments/${encodeURIComponent(file)}`, { method: 'DELETE' }).then((r) => r.data),
   linkOptions: (q: string) => request<{ data: LinkOption[] }>(`/meetings/link-options?q=${encodeURIComponent(q)}`).then((r) => r.data),
 }
 

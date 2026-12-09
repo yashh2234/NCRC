@@ -30,7 +30,11 @@ class Timeline
         ]],
         'VettingLetter' => ['module' => 'dispatch_letter', 'name' => 'Dispatch letter', 'no' => 'ref_no', 'fields' => [
             'ref_no' => 'Ref. No.', 'letter_date' => 'Date', 'to_address' => 'To', 'kind_attn' => 'Kind Attn.', 'projects' => 'Projects',
-            'enclosures' => 'Enclosures', 'signatory_name' => 'Signatory',
+            'enclosures' => 'Enclosures', 'signatory_name' => 'Signatory', 'subject' => 'Subject', 'reference' => 'Reference', 'body' => 'Body',
+        ]],
+        'NdtReport' => ['module' => 'ndt_reports', 'name' => 'NDT report', 'no' => 'report_no', 'fields' => [
+            'report_no' => 'Report No.', 'report_date' => 'Date', 'kind' => 'Kind', 'client_name' => 'Client', 'site_location' => 'Site',
+            'structure_details' => 'Structure', 'work_order' => 'Work order', 'data' => 'Results / text',
         ]],
         'Quotation' => ['module' => 'quotations', 'name' => 'Quotation', 'no' => 'quotation_no', 'fields' => [
             'quotation_no' => 'Quotation No.', 'date' => 'Date', 'valid_until' => 'Valid till', 'client_name' => 'Client', 'subject' => 'Subject',

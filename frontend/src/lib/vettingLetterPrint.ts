@@ -33,6 +33,8 @@ p{margin:0 0 9pt}
 .attn,.sub{margin-bottom:9pt}
 .sub{font-weight:bold}
 .sub span,.attn span{font-weight:bold}
+.date{margin-bottom:12pt}
+.para{text-align:justify}
 .details{width:100%;border-collapse:collapse;margin:2pt 0 10pt}
 .details td{padding:2pt 4pt;vertical-align:top}
 .details td:first-child{width:38%;font-weight:bold;padding-left:0}.details td:nth-child(2){width:3%}
@@ -100,11 +102,35 @@ ${closing}`
 ${closing}`
 }
 
+/** Standard letter body: paragraphs split at empty lines, line breaks kept inside a paragraph */
+const paragraphs = (text: string) => text.replace(/\r/g, '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
+  .map((p) => `<p class="para">${p.split('\n').map(esc).join('<br>')}</p>`).join('')
+
+/** Standard letter (Date → To → Subject → Reference → salutation → body → signature), as the lab's site-visit letter */
+function standardHtml(l: VettingLetterInput, img: (name: string) => string): string {
+  return `${l.ref_no.trim()
+    ? `<div class="ref"><span>Ref. No.: ${esc(l.ref_no)}</span><span>Date: ${esc(dmy(l.letter_date))}</span></div>`
+    : `<p class="date"><b>Date: ${esc(dmy(l.letter_date))}</b></p>`}
+<p style="margin-bottom:2pt">To,</p>
+<div class="to">${lines(l.to_address)}</div>
+${l.subject.trim() ? `<div class="sub">Subject: ${esc(l.subject.trim())}</div>` : ''}
+${l.reference.trim() ? `<div class="sub">Reference: ${lines(l.reference)}</div>` : ''}
+${l.salutation.trim() ? `<p>${esc(l.salutation.trim())}</p>` : ''}
+${paragraphs(l.body)}
+<div class="sign">
+<p>Yours faithfully,</p>
+<p><b>For NAMOTECH CONSULTANCY SERVICES LLP</b></p>
+<div class="seal"><img src="${img('seal-ncs.png')}" alt="" onerror="this.remove()"></div>
+<p><b>Authorized Signatory</b></p>
+</div>`
+}
+
 export function vettingLetterHtml(l: VettingLetterInput, opts: { toolbar?: boolean } = {}): string {
   const origin = window.location.origin
   const img = (name: string) => `${origin}/letterhead/${name}`
   const encl = l.enclosures.filter((e) => e.on && e.text.trim())
-  const title = ['Vetting letter', l.ref_no].filter(Boolean).join(' ')
+  const standard = l.kind === 'standard'
+  const title = [standard ? 'Letter' : 'Vetting letter', l.ref_no].filter(Boolean).join(' ')
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>
 ${opts.toolbar === false ? '' : '<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose “Save as PDF” as the printer to get a PDF. Paper: A4, margins: none.</span></div>'}
@@ -112,7 +138,7 @@ ${opts.toolbar === false ? '' : '<div class="toolbar"><button type="button" oncl
 <table class="lh"><thead><tr><td class="lh-hdr"><img src="${img('header.jpg')}" alt="Namotech Consultancy Services LLP"></td></tr></thead>
 <tfoot><tr><td><div class="lh-sp"></div></td></tr></tfoot>
 <tbody><tr class="lh-body"><td><div class="letter">
-<div class="ref"><span>Ref. No.: ${esc(l.ref_no)}</span><span>Date: ${esc(dmy(l.letter_date))}</span></div>
+${standard ? standardHtml(l, img) : `<div class="ref"><span>Ref. No.: ${esc(l.ref_no)}</span><span>Date: ${esc(dmy(l.letter_date))}</span></div>
 <p style="margin-bottom:2pt">To,</p>
 <div class="to">${lines(l.to_address)}</div>
 ${l.kind_attn.trim() ? `<div class="attn"><span>Kind Attn.:</span> ${esc(l.kind_attn)}</div>` : ''}
@@ -129,7 +155,7 @@ ${l.signatory_name.trim() ? `<p>Name: ${esc(l.signatory_name)}</p>` : ''}
 ${l.signatory_designation.trim() ? `<p>Designation: ${esc(l.signatory_designation)}</p>` : ''}
 ${l.show_mobile !== false && l.signatory_mobile.trim() ? `<p>Mob.: ${esc(l.signatory_mobile)}</p>` : ''}
 </div>
-${encl.length ? `<div class="encl"><p><b>Encl.:</b></p>${encl.map((e, i) => `<p class="item">${i + 1}. ${esc(e.text)}</p>`).join('')}</div>` : ''}
+${encl.length ? `<div class="encl"><p><b>Encl.:</b></p>${encl.map((e, i) => `<p class="item">${i + 1}. ${esc(e.text)}</p>`).join('')}</div>` : ''}`}
 </div></td></tr></tbody></table>
 <div class="lh-ftr"><img src="${img('footer.jpg')}" alt=""></div></div>
 <script>${FIT_SCRIPT}</script>

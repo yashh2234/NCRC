@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Notification;
 use App\Models\Tender;
 use App\Models\TenderAnalysis;
+use Illuminate\Support\Facades\File;
 use RuntimeException;
 use Throwable;
 
@@ -65,10 +66,11 @@ class TenderAnalysisRunner
                 return $row->refresh();
             }
             $row->refresh();
+            // The PDFs move to the tender (View document); not saved on a tender yet: they wait for "Check & save"
             if ($tender) {
                 self::putOnTender($row, $tender);
+                $row->deleteFile();
             }
-            $row->deleteFile();
             $this->notify($row, $tender ? 'Tender summary is ready' : 'Tender analysed: check and save it',
                 $tender ? "{$tender->sr_no} · {$row->file_name}" : $row->file_name);
         } catch (RuntimeException $e) {
@@ -127,7 +129,40 @@ class TenderAnalysisRunner
             'ai_summary_model' => $row->model,
             'ai_summary_at' => $row->finished_at ?? now(),
             'ai_summary_by' => $row->user_id,
+            'ai_summary_docs' => self::moveDocuments($row, $tender),
         ])->save();
+    }
+
+    /**
+     * The PDFs that were read become the tender's documents (1.pdf, 2.pdf …), replacing those of an earlier summary.
+     * Kept until the tender is deleted.
+     *
+     * @return array<int, array{name: string, n: int}>
+     */
+    private static function moveDocuments(TenderAnalysis $row, Tender $tender): array
+    {
+        $parts = [];
+        for ($part = 0; $part < TenderAnalysis::MAX_FILES; $part++) {
+            if (is_file($row->path($part))) {
+                $parts[$part] = $row->path($part);
+            }
+        }
+        if ($parts === []) {
+            return $tender->ai_summary_docs ?? [];
+        }
+        $dir = Tender::docsDir((int) $tender->id);
+        File::deleteDirectory($dir);
+        File::ensureDirectoryExists($dir);
+        $names = $row->file_names ?? [];
+        $docs = [];
+        foreach ($parts as $part => $path) {
+            $n = count($docs) + 1;
+            if (@rename($path, $dir.'/'.$n.'.pdf')) {
+                $docs[] = ['name' => (string) ($names[$part] ?? ($n === 1 ? 'Tender document.pdf' : "Tender document {$n}.pdf")), 'n' => $n];
+            }
+        }
+
+        return $docs;
     }
 
     private function failed(TenderAnalysis $row, int $attempt, string $reason, bool $again): void

@@ -55,6 +55,7 @@ class TenderAnalysisController extends Controller
             'user_id' => $request->user()->id,
             'tender_id' => $tenderId,
             'file_name' => mb_strimwidth(implode(' + ', $names), 0, 250, '…'),
+            'file_names' => array_map(fn ($n) => mb_substr((string) $n, 0, 200), $names),
             'status' => 'uploading',
         ]);
         try {

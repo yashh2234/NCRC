@@ -8,7 +8,7 @@ use App\Models\VettingLetter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Business → Dispatch Letter: letters asking a college to vet structural designs. Page key dispatch_letter. */
+/** Business → Dispatch Letter: vetting letters to a college, and standard letters. Page key dispatch_letter. */
 class VettingLetterController extends Controller
 {
     public function index(Request $request): JsonResponse
@@ -81,13 +81,18 @@ class VettingLetterController extends Controller
 
     private function validated(Request $request): array
     {
+        $standard = $request->input('kind') === 'standard';
         $values = $request->validate([
+            'kind' => ['nullable', 'in:vetting,standard'],
+            'reference' => ['nullable', 'string', 'max:2000'],
+            'salutation' => ['nullable', 'string', 'max:150'],
+            'body' => [$standard ? 'required' : 'nullable', 'string', 'max:20000'],
             'ref_no' => ['nullable', 'string', 'max:100'],
             'letter_date' => ['nullable', 'date'],
             'to_address' => ['nullable', 'string', 'max:2000'],
             'kind_attn' => ['nullable', 'string', 'max:500'],
             'subject' => ['nullable', 'string', 'max:1000'],
-            'projects' => ['required', 'array', 'min:1', 'max:50'],
+            'projects' => [$standard ? 'nullable' : 'required', 'array', $standard ? 'min:0' : 'min:1', 'max:50'],
             'projects.*.name' => ['nullable', 'string', 'max:1000'],
             'projects.*.contractor' => ['nullable', 'string', 'max:500'],
             'projects.*.department' => ['nullable', 'string', 'max:500'],
@@ -103,7 +108,19 @@ class VettingLetterController extends Controller
             'show_mobile' => ['nullable', 'boolean'],
         ], [
             'projects.required' => 'Add at least one project.',
+            'body.required' => 'Write the body of the letter.',
         ]);
+        $values['kind'] = $standard ? 'standard' : 'vetting';
+        foreach (['reference', 'salutation', 'body'] as $key) {
+            $values[$key] = isset($values[$key]) && trim((string) $values[$key]) !== '' ? rtrim((string) $values[$key]) : null;
+        }
+        if ($standard) {
+            // A standard letter has no projects or enclosures; its signature is fixed
+            $values['projects'] = [];
+            $values['enclosures'] = [];
+
+            return $this->common($values);
+        }
 
         $values['projects'] = array_values(array_filter(array_map(fn ($p) => [
             'name' => trim((string) ($p['name'] ?? '')),
@@ -112,7 +129,7 @@ class VettingLetterController extends Controller
             'structure' => trim((string) ($p['structure'] ?? '')),
             // Lines taken out of this project (not printed)
             'hidden' => array_values(array_intersect(['contractor', 'department', 'structure'], is_array($p['hidden'] ?? null) ? $p['hidden'] : [])),
-        ], $values['projects']), fn ($p) => $p['name'].$p['contractor'].$p['department'].$p['structure'] !== ''));
+        ], $values['projects'] ?? []), fn ($p) => $p['name'].$p['contractor'].$p['department'].$p['structure'] !== ''));
         abort_if($values['projects'] === [], 422, 'Enter the name of work of at least one project.');
 
         $values['enclosures'] = array_values(array_filter(array_map(fn ($e) => [
@@ -120,6 +137,11 @@ class VettingLetterController extends Controller
             'on' => (bool) ($e['on'] ?? false),
         ], $values['enclosures'] ?? []), fn ($e) => $e['text'] !== ''));
 
+        return $this->common($values);
+    }
+
+    private function common(array $values): array
+    {
         foreach (['ref_no', 'letter_date', 'to_address', 'kind_attn', 'subject', 'signatory_name', 'signatory_designation', 'signatory_mobile'] as $key) {
             $values[$key] = isset($values[$key]) && trim((string) $values[$key]) !== '' ? trim((string) $values[$key]) : null;
         }

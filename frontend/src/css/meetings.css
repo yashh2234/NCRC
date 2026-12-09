@@ -79,6 +79,12 @@
 .mt-detail__url { flex-basis: 100%; padding-left: 26px; color: #64748b; word-break: break-all; }
 .mt-detail__guests { display: block; margin-top: 2px; color: #64748b; }
 .mt-detail__agenda { padding: 10px 12px; border-radius: 10px; background: #f8fafc; color: #334155; white-space: pre-wrap; }
+.mt-files { display: flex; gap: 10px; align-items: flex-start; }
+.mt-files > svg { flex: none; margin-top: 6px; color: #64748b; }
+.mt-files > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mt-file { border: 0; background: none; padding: 2px 0; text-align: left; color: #2563eb; cursor: pointer; overflow-wrap: anywhere; }
+.mt-file:hover { text-decoration: underline; }
+.mt-file small { color: #94a3b8; margin-left: 4px; }
 .mt-danger { color: #b91c1c !important; }
 
 /* Form */

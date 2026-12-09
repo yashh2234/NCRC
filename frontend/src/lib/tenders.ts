@@ -1,4 +1,4 @@
-import { api, request } from './api'
+import { api, BASE_URL, getToken, request } from './api'
 import { hhmmText } from './time'
 
 export interface Tender {
@@ -228,6 +228,26 @@ export interface SavedTenderSummary {
   model: string | null
   analysed_at: string | null
   analysed_by: string | null
+  /** The analysed PDFs kept on the server (none for summaries made before they were kept) */
+  documents?: Array<{ name: string; n: number }>
+}
+
+/** Opens one analysed tender PDF in a new tab (fetched with the login, so the link can't be shared) */
+export async function openTenderDocument(tenderId: number, n: number): Promise<void> {
+  const w = window.open('', '_blank')
+  if (w) w.document.write('<p style="font:16px system-ui;padding:24px">Opening the document…</p>')
+  try {
+    const token = getToken()
+    const r = await fetch(`${BASE_URL}/tenders/${tenderId}/documents/${n}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!r.ok) throw new Error(r.status === 404 ? 'The document is not on the server.' : 'The document could not be opened.')
+    const url = URL.createObjectURL(await r.blob())
+    if (w) w.location.href = url
+    else window.location.assign(url)
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000)
+  } catch (e) {
+    w?.close()
+    window.alert((e as Error).message)
+  }
 }
 
 export function fetchTenderSummary(id: number) {

@@ -9,7 +9,7 @@ class TenderAnalysis extends Model
 {
     protected $fillable = [
         'user_id', 'tender_id', 'file_name', 'status', 'attempts', 'error', 'model',
-        'summary', 'fields', 'next_try_at', 'finished_at', 'closed_at',
+        'summary', 'fields', 'next_try_at', 'finished_at', 'closed_at', 'file_names',
     ];
 
     protected $casts = [
@@ -17,6 +17,7 @@ class TenderAnalysis extends Model
         'tender_id' => 'integer',
         'attempts' => 'integer',
         'summary' => 'array',
+        'file_names' => 'array',
         'fields' => 'array',
         'next_try_at' => 'datetime',
         'finished_at' => 'datetime',
@@ -26,7 +27,7 @@ class TenderAnalysis extends Model
     /** PDFs of one tender that can be read together */
     public const MAX_FILES = 5;
 
-    /** The uploaded PDF (or its n-th part: 12.pdf, 12-2.pdf, 12-3.pdf …); kept only until it has been read. */
+    /** The uploaded PDF (or its n-th part: 12.pdf, 12-2.pdf, 12-3.pdf …); moves to the tender once the summary is on it. */
     public function path(int $part = 0): string
     {
         return storage_path('app/private/tender-analyses/'.(int) $this->id.($part > 0 ? '-'.($part + 1) : '').'.pdf');

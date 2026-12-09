@@ -41,6 +41,7 @@ const AnalyticsPage = lazyPage(() => import('./pages/AnalyticsPage').then((m) =>
 const QuotationsPage = lazyPage(() => import('./pages/QuotationsPage'))
 const ProposalsPage = lazyPage(() => import('./pages/ProposalsPage').then((m) => ({ default: m.ProposalsPage })))
 const VettingLettersPage = lazyPage(() => import('./pages/VettingLettersPage').then((m) => ({ default: m.VettingLettersPage })))
+const NdtReportsPage = lazyPage(() => import('./pages/NdtReportsPage').then((m) => ({ default: m.NdtReportsPage })))
 const WorkOrdersPage = lazyPage(() => import('./pages/WorkOrdersPage'))
 const OutsourcePage = lazyPage(() => import('./pages/OutsourcePage'))
 const JobTypesPage = lazyPage(() => import('./pages/JobTypesPage').then((m) => ({ default: m.JobTypesPage })))
@@ -107,6 +108,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'inquiries', label: 'Enquiries' },
         { key: 'quotations', label: 'Quotations' },
         { key: 'proposals', label: 'Proposals' },
+        { key: 'ndt_reports', label: 'NDT Report' },
         { key: 'dispatch_letter', label: 'Dispatch Letter' },
       ],
     },
@@ -265,6 +267,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'clients': return <ClientsPage />
       case 'quotations': return <QuotationsPage fromInquiry={quoteFrom} onFromInquiryHandled={clearQuoteFrom} />
       case 'proposals': return <ProposalsPage />
+      case 'ndt_reports': return <NdtReportsPage />
       case 'dispatch_letter': return <VettingLettersPage />
       case 'work_orders': return <WorkOrdersPage />
       case 'inquiries': return <InquiriesPage onMoveToQuotation={canQuote ? moveToQuotation : undefined} />

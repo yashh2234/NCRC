@@ -18,7 +18,7 @@ class Meeting extends Model
 
     protected $fillable = [
         'title', 'kind', 'all_day', 'starts_at', 'ends_at', 'location', 'meet_link', 'agenda', 'guests',
-        'link_type', 'link_id', 'created_by', 'uid', 'sequence', 'day_before_sent_at', 'soon_sent_at', 'cancelled_at',
+        'link_type', 'link_id', 'created_by', 'uid', 'sequence', 'day_before_sent_at', 'soon_sent_at', 'cancelled_at', 'attachments',
     ];
 
     protected $casts = [
@@ -28,6 +28,7 @@ class Meeting extends Model
         'link_id' => 'integer',
         'created_by' => 'integer',
         'sequence' => 'integer',
+        'attachments' => 'array',
         'day_before_sent_at' => 'datetime',
         'soon_sent_at' => 'datetime',
         'cancelled_at' => 'datetime',
@@ -169,6 +170,7 @@ class Meeting extends Model
                 : null,
             'createdBy' => ['id' => $this->created_by, 'name' => $this->creator?->name ?? ''],
             'canEdit' => $this->canEdit($viewer),
+            'attachments' => array_values(array_map(fn ($a) => ['file' => $a['file'], 'name' => $a['name'], 'size' => (int) ($a['size'] ?? 0)], $this->attachments ?? [])),
         ];
     }
 }

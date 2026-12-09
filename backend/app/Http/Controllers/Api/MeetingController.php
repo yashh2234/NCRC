@@ -14,7 +14,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** The office calendar: everyone can make a meeting and invite people; you see yours, admins see all. */
 class MeetingController extends Controller
@@ -128,6 +130,81 @@ class MeetingController extends Controller
         }
 
         return response()->json(['message' => 'Meeting cancelled']);
+    }
+
+    /** Files of a meeting: any type, up to 20 MB each, at most MAX_FILES; the organiser (or an admin) adds and removes them */
+    private const MAX_FILES = 10;
+
+    private const OPEN_INLINE = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'txt' => 'text/plain'];
+
+    public function addAttachment(Request $request, Meeting $meeting): JsonResponse
+    {
+        $user = $this->user($request);
+        abort_unless($meeting->cancelled_at === null && $meeting->canEdit($user), 403, 'Only the one who made this meeting, or an admin, can attach files.');
+        $request->validate(['file' => ['required', 'file', 'max:20480']], [
+            'file.max' => 'The file is larger than 20 MB.',
+            'file.uploaded' => 'The file could not be uploaded. It may be larger than the server allows.',
+        ]);
+        $upload = $request->file('file');
+        $ext = strtolower((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $upload->getClientOriginalExtension()));
+        $ext = $ext !== '' && strlen($ext) <= 10 ? $ext : 'bin';
+        $name = mb_substr(trim(str_replace(['/', '\\', "\r", "\n", '"'], ' ', (string) $upload->getClientOriginalName())) ?: 'file.'.$ext, 0, 200);
+        $file = Str::random(32).'.'.$ext;
+
+        $meeting = DB::transaction(function () use ($meeting, $upload, $file, $name): Meeting {
+            $row = Meeting::query()->lockForUpdate()->findOrFail($meeting->id);
+            $list = $row->attachments ?? [];
+            abort_if(count($list) >= self::MAX_FILES, 422, 'A meeting can have at most '.self::MAX_FILES.' files.');
+            $size = (int) $upload->getSize();
+            $upload->move($this->filesDir($row->id), $file);
+            $row->update(['attachments' => [...$list, ['file' => $file, 'name' => $name, 'size' => $size]]]);
+
+            return $row;
+        });
+        $meeting->load(['attendees', 'creator']);
+
+        return response()->json(['data' => $meeting->toApi($user)], 201);
+    }
+
+    /** One file: PDFs, pictures and text open in the browser, everything else downloads */
+    public function attachment(Request $request, Meeting $meeting, string $file): BinaryFileResponse
+    {
+        $user = $this->user($request);
+        $meeting->load('attendees');
+        abort_unless($meeting->canSee($user), 404);
+        $item = collect($meeting->attachments ?? [])->firstWhere('file', $file);
+        $path = $item ? $this->filesDir($meeting->id).'/'.basename($file) : null;
+        abort_unless($path !== null && is_file($path), 404, 'The file is not on the server.');
+        $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+        $type = self::OPEN_INLINE[$ext] ?? null;
+
+        return response()->file($path, [
+            'Content-Type' => $type ?? 'application/octet-stream',
+            'Content-Disposition' => ($type ? 'inline' : 'attachment').'; filename="'.(Str::ascii($item['name']) ?: 'file.'.$ext).'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
+    public function removeAttachment(Request $request, Meeting $meeting, string $file): JsonResponse
+    {
+        $user = $this->user($request);
+        abort_unless($meeting->canEdit($user), 403, 'Only the one who made this meeting, or an admin, can remove files.');
+        $meeting = DB::transaction(function () use ($meeting, $file): Meeting {
+            $row = Meeting::query()->lockForUpdate()->findOrFail($meeting->id);
+            $row->update(['attachments' => array_values(array_filter($row->attachments ?? [], fn ($a) => $a['file'] !== $file))]);
+
+            return $row;
+        });
+        File::delete($this->filesDir($meeting->id).'/'.basename($file));
+        $meeting->load(['attendees', 'creator']);
+
+        return response()->json(['data' => $meeting->toApi($user)]);
+    }
+
+    private function filesDir(int $id): string
+    {
+        return storage_path('app/private/meetings/'.$id);
     }
 
     /** A person on a site / outstation visit accepts or declines it; the one who made it is told */

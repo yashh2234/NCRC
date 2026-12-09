@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mayPick, useAvailability } from '../lib/availability'
-import { Building2, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, Link2, MapPin, Pencil, Plus, Users, Video, X } from 'lucide-react'
+import { Building2, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, Link2, MapPin, Paperclip, Pencil, Plus, Users, Video, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Modal } from '../components/Modal'
@@ -9,7 +9,7 @@ import { DateInput } from '../components/DateInput'
 import { TimeWheel } from '../components/TimeWheel'
 import { showSaved, showToast } from '../lib/toast'
 import {
-  KIND_COLORS, MEETING_KINDS, OPEN_MEETING_KEY, addDays, addMonths, fromYmd, meetingsApi, minutes, monthStart, onDay, time12, todayYmd, weekStart,
+  KIND_COLORS, MEETING_KINDS, MEETING_MAX_FILES, MEETING_MAX_MB, OPEN_MEETING_KEY, fileSize, openMeetingFile, addDays, addMonths, fromYmd, meetingsApi, minutes, monthStart, onDay, time12, todayYmd, weekStart,
   type LinkOption, type Meeting, type MeetingInput, type MeetingKind,
 } from '../lib/meetings'
 
@@ -368,6 +368,17 @@ function MeetingDetails({ meeting: m, onClose, onEdit, onCancel, onResponded }: 
           <p><Users size={16} /> <span><strong>{m.createdBy.name}</strong> (organiser){m.attendees.filter((a) => a.id !== m.createdBy.id).map((a) => `, ${a.name}`).join('')}{m.guests ? <small className="mt-detail__guests">Guests: {m.guests}</small> : null}</span></p>
         )}
         {m.agenda ? <div className="mt-detail__agenda">{m.agenda}</div> : null}
+        {m.attachments?.length ? (
+          <div className="mt-files"><Paperclip size={16} />
+            <div>
+              {m.attachments.map((f) => (
+                <button key={f.file} type="button" className="mt-file" title="Open the file" onClick={() => void openMeetingFile(m.id, f)}>
+                  {f.name} <small>{fileSize(f.size)}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {m.myResponse === 'waiting' && upcoming && !declining ? <p className="mt-ask">Please accept or decline this visit.</p> : null}
         {declining ? (
           <label className="mf-field"><span>Why can't you go?</span>
@@ -393,6 +404,18 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
   })
   const [linkLabel, setLinkLabel] = useState(meeting?.linkLabel ?? '')
   const [saving, setSaving] = useState(false)
+  // Files: the meeting's own (minus those taken off) and new ones, sent after the meeting is saved
+  const [keptFiles, setKeptFiles] = useState(() => meeting?.attachments ?? [])
+  const [newFiles, setNewFiles] = useState<File[]>([])
+  const addFiles = (list: FileList | null) => {
+    const picked = [...(list ?? [])]
+    const big = picked.filter((f) => f.size > MEETING_MAX_MB * 1024 * 1024)
+    if (big.length) window.alert(`Larger than ${MEETING_MAX_MB} MB, not added: ${big.map((f) => f.name).join(', ')}`)
+    const ok = picked.filter((f) => f.size <= MEETING_MAX_MB * 1024 * 1024)
+    const room = MEETING_MAX_FILES - keptFiles.length - newFiles.length
+    if (ok.length > room) window.alert(`A meeting can have at most ${MEETING_MAX_FILES} files.`)
+    setNewFiles((n) => [...n, ...ok.slice(0, Math.max(0, room))])
+  }
   const [manyDays, setManyDays] = useState(() => Boolean(meeting && meeting.endDate !== meeting.date))
   const set = <K extends keyof MeetingInput>(key: K, value: MeetingInput[K]) => setForm((f) => ({ ...f, [key]: value }))
 
@@ -414,7 +437,16 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
     setSaving(true)
     try {
       const r = meeting ? await meetingsApi.update(meeting.id, body) : await meetingsApi.create(body)
-      onSaved(r.data, r.note)
+      let saved = r.data
+      const failed: string[] = []
+      for (const f of (meeting?.attachments ?? []).filter((a) => !keptFiles.some((k) => k.file === a.file))) {
+        try { saved = await meetingsApi.removeFile(saved.id, f.file) } catch { failed.push(`${f.name} (not removed)`) }
+      }
+      for (const f of newFiles) {
+        try { saved = await meetingsApi.upload(saved.id, f) } catch (err) { failed.push(`${f.name}: ${(err as Error).message}`) }
+      }
+      if (failed.length) window.alert(`The meeting is saved, but some files had a problem:\n${failed.join('\n')}`)
+      onSaved(saved, r.note)
     } catch (err) {
       window.alert((err as Error).message || 'Could not save the meeting')
     } finally {
@@ -492,6 +524,22 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
         <label className="mf-field"><span>Agenda / notes</span>
           <textarea className="input" rows={3} value={form.agenda} onChange={(e) => set('agenda', e.target.value)} style={{ resize: 'vertical' }} />
         </label>
+        <div className="mf-field"><span>Files <small className="tf-hint">· any file up to {MEETING_MAX_MB} MB, at most {MEETING_MAX_FILES}; everyone on the meeting can open them</small></span>
+          {keptFiles.map((f) => (
+            <div key={f.file} className="mf-link"><Paperclip size={15} /> <span>{f.name} <small className="tf-hint">{fileSize(f.size)}</small></span>
+              <button type="button" className="ts-file__x" onClick={() => setKeptFiles((k) => k.filter((x) => x.file !== f.file))} aria-label={`Remove ${f.name}`}><X size={14} /></button></div>
+          ))}
+          {newFiles.map((f, i) => (
+            <div key={`${f.name}-${i}`} className="mf-link"><Paperclip size={15} /> <span>{f.name} <small className="tf-hint">{fileSize(f.size)} · added on save</small></span>
+              <button type="button" className="ts-file__x" onClick={() => setNewFiles((n) => n.filter((_, k) => k !== i))} aria-label={`Remove ${f.name}`}><X size={14} /></button></div>
+          ))}
+          {keptFiles.length + newFiles.length < MEETING_MAX_FILES ? (
+            <label className="btn btn-outline btn-sm" style={{ alignSelf: 'flex-start', cursor: 'pointer' }}>
+              <Paperclip size={14} /> Attach files
+              <input type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+            </label>
+          ) : null}
+        </div>
         {form.kind === 'online' ? <label className="mt-check"><input type="checkbox" checked={form.email} onChange={(e) => set('email', e.target.checked)} /> Email the calendar invite (adds it to their Google Calendar)</label> : null}
       </div>
     </Modal>

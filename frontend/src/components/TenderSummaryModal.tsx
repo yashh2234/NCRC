@@ -3,7 +3,7 @@ import { AlertOctagon, AlertTriangle, CalendarDays, CheckSquare, FileText, Maxim
 import { Modal } from './Modal'
 import { MAX_PDF_MB, MAX_PDFS_PER_TENDER, useTenderAnalyses } from '../lib/tenderAnalyses'
 import {
-  checkTenderDocument, daysLeft, expandAmounts, fetchTenderSummary, formatDate, formatTime,
+  checkTenderDocument, daysLeft, expandAmounts, fetchTenderSummary, formatDate, formatTime, openTenderDocument,
   type DocumentCheck, type SavedTenderSummary, type Tender, type TenderSummary,
 } from '../lib/tenders'
 import { printTenderSummary } from '../lib/tenderSummaryPrint'
@@ -326,6 +326,11 @@ export function TenderSummaryBody({ tender, onChanged, onMinimise, wide = false 
                 {saved.analysed_by ? ` · by ${saved.analysed_by}` : ''}
               </span>
               <span className="ts-meta__actions">
+                {(saved.documents ?? []).map((d) => (
+                  <button key={d.n} type="button" className="btn btn-outline btn-sm" title={`Open ${d.name} in a new tab`} onClick={() => void openTenderDocument(tender.id, d.n)}>
+                    <FileText size={14} /> View document{(saved.documents ?? []).length > 1 ? ` ${d.n}` : ''}
+                  </button>
+                ))}
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => printTenderSummary(tender, saved)}><Printer size={14} /> Print</button>
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowUpload(true)} disabled={uploading || Boolean(reading)}><RefreshCw size={14} /> Re-analyse</button>
               </span>
