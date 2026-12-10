@@ -49,36 +49,44 @@ class TaskController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $this->user($request);
+        // One person (older screens) or several, who then do it together
+        if ($request->filled('assigned_to') && ! is_array($request->input('assigned_to'))) {
+            $request->merge(['assigned_to' => [$request->input('assigned_to')]]);
+        }
         $v = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'details' => ['nullable', 'string', 'max:5000'],
             'priority' => ['required', Rule::in(Task::PRIORITIES)],
             'due_at' => ['nullable', 'date'],
-            'assigned_to' => ['required', 'integer', 'exists:users,id'],
+            'assigned_to' => ['required', 'array', 'max:30'],
+            'assigned_to.*' => ['integer', 'exists:users,id'],
             'files' => ['nullable', 'array', 'max:10'],
             'files.*' => self::FILE_RULES,
         ], ['title.required' => 'Write what the task is.', 'assigned_to.required' => 'Choose who the task is for.', 'files.*.max' => 'A file can be up to 20 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
-        $to = $this->activeUser((int) $v['assigned_to']);
+        $people = collect(array_values(array_unique(array_map('intval', $v['assigned_to']))))->map(fn (int $id) => $this->activeUser($id));
+        $ids = $people->pluck('id')->map(fn ($id) => (int) $id)->all();
         // Not to someone on leave or not checked in yet (a Super admin may)
-        if ($to->id !== $user->id) {
-            app(\App\Services\Availability::class)->guard($user, [$to->id], app(\App\Services\Availability::class)->blocked(WorkCalendar::today(), true));
+        $others = array_values(array_diff($ids, [(int) $user->id]));
+        if ($others) {
+            app(\App\Services\Availability::class)->guard($user, $others, app(\App\Services\Availability::class)->blocked(WorkCalendar::today(), true));
         }
 
-        $task = DB::transaction(function () use ($v, $user, $to, $request): Task {
+        $task = DB::transaction(function () use ($v, $user, $people, $ids, $request): Task {
             $task = Task::create([
                 'title' => trim($v['title']), 'details' => $this->text($v['details'] ?? null), 'priority' => $v['priority'],
-                'due_at' => $v['due_at'] ?? null, 'status' => 'open', 'created_by' => $user->id, 'assigned_to' => $to->id,
-                'involved' => array_values(array_unique([$user->id, $to->id])),
+                'due_at' => $v['due_at'] ?? null, 'status' => 'open', 'created_by' => $user->id, 'assigned_to' => $ids[0],
+                'assignees' => count($ids) > 1 ? $ids : null, 'involved' => array_values(array_unique([(int) $user->id, ...$ids])),
             ]);
-            $event = $this->event($task, $user, 'created', null, ['to' => $to->id, 'to_name' => $to->name]);
+            $event = $this->event($task, $user, 'created', null, ['to' => $ids[0], 'to_ids' => $ids, 'to_name' => $people->pluck('name')->implode(', ')]);
             $this->attach($task, $event, $user, $request->file('files', []));
 
             return $task;
         });
 
-        if ($to->id !== $user->id) {
+        if ($others) {
+            $with = count($ids) > 1 ? ' (with '.(count($ids) - 1).' more)' : '';
             $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d-m-Y h:i a') : '';
-            $this->notify([$to->id], $task, ($task->priority === 'urgent' ? 'Urgent task' : 'New task').' from '.$user->name, $task->title.$due);
+            $this->notify($others, $task, ($task->priority === 'urgent' ? 'Urgent task' : 'New task').' from '.$user->name.$with, $task->title.$due);
         }
 
         return response()->json(['data' => $this->full($task, $user)], 201);

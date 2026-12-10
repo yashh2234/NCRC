@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Camera, Check, ChevronRight, ImagePlus, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
-  MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SITE_ENGINEER, STATUS_LABEL, WEATHER, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
+  MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SITE_ENGINEER, STATUS_LABEL, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
   NEW_PMC_KEY, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total,
   type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow,
 } from '../lib/pmc'
@@ -438,7 +438,7 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
     site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, site_engineer_ids: [], senior_pm_id: null,
     client_rep: '', work_packages: [], is_active: true,
   })
-  const [packages, setPackages] = useState(() => (project?.work_packages ?? []).join('\n'))
+  const [packages, setPackages] = useState(() => (project?.work_packages ?? WORK_PACKAGES).join('\n'))
   const [saving, setSaving] = useState(false)
   const set = <K extends keyof PmcProjectInput>(k: K, v: PmcProjectInput[K]) => setF((x) => ({ ...x, [k]: v }))
 
@@ -639,7 +639,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     return { ...x, team: [...x.team.filter((t) => t.position === PROJECT_MANAGER), ...kept, ...added, ...x.team.filter((t) => t.position === SENIOR_PM)] }
   })
   // Packages typed in this DPR can be picked again on its other lines once saved
-  const packages = [...new Set([...project.work_packages, ...(report?.data.work ?? []).map((w) => w.package ?? '').filter(Boolean)])]
+  const packages = [...new Set([...project.work_packages, ...(report ? normalizeData(report.data, project).work : []).map((w) => w.package).filter(Boolean)])]
   const removeWork = (i: number) => {
     if (!isBlankWork(d.work[i]) && !window.confirm(`Delete line ${i + 1}${d.work[i].package ? ` (${d.work[i].package})` : ''}?`)) return
     up((x) => { const work = x.work.filter((_, j) => j !== i); return { ...x, work: work.length ? work : [emptyWork()] } })
@@ -707,13 +707,13 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
         </div>
 
         <div style={card}>
-          <h3 style={head}>2 · Work done today<span style={hint}>Pick the work package or type a new one; a new one is kept for next time.</span></h3>
+          <h3 style={head}>2 · Work done today<span style={hint}>Pick the work package, or Other / Custom to type a new one; it is kept for next time.</span></h3>
           <div className="pmc-grid pmc-work hd"><span>#</span><span className="l">Work package</span><span>Activity done today</span><span>Location / Grid</span><span>Qty</span><span>Unit</span><span>Status</span></div>
           {d.work.map((w, i) => (
             <div key={i} className="pmc-grid pmc-work">
               <span className="no">{i + 1}</span>
               <span className="pk cellx">
-                <ComboInput value={w.package} options={packages} other={false} placeholder="Pick or type" ariaLabel={`Work package ${i + 1}`} style={{ flex: 1, minWidth: 0 }} onChange={(v) => setRow('work', i, { package: v })} />
+                <ComboInput value={w.package} options={packages} other="Other / Custom" otherPlaceholder="Type the work package" placeholder="Pick or type" ariaLabel={`Work package ${i + 1}`} style={{ flex: 1, minWidth: 0 }} onChange={(v) => setRow('work', i, { package: v })} />
                 <button type="button" className="x" title="Delete line" aria-label={`Delete line ${i + 1}`} onClick={() => removeWork(i)}><Trash2 size={15} /></button>
               </span>
               <input className="input wide" placeholder="Activity done today" value={w.activity} onChange={(e) => setRow('work', i, { activity: e.target.value })} />

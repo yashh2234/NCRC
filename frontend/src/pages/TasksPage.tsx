@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { UserMultiSelect } from '../components/UserMultiSelect'
-import { mayPick, useAvailability } from '../lib/availability'
+import { useAvailability } from '../lib/availability'
 import { AlertTriangle, ArrowRightLeft, CalendarClock, CheckCircle2, Download, FileText, Paperclip, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -220,8 +220,8 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
   const [monthDay, setMonthDay] = useState(1)
   const [dueTime, setDueTime] = useState('18:00')
   const [form, setForm] = useState<TaskInput>(() => task
-    ? { title: task.title, details: task.details, priority: task.priority, due_at: toLocalInput(task.due_at), assigned_to: task.assigned_to }
-    : { title: '', details: '', priority: 'normal', due_at: '', assigned_to: '' })
+    ? { title: task.title, details: task.details, priority: task.priority, due_at: toLocalInput(task.due_at), assigned_to: task.assignees ?? [task.assigned_to] }
+    : { title: '', details: '', priority: 'normal', due_at: '', assigned_to: [] })
   const [files, setFiles] = useState<File[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -230,14 +230,14 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.title.trim()) { setError('Write what the task is.'); return }
-    if (!task && !form.assigned_to) { setError('Choose who the task is for.'); return }
+    if (!task && !form.assigned_to.length) { setError('Choose who the task is for.'); return }
     if (repeat === 'weekly' && !weekdays.length) { setError('Choose the days of the week.'); return }
     setSaving(true)
     setError('')
     if (repeat) {
       try {
         const { data, made_today } = await tasksApi.createRepeat({
-          title: form.title, details: form.details, priority: form.priority, assigned_to: Number(form.assigned_to),
+          title: form.title, details: form.details, priority: form.priority, assigned_to: form.assigned_to,
           frequency: repeat, weekdays, month_day: repeat === 'monthly' ? monthDay : null, due_time: dueTime || null,
         })
         onRepeatSaved?.(data, Boolean(made_today))
@@ -265,15 +265,12 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
         <label><span>Remark</span><textarea className="input" rows={4} value={form.details} placeholder="What to do, anything they should know" onChange={(e) => set({ details: e.target.value })} /></label>
         {!task ? (
           <label><span>Hand over to<Req /></span>
-            <Select className="input" value={String(form.assigned_to)} onChange={(e) => {
-              const id = e.target.value ? Number(e.target.value) : ''
-              // Not to someone on leave or not checked in yet (a repeating task starts later; a Super admin may)
-              if (id && id !== myId && !repeat && !mayPick(users.find((u) => u.id === id)?.name ?? 'This person', blocked[id], canOverride)) return
-              set({ assigned_to: id })
-            }}>
-              <option value="">Choose a user…</option>
-              {users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.id === myId ? ' (me)' : ''}{u.id !== myId && blocked[u.id] && !repeat ? ` · ${blocked[u.id].label}` : ''}</option>)}
-            </Select>
+            {/* Not someone on leave or not checked in yet (a repeating task starts later; a Super admin may) */}
+            <UserMultiSelect ariaLabel="Hand over to" placeholder="Choose one or more"
+              users={users.map((u) => (u.id === myId ? { id: u.id, name: `${u.name} (me)` } : u))}
+              value={form.assigned_to} onChange={(ids) => set({ assigned_to: ids })}
+              blocked={repeat ? {} : Object.fromEntries(Object.entries(blocked).filter(([id]) => Number(id) !== myId))} canOverride={canOverride} />
+            {form.assigned_to.length > 1 ? <small className="hr-muted">{repeat ? 'Each person gets their own task.' : 'One task for all of them: when one marks it done, it is done for everyone.'}</small> : null}
           </label>
         ) : null}
         {canRepeat && !task ? (

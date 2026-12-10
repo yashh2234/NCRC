@@ -10,6 +10,7 @@ use App\Services\TaskRepeater;
 use App\Services\WorkCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** Repeating tasks: admins only */
@@ -23,20 +24,39 @@ class TaskRepeatController extends Controller
             ->map(fn (TaskRepeat $r) => $this->present($r))->values()]);
     }
 
-    /** Saved, and today's task made at once when the repeat falls on today */
+    /**
+     * Saved, and today's task made at once when the repeat falls on today. For several people each gets a repeat of
+     * their own, as the day's task is made at that person's check in and not on their leave.
+     */
     public function store(Request $request, TaskRepeater $repeater): JsonResponse
     {
         $admin = $this->admin($request);
-        $v = $this->validated($request);
-        $user = User::query()->findOrFail($v['assigned_to']);
-        abort_if($user->is_active === false, 422, 'This user is not active.');
-        abort_if($user->isAttendanceStaff(), 422, 'Work cannot be given to a user with the job role Staff.');
+        // One person (older screens) or several
+        if ($request->filled('assigned_to') && ! is_array($request->input('assigned_to'))) {
+            $request->merge(['assigned_to' => [$request->input('assigned_to')]]);
+        }
+        $v = $this->validated($request, true);
+        $people = collect(array_values(array_unique(array_map('intval', $v['assigned_to']))))->map(fn (int $id) => User::query()->findOrFail($id));
+        foreach ($people as $user) {
+            abort_if($user->is_active === false, 422, $user->name.' is not active.');
+            abort_if($user->isAttendanceStaff(), 422, 'Work cannot be given to a user with the job role Staff.');
+        }
 
-        $repeat = TaskRepeat::create($v + ['created_by' => $admin->id, 'active' => true, 'starts_on' => $v['starts_on'] ?? WorkCalendar::today()]);
-        $repeat->load(['assignee', 'creator']);
-        $today = $repeater->makeFor($repeat, WorkCalendar::today());
+        $starts = $v['starts_on'] ?? WorkCalendar::today();
+        $repeats = DB::transaction(fn () => $people->map(fn (User $user) => TaskRepeat::create(
+            ['assigned_to' => $user->id, 'created_by' => $admin->id, 'active' => true, 'starts_on' => $starts] + $v
+        )));
+        $today = null;
+        foreach ($repeats as $repeat) {
+            $repeat->load(['assignee', 'creator']);
+            $made = $repeater->makeFor($repeat, WorkCalendar::today());
+            $today ??= $made?->id;
+        }
 
-        return response()->json(['data' => $this->present($repeat->fresh(['assignee', 'creator'])), 'made_today' => $today?->id], 201);
+        return response()->json([
+            'data' => ['assigned_to_name' => $people->pluck('name')->implode(', ')] + $this->present($repeats->first()->fresh(['assignee', 'creator'])),
+            'made_today' => $today,
+        ], 201);
     }
 
     /** Pause / resume, or change what it is; tasks already made stay as they are */
@@ -63,13 +83,15 @@ class TaskRepeatController extends Controller
         return response()->json(['message' => 'Repeat stopped']);
     }
 
-    private function validated(Request $request): array
+    private function validated(Request $request, bool $several = false): array
     {
         $v = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'details' => ['nullable', 'string', 'max:5000'],
             'priority' => ['required', Rule::in(Task::PRIORITIES)],
-            'assigned_to' => ['required', 'integer', 'exists:users,id'],
+            ...($several
+                ? ['assigned_to' => ['required', 'array', 'max:30'], 'assigned_to.*' => ['integer', 'exists:users,id']]
+                : ['assigned_to' => ['required', 'integer', 'exists:users,id']]),
             'frequency' => ['required', Rule::in(TaskRepeat::FREQUENCIES)],
             'weekdays' => ['nullable', 'array', 'required_if:frequency,weekly'],
             'weekdays.*' => ['integer', 'between:0,6'],

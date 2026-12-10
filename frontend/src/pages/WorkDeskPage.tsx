@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { CalendarDays, ListTodo, NotebookPen } from 'lucide-react'
+import { CalendarDays, ExternalLink, ListTodo, NotebookPen } from 'lucide-react'
 import { DayPlanner } from '../components/DayPlanner'
 import { TasksPage } from './TasksPage'
 import { MeetingsPage } from './MeetingsPage'
 import { OPEN_TASK_KEY } from '../lib/tasks'
 import { OPEN_MEETING_KEY } from '../lib/meetings'
+import { openPageInNewTab } from '../lib/backNav'
+import { useMobileLayout } from '../mobile/useMobile'
 
 type Tab = 'day' | 'tasks' | 'meetings'
 const TAB_STORE = 'work_desk_tab'
@@ -20,18 +22,27 @@ export function WorkDeskPage({ start, tasksOnly = false }: { start: 'tasks' | 'm
     if (sessionStorage.getItem(OPEN_TASK_KEY)) return 'tasks'
     return (localStorage.getItem(TAB_STORE) as Tab | null) ?? 'day'
   })
+  const [mobile] = useMobileLayout()
   const setTab = (t: Tab) => { localStorage.setItem(TAB_STORE, t); setTabState(t) }
 
   if (tasksOnly) return <div className="wd"><TasksPage /></div>
 
   return (
     <div className="wd">
-      <div className="wd-tabs" role="tablist" aria-label="Work Desk">
-        {TABS.map(([key, label, Icon]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : undefined} onClick={() => setTab(key)}>
-            <Icon size={16} /> {label}
+      <div className="wd-head">
+        <div className="wd-tabs" role="tablist" aria-label="Work Desk">
+          {TABS.map(([key, label, Icon]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : undefined} onClick={() => setTab(key)}>
+              <Icon size={16} /> {label}
+            </button>
+          ))}
+        </div>
+        {/* The new tab starts on the tab open here */}
+        {mobile ? null : (
+          <button type="button" className="btn btn-outline" onClick={() => { localStorage.setItem(TAB_STORE, tab); openPageInNewTab('tasks') }}>
+            <ExternalLink size={15} /> Open in new tab
           </button>
-        ))}
+        )}
       </div>
       {tab === 'day' ? (
         <DayPlanner onOpenTasks={() => setTab('tasks')} onOpenMeeting={(m) => { sessionStorage.setItem(OPEN_MEETING_KEY, String(m.id)); setTab('meetings') }} />

@@ -83,6 +83,25 @@ export const STATUS_LABEL: Record<ReportStatus, { label: string; color: string; 
 export const FOOTER_LINE = 'Namotech Consultancy, Jaipur • +91 9549519222 • info@namotech.in • www.namotech.in'
 export const FORMAT_NO = 'Format NCS/PMC/F-01 Rev 0'
 
+/** The work packages a new project starts with */
+export const WORK_PACKAGES = [
+  'Site Clearing, Levelling & Earthwork',
+  'Excavation & Foundation Preparation',
+  'Reinforcement & Shuttering Work',
+  'RCC & Concrete Works',
+  'Backfilling & Soil Compaction',
+  'PEB Foundation & Anchor Bolt Installation',
+  'Industrial Flooring & Pavement Works',
+  'Road & Drainage Works',
+  'Heavy Machinery & Equipment Foundations',
+  'Building & Ancillary Civil Works',
+  'Material Inspection & Approval',
+  'Quality Control & Field Testing',
+  'MEP & Electrical Works',
+  'Safety, Housekeeping & Site Compliance',
+  'Rectification & Rework Activities',
+]
+
 export const emptyWork = (): WorkRow => ({ package: '', activity: '', location: '', qty: '', unit: '', status: '' })
 export const emptyMaterial = (): MaterialRow => ({ material: '', challan: '', qty: '', unit: '', by: '', cond: '' })
 export const emptyPhoto = (): PmcPhoto => ({ file: '', location: '', activity: '' })

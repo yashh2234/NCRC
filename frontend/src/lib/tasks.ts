@@ -27,7 +27,7 @@ export interface Task {
   created_by: number
   created_by_name: string | null
   assigned_to: number
-  /** Everyone doing it (after a handover to several people); assigned_to_name then lists them all */
+  /** Everyone doing it (given or handed over to several people); assigned_to_name then lists them all */
   assignees?: number[]
   assigned_to_name: string | null
   /** Made by a repeating task */
@@ -72,7 +72,8 @@ export interface TaskRepeatInput {
   title: string
   details: string
   priority: TaskPriority
-  assigned_to: number
+  /** Each person gets a repeat of their own */
+  assigned_to: number[]
   frequency: RepeatFrequency
   weekdays: number[]
   month_day: number | null
@@ -97,7 +98,7 @@ export function hmText(hm: string | null) {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`
 }
 
-export interface TaskInput { title: string; details: string; priority: TaskPriority; due_at: string; assigned_to: number | '' }
+export interface TaskInput { title: string; details: string; priority: TaskPriority; due_at: string; /** One or more people, who do it together */ assigned_to: number[] }
 
 export const PRIORITIES: Record<TaskPriority, { label: string; color: string; background: string; rank: number }> = {
   urgent: { label: 'Urgent', color: '#b91c1c', background: '#fee2e2', rank: 0 },
@@ -171,7 +172,7 @@ export const tasksApi = {
     form.append('details', input.details)
     form.append('priority', input.priority)
     if (input.due_at) form.append('due_at', input.due_at)
-    form.append('assigned_to', String(input.assigned_to))
+    for (const to of input.assigned_to) form.append('assigned_to[]', String(to))
     files.forEach((f) => form.append('files[]', f))
     return postForm<{ data: Task }>('/tasks', form)
   },

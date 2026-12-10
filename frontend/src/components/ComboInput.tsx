@@ -3,8 +3,6 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 import { keepInside, usePopup } from '../lib/usePopup'
 
-const OTHER = 'Other'
-
 interface Props {
   value: string
   options: string[]
@@ -12,8 +10,10 @@ interface Props {
   ariaLabel?: string
   placeholder?: string
   required?: boolean
-  /** The list ends with "Other (type)", which empties the box */
-  other?: boolean
+  /** The list ends with "Other" (or the name given here), which empties the box to type in */
+  other?: boolean | string
+  /** Shown in the empty box once "Other" is picked */
+  otherPlaceholder?: string
   /** A second, smaller line under an option (e.g. the client of an enquiry No.); typing finds it too */
   hints?: Record<string, string>
   onBlur?: () => void
@@ -22,7 +22,7 @@ interface Props {
 }
 
 /** A box you can type into or pick from; the list looks like the one of Dropdown. */
-export function ComboInput({ value, options, onChange, ariaLabel, placeholder = 'Type here', required, other = true, hints, onBlur, style, inputStyle }: Props) {
+export function ComboInput({ value, options, onChange, ariaLabel, placeholder = 'Type here', required, other = true, otherPlaceholder, hints, onBlur, style, inputStyle }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -30,6 +30,8 @@ export function ComboInput({ value, options, onChange, ariaLabel, placeholder = 
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState(false)
   const [at, setAt] = useState(-1)
+  const [asking, setAsking] = useState(false)
+  const OTHER = typeof other === 'string' ? other : 'Other'
 
   const q = value.trim().toLowerCase()
   const found = typed && q ? options.filter((o) => `${o} ${hints?.[o] ?? ''}`.toLowerCase().includes(q)) : options
@@ -51,16 +53,18 @@ export function ComboInput({ value, options, onChange, ariaLabel, placeholder = 
   }, [at, placed])
 
   const choose = (o: string) => {
-    onChange(o === OTHER ? '' : o)
+    const own = Boolean(other) && o === OTHER
+    setAsking(own)
+    onChange(own ? '' : o)
     close()
-    if (o === OTHER) input.current?.focus()
+    if (own) input.current?.focus()
   }
 
   return (
     <div ref={box} className="dd-combo" style={style}>
       <input
         ref={input} className="input" role="combobox" aria-expanded={visible} aria-label={ariaLabel} autoComplete="off" required={required}
-        value={value} title={value} placeholder={placeholder} style={inputStyle}
+        value={value} title={value} placeholder={asking && otherPlaceholder ? otherPlaceholder : placeholder} style={inputStyle}
         onClick={() => { if (!open) show() }}
         onChange={(e) => { setOpen(true); onChange(e.target.value); setTyped(true); setAt(-1) }}
         onBlur={() => { close(); onBlur?.() }}

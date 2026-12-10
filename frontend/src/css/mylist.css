@@ -1,5 +1,6 @@
 /* Work Desk tabs */
 .wd { display: flex; flex-direction: column; gap: 16px; }
+.wd-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .wd-tabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; border-radius: 8px; background: #f1f5f9; }
 .wd-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border: 0; border-radius: 9px; background: none; color: #475569; font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
 .wd-tabs button:hover { color: #0f172a; }

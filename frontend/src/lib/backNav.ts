@@ -21,6 +21,12 @@ export function pageFromAddress(): string | null {
 
 const addressOf = (key: string) => `${window.location.pathname}${window.location.search}${key === 'dashboard' ? '' : PREFIX + key}`
 
+/** Opens a page of the app in a new browser tab. Call it straight from the click (pop-up blockers). */
+export function openPageInNewTab(key: string): void {
+  const w = window.open(addressOf(key), '_blank')
+  if (!w) window.alert('Allow pop-ups for this site to open the page in a new tab.')
+}
+
 /** Where the app was before the last Back, to put it back when Back only closed a pop-up */
 let current = typeof window === 'undefined' ? '' : window.location.href
 const remember = () => { current = window.location.href }

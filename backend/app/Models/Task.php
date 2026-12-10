@@ -48,7 +48,7 @@ class Task extends Model
         return $user->isFullAdmin() || $this->created_by === $user->id;
     }
 
-    /** The people doing it: several after a handover to more than one, else the one in assigned_to */
+    /** The people doing it: several when given or handed over to more than one, else the one in assigned_to */
     public function doerIds(): array
     {
         $ids = array_map('intval', $this->assignees ?? []);
