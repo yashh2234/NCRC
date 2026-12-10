@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { UserMultiSelect } from '../components/UserMultiSelect'
 import { useAvailability } from '../lib/availability'
-import { AlertTriangle, ArrowRightLeft, CalendarClock, CheckCircle2, Download, FileText, Paperclip, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, Download, FileText, Paperclip, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, Users, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Modal } from '../components/Modal'
@@ -37,11 +37,12 @@ export function PriorityPill({ priority }: { priority: TaskPriority }) {
   return <Pill color={p.color} background={p.background}>{p.label}</Pill>
 }
 
-export function DueText({ task }: { task: Pick<Task, 'due_at' | 'status'> }) {
+/** `stack` (table): "Overdue" under the date instead of beside it */
+export function DueText({ task, stack = false }: { task: Pick<Task, 'due_at' | 'status'>; stack?: boolean }) {
   const late = isOverdue(task)
   return (
     <span className={`task-due${late ? ' task-due--late' : ''}`}>
-      {late ? <AlertTriangle size={13} /> : <CalendarClock size={13} />} {dueText(task.due_at)}{late ? ' · overdue' : ''}
+      {late ? <AlertTriangle size={13} /> : <CalendarClock size={13} />} {late && stack ? <span>{dueText(task.due_at)}<small>Overdue</small></span> : <>{dueText(task.due_at)}{late ? ' · overdue' : ''}</>}
     </span>
   )
 }
@@ -151,8 +152,8 @@ export function TasksPage() {
   function renderTable(rows: Task[], closed: boolean, empty: string) {
     return (
         <div className="hr-scroll">
-          <table className="data-table" style={{ minWidth: 880 }}>
-            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'From' : 'From → To'}</th><th>{closed ? 'Done on' : 'Finish by'}</th><th>Status</th><th>Updated</th></tr></thead>
+          <table className="data-table task-table" style={{ minWidth: 880 }}>
+            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'Given by' : 'Assigned to'}</th><th>{closed ? 'Done on' : 'Finish by'}</th><th>Status</th><th>Updated</th></tr></thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr><td colSpan={7} className="empty-state">{empty}</td></tr>
@@ -160,13 +161,13 @@ export function TasksPage() {
                 <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}${ticks.isTicked(String(t.id)) ? ' row-ticked' : ''}`} onClick={() => setOpenId(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(t.id) }}>
                   <td className="tick-col" onClick={(e) => e.stopPropagation()}><RowBox selection={ticks} rowKey={String(t.id)} /></td>
                   <td><PriorityPill priority={t.priority} /></td>
-                  <td style={{ maxWidth: 380 }}>
+                  <td className="task-table__task" title={t.title}>
                     <strong className="task-title">{t.repeat_id ? <Repeat size={13} aria-label="Repeating task" style={{ display: 'inline-block', marginRight: 5, color: '#7c3aed', verticalAlign: -1 }} /> : null}{t.title}</strong>
                     {t.details ? <span className="task-snippet">{t.details}</span> : null}
                     {t.files_count ? <span className="task-files"><Paperclip size={12} /> {t.files_count}</span> : null}
                   </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{scope === 'mine' ? t.created_by_name : <>{t.created_by_name} <span className="hr-muted">→</span> <strong>{t.assigned_to_name}</strong></>}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{closed ? <DoneOn task={t} /> : <DueText task={t} />}</td>
+                  <td className="task-table__who" title={scope === 'mine' ? undefined : t.assigned_to_name ?? undefined}>{scope === 'mine' ? t.created_by_name : <AssignedTo task={t} />}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{closed ? <DoneOn task={t} /> : <DueText task={t} stack />}</td>
                   <td><Pill color={TASK_STATUS[t.status].color} background={TASK_STATUS[t.status].background}>{TASK_STATUS[t.status].label}</Pill></td>
                   <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{stamp(t.updated_at)}</td>
                 </tr>
@@ -176,6 +177,18 @@ export function TasksPage() {
         </div>
     )
   }
+}
+
+/** The people doing it, one under the other (from the third on as a number), and who gave it */
+function AssignedTo({ task }: { task: Task }) {
+  const names = (task.assigned_to_name ?? '-').split(', ')
+  return (
+    <div>
+      {names.slice(0, 2).map((n) => <strong key={n}>{n}</strong>)}
+      {names.length > 2 ? <strong className="is-more">+{names.length - 2} more</strong> : null}
+      <small>by {task.created_by_name}</small>
+    </div>
+  )
 }
 
 /** When a finished task was done (cancelled ones: when last changed), with "late" if after its finish-by time */
@@ -397,7 +410,8 @@ function eventText(e: TaskEvent): React.ReactNode {
   const d = e.data ?? {}
   switch (e.type) {
     case 'created': return <>gave the task to <strong>{d.to_name}</strong></>
-    case 'handover': return <>handed it over from <strong>{d.from_name}</strong> to <strong>{d.to_name}</strong>{d.status ? <> and set it to <strong>{TASK_STATUS[d.status].label}</strong></> : null}</>
+    case 'handover': if (d.added_names || d.removed_names) return <>{d.added_names ? <>added <strong>{d.added_names}</strong></> : null}{d.added_names && d.removed_names ? ' and ' : null}{d.removed_names ? <>removed <strong>{d.removed_names}</strong></> : null}{d.status ? <> and set it to <strong>{TASK_STATUS[d.status].label}</strong></> : null}</>
+      return <>handed it over from <strong>{d.from_name}</strong> to <strong>{d.to_name}</strong>{d.status ? <> and set it to <strong>{TASK_STATUS[d.status].label}</strong></> : null}</>
     case 'status': return <>set it to <strong>{d.status ? TASK_STATUS[d.status].label : ''}</strong></>
     case 'edited': return <>changed the {(d.changed ?? []).map((c) => ({ title: 'title', details: 'remark', priority: 'priority', due_at: 'date' } as Record<string, string>)[c] ?? c).join(', ')}</>
     default: return 'wrote an update'
@@ -411,7 +425,8 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
   const [error, setError] = useState('')
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
-  const [handover, setHandover] = useState<number[]>([])
+  // The people ticked but not saved yet; null: as they are
+  const [picked, setPicked] = useState<number[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
 
@@ -422,12 +437,31 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
     setBusy(true)
     setError('')
     try {
-      const { data } = await tasksApi.act(task.id, { body: body.trim(), status, handover_to: handover.length ? handover : undefined }, files)
+      const { data } = await tasksApi.act(task.id, { body: body.trim(), status }, files)
       setTask(data)
       setBody('')
       setFiles([])
-      setHandover([])
-      showSaved(handover.length ? `Handed over to ${data.assigned_to_name}` : status ? TASK_STATUS[status].label : 'Update sent')
+      showSaved(status ? TASK_STATUS[status].label : 'Update sent')
+      onChanged()
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+
+  // Who does it: today's people are ticked; anyone can be added or taken off, at least one stays
+  const current = (task ? task.assignees ?? [task.assigned_to] : []).filter((x) => users.some((u) => u.id === x))
+  const people = picked ?? current
+  const namesOf = (ids: number[]) => ids.map((x) => users.find((u) => u.id === x)?.name).filter(Boolean).join(', ')
+  const added = people.filter((x) => !current.includes(x))
+  const removed = current.filter((x) => !people.includes(x))
+  const peopleChanged = added.length > 0 || removed.length > 0
+  const savePeople = async () => {
+    if (!task || !people.length) return
+    setBusy(true)
+    setError('')
+    try {
+      const { data } = await tasksApi.act(task.id, { handover_to: people }, [])
+      setTask(data)
+      setPicked(null)
+      showSaved(`Assigned to ${data.assigned_to_name}`)
       onChanged()
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
@@ -441,9 +475,9 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
     return <TaskForm users={users} myId={0} task={task} onClose={() => setEditing(false)} onSaved={(t) => { setTask({ ...task, ...t }); setEditing(false); showSaved('Task changed'); onChanged() }} />
   }
 
-  const canWrite = Boolean(body.trim() || files.length || handover.length)
+  const canWrite = Boolean(body.trim() || files.length)
   return (
-    <Modal title={task ? task.title : 'Task'} subtitle={task ? <>{task.created_by_name} → <strong>{task.assigned_to_name}</strong></> : null} size="lg" onClose={onClose} footer={null}>
+    <Modal title={task ? task.title : 'Task'} subtitle={task ? <>Given by {task.created_by_name}</> : null} size="lg" onClose={onClose} footer={null}>
       {!task ? <p className="hr-muted">{error || 'Loading…'}</p> : (
         <div className="task-detail">
           <div className="task-meta">
@@ -457,6 +491,28 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
             </> : null}
           </div>
           {task.details ? <div className="task-remark">{task.details}</div> : null}
+          {error ? <p className="hr-error">{error}</p> : null}
+
+          <div className="task-people">
+            <span className="task-people__label"><Users size={15} /> Assigned to</span>
+            {task.can_run && isOpenTask(task) ? (
+              <div className="task-people__pick">
+                <UserMultiSelect ariaLabel="Assigned to" placeholder="Choose at least one person" users={users} value={people} onChange={setPicked} disabled={busy}
+                  blocked={Object.fromEntries(Object.entries(blocked).filter(([x]) => !current.includes(Number(x))))} canOverride={Boolean(user?.is_admin)} />
+              </div>
+            ) : <strong>{task.assigned_to_name}</strong>}
+            {peopleChanged && task.can_run && isOpenTask(task) ? (
+              <div className="task-people__save">
+                <span>
+                  {added.length ? <span className="is-add">Add: {namesOf(added)}</span> : null}
+                  {removed.length ? <span className="is-off">Remove: {namesOf(removed)}</span> : null}
+                  {people.length ? null : <span>Choose at least one person.</span>}
+                </span>
+                <button type="button" className="ghost-button" disabled={busy} onClick={() => setPicked(null)}>Undo</button>
+                <button type="button" className="btn btn-primary" disabled={busy || !people.length} onClick={() => void savePeople()}>Save people</button>
+              </div>
+            ) : null}
+          </div>
 
           <ol className="task-timeline">
             {(task.events ?? []).map((e) => (
@@ -472,25 +528,22 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
           </ol>
 
           <div className="task-reply">
-            {error ? <p className="hr-error">{error}</p> : null}
             <textarea className="input" rows={3} value={body} placeholder={isOpenTask(task) ? 'Write an update…' : 'Write a note…'} onChange={(e) => setBody(e.target.value)} />
-            <FilePicker files={files} onChange={setFiles} />
-            {task.can_run && isOpenTask(task) ? (
-              <div className="task-handover"><ArrowRightLeft size={14} /> Hand over to
-                <div style={{ minWidth: 240, flex: '1 1 240px' }} title="Choose one or more people: they will be the ones doing it">
-                  <UserMultiSelect users={users} value={handover} onChange={setHandover} placeholder="Nobody else (choose one or more)" blocked={blocked} canOverride={Boolean(user?.is_admin)} />
-                </div>
-              </div>
-            ) : null}
             <div className="task-actions">
-              <button type="button" className="btn btn-outline" disabled={busy || !canWrite} onClick={() => void send()}><Send size={15} /> {handover.length ? 'Hand over' : 'Send update'}</button>
+              <FilePicker files={files} onChange={setFiles} />
+              <span className="hr-bar__grow" />
+              <button type="button" className="btn btn-outline" disabled={busy || !canWrite} onClick={() => void send()}><Send size={15} /> Send update</button>
+            </div>
+          </div>
+          {task.can_run || task.can_manage ? (
+            <div className="task-actions task-actions--status">
+              {task.can_manage && isOpenTask(task) ? <button type="button" className="ghost-button" style={{ color: '#b91c1c' }} disabled={busy} onClick={() => { if (window.confirm('Cancel this task?')) void send('cancelled') }}>Cancel task</button> : null}
               <span className="hr-bar__grow" />
               {task.can_run && task.status === 'open' ? <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void send('in_progress')}>Start working</button> : null}
               {task.can_run && isOpenTask(task) ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void send('done')}><CheckCircle2 size={15} /> Mark done</button> : null}
-              {task.can_manage && isOpenTask(task) ? <button type="button" className="ghost-button" disabled={busy} onClick={() => { if (window.confirm('Cancel this task?')) void send('cancelled') }}>Cancel task</button> : null}
               {task.can_run && !isOpenTask(task) ? <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void send('open')}><RotateCcw size={15} /> Open again</button> : null}
             </div>
-          </div>
+          ) : null}
         </div>
       )}
     </Modal>

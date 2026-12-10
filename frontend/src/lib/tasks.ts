@@ -11,7 +11,7 @@ export interface TaskEvent {
   id: number
   type: 'created' | 'update' | 'status' | 'handover' | 'edited'
   body: string | null
-  data: { to?: number; to_name?: string; from_name?: string; from?: TaskStatus; status?: TaskStatus; changed?: string[]; priority?: TaskPriority; due_at?: string | null } | null
+  data: { to?: number; to_name?: string; from_name?: string; /** Some people stayed: who came and who was taken off */ added_names?: string; removed_names?: string; from?: TaskStatus; status?: TaskStatus; changed?: string[]; priority?: TaskPriority; due_at?: string | null } | null
   user_name: string | null
   created_at: string
   files: TaskFile[]

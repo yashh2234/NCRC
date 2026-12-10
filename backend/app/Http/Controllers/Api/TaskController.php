@@ -165,7 +165,12 @@ class TaskController extends Controller
         abort_if($status === 'cancelled' && ! $task->canManage($user), 403, 'Only the one who gave the task can cancel it.');
 
         $previous = $task->doerIds();
-        DB::transaction(function () use ($task, $user, $body, $files, $status, $handover): void {
+        $newIds = $handover ? $handover->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
+        $added = array_values(array_diff($newIds, $previous));
+        $removed = $handover ? array_values(array_diff($previous, $newIds)) : [];
+        // Some of the people stay: others were added or taken off, the task itself goes on
+        $stays = $handover !== null && array_intersect($previous, $newIds) !== [];
+        DB::transaction(function () use ($task, $user, $body, $files, $status, $handover, $newIds, $added, $removed, $stays): void {
             $data = [];
             if ($status) {
                 $data += ['from' => $task->status, 'status' => $status];
@@ -173,13 +178,16 @@ class TaskController extends Controller
                 $task->done_at = $status === 'done' ? now() : null;
             }
             if ($handover) {
-                $ids = $handover->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $ids = $newIds;
+                if ($stays) {
+                    $data += ['added_names' => $this->names($added), 'removed_names' => $this->names($removed)];
+                }
                 $data += ['from_user' => $task->assigned_to, 'from_name' => $this->names($task->doerIds()), 'to' => $ids[0], 'to_ids' => $ids, 'to_name' => $handover->pluck('name')->implode(', ')];
                 $task->assigned_to = $ids[0];
                 $task->assignees = $ids;
                 $task->involved = array_values(array_unique([...array_map('intval', $task->involved ?? []), ...$ids]));
-                // A task handed over starts again for the new person
-                if (! $status && $task->status === 'in_progress') {
+                // A task handed over to other people starts again for them
+                if (! $stays && ! $status && $task->status === 'in_progress') {
                     $task->status = 'open';
                 }
             }
@@ -192,20 +200,25 @@ class TaskController extends Controller
 
         // Who is told: the one who gave it, the one doing it now, and the one it was taken from
         $title = match (true) {
+            $stays && $added && $removed => $user->name.' changed the people on a task',
+            $stays && $added => $user->name.' added '.$this->names($added).' to a task',
+            $stays => $user->name.' removed '.$this->names($removed).' from a task',
             $handover !== null => $user->name.' handed over a task to '.$handover->map(fn (User $u) => $u->id === $user->id ? 'themselves' : $u->name)->implode(', '),
             $status === 'done' => 'Task done by '.$user->name,
             $status !== null => 'Task '.strtolower(self::STATUS_NAMES[$status]).' · '.$user->name,
             default => 'Update on task from '.$user->name,
         };
         $text = $task->title.($body ? ' · '.$body : '').($files ? ' · '.count($files).' file(s)' : '');
-        $newIds = $handover ? $handover->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
-        $others = array_diff([$task->created_by, ...($handover ? $previous : $task->doerIds())], $newIds);
+        $others = array_diff([$task->created_by, ...$previous], $added, $removed);
+        if ($removed) {
+            $this->notify($removed, $task, 'You were taken off a task by '.$user->name, $text, $user->id);
+        }
         $this->notify($others, $task, $title, $text, $user->id);
-        if ($handover) {
+        if ($added) {
             // Each new person gets it as a task of their own
             $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d-m-Y h:i a') : '';
             $with = count($newIds) > 1 ? ' (with '.(count($newIds) - 1).' more)' : '';
-            $this->notify($newIds, $task, 'Task handed over to you by '.$user->name.$with, $task->title.$due.($body ? ' · '.$body : ''), $user->id);
+            $this->notify($added, $task, 'Task handed over to you by '.$user->name.$with, $task->title.$due.($body ? ' · '.$body : ''), $user->id);
         }
 
         return response()->json(['data' => $this->full($task->fresh(), $user)]);
