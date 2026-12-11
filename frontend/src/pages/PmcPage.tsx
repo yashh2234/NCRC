@@ -248,7 +248,9 @@ const printInput = (project: PmcProject, r: Pick<PmcReport, 'report_no' | 'repor
   prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at,
 })
 
-const canCheck = (me: PmcIndex['me'], project: PmcProject) => me.is_admin || project.project_manager_id === me.id
+const canCheck = (me: PmcIndex['me'], project: PmcProject) => me.is_admin || (project.checker_ids ?? []).includes(me.id)
+/** Who checks the DPRs, for the screen */
+const checkersOf = (project: PmcProject) => (project.checkers?.length ? project.checkers : [project.project_manager].filter(Boolean)).join(', ')
 
 /** PMC (below Tenders): projects and their Daily Progress Reports (format NCS/PMC/F-01), checked by the Project Manager */
 export function PmcPage() {
@@ -385,7 +387,7 @@ export function PmcPage() {
             <dl>
               {[
                 ['Project', project.project], ['Client', project.client_name], ['Client representative', project.client_rep],
-                ['Assigned to', project.assigned.join(', ')], ['Checks the DPRs', project.project_manager || 'Not set (an admin checks them)'],
+                ['Assigned to', project.assigned.join(', ')], ['Checks the DPRs', checkersOf(project) || 'Not set (an admin checks them)'],
                 ['Site location', project.site_lat !== null ? `Set, ${project.site_radius} m around` : 'Not set'],
               ].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
             </dl>
@@ -394,7 +396,7 @@ export function PmcPage() {
           <div style={{ marginTop: 14, fontSize: '0.88rem', color: '#334155', display: 'grid', gap: 4, padding: '12px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <div><b>Project:</b> {project.project}</div>
             <div><b>Client:</b> {project.client_name || '-'} &nbsp;·&nbsp; <b>Client representative:</b> {project.client_rep || '-'}</div>
-            <div><b>Assigned to:</b> {project.assigned.join(', ') || '-'} &nbsp;·&nbsp; <b>Checks the DPRs:</b> {project.project_manager || <span style={{ color: '#b45309' }}>not set (an admin checks them)</span>}</div>
+            <div><b>Assigned to:</b> {project.assigned.join(', ') || '-'} &nbsp;·&nbsp; <b>Checks the DPRs:</b> {checkersOf(project) || <span style={{ color: '#b45309' }}>not set (an admin checks them)</span>}</div>
             <div><b>Site location:</b> {project.site_lat !== null
               ? <><a href={`https://www.google.com/maps?q=${project.site_lat},${project.site_lng}`} target="_blank" rel="noreferrer">Open in Google Maps</a> · check in within {project.site_radius} m counts as at work</>
               : <span style={{ color: '#b45309' }}>not set</span>}</div>
@@ -469,9 +471,9 @@ export function PmcPage() {
 function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
   project: PmcProject | null; staff: PmcIndex['staff']; clients: PmcIndex['clients']; isAdmin: boolean; onClose: (saved: PmcProject | null) => void
 }) {
-  const [f, setF] = useState<PmcProjectInput>(() => project ? { ...project } : {
+  const [f, setF] = useState<PmcProjectInput>(() => project ? { ...project, checker_ids: project.checker_ids ?? (project.project_manager_id ? [project.project_manager_id] : []) } : {
     short_name: '', project: '', client_name: '', pmc_name: 'Namotech Consultancy & Research Centre Pvt. Ltd.', start_date: '',
-    site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, assigned_ids: [],
+    site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, checker_ids: [], assigned_ids: [],
     client_rep: '', work_packages: [], is_active: true, site_lat: null, site_lng: null, site_radius: 200, site_link: '', man_columns: [...MAN_COLUMNS],
     client_user_ids: [], client_mobiles: '',
   })
@@ -501,7 +503,10 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
   const back = useFormBack(() => true, () => onClose(null))
   const assignedUsers = staff.filter((s) => f.assigned_ids.includes(s.id))
   const noAccess = assignedUsers.filter((s) => !s.access)
-  const pickAssigned = (ids: number[]) => setF((x) => ({ ...x, assigned_ids: ids, project_manager_id: x.project_manager_id && ids.includes(x.project_manager_id) ? x.project_manager_id : null }))
+  // Taken off the project: also no longer checks its DPRs
+  const pickAssigned = (ids: number[]) => setF((x) => { const checker_ids = x.checker_ids.filter((c) => ids.includes(c)); return { ...x, assigned_ids: ids, checker_ids, project_manager_id: checker_ids[0] ?? null } })
+  // Those who check are on the project too; the first is shown as Project Manager
+  const pickCheckers = (ids: number[]) => setF((x) => ({ ...x, checker_ids: ids, project_manager_id: ids[0] ?? null, assigned_ids: [...x.assigned_ids, ...ids.filter((id) => !x.assigned_ids.includes(id))] }))
   const text = (k: 'short_name' | 'client_name' | 'pmc_name' | 'site_hours' | 'agreement_ref' | 'client_rep', l: string, ph = '') => (
     <label><span style={label}>{l}</span><input className="input" value={f[k]} placeholder={ph} onChange={(e) => set(k, e.target.value)} /></label>
   )
@@ -541,17 +546,10 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
                 <UserMultiSelect users={staff} value={f.assigned_ids} onChange={pickAssigned} placeholder="Choose one or more" ariaLabel="Assigned to" />
               </div>
               <div><span style={label}>Checks the DPRs</span>
-                <Select value={f.project_manager_id ?? ''} aria-label="Checks the DPRs" onChange={(e) => {
-                  const id = e.target.value ? Number(e.target.value) : null
-                  // The one who checks is on the project too
-                  setF((x) => ({ ...x, project_manager_id: id, assigned_ids: id && !x.assigned_ids.includes(id) ? [...x.assigned_ids, id] : x.assigned_ids }))
-                }}>
-                  <option value="">Not set (an admin checks)</option>
-                  {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </Select>
+                <UserMultiSelect users={staff} value={f.checker_ids} onChange={pickCheckers} placeholder="Not set (an admin checks)" ariaLabel="Checks the DPRs" />
               </div>
             </div>
-            <p style={note}>Anyone can be assigned: they write the DPRs, and checking in at the site counts as at work.</p>
+            <p style={note}>Anyone can be assigned: they write the DPRs, and checking in at the site counts as at work. Any one of those who check the DPRs can approve or send back; the first is printed as Project Manager.</p>
             {noAccess.length ? <p style={{ ...note, color: '#b45309' }}>{noAccess.map((s) => s.name).join(', ')} cannot open PMC yet: tick the page “PMC” for them in Manage Users.</p> : null}
           </FormSection>
 
@@ -781,7 +779,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     try {
       const r = what === 'submit' ? await pmcApi.submit(current.id) : what === 'approve' ? await pmcApi.approve(current.id) : await pmcApi.sendBack(current.id, reason)
       setReport(r)
-      showSaved(what === 'submit' ? (project.project_manager ? `Sent to ${project.project_manager} for checking` : 'Sent for checking') : what === 'approve' ? 'DPR approved' : 'Sent back')
+      showSaved(what === 'submit' ? (checkersOf(project) ? `Sent to ${checkersOf(project)} for checking` : 'Sent for checking') : what === 'approve' ? 'DPR approved' : 'Sent back')
     } catch (e) {
       window.alert((e as Error).message || 'Could not do that')
     } finally {
@@ -893,8 +891,8 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
         <div className="pmc-acts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{actions}</div>
       </div>
       {status === 'returned' && report?.return_reason ? <p style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}><b>Sent back:</b> {report.return_reason}</p> : null}
-      {status === 'submitted' && !checker ? <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>Waiting for {project.project_manager || 'an admin'} to check it.</p> : null}
-      {status === 'approved' ? <p style={{ ...card, background: '#ecfdf5', borderColor: '#a7f3d0' }}>Approved by {report?.approved_by_name}{report?.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}. {checker ? 'A change you save puts it back to draft.' : 'Only the Project Manager can change it now.'}</p> : null}
+      {status === 'submitted' && !checker ? <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>Waiting for {checkersOf(project) || 'an admin'} to check it.</p> : null}
+      {status === 'approved' ? <p style={{ ...card, background: '#ecfdf5', borderColor: '#a7f3d0' }}>Approved by {report?.approved_by_name}{report?.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}. {checker ? 'A change you save puts it back to draft.' : 'Only those who check the DPRs can change it now.'}</p> : null}
 
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
         <div style={card}>

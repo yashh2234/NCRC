@@ -7,8 +7,8 @@ use Illuminate\Support\Collection;
 
 /**
  * PMC: a project Namotech manages for a client (header of its Daily Progress Reports, the people assigned, work
- * packages, the site's location). The people assigned are kept in site_engineer_ids (any job role); the Project
- * Manager (project_manager_id) is one of them and checks the DPRs.
+ * packages, the site's location). The people assigned are kept in site_engineer_ids (any job role); those who check
+ * the DPRs (checker_ids, one or more) are among them. project_manager_id is the first of them (shown as Project Manager).
  */
 class PmcProject extends Model
 {
@@ -17,7 +17,7 @@ class PmcProject extends Model
 
     protected $fillable = [
         'short_name', 'project', 'client_name', 'pmc_name', 'start_date', 'site_hours', 'agreement_ref',
-        'project_manager_id', 'site_engineer_ids', 'senior_pm_id', 'client_rep', 'work_packages', 'is_active', 'created_by',
+        'project_manager_id', 'checker_ids', 'site_engineer_ids', 'senior_pm_id', 'client_rep', 'work_packages', 'is_active', 'created_by',
         'site_lat', 'site_lng', 'site_radius', 'site_link', 'man_columns', 'client_mobiles',
     ];
 
@@ -25,6 +25,7 @@ class PmcProject extends Model
         'start_date' => 'date',
         'work_packages' => 'array',
         'site_engineer_ids' => 'array',
+        'checker_ids' => 'array',
         'man_columns' => 'array',
         'is_active' => 'boolean',
         'site_lat' => 'float',
@@ -32,12 +33,18 @@ class PmcProject extends Model
         'site_radius' => 'integer',
     ];
 
-    /** Everyone assigned (the Project Manager included) @return int[] */
+    /** Everyone assigned (those who check the DPRs included) @return int[] */
     public function assignedIds(): array
     {
-        $ids = array_map('intval', $this->site_engineer_ids ?? []);
-        if ($this->project_manager_id) {
-            array_unshift($ids, (int) $this->project_manager_id);
+        return array_values(array_unique(array_filter([...$this->checkerIds(), ...array_map('intval', $this->site_engineer_ids ?? [])])));
+    }
+
+    /** Who checks (approves / sends back) the DPRs; none: an admin @return int[] */
+    public function checkerIds(): array
+    {
+        $ids = array_map('intval', (array) ($this->checker_ids ?? []));
+        if (! $ids && $this->project_manager_id) {
+            $ids = [(int) $this->project_manager_id];
         }
 
         return array_values(array_unique(array_filter($ids)));
@@ -66,7 +73,7 @@ class PmcProject extends Model
     public static function sites(?int $userId = null): Collection
     {
         $all = self::$sitesCache[0] ??= self::query()->where('is_active', true)->whereNotNull('site_lat')->whereNotNull('site_lng')
-            ->get(['id', 'short_name', 'project_manager_id', 'site_engineer_ids', 'site_lat', 'site_lng', 'site_radius']);
+            ->get(['id', 'short_name', 'project_manager_id', 'checker_ids', 'site_engineer_ids', 'site_lat', 'site_lng', 'site_radius']);
 
         return $userId === null ? $all : $all->filter(fn (PmcProject $p) => in_array($userId, $p->assignedIds(), true))->values();
     }
@@ -135,6 +142,8 @@ class PmcProject extends Model
             'agreement_ref' => $this->agreement_ref ?? '',
             'project_manager_id' => $this->project_manager_id,
             'project_manager' => $name($this->project_manager_id),
+            'checker_ids' => $this->checkerIds(),
+            'checkers' => array_values(array_filter(array_map($name, $this->checkerIds()))),
             'assigned_ids' => $this->assignedIds(),
             'assigned' => array_values(array_filter(array_map($name, $this->assignedIds()))),
             'client_rep' => $this->client_rep ?? '',

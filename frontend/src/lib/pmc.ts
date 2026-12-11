@@ -15,9 +15,12 @@ export interface PmcProject {
   start_date: string
   site_hours: string
   agreement_ref: string
-  /** Checks the DPRs (one of the people assigned); none: an admin checks them */
+  /** The first of those who check the DPRs (shown as Project Manager) */
   project_manager_id: number | null
   project_manager: string
+  /** Those who check the DPRs (one or more of the people assigned); none: an admin checks them */
+  checker_ids: number[]
+  checkers: string[]
   /** Everyone on the project, any job role (the one who checks the DPRs included) */
   assigned_ids: number[]
   assigned: string[]
@@ -36,7 +39,7 @@ export interface PmcProject {
   /** Client portal: a Client login with one of these mobiles sees the project too (comma separated) */
   client_mobiles: string
 }
-export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned'>
+export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned' | 'checkers'>
 
 export interface TeamRow { position: string; name: string; status: string; in: string; out: string; remarks: string }
 /** `spec`: area / size / grade written after the unit, like the materials */

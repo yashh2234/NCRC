@@ -63,7 +63,7 @@ class PmcController extends Controller
     {
         $user = $this->allowed($request);
         $projects = PmcProject::query()->where('is_active', true)
-            ->where(fn ($q) => $q->where('project_manager_id', $user->id)->orWhereJsonContains('site_engineer_ids', $user->id))
+            ->where(fn ($q) => $q->where('project_manager_id', $user->id)->orWhereJsonContains('checker_ids', $user->id)->orWhereJsonContains('site_engineer_ids', $user->id))
             ->orderBy('short_name')->get()->keyBy('id');
         $today = WorkCalendar::today();
         $columns = ['id', 'project_id', 'report_no', 'report_date', 'status', 'return_reason', 'submitted_by', 'created_by'];
@@ -73,7 +73,7 @@ class PmcController extends Controller
                 // Sent back: to whoever sent it, or made it
                 ->where(fn ($q) => $q->where('status', 'returned')->where(fn ($q) => $q->where('submitted_by', $user->id)
                     ->orWhere(fn ($q) => $q->whereNull('submitted_by')->where('created_by', $user->id))))
-                ->orWhere(fn ($q) => $q->where('status', 'submitted')->whereIn('project_id', PmcProject::query()->where('project_manager_id', $user->id)->select('id'))))
+                ->orWhere(fn ($q) => $q->where('status', 'submitted')->whereIn('project_id', PmcProject::query()->where(fn ($q) => $q->where('project_manager_id', $user->id)->orWhereJsonContains('checker_ids', $user->id))->select('id'))))
             ->orderByDesc('report_date')->limit(50)->get($columns);
         $names = $this->names($waiting->pluck('submitted_by')->all());
 
@@ -82,7 +82,7 @@ class PmcController extends Controller
             'projects' => $projects->values()->map(fn (PmcProject $p): array => [
                 'id' => $p->id,
                 'short_name' => $p->short_name ?? '',
-                'role' => $user->id === (int) $p->project_manager_id ? 'Checks the DPRs' : 'Assigned',
+                'role' => in_array($user->id, $p->checkerIds(), true) ? 'Checks the DPRs' : 'Assigned',
                 'report' => ($r = $reports->get($p->id)) ? ['id' => $r->id, 'report_no' => $r->report_no ?? '', 'status' => $r->status] : null,
             ]),
             'waiting' => $waiting->map(fn (PmcReport $r): array => [
@@ -104,6 +104,8 @@ class PmcController extends Controller
             'site_hours' => ['nullable', 'string', 'max:200'],
             'agreement_ref' => ['nullable', 'string', 'max:200'],
             'project_manager_id' => ['nullable', 'integer', 'exists:users,id'],
+            'checker_ids' => ['nullable', 'array', 'max:20'],
+            'checker_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'assigned_ids' => ['nullable', 'array', 'max:50'],
             'assigned_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'site_lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:site_lng'],
@@ -131,13 +133,16 @@ class PmcController extends Controller
         }
         $values['work_packages'] = array_values(array_filter(array_map(fn ($x) => trim((string) $x), $values['work_packages'] ?? []), fn ($x) => $x !== ''));
         $values['is_active'] = $values['is_active'] ?? true;
-        // Anyone can be assigned (any job role); the one who checks the DPRs is one of them
+        // Anyone can be assigned (any job role); those who check the DPRs (one or more) are among them, the first is
+        // the Project Manager. An older screen sends only project_manager_id.
         $assigned = array_map('intval', array_values($values['assigned_ids'] ?? []));
         unset($values['assigned_ids']);
-        if (! empty($values['project_manager_id']) && ! in_array((int) $values['project_manager_id'], $assigned, true)) {
-            array_unshift($assigned, (int) $values['project_manager_id']);
-        }
-        $values['site_engineer_ids'] = array_values(array_unique($assigned));
+        $checkers = array_key_exists('checker_ids', $values)
+            ? array_values(array_unique(array_map('intval', $values['checker_ids'] ?? [])))
+            : array_filter([(int) ($values['project_manager_id'] ?? 0)]);
+        $values['checker_ids'] = $checkers ?: null;
+        $values['project_manager_id'] = $checkers[0] ?? null;
+        $values['site_engineer_ids'] = array_values(array_unique([...$checkers, ...$assigned]));
         $values['senior_pm_id'] = null;
         // Columns are changed in the DPR (+ / −); a project saved without them keeps its own
         if (array_key_exists('man_columns', $values)) {
@@ -327,9 +332,10 @@ class PmcController extends Controller
         $user = $this->allowed($request);
         abort_if($pmcReport->status === 'approved', 422, 'This report is already approved.');
         $pmcReport->update(['status' => 'submitted', 'return_reason' => null, 'submitted_by' => $user->id, 'submitted_at' => now(), 'updated_by' => $user->id]);
-        $pm = (int) $pmcReport->project?->project_manager_id;
-        if ($pm && $pm !== $user->id) {
-            $this->notify($pm, $pmcReport, 'DPR to check', "{$user->name} sent it for checking.");
+        foreach ($pmcReport->project?->checkerIds() ?? [] as $to) {
+            if ($to !== $user->id) {
+                $this->notify($to, $pmcReport, 'DPR to check', "{$user->name} sent it for checking.");
+            }
         }
 
         return response()->json(['data' => $this->full($pmcReport)]);
@@ -529,10 +535,10 @@ class PmcController extends Controller
         return $ids ? User::query()->whereIn('id', $ids)->get()->mapWithKeys(fn (User $u) => [$u->id => $u->name])->all() : [];
     }
 
-    /** The project's Project Manager, or a full admin (also when the project has no Project Manager) */
+    /** One of those who check the project's DPRs, or a full admin (also when the project has none) */
     private function canCheck(User $user, ?PmcProject $project): bool
     {
-        return $user->isFullAdmin() || ($project && (int) $project->project_manager_id === $user->id);
+        return $user->isFullAdmin() || ($project && in_array($user->id, $project->checkerIds(), true));
     }
 
     private function dir(int $id): string
