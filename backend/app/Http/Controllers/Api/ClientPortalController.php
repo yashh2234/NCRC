@@ -1,0 +1,141 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Notification;
+use App\Models\PmcProject;
+use App\Models\PmcReport;
+use App\Models\PmcReportComment;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Client portal (job role Client, paths client/*): the PMC projects linked to the client login and their approved
+ * Daily Progress Reports only, with photos and comments to the team. Lab reports come here later.
+ * A project is linked when it is ticked for the client (on the project or the user) or the client's mobile is one
+ * of the project's client mobiles (PmcProject::forClient).
+ */
+class ClientPortalController extends Controller
+{
+    /** Page load: the client's projects with their approved DPRs, newest first (one request) */
+    public function home(Request $request): JsonResponse
+    {
+        $user = $this->client($request);
+        $projects = PmcProject::forClient($user)->orderByDesc('is_active')->orderBy('short_name')->get();
+        $reports = PmcReport::query()->whereIn('project_id', $projects->pluck('id'))->where('status', 'approved')
+            ->orderByDesc('report_date')->limit(1000)->get(['id', 'project_id', 'report_no', 'report_date', 'approved_at']);
+        $comments = PmcReportComment::query()->whereIn('report_id', $reports->pluck('id'))->groupBy('report_id')
+            ->selectRaw('report_id, count(*) as n')->pluck('n', 'report_id');
+        $byProject = $reports->groupBy('project_id');
+        $names = $this->names($projects->pluck('project_manager_id')->all());
+
+        return response()->json(['data' => [
+            'name' => $user->name,
+            'projects' => $projects->map(fn (PmcProject $p): array => [
+                'id' => $p->id,
+                'short_name' => $p->short_name ?? '',
+                'project' => $p->project ?? '',
+                'client_name' => $p->client_name ?? '',
+                'start_date' => $p->start_date?->format('Y-m-d') ?? '',
+                'project_manager' => $names[$p->project_manager_id] ?? '',
+                'is_active' => (bool) $p->is_active,
+                'reports' => ($byProject->get($p->id) ?? collect())->map(fn (PmcReport $r): array => [
+                    'id' => $r->id,
+                    'report_no' => $r->report_no ?? '',
+                    'report_date' => $r->report_date?->format('Y-m-d') ?? '',
+                    'approved_at' => $r->approved_at?->toIso8601String(),
+                    'comments_count' => (int) ($comments[$r->id] ?? 0),
+                ])->values(),
+            ])->values(),
+        ]]);
+    }
+
+    /** One approved DPR with its project header and comments */
+    public function show(Request $request, PmcReport $pmcReport): JsonResponse
+    {
+        $this->client($request);
+        $this->visible($request, $pmcReport);
+
+        return response()->json(['data' => $this->full($pmcReport)]);
+    }
+
+    /** The client writes under a DPR; the Project Manager and the people assigned get a notice */
+    public function comment(Request $request, PmcReport $pmcReport): JsonResponse
+    {
+        $user = $this->client($request);
+        $this->visible($request, $pmcReport);
+        $body = trim((string) $request->validate(['body' => ['required', 'string', 'max:2000']])['body']);
+        PmcReportComment::create(['report_id' => $pmcReport->id, 'user_id' => $user->id, 'body' => $body, 'created_at' => now()]);
+        $project = $pmcReport->project;
+        foreach ($project?->assignedIds() ?? [] as $to) {
+            Notification::create([
+                'user_id' => $to, 'type' => 'pmc_dpr', 'title' => 'Client comment on a DPR',
+                'message' => mb_strimwidth("{$pmcReport->report_no} · {$pmcReport->report_date?->format('d/m/Y')} · {$project->short_name} · {$user->name}: {$body}", 0, 400, '…'),
+                'data' => ['report_id' => $pmcReport->id, 'project_id' => $pmcReport->project_id], 'created_at' => now(),
+            ]);
+        }
+
+        return response()->json(['data' => $this->full($pmcReport)]);
+    }
+
+    /** A photo of an approved DPR the client sees */
+    public function file(Request $request, PmcReport $pmcReport, string $name): StreamedResponse
+    {
+        $this->client($request);
+        $this->visible($request, $pmcReport);
+        abort_unless(preg_match('/^[A-Za-z0-9]{24}\.(jpg|jpeg|png|webp)$/', $name) === 1 && in_array($name, $pmcReport->files(), true), 404);
+        $disk = Storage::disk('local');
+        $path = 'pmc/'.$pmcReport->id.'/'.$name;
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, null, ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    private function full(PmcReport $report): array
+    {
+        $report->loadMissing('project');
+        $p = $report->project;
+        $names = $this->names([$report->submitted_by, $report->created_by, $report->approved_by, ...$p->assignedIds()]);
+        $row = $report->toApi($names);
+        // What the print needs, nothing about the team's own work (who made or returned it)
+        unset($row['return_reason'], $row['created_by'], $row['submitted_by']);
+
+        // The sheet's header; not the other clients' logins and mobiles, nor the site's location
+        $project = array_diff_key($p->toApi($names), array_flip(['client_user_ids', 'client_mobiles', 'site_lat', 'site_lng', 'site_link', 'assigned_ids', 'work_packages']));
+
+        return $row + [
+            'project' => $project,
+            'comments' => PmcReportComment::query()->with('user')->where('report_id', $report->id)->orderBy('id')->limit(300)->get()
+                ->map(fn (PmcReportComment $c) => $c->toApi())->values(),
+        ];
+    }
+
+    /** Approved, and of a project linked to this client; otherwise as if it were not there */
+    private function visible(Request $request, PmcReport $report): void
+    {
+        abort_unless(
+            $report->status === 'approved' && PmcProject::forClient($request->user())->whereKey($report->project_id)->exists(),
+            404, 'This report is not available.'
+        );
+    }
+
+    /** @return array<int, string> */
+    private function names(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+
+        return $ids ? User::query()->whereIn('id', $ids)->get()->mapWithKeys(fn (User $u) => [$u->id => $u->name])->all() : [];
+    }
+
+    private function client(Request $request): User
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->isClient(), 403, 'The client portal is for client logins.');
+
+        return $user;
+    }
+}

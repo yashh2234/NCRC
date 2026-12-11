@@ -26,6 +26,9 @@ class UpdateUserRequest extends FormRequest
             'tracker_role' => ['nullable', 'string', Rule::in(\App\Models\User::JOB_ROLES)],
             'allowed_modules' => ['nullable', 'array'],
             'allowed_modules.*' => ['string', Rule::in(\App\Models\User::FEATURE_KEYS)],
+            // Job role Client: the PMC projects whose approved DPRs they see
+            'pmc_project_ids' => ['nullable', 'array', 'max:200'],
+            'pmc_project_ids.*' => ['integer', 'distinct', Rule::exists('pmc_projects', 'id')],
             'username' => [
                 'required',
                 'string',

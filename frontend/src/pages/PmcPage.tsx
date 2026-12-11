@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Camera, Check, ChevronRight, ImagePlus, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
-  MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SITE_ENGINEER, STATUS_LABEL, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
-  NEW_PMC_KEY, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total,
+  MAN_COLUMNS, manColLabel, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SITE_ENGINEER, STATUS_LABEL, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
+  NEW_PMC_KEY, coordsIn, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total,
   type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow,
 } from '../lib/pmc'
 import { openPmcPrint } from '../lib/pmcPrint'
+import { materialsHtml, openMaterialsPrint, type MaterialFilters } from '../lib/pmcMaterialsPrint'
 import { ComboInput } from '../components/ComboInput'
 import { UserMultiSelect } from '../components/UserMultiSelect'
 import { NoLink } from '../components/NoLink'
+import { Select } from '../components/Select'
+import { DateInput } from '../components/DateInput'
+import { PmcComments } from '../components/PmcComments'
 import { TimeWheel } from '../components/TimeWheel'
 import { dateTimeOf } from '../lib/time'
+import { locate } from '../lib/hr'
 import { showSaved } from '../lib/toast'
 import { useMobileLayout } from '../mobile/useMobile'
 
@@ -32,6 +37,18 @@ const tone = {
   back: box('#b91c1c', '#fef2f2', '#fecaca'),
 }
 const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', color: '#475569', marginBottom: 3 }
+/** A short explanation under the boxes of a form section */
+const note: React.CSSProperties = { margin: 0, fontSize: '0.76rem', color: '#64748b' }
+
+/** One part of the project form: a heading and its boxes, in a light panel */
+function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, background: '#f8fafc', display: 'grid', gap: 10 }}>
+      <h4 style={{ margin: 0, fontSize: '0.8rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#0b2a63' }}>{title}</h4>
+      {children}
+    </section>
+  )
+}
 
 /**
  * Phone: Back (the bar's arrow, the phone's own key or swipe) closes the open form and shows the list, instead of leaving PMC.
@@ -80,6 +97,13 @@ function Pick<T extends string>({ options, value, onChange, multi }: {
 
 /** The form's own look: joined buttons, compact tables and rows that fold on a phone */
 const PMC_CSS = `
+.pmc-form-row{display:grid;gap:10px;align-items:start}
+.pmc-mac{display:flex;gap:8px;align-items:center;cursor:pointer;min-height:38px}
+.pmc-mac input{width:18px;height:18px;flex:none;accent-color:#0b2a63;cursor:pointer}
+.pmc-mac--head{padding:9px 12px;background:#f8fafc;font-weight:600;color:#0b2a63;font-size:.88rem}
+.pmc-mac--head small{font-weight:400;color:#94a3b8;margin-left:auto}
+.pmc-cols{flex-wrap:wrap;cursor:default;gap:6px 16px;border-bottom:1px solid #e2e8f0}
+.pmc-cols label{display:inline-flex;gap:6px;align-items:center;font-weight:500;color:#334155;cursor:pointer}
 .pmc-seg{display:inline-flex;flex-wrap:nowrap;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff;vertical-align:middle}
 .pmc-seg button{border:0;border-left:1px solid #e2e8f0;padding:9px 12px;font-size:.8rem;line-height:1.2;background:#fff;color:#334155;cursor:pointer;white-space:nowrap}
 .pmc-seg button:first-child{border-left:0}
@@ -131,6 +155,9 @@ const PMC_CSS = `
   .pmc-team .pk,.pmc-team .wide,.pmc-team .pmc-seg,.pmc-team>.input{grid-column:1/-1}
 }
 @media (max-width:768px){
+.pmc-assign{grid-template-columns:1fr!important}
+.pmc-form-row{grid-template-columns:1fr!important}
+.pmc-site-row{grid-template-columns:1fr 1fr!important}
   .pmc-ed,.pmc-page{padding:0!important}
   .pmc-page>.surface{padding:14px!important;border-radius:16px;margin-bottom:12px!important}
   .pmc-ed>fieldset>div,.pmc-ed>.pmc-end{padding:14px!important;border-radius:16px!important;margin-bottom:12px!important}
@@ -180,8 +207,7 @@ const PMC_CSS = `
   .pmc-page>.surface>.surface-heading:has(.btn:only-child)>div{width:auto!important}
   .pmc-addline{width:100%!important;margin:4px 0 0!important}
   .pmc-photos+.pmc-addline{margin-top:10px!important}
-  .pmc-new{display:grid!important;grid-template-columns:minmax(0,1fr) auto;width:100%}
-  .pmc-new>.input{width:100%!important;height:44px;border-radius:10px}
+  .pmc-new{display:grid!important;grid-template-columns:1fr 1fr;width:100%}
   .pmc-new>.btn{min-height:44px!important}
   .pmc-about summary{font-weight:600;color:#0b2a63;min-height:28px;line-height:28px;cursor:pointer}
   .pmc-about dl{margin:6px 0 0;display:grid;gap:8px}
@@ -232,7 +258,7 @@ export function PmcPage() {
   const [editingProject, setEditingProject] = useState<PmcProject | 'new' | null>(null)
   const [editing, setEditing] = useState<{ report: PmcReport | null; date: string; key: number; /** The project's work packages may have grown */ saved?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [newDate, setNewDate] = useState(todayIso())
+  const [materialsOpen, setMaterialsOpen] = useState(false)
   const keyRef = useRef(0)
 
   const loadIndex = () => pmcApi.index().then((data) => { setIndex(data); setError('') }).catch((e: Error) => setError(e.message || 'Could not load PMC'))
@@ -293,9 +319,11 @@ export function PmcPage() {
 
   const startNew = () => {
     if (!project) return
-    const taken = reports.find((r) => r.report_date === newDate)
-    if (taken) { window.alert(`There is already a DPR for ${dmy(newDate)} (${taken.report_no}). Open that one instead.`); return }
-    setEditing({ report: null, date: newDate, key: ++keyRef.current })
+    // A new DPR is for today; its date can be changed in the form (for a day that was missed)
+    const today = todayIso()
+    const taken = reports.find((r) => r.report_date === today)
+    if (taken && !window.confirm(`There is already a DPR for today (${taken.report_no}). Open it from the list.\n\nOK: start a DPR for another day (change its date in the form).`)) return
+    setEditing({ report: null, date: today, key: ++keyRef.current })
   }
 
   if (!index) {
@@ -312,7 +340,7 @@ export function PmcPage() {
 
   if (editingProject) {
     return (
-      <ProjectForm project={editingProject === 'new' ? null : editingProject} staff={index.staff} isAdmin={index.me.is_admin}
+      <ProjectForm project={editingProject === 'new' ? null : editingProject} staff={index.staff} clients={index.clients ?? []} isAdmin={index.me.is_admin}
         onClose={(saved) => {
           setEditingProject(null)
           if (saved) { setProjectId(saved.id); void loadIndex() }
@@ -354,7 +382,8 @@ export function PmcPage() {
             <dl>
               {[
                 ['Project', project.project], ['Client', project.client_name], ['Client representative', project.client_rep],
-                ['Project Manager', project.project_manager || 'Not set (an admin checks the DPRs)'], ['Site Engineers', project.site_engineers.join(', ')], ['Senior PM', project.senior_pm],
+                ['Assigned to', project.assigned.join(', ')], ['Checks the DPRs', project.project_manager || 'Not set (an admin checks them)'],
+                ['Site location', project.site_lat !== null ? `Set, ${project.site_radius} m around` : 'Not set'],
               ].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
             </dl>
           </details>
@@ -362,7 +391,10 @@ export function PmcPage() {
           <div style={{ marginTop: 14, fontSize: '0.88rem', color: '#334155', display: 'grid', gap: 4, padding: '12px 14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8 }}>
             <div><b>Project:</b> {project.project}</div>
             <div><b>Client:</b> {project.client_name || '-'} &nbsp;·&nbsp; <b>Client representative:</b> {project.client_rep || '-'}</div>
-            <div><b>Project Manager:</b> {project.project_manager || <span style={{ color: '#b45309' }}>not set (an admin checks the DPRs)</span>} &nbsp;·&nbsp; <b>Site Engineers:</b> {project.site_engineers.join(', ') || '-'} &nbsp;·&nbsp; <b>Senior PM:</b> {project.senior_pm || '-'}</div>
+            <div><b>Assigned to:</b> {project.assigned.join(', ') || '-'} &nbsp;·&nbsp; <b>Checks the DPRs:</b> {project.project_manager || <span style={{ color: '#b45309' }}>not set (an admin checks them)</span>}</div>
+            <div><b>Site location:</b> {project.site_lat !== null
+              ? <><a href={`https://www.google.com/maps?q=${project.site_lat},${project.site_lng}`} target="_blank" rel="noreferrer">Open in Google Maps</a> · check in within {project.site_radius} m counts as at work</>
+              : <span style={{ color: '#b45309' }}>not set</span>}</div>
           </div>
         ) : null}
       </section>
@@ -375,18 +407,19 @@ export function PmcPage() {
               <h2>Daily Progress Reports ({reports.length}){toCheck && mayCheck ? <span style={{ ...hint, color: '#b45309', fontWeight: 600 }}>{toCheck} to check</span> : null}</h2>
             </div>
             <div className="pmc-new" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input type="date" className="input" style={{ width: 160 }} value={newDate} max={todayIso()} onChange={(e) => setNewDate(e.target.value)} aria-label="Date of the new DPR" />
-              <button type="button" className="btn btn-primary" disabled={busy || !newDate || !project.is_active} onClick={startNew}><Plus size={16} /> New DPR</button>
+              <button type="button" data-m-icon="no" className="btn btn-secondary" aria-pressed={materialsOpen} onClick={() => setMaterialsOpen((x) => !x)}><Package size={16} /> Materials report</button>
+              <button type="button" className="btn btn-primary" disabled={busy || !project.is_active} onClick={startNew}><Plus size={16} /> New DPR</button>
             </div>
           </div>
+          {materialsOpen ? <MaterialsPanel project={project} onClose={() => setMaterialsOpen(false)} /> : null}
           {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
           {phone ? (
             <div className="pmc-cards">
-              {reports.length === 0 || loadedFor !== project.id ? <p className="empty-state">{loadedFor !== project.id ? 'Loading…' : 'No DPRs yet. Pick the date and tap “New DPR”.'}</p> : reports.map((r) => (
+              {reports.length === 0 || loadedFor !== project.id ? <p className="empty-state">{loadedFor !== project.id ? 'Loading…' : 'No DPRs yet. Tap “New DPR”.'}</p> : reports.map((r) => (
                 <div key={r.id} className="pmc-card">
                   <button type="button" className="pmc-card__main" disabled={busy} onClick={() => void open(r, 'edit')}>
                     <b>{r.report_no || 'DPR'} · {dmy(r.report_date)}</b>
-                    <StatusChip status={r.status} />
+                    <span style={{ justifySelf: 'end', display: 'inline-flex', gap: 6, alignItems: 'center' }}>{r.comments_count ? <span style={{ fontSize: '0.78rem', color: '#3730a3' }}><MessageSquare size={13} style={{ verticalAlign: -2 }} /> {r.comments_count}</span> : null}<StatusChip status={r.status} /></span>
                     <small>{[r.day_no ? `Day ${r.day_no}` : '', r.submitted_by_name || r.created_by_name].filter(Boolean).join(' · ')}{r.status === 'approved' && r.approved_by_name ? <><br />Checked by {r.approved_by_name}</> : null}</small>
                     <ChevronRight size={17} color="#94a3b8" style={{ justifySelf: 'end' }} />
                     {r.status === 'returned' && r.return_reason ? <small className="why">Sent back: {r.return_reason}</small> : null}
@@ -403,13 +436,13 @@ export function PmcPage() {
               <thead><tr><th>Report No.</th><th>Date</th><th>Day</th><th>Status</th><th>Prepared by</th><th>Checked by</th><th>Actions</th></tr></thead>
               <tbody>
                 {reports.length === 0 || loadedFor !== project.id ? (
-                  <tr><td colSpan={7} className="empty-state">{loadedFor !== project.id ? 'Loading…' : 'No DPRs yet. Pick the date and click “New DPR”.'}</td></tr>
+                  <tr><td colSpan={7} className="empty-state">{loadedFor !== project.id ? 'Loading…' : 'No DPRs yet. Click “New DPR”.'}</td></tr>
                 ) : reports.map((r) => (
                   <tr key={r.id}>
                     <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open" onClick={() => void open(r, 'edit')}>{r.report_no || 'Open'}</NoLink></td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dmy(r.report_date)}</td>
                     <td>{r.day_no ?? '-'}</td>
-                    <td><StatusChip status={r.status} />{r.status === 'returned' && r.return_reason ? <div style={{ fontSize: '0.75rem', color: '#b91c1c', maxWidth: 220 }}>{r.return_reason}</div> : null}</td>
+                    <td><StatusChip status={r.status} />{r.comments_count ? <span title="Client comments" style={{ marginLeft: 6, fontSize: '0.78rem', color: '#3730a3', whiteSpace: 'nowrap' }}><MessageSquare size={13} style={{ verticalAlign: -2 }} /> {r.comments_count}</span> : null}{r.status === 'returned' && r.return_reason ? <div style={{ fontSize: '0.75rem', color: '#b91c1c', maxWidth: 220 }}>{r.return_reason}</div> : null}</td>
                     <td>{r.submitted_by_name || r.created_by_name || '-'}</td>
                     <td>{r.status === 'approved' ? `${r.approved_by_name}${r.approved_at ? `, ${dateTimeOf(new Date(r.approved_at))}` : ''}` : '-'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
@@ -430,13 +463,14 @@ export function PmcPage() {
 
 // ---------------------------------------------------------------- project
 
-function ProjectForm({ project, staff, isAdmin, onClose }: {
-  project: PmcProject | null; staff: PmcIndex['staff']; isAdmin: boolean; onClose: (saved: PmcProject | null) => void
+function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
+  project: PmcProject | null; staff: PmcIndex['staff']; clients: PmcIndex['clients']; isAdmin: boolean; onClose: (saved: PmcProject | null) => void
 }) {
   const [f, setF] = useState<PmcProjectInput>(() => project ? { ...project } : {
     short_name: '', project: '', client_name: '', pmc_name: 'Namotech Consultancy & Research Centre Pvt. Ltd.', start_date: '',
-    site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, site_engineer_ids: [], senior_pm_id: null,
-    client_rep: '', work_packages: [], is_active: true,
+    site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, assigned_ids: [],
+    client_rep: '', work_packages: [], is_active: true, site_lat: null, site_lng: null, site_radius: 200, site_link: '', man_columns: [...MAN_COLUMNS],
+    client_user_ids: [], client_mobiles: '',
   })
   const [packages, setPackages] = useState(() => (project?.work_packages ?? WORK_PACKAGES).join('\n'))
   const [saving, setSaving] = useState(false)
@@ -444,6 +478,8 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
 
   const save = async () => {
     if (!f.short_name.trim() || !f.project.trim()) { window.alert('Write the short name and the project.'); return }
+    if ((f.site_lat === null) !== (f.site_lng === null)) { window.alert('Write both the latitude and the longitude of the site, or clear them.'); return }
+    if (f.site_radius < 20 || f.site_radius > 10000) { window.alert('The site radius must be between 20 and 10000 metres.'); return }
     setSaving(true)
     try {
       const saved = await pmcApi.saveProject({ ...f, work_packages: packages.split('\n').map((x) => x.trim()).filter(Boolean) }, project?.id)
@@ -460,14 +496,9 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
     try { await pmcApi.deleteProject(project.id); onClose({ ...project, id: 0 }) } catch (e) { window.alert((e as Error).message) }
   }
   const back = useFormBack(() => true, () => onClose(null))
-  const person = (k: 'project_manager_id' | 'senior_pm_id', text: string) => (
-    <label><span style={label}>{text}</span>
-      <select className="input" value={f[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
-        <option value="">-</option>
-        {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
-    </label>
-  )
+  const assignedUsers = staff.filter((s) => f.assigned_ids.includes(s.id))
+  const noAccess = assignedUsers.filter((s) => !s.access)
+  const pickAssigned = (ids: number[]) => setF((x) => ({ ...x, assigned_ids: ids, project_manager_id: x.project_manager_id && ids.includes(x.project_manager_id) ? x.project_manager_id : null }))
   const text = (k: 'short_name' | 'client_name' | 'pmc_name' | 'site_hours' | 'agreement_ref' | 'client_rep', l: string, ph = '') => (
     <label><span style={label}>{l}</span><input className="input" value={f[k]} placeholder={ph} onChange={(e) => set(k, e.target.value)} /></label>
   )
@@ -478,31 +509,66 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
       <button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button>
       <div style={{ ...card, marginTop: 10 }}>
         <h3 style={head}>{project ? 'Edit project' : 'New PMC project'}</h3>
-        <div style={{ display: 'grid', gap: 10 }}>
-          <div style={grid(240)}>
-            {text('short_name', 'Short name (top of the DPR) *', 'Kalyani Resources LLP, Sojat')}
-            <label><span style={label}>Start date (Day 1)</span><input type="date" className="input" value={f.start_date} onChange={(e) => set('start_date', e.target.value)} /></label>
-          </div>
-          <label><span style={label}>Project (name and site address) *</span>
-            <textarea className="input" rows={2} value={f.project} onChange={(e) => set('project', e.target.value)} /></label>
-          <div style={grid(240)}>
-            {text('client_name', 'Client')}
-            {text('pmc_name', 'PMC')}
-            {text('client_rep', 'Client representative')}
-            {text('site_hours', 'Site hours')}
-            {text('agreement_ref', 'Agreement clause (in “How to fill”)', 'PMC Agreement Cl. 7.1–7.2')}
-          </div>
-          <div style={grid(220)}>
-            {person('project_manager_id', 'Project Manager (checks the DPRs)')}
-            {person('senior_pm_id', 'Senior Project Manager')}
-          </div>
-          <div><span style={label}>Site Engineers (prepare the DPRs; users with the job role PMC)</span>
-            <UserMultiSelect users={staff.filter((s) => s.pmc || f.site_engineer_ids.includes(s.id))} value={f.site_engineer_ids} onChange={(ids) => set('site_engineer_ids', ids)}
-              placeholder="Choose one or more" ariaLabel="Site Engineers" />
-            {staff.some((s) => s.pmc) ? null : <span style={{ ...label, color: '#b45309', marginTop: 4 }}>No user has the job role PMC yet. An admin sets it in Manage Users.</span>}
-          </div>
-          <label><span style={label}>Work packages, one per line (the list to pick from in the DPR; a new one typed in a DPR is added here)</span>
-            <textarea className="input" rows={8} value={packages} onChange={(e) => setPackages(e.target.value)} /></label>
+        <div style={{ display: 'grid', gap: 14 }}>
+          <FormSection title="Project">
+            <div className="pmc-form-row" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
+              {text('short_name', 'Short name (top of the DPR) *', 'Kalyani Resources LLP, Sojat')}
+              <label><span style={label}>Start date (Day 1)</span><DateInput value={f.start_date} ariaLabel="Start date" onChange={(v) => set('start_date', v)} /></label>
+            </div>
+            <label><span style={label}>Project (name and site address) *</span>
+              <textarea className="input" rows={2} value={f.project} onChange={(e) => set('project', e.target.value)} /></label>
+          </FormSection>
+
+          <FormSection title="Client and PMC">
+            <div className="pmc-form-row" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+              {text('client_name', 'Client')}
+              {text('client_rep', 'Client representative')}
+              {text('site_hours', 'Site hours')}
+            </div>
+            <div className="pmc-form-row" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
+              {text('pmc_name', 'PMC')}
+              {text('agreement_ref', 'Agreement clause', 'PMC Agreement Cl. 7.1–7.2')}
+            </div>
+            <p style={note}>The agreement clause is printed in “How to fill” on the DPR.</p>
+          </FormSection>
+
+          <FormSection title="Team">
+            <div className="pmc-form-row" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
+              <div><span style={label}>Assigned to</span>
+                <UserMultiSelect users={staff} value={f.assigned_ids} onChange={pickAssigned} placeholder="Choose one or more" ariaLabel="Assigned to" />
+              </div>
+              <div><span style={label}>Checks the DPRs</span>
+                <Select value={f.project_manager_id ?? ''} aria-label="Checks the DPRs" onChange={(e) => {
+                  const id = e.target.value ? Number(e.target.value) : null
+                  // The one who checks is on the project too
+                  setF((x) => ({ ...x, project_manager_id: id, assigned_ids: id && !x.assigned_ids.includes(id) ? [...x.assigned_ids, id] : x.assigned_ids }))
+                }}>
+                  <option value="">Not set (an admin checks)</option>
+                  {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </Select>
+              </div>
+            </div>
+            <p style={note}>Anyone can be assigned: they write the DPRs, and checking in at the site counts as at work.</p>
+            {noAccess.length ? <p style={{ ...note, color: '#b45309' }}>{noAccess.map((s) => s.name).join(', ')} cannot open PMC yet: tick the page “PMC” for them in Manage Users.</p> : null}
+          </FormSection>
+
+          <FormSection title="Client portal">
+            <div className="pmc-form-row" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
+              <div><span style={label}>Client logins</span>
+                <UserMultiSelect users={clients.map((c) => ({ id: c.id, name: c.phone ? `${c.name} (${c.phone})` : c.name }))} value={f.client_user_ids ?? []}
+                  onChange={(ids) => set('client_user_ids', ids)} placeholder={clients.length ? 'Choose client logins' : 'No users with job role Client yet'} ariaLabel="Client logins" />
+              </div>
+              <label><span style={label}>Client mobiles</span>
+                <input className="input" inputMode="tel" value={f.client_mobiles ?? ''} placeholder="98290 12345, 98765 43210" onChange={(e) => set('client_mobiles', e.target.value)} /></label>
+            </div>
+            <p style={note}>They see only the approved DPRs of this project. A Client login whose mobile is one of the client mobiles (comma separated) sees them too.</p>
+          </FormSection>
+
+          <SiteLocation f={f} set={set} />
+          <FormSection title="Work packages">
+            <textarea className="input" rows={8} aria-label="Work packages" value={packages} onChange={(e) => setPackages(e.target.value)} />
+            <p style={note}>One per line: the list to pick from in the DPR. A new one typed in a DPR is added here.</p>
+          </FormSection>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input type="checkbox" checked={f.is_active} onChange={(e) => set('is_active', e.target.checked)} /> Active (uncheck when the project is over)
           </label>
@@ -512,6 +578,129 @@ function ProjectForm({ project, staff, isAdmin, onClose }: {
           {project && isAdmin ? <button type="button" data-m-icon="no" className="btn btn-secondary" onClick={() => void remove()}><Trash2 size={16} /> Delete</button> : null}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Materials received day by day, from the approved DPRs between two dates: Print / PDF */
+function MaterialsPanel({ project, onClose }: { project: PmcProject; onClose: () => void }) {
+  const [from, setFrom] = useState(() => `${todayIso().slice(0, 8)}01`)
+  const [to, setTo] = useState(todayIso())
+  const [f, setF] = useState<MaterialFilters>({ material: '', by: '', cond: '' })
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    if (!from || !to || from > to) { window.alert('Choose the From and To dates (From first).'); return }
+    const target = window.open('', '_blank')
+    target?.document.write('<p style="font:16px system-ui;padding:24px">Preparing the report…</p>')
+    setBusy(true)
+    try {
+      openMaterialsPrint(target, materialsHtml(project, from, to, f, await pmcApi.materials(project.id, from, to)))
+    } catch (e) {
+      target?.close()
+      window.alert((e as Error).message || 'Could not make the report')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div style={{ ...card, background: '#f8fafc', margin: '4px 0 14px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <b style={{ color: '#0b2a63' }}>Materials report <span style={hint}>Materials received, day by day, from the approved DPRs</span></b>
+        <button type="button" className="icon-button" title="Close" aria-label="Close" onClick={onClose}><X size={16} /></button>
+      </div>
+      <div style={{ ...grid(150), marginTop: 10, alignItems: 'end' }}>
+        <label><span style={label}>From</span><input type="date" className="input" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label><span style={label}>To</span><input type="date" className="input" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+        <label><span style={label}>Material (part of the name)</span><input className="input" placeholder="All" value={f.material} onChange={(e) => setF({ ...f, material: e.target.value })} /></label>
+        <label><span style={label}>Supplied by</span>
+          <Select value={f.by} onChange={(e) => setF({ ...f, by: e.target.value as MaterialFilters['by'] })}>
+            <option value="">All</option><option value="client">Client</option><option value="contractor">Contractor</option>
+          </Select></label>
+        <label><span style={label}>Condition</span>
+          <Select value={f.cond} onChange={(e) => setF({ ...f, cond: e.target.value as MaterialFilters['cond'] })}>
+            <option value="">All</option><option value="ok">OK</option><option value="rejected">Rejected</option>
+          </Select></label>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run()}><Printer size={16} /> {busy ? 'Preparing…' : 'Print / PDF'}</button>
+      </div>
+    </div>
+  )
+}
+
+/** A latitude / longitude box: what is typed stays as typed ("26." too) while the number follows it */
+function CoordInput({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const [draft, setDraft] = useState(value === null ? '' : String(value))
+  const [shown, setShown] = useState(value)
+  if (value !== shown) {
+    setShown(value)
+    if (value !== (draft.trim() === '' ? null : Number(draft))) setDraft(value === null ? '' : String(value))
+  }
+  return <input className="input" inputMode="decimal" value={draft} onChange={(e) => {
+    const t = e.target.value
+    setDraft(t)
+    const n = t.trim() === '' || Number.isNaN(Number(t)) ? null : Number(t)
+    setShown(n)
+    onChange(n)
+  }} />
+}
+
+/**
+ * The site's location: a Google Maps link pasted (read at once, or a short share link through the server), the
+ * phone's own location at the site, or latitude / longitude typed. Free: no map service is called to show it.
+ */
+function SiteLocation({ f, set }: { f: PmcProjectInput; set: <K extends keyof PmcProjectInput>(k: K, v: PmcProjectInput[K]) => void }) {
+  const [busy, setBusy] = useState<'' | 'link' | 'here'>('')
+  const [msg, setMsg] = useState('')
+  const put = (lat: number, lng: number, note: string) => { set('site_lat', lat); set('site_lng', lng); setMsg(note) }
+  const readLink = async (link: string) => {
+    set('site_link', link)
+    setMsg('')
+    if (!link.trim()) return
+    const found = coordsIn(link)
+    if (found) { put(found.lat, found.lng, 'Location read from the link.'); return }
+    if (!/^https:\/\//i.test(link.trim())) { setMsg('Paste a Google Maps link, or type “latitude, longitude”.'); return }
+    setBusy('link')
+    try {
+      const at = await pmcApi.geoLink(link.trim())
+      put(at.lat, at.lng, 'Location read from the link.')
+    } catch (e) {
+      setMsg((e as Error).message || 'No location found in this link.')
+    } finally {
+      setBusy('')
+    }
+  }
+  const here = async () => {
+    setBusy('here')
+    setMsg('')
+    try {
+      const p = await locate()
+      put(Math.round(p.lat * 1e7) / 1e7, Math.round(p.lng * 1e7) / 1e7, `Your current location (within ${Math.round(p.accuracy)} m).`)
+    } catch (e) {
+      setMsg((e as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+  const has = f.site_lat !== null && f.site_lng !== null
+  return (
+    <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, background: '#f8fafc', display: 'grid', gap: 10 }}>
+      <span style={{ ...label, marginBottom: 0, display: 'flex', gap: 6, alignItems: 'center' }}><MapPin size={15} /> Site location (geotag): the people assigned can check in here as at the office</span>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input className="input" style={{ flex: '1 1 320px' }} placeholder="Paste a Google Maps link (Share → Copy link), or “26.1234, 73.5678”" aria-label="Google Maps link"
+          value={f.site_link} onChange={(e) => set('site_link', e.target.value)} onBlur={(e) => { if (e.target.value.trim() && !has) void readLink(e.target.value) }}
+          onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); void readLink(t) } }} />
+        <button type="button" className="btn btn-secondary" disabled={busy !== ''} onClick={() => void readLink(f.site_link)}>{busy === 'link' ? 'Reading…' : 'Read link'}</button>
+        <button type="button" className="btn btn-secondary" disabled={busy !== ''} onClick={() => void here()}><LocateFixed size={16} /> {busy === 'here' ? 'Finding…' : 'Use my current location'}</button>
+      </div>
+      <div className="pmc-site-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 140px auto', gap: 8, alignItems: 'end' }}>
+        <label><span style={label}>Latitude</span><CoordInput value={f.site_lat} onChange={(v) => set('site_lat', v)} /></label>
+        <label><span style={label}>Longitude</span><CoordInput value={f.site_lng} onChange={(v) => set('site_lng', v)} /></label>
+        <label><span style={label}>Radius (metres)</span><input className="input" type="number" min={20} max={10000} value={f.site_radius} onChange={(e) => set('site_radius', Math.max(0, Number(e.target.value) || 0))} /></label>
+        <div style={{ display: 'flex', gap: 8, paddingBottom: 2 }}>
+          {has ? <a className="btn btn-secondary" href={`https://www.google.com/maps?q=${f.site_lat},${f.site_lng}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Check on map</a> : null}
+          {has ? <button type="button" className="btn btn-secondary" onClick={() => { set('site_lat', null); set('site_lng', null); set('site_link', ''); setMsg('') }}><X size={15} /> Clear</button> : null}
+        </div>
+      </div>
+      {msg ? <span style={{ fontSize: '0.8rem', color: /found|reach|cannot|denied|Paste/i.test(msg) ? '#b45309' : '#047857' }}>{msg}</span> : null}
     </div>
   )
 }
@@ -607,7 +796,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     if (!previous) return
     try {
       const last = normalizeData((await pmcApi.get(previous.id)).data, project)
-      up((x) => ({ ...x, manpower: last.manpower, machinery: last.machinery, team: x.team.map((t) => ({ ...t, name: t.name || last.team.find((l) => l.position === t.position)?.name || '' })) }))
+      up((x) => ({ ...x, manpower: manpowerFor(last, x.man_cols), machinery_on: last.machinery_on, machinery: last.machinery, team: x.team.map((t) => ({ ...t, name: t.name || last.team.find((l) => l.position === t.position)?.name || '' })) }))
       showSaved(`Manpower and machinery copied from ${previous.report_no}`)
     } catch (e) {
       window.alert((e as Error).message)
@@ -628,9 +817,9 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   }
 
   const day = dayNo(project.start_date, reportDate)
-  // Site Engineers of the day: ticked in the list (job role PMC), one attendance line each, between the two managers
+  // Site Engineers of the day: ticked from the people assigned to the project, one attendance line each, between the two managers
   const engineers = d.team.filter((t) => t.position === SITE_ENGINEER)
-  const engineerUsers = staff.filter((s) => s.pmc || engineers.some((t) => t.name === s.name))
+  const engineerUsers = staff.filter((s) => (project.assigned_ids.includes(s.id) && s.id !== project.project_manager_id) || engineers.some((t) => t.name === s.name))
   const pickEngineers = (ids: number[]) => up((x) => {
     const names = engineerUsers.filter((s) => ids.includes(s.id)).map((s) => s.name)
     const known = new Set(engineerUsers.map((s) => s.name))
@@ -638,6 +827,20 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     const added = names.filter((n) => !kept.some((t) => t.name === n)).map((n) => teamRow(SITE_ENGINEER, n))
     return { ...x, team: [...x.team.filter((t) => t.position === PROJECT_MANAGER), ...kept, ...added, ...x.team.filter((t) => t.position === SENIOR_PM)] }
   })
+  // Machinery box: hidden until "Machinery on site" is ticked; unticking clears what was written
+  const toggleMachinery = (on: boolean) => {
+    if (!on && d.machinery.some((m) => m.nos.trim() || m.hours.trim()) && !window.confirm('Clear the machinery written in this DPR?')) return
+    up((x) => ({ ...x, machinery_on: on, machinery: on ? x.machinery : x.machinery.map((m) => ({ ...m, nos: '', hours: '' })) }))
+  }
+  // Manpower columns: Civil, PEB and Others are fixed; each is ticked to show or hide it (the project's next DPRs start the same way)
+  const toggleCol = (c: string, on: boolean) => {
+    const k = d.man_cols.indexOf(c)
+    if (!on && k >= 0 && d.manpower.some((m) => (m.n[k] ?? '').trim()) && !window.confirm(`Hide ${manColLabel(c)} and clear its numbers?`)) return
+    up((x) => {
+      const cols = MAN_COLUMNS.filter((m) => (m === c ? on : x.man_cols.includes(m)))
+      return { ...x, man_cols: cols, manpower: manpowerFor(x, cols) }
+    })
+  }
   // Packages typed in this DPR can be picked again on its other lines once saved
   const packages = [...new Set([...project.work_packages, ...(report ? normalizeData(report.data, project).work : []).map((w) => w.package).filter(Boolean)])]
   const removeWork = (i: number) => {
@@ -730,21 +933,34 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
           <h3 style={head}>3 · Manpower & machinery on site<span style={hint}>Numbers; totals are added up</span>
             {!id && previous ? <button type="button" className="ghost-button" style={{ marginLeft: 8 }} onClick={() => void copyLast()}>Copy from {previous.report_no}</button> : null}</h3>
           <div className="pmc-two">
-            <div className="pmc-box">
+            <div className="pmc-box" style={{ alignSelf: 'start' }}>
+              <div className="pmc-mac pmc-mac--head pmc-cols">
+                <span>Columns</span>
+                {MAN_COLUMNS.map((c) => (
+                  <label key={c}><input type="checkbox" checked={d.man_cols.includes(c)} disabled={d.man_cols.length <= 1 && d.man_cols.includes(c)} onChange={(e) => toggleCol(c, e.target.checked)} />{manColLabel(c)}</label>
+                ))}
+              </div>
               <table className="pmc-tbl" data-m-keep="">
-                <thead><tr><th>Category</th><th className="n">Civil</th><th className="n">PEB</th><th className="n">Others</th><th className="n">Total</th></tr></thead>
+                <thead><tr><th>Category</th>
+                  {d.man_cols.map((c, k) => <th key={k} className="n">{manColLabel(c)}</th>)}
+                  <th className="n">Total</th></tr></thead>
                 <tbody>
                   {d.manpower.map((m, i) => (
-                    <tr key={m.cat}><td>{MAN_CATEGORIES[i]}</td>
-                      {(['civil', 'peb', 'others'] as const).map((k) => <td key={k} className="n"><input className="input" inputMode="numeric" aria-label={`${m.cat} ${k}`} value={m[k]} onChange={(e) => setRow('manpower', i, { [k]: e.target.value })} /></td>)}
-                      <td className="n"><b>{total([m.civil, m.peb, m.others])}</b></td></tr>
+                    <tr key={m.cat}><td>{m.cat}</td>
+                      {d.man_cols.map((c, k) => <td key={k} className="n"><input className="input" inputMode="numeric" aria-label={`${m.cat} ${c}`} value={m.n[k] ?? ''}
+                        onChange={(e) => setRow('manpower', i, { n: d.man_cols.map((_, j) => (j === k ? e.target.value : m.n[j] ?? '')) })} /></td>)}
+                      <td className="n"><b>{total(m.n)}</b></td></tr>
                   ))}
-                  <tr className="tot"><td>TOTAL</td>{(['civil', 'peb', 'others'] as const).map((k) => <td key={k} className="n">{total(d.manpower.map((m) => m[k]))}</td>)}<td className="n">{total(d.manpower.flatMap((m) => [m.civil, m.peb, m.others]))}</td></tr>
+                  <tr className="tot"><td>TOTAL</td>{d.man_cols.map((_, k) => <td key={k} className="n">{total(d.manpower.map((m) => m.n[k] ?? ''))}</td>)}<td className="n">{total(d.manpower.flatMap((m) => m.n))}</td></tr>
                 </tbody>
               </table>
             </div>
-            <div className="pmc-box">
-              <table className="pmc-tbl" data-m-keep="">
+            <div className="pmc-box" style={{ alignSelf: 'start' }}>
+              <label className="pmc-mac pmc-mac--head">
+                <input type="checkbox" checked={d.machinery_on} onChange={(e) => toggleMachinery(e.target.checked)} />
+                <span>Machinery on site</span>{d.machinery_on ? null : <small>Tick to write the machines</small>}
+              </label>
+              {d.machinery_on ? <table className="pmc-tbl" data-m-keep="">
                 <thead><tr><th>Machinery</th><th className="n">Nos.</th><th className="n">Hours</th></tr></thead>
                 <tbody>
                   {d.machinery.map((m, i) => (
@@ -754,7 +970,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
                   ))}
                   <tr className="tot"><td>TOTAL</td><td className="n">{total(d.machinery.map((m) => m.nos))}</td><td className="n">{total(d.machinery.map((m) => m.hours))}</td></tr>
                 </tbody>
-              </table>
+              </table> : null}
             </div>
           </div>
         </div>
@@ -806,6 +1022,10 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
           <button type="button" className="ghost-button pmc-addline" style={addLine} onClick={() => up((x) => ({ ...x, photos: [...x.photos, emptyPhoto()] }))}><Plus size={14} /> Another photo</button>
         </div>
       </fieldset>
+      {id && status === 'approved' ? (
+        <PmcComments comments={report?.comments ?? []} intro="The client logins of this project see this approved DPR. Their comments and your replies are shown here; each one sends the other side a notice."
+          onSend={async (body) => { setReport(await pmcApi.comment(id, body)) }} />
+      ) : null}
       <div className="pmc-end" style={{ ...card, padding: '14px', textAlign: 'center' }}>
         {dirty ? <div style={{ fontSize: '0.82rem', color: '#b45309', marginBottom: 8 }}>Changes not saved yet</div> : null}
         <div className="pmc-foot">{actions}</div>

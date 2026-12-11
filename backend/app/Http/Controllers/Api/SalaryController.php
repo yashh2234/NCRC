@@ -63,7 +63,7 @@ class SalaryController extends Controller
         $month = substr(WorkCalendar::today(), 0, 7);
 
         $rows = $structures->filter(fn (SalaryStructure $s) => $s->user !== null)->map(fn (SalaryStructure $s) => $this->present($s, $changes->get($s->user_id), $banks->get($s->user_id), $month));
-        $without = User::query()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))->whereNotIn('id', $structures->keys())->get()
+        $without = User::query()->staff()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))->whereNotIn('id', $structures->keys())->get()
             ->filter(fn (User $u) => ! $u->isSuperAdmin() && $u->name !== '')
             ->map(fn (User $u) => ['user_id' => $u->id, 'name' => $u->name, 'bank' => [
                 'account_no' => $banks->get($u->id)?->account_no, 'ifsc' => $banks->get($u->id)?->ifsc, 'bank_name' => $banks->get($u->id)?->bank_name,

@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\DB;
 
 class UserController extends Controller
 {
+    /** Client logins' PMC projects for the list (one query), user id => project ids */
+    private ?array $clientProjects = null;
+
     public function index(Request $request): JsonResponse
     {
         $this->authorizeLegacy($request, 'viewUser');
@@ -25,12 +28,22 @@ class UserController extends Controller
             ->with('groups')
             ->orderBy('firstname')
             ->orderBy('lastname')
-            ->get()
-            ->map(fn (User $user): array => $this->presentUser($user));
+            ->get();
+        $this->clientProjects = DB::table('pmc_project_clients')->whereIn('user_id', $users->filter(fn (User $u) => $u->isClient())->pluck('id'))->get()
+            ->groupBy('user_id')->map(fn ($rows) => $rows->pluck('pmc_project_id')->map(fn ($id) => (int) $id)->values()->all())->all();
 
         return response()->json([
-            'data' => $users,
+            'data' => $users->map(fn (User $user): array => $this->presentUser($user)),
         ]);
+    }
+
+    /** Job role Client: the PMC projects to tick for them in the user form */
+    public function clientProjects(Request $request): JsonResponse
+    {
+        $this->authorizeLegacy($request, 'viewUser');
+
+        return response()->json(['data' => \App\Models\PmcProject::query()->orderByDesc('is_active')->orderBy('short_name')->get(['id', 'short_name', 'client_name', 'is_active'])
+            ->map(fn ($p) => ['id' => $p->id, 'short_name' => $p->short_name ?? '', 'client_name' => $p->client_name ?? '', 'is_active' => (bool) $p->is_active])->values()]);
     }
 
     /**
@@ -60,7 +73,7 @@ class UserController extends Controller
     public function assignable(Request $request): JsonResponse
     {
         $tasks = $request->boolean('tasks');
-        $users = User::query()
+        $users = User::query()->staff()
             ->where(function ($query): void {
                 $query->whereNull('is_active')->orWhere('is_active', true);
             })
@@ -113,6 +126,8 @@ class UserController extends Controller
                     ['group_id' => (int) $validated['group_id']],
                 );
             }
+
+            $this->syncClientProjects($user, $validated);
 
             if ($setsSalary && ! empty($validated['ctc'])) {
                 // The super admin's is saved; anyone else's waits for the super admin's approval
@@ -200,6 +215,7 @@ class UserController extends Controller
             }
 
             $user->update($payload);
+            $this->syncClientProjects($user, $validated);
 
             if (! empty($validated['group_id'])) {
                 DB::table('user_group')->updateOrInsert(
@@ -264,8 +280,30 @@ class UserController extends Controller
     }
 
     /** Job roles Staff and PMC: never a full admin and no pages beyond the role's own */
+    /**
+     * Job role Client: the PMC projects ticked for them (the same link as "Client logins" on the project). Another job
+     * role: no client links are kept.
+     */
+    private function syncClientProjects(User $user, array $validated): void
+    {
+        if (($user->getAttributes()['tracker_role'] ?? null) !== User::CLIENT_ROLE) {
+            DB::table('pmc_project_clients')->where('user_id', $user->id)->delete();
+
+            return;
+        }
+        if (! array_key_exists('pmc_project_ids', $validated)) {
+            return;
+        }
+        DB::table('pmc_project_clients')->where('user_id', $user->id)->delete();
+        DB::table('pmc_project_clients')->insert(collect($validated['pmc_project_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()
+            ->map(fn (int $id) => ['pmc_project_id' => $id, 'user_id' => $user->id])->values()->all());
+    }
+
     private function staffLimits(array $validated): array
     {
+        // A client logs in with the mobile number; it also links them to projects by their client mobiles
+        abort_if(($validated['tracker_role'] ?? null) === User::CLIENT_ROLE && User::normalizePhone($validated['phone'] ?? null) === null, 422,
+            'A Client logs in with the mobile number: write a 10 digit mobile in Phone.');
         if (in_array($validated['tracker_role'] ?? null, User::FIXED_ROLES, true)) {
             $validated['is_admin'] = false;
             $validated['allowed_modules'] = [];
@@ -304,6 +342,9 @@ class UserController extends Controller
             'tracker_role' => $user->tracker_role,
             'job_role' => $user->isSuperAdmin() ? null : ($user->getAttributes()['tracker_role'] ?? null),
             'allowed_modules' => $user->allowed_modules,
+            'pmc_project_ids' => $user->isClient()
+                ? ($this->clientProjects !== null ? ($this->clientProjects[$user->id] ?? []) : DB::table('pmc_project_clients')->where('user_id', $user->id)->pluck('pmc_project_id')->map(fn ($id) => (int) $id)->all())
+                : [],
             'group' => $group ? [
                 'id' => $group->id,
                 'group_name' => $group->group_name,

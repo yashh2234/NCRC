@@ -31,7 +31,7 @@ export interface AttendanceDay {
   wfh?: { by: string | null; reason: string } | null
 }
 
-export interface PunchPlace { lat: number | null; lng: number | null; accuracy: number | null; note: string | null; ip: string | null; meters: number | null; at_office: boolean | null; /** A photo was taken with the punch (phone app) */ selfie?: boolean }
+export interface PunchPlace { lat: number | null; lng: number | null; accuracy: number | null; note: string | null; ip: string | null; meters: number | null; at_office: boolean | null; /** At the site of this PMC project */ site?: string | null; /** A photo was taken with the punch (phone app) */ selfie?: boolean }
 
 export interface Spell {
   id: number
@@ -65,6 +65,8 @@ export interface AttendanceStatus {
   wfh?: WfhRequest | null
   /** The office: away from it a check in is a site visit, or work from home is asked for */
   office?: { lat: number; lng: number; radius: number } | null
+  /** Sites of the PMC projects the user is assigned to: checking in at one counts as at the office */
+  sites?: { name: string; lat: number; lng: number; radius: number }[]
   /** Job role Staff: location only (no photo, note, site visit or work from home); check in at the office only */
   gps_only?: boolean
   /** Job role PMC: location only, from any place; no times or hours are shown */
@@ -111,15 +113,28 @@ export interface WfhRequest {
   lng: number | null
 }
 
-/** Checking in here needs "site visit" or "work from home": away from the office, or no location at all */
-export function awayFromOffice(status: Pick<AttendanceStatus, 'office'>, place: DevicePlace | null): boolean {
-  const o = status.office
-  if (!o) return false
-  if (!place) return true
+const within = (o: { lat: number; lng: number; radius: number }, place: DevicePlace) => {
   const r = (x: number) => (x * Math.PI) / 180
   const h = Math.sin(r(place.lat - o.lat) / 2) ** 2 + Math.cos(r(o.lat)) * Math.cos(r(place.lat)) * Math.sin(r(place.lng - o.lng) / 2) ** 2
   const meters = 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)))
-  return meters > o.radius + Math.min(place.accuracy, o.radius)
+  return meters <= o.radius + Math.min(place.accuracy, o.radius)
+}
+
+/** The PMC site (of the user's projects) this place is in */
+export function atSite(status: Pick<AttendanceStatus, 'sites'>, place: DevicePlace | null): string | null {
+  return place ? status.sites?.find((s) => within(s, place))?.name ?? null : null
+}
+
+/**
+ * Checking in here needs "site visit" or "work from home": away from the office and from every PMC site of the
+ * user's, or no location at all
+ */
+export function awayFromOffice(status: Pick<AttendanceStatus, 'office' | 'sites'>, place: DevicePlace | null): boolean {
+  const o = status.office
+  const sites = status.sites ?? []
+  if (!o && !sites.length) return false
+  if (!place) return Boolean(o)
+  return !(o && within(o, place)) && !atSite(status, place)
 }
 
 export interface Correction {
@@ -368,6 +383,7 @@ export const mapUrl = (p: PunchPlace) => (p.lat !== null && p.lng !== null ? `ht
 export function placeText(p: PunchPlace, site = false): string {
   if (p.lat === null) return p.note ? 'No location' : '-'
   if (p.at_office) return 'At office'
+  if (p.site) return `At site · ${p.site}`
   const far = p.meters === null ? '' : p.meters < 1000 ? `${p.meters} m from office` : `${(p.meters / 1000).toFixed(1)} km from office`
   if (site && p.at_office === false) return far ? `On site · ${far}` : 'On site'
   return far || 'Location'

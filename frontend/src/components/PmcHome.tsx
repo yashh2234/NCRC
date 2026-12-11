@@ -88,7 +88,7 @@ export function PmcHome({ onOpen, phone = false }: { onOpen: (module: string) =>
                 </li>
               ))}
             </ul>
-          ) : <p className="hd-muted">You are not on the team of any active project. An admin or the Project Manager adds you in PMC, Edit project.</p>}
+          ) : <p className="hd-muted">You are not assigned to any active project. An admin or the one who checks the DPRs adds you in PMC, Edit project (Assigned to).</p>}
         </section>
       ) : null}
     </div>

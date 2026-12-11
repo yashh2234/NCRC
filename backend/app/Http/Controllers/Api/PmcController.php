@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\Notification;
 use App\Models\PmcProject;
 use App\Models\PmcReport;
+use App\Models\PmcReportComment;
 use App\Models\User;
 use App\Services\WorkCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -34,16 +37,20 @@ class PmcController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $this->allowed($request);
-        $projects = PmcProject::query()->orderByDesc('is_active')->orderBy('short_name')->get();
-        $staff = User::query()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
+        $projects = PmcProject::query()->with('clients:id')->orderByDesc('is_active')->orderBy('short_name')->get();
+        $staff = User::query()->staff()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
             ->orderBy('firstname')->orderBy('lastname')->get()
             ->reject(fn (User $u): bool => $u->isAttendanceStaff())
-            ->map(fn (User $u): array => ['id' => $u->id, 'name' => $u->name, 'pmc' => $u->isPmc()])->values();
+            ->map(fn (User $u): array => ['id' => $u->id, 'name' => $u->name, 'pmc' => $u->isPmc(), 'access' => $u->canOpen('pmc')])->values();
         $names = $staff->pluck('name', 'id')->all();
 
         return response()->json(['data' => [
             'projects' => $projects->map(fn (PmcProject $p) => $p->toApi($names))->values(),
             'staff' => $staff,
+            // Client portal: the logins with job role Client, to tick on a project
+            'clients' => User::query()->where('tracker_role', User::CLIENT_ROLE)->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
+                ->orderBy('firstname')->orderBy('lastname')->get()->filter(fn (User $u) => $u->isClient())
+                ->map(fn (User $u): array => ['id' => $u->id, 'name' => $u->name, 'phone' => $u->phone ?? ''])->values(),
             'me' => ['id' => $user->id, 'is_admin' => $user->isFullAdmin()],
         ]]);
     }
@@ -56,7 +63,7 @@ class PmcController extends Controller
     {
         $user = $this->allowed($request);
         $projects = PmcProject::query()->where('is_active', true)
-            ->where(fn ($q) => $q->where('project_manager_id', $user->id)->orWhereJsonContains('site_engineer_ids', $user->id)->orWhere('senior_pm_id', $user->id))
+            ->where(fn ($q) => $q->where('project_manager_id', $user->id)->orWhereJsonContains('site_engineer_ids', $user->id))
             ->orderBy('short_name')->get()->keyBy('id');
         $today = WorkCalendar::today();
         $columns = ['id', 'project_id', 'report_no', 'report_date', 'status', 'return_reason', 'submitted_by', 'created_by'];
@@ -75,11 +82,7 @@ class PmcController extends Controller
             'projects' => $projects->values()->map(fn (PmcProject $p): array => [
                 'id' => $p->id,
                 'short_name' => $p->short_name ?? '',
-                'role' => match (true) {
-                    $user->id === (int) $p->project_manager_id => 'Project Manager',
-                    in_array($user->id, $p->engineerIds(), true) => 'Site Engineer',
-                    default => 'Senior PM',
-                },
+                'role' => $user->id === (int) $p->project_manager_id ? 'Checks the DPRs' : 'Assigned',
                 'report' => ($r = $reports->get($p->id)) ? ['id' => $r->id, 'report_no' => $r->report_no ?? '', 'status' => $r->status] : null,
             ]),
             'waiting' => $waiting->map(fn (PmcReport $r): array => [
@@ -101,21 +104,50 @@ class PmcController extends Controller
             'site_hours' => ['nullable', 'string', 'max:200'],
             'agreement_ref' => ['nullable', 'string', 'max:200'],
             'project_manager_id' => ['nullable', 'integer', 'exists:users,id'],
-            'site_engineer_ids' => ['nullable', 'array', 'max:30'],
-            'site_engineer_ids.*' => ['integer', 'distinct', 'exists:users,id'],
-            'senior_pm_id' => ['nullable', 'integer', 'exists:users,id'],
+            'assigned_ids' => ['nullable', 'array', 'max:50'],
+            'assigned_ids.*' => ['integer', 'distinct', 'exists:users,id'],
+            'site_lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:site_lng'],
+            'site_lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:site_lat'],
+            'site_radius' => ['nullable', 'integer', 'between:20,10000'],
+            'site_link' => ['nullable', 'string', 'max:500'],
+            'man_columns' => ['nullable', 'array', 'max:6'],
+            'man_columns.*' => ['nullable', 'string', 'max:40'],
             'client_rep' => ['nullable', 'string', 'max:200'],
             'work_packages' => ['nullable', 'array', 'max:'.self::MAX_PACKAGES],
             'work_packages.*' => ['nullable', 'string', 'max:300'],
             'is_active' => ['nullable', 'boolean'],
+            'client_user_ids' => ['nullable', 'array', 'max:50'],
+            'client_user_ids.*' => ['integer', 'distinct', 'exists:users,id'],
+            'client_mobiles' => ['nullable', 'string', 'max:500'],
         ]);
+        $clients = array_key_exists('client_user_ids', $values) ? array_map('intval', $values['client_user_ids'] ?? []) : null;
+        unset($values['client_user_ids']);
+        if ($clients) {
+            $notClient = User::query()->whereIn('id', $clients)->get()->reject(fn (User $u) => $u->isClient());
+            abort_if($notClient->isNotEmpty(), 422, 'Only users with job role Client can be given client access: '.$notClient->pluck('name')->implode(', ').'.');
+        }
+        if (array_key_exists('client_mobiles', $values)) {
+            $values['client_mobiles'] = implode(',', PmcProject::mobiles((string) ($values['client_mobiles'] ?? ''))) ?: null;
+        }
         $values['work_packages'] = array_values(array_filter(array_map(fn ($x) => trim((string) $x), $values['work_packages'] ?? []), fn ($x) => $x !== ''));
         $values['is_active'] = $values['is_active'] ?? true;
-        $values['site_engineer_ids'] = array_map('intval', array_values($values['site_engineer_ids'] ?? []));
-        // Site Engineers have the job role PMC; one chosen before may stay
-        $added = array_diff($values['site_engineer_ids'], $pmcProject?->engineerIds() ?? []);
-        abort_if($added && User::query()->whereIn('id', $added)->get()->contains(fn (User $u) => ! $u->isPmc()), 422, 'Site Engineers must have the job role PMC.');
-        foreach (['client_name', 'pmc_name', 'site_hours', 'agreement_ref', 'client_rep'] as $key) {
+        // Anyone can be assigned (any job role); the one who checks the DPRs is one of them
+        $assigned = array_map('intval', array_values($values['assigned_ids'] ?? []));
+        unset($values['assigned_ids']);
+        if (! empty($values['project_manager_id']) && ! in_array((int) $values['project_manager_id'], $assigned, true)) {
+            array_unshift($assigned, (int) $values['project_manager_id']);
+        }
+        $values['site_engineer_ids'] = array_values(array_unique($assigned));
+        $values['senior_pm_id'] = null;
+        // Columns are changed in the DPR (+ / −); a project saved without them keeps its own
+        if (array_key_exists('man_columns', $values)) {
+            $values['man_columns'] = self::columns($values['man_columns'] ?? []) ?: ($pmcProject?->man_columns ?: PmcProject::MAN_COLUMNS);
+        }
+        $values['site_radius'] = (int) ($values['site_radius'] ?? 200);
+        foreach (['site_lat', 'site_lng'] as $key) {
+            $values[$key] = isset($values[$key]) ? round((float) $values[$key], 7) : null;
+        }
+        foreach (['client_name', 'pmc_name', 'site_hours', 'agreement_ref', 'client_rep', 'site_link'] as $key) {
             $values[$key] = trim((string) ($values[$key] ?? '')) ?: null;
         }
         if ($pmcProject?->exists) {
@@ -125,8 +157,61 @@ class PmcController extends Controller
         } else {
             $pmcProject = PmcProject::create($values + ['created_by' => $user->id]);
         }
+        if ($clients !== null) {
+            $pmcProject->clients()->sync($clients);
+        }
+        $pmcProject->load('clients:id');
 
-        return response()->json(['data' => $pmcProject->toApi($this->names([$pmcProject->project_manager_id, $pmcProject->senior_pm_id, ...$pmcProject->engineerIds()]))]);
+        return response()->json(['data' => $pmcProject->toApi($this->names($pmcProject->assignedIds()))]);
+    }
+
+    /**
+     * The site's location from a Google Maps link. A long link is read as it is; a short share link
+     * (maps.app.goo.gl) is followed (Google hosts only, 4 steps at most, 8 seconds each) until the place's
+     * coordinates show in the address.
+     */
+    public function geoLink(Request $request): JsonResponse
+    {
+        $this->allowed($request);
+        $url = trim((string) $request->validate(['url' => ['required', 'string', 'max:1000']])['url']);
+        $found = self::coordsIn($url);
+        $notFound = 'No location found in this link. In Google Maps open the place (or drop a pin), tap Share, and paste that link; or use "Use my current location" at the site.';
+        if (! $found) {
+            DB::disconnect();
+        }
+        for ($i = 0; ! $found && $i < 4; $i++) {
+            $parts = parse_url($url);
+            $host = strtolower((string) ($parts['host'] ?? ''));
+            abort_unless(($parts['scheme'] ?? '') === 'https' && preg_match('/(^|\.)(goo\.gl|google\.(com|co\.in))$/', $host) === 1, 422, $notFound);
+            try {
+                $res = Http::timeout(8)->connectTimeout(5)->withoutRedirecting()->withHeaders(['User-Agent' => 'Mozilla/5.0'])->get($url);
+            } catch (\Throwable) {
+                abort(422, 'Google Maps could not be reached. Try again, or type the latitude and longitude.');
+            }
+            $next = (string) $res->header('Location');
+            if ($next === '') {
+                break;
+            }
+            $url = str_starts_with($next, '/') ? 'https://'.$host.$next : $next;
+            $found = self::coordsIn($url);
+        }
+        abort_unless($found, 422, $notFound);
+
+        return response()->json(['data' => ['lat' => $found[0], 'lng' => $found[1]]]);
+    }
+
+    /** Coordinates in a Google Maps address (the place's own first, then the map's centre), or "lat, lng" typed */
+    private static function coordsIn(string $text): ?array
+    {
+        $text = urldecode($text);
+        $num = '(-?\d{1,3}\.\d+)';
+        foreach (["/!3d{$num}!4d{$num}/", "/[?&](?:q|query|ll|center|destination|daddr)=(?:loc:)?\s*{$num}\s*,\s*\+?{$num}/", "/@{$num},{$num}/", "/\/(?:search|place|dir)\/{$num},\s*\+?{$num}/", "/^\s*{$num}\s*,\s*{$num}\s*$/"] as $pattern) {
+            if (preg_match($pattern, $text, $m) === 1 && abs((float) $m[1]) <= 90 && abs((float) $m[2]) <= 180) {
+                return [round((float) $m[1], 7), round((float) $m[2], 7)];
+            }
+        }
+
+        return null;
     }
 
     public function destroyProject(Request $request, PmcProject $pmcProject): JsonResponse
@@ -145,8 +230,35 @@ class PmcController extends Controller
         $this->allowed($request);
         $list = PmcReport::query()->with('project')->where('project_id', $pmcProject->id)->orderByDesc('report_date')->limit(400)->get();
         $names = $this->names($list->flatMap(fn (PmcReport $r) => [$r->submitted_by, $r->approved_by, $r->created_by])->all());
+        $comments = PmcReportComment::query()->whereIn('report_id', $list->pluck('id'))->groupBy('report_id')
+            ->selectRaw('report_id, count(*) as n')->pluck('n', 'report_id');
 
-        return response()->json(['data' => $list->map(fn (PmcReport $r) => $r->toApi($names, false))->values()]);
+        return response()->json(['data' => $list->map(fn (PmcReport $r) => $r->toApi($names, false) + ['comments_count' => (int) ($comments[$r->id] ?? 0)])->values()]);
+    }
+
+    /**
+     * Materials received, day by day, from the project's approved DPRs between two dates (a year at most). Filters
+     * (material, supplied by, condition) are applied in the browser.
+     */
+    public function materials(Request $request, PmcProject $pmcProject): JsonResponse
+    {
+        $this->allowed($request);
+        $values = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date', 'after_or_equal:from']]);
+        abort_if(Carbon::parse($values['from'])->diffInDays(Carbon::parse($values['to'])) > 366, 422, 'Choose at most one year.');
+        $days = PmcReport::query()->where('project_id', $pmcProject->id)->where('status', 'approved')
+            ->whereDate('report_date', '>=', $values['from'])->whereDate('report_date', '<=', $values['to'])
+            ->orderBy('report_date')->limit(400)->get(['id', 'report_no', 'report_date', 'data'])
+            ->map(fn (PmcReport $r): array => [
+                'report_no' => $r->report_no ?? '',
+                'report_date' => $r->report_date?->format('Y-m-d') ?? '',
+                'materials' => collect((array) ($r->data['materials'] ?? []))->filter(fn ($m) => is_array($m) && trim((string) ($m['material'] ?? '')) !== '')
+                    ->map(fn (array $m): array => [
+                        'material' => trim((string) ($m['material'] ?? '')), 'challan' => (string) ($m['challan'] ?? ''), 'qty' => (string) ($m['qty'] ?? ''),
+                        'unit' => (string) ($m['unit'] ?? ''), 'by' => (string) ($m['by'] ?? ''), 'cond' => (string) ($m['cond'] ?? ''),
+                    ])->values(),
+            ])->filter(fn (array $d) => $d['materials']->isNotEmpty())->values();
+
+        return response()->json(['data' => $days]);
     }
 
     public function show(Request $request, PmcReport $pmcReport): JsonResponse
@@ -166,6 +278,7 @@ class PmcController extends Controller
         ]);
         $this->claimFiles($report);
         $this->keepPackages($report, []);
+        $this->keepColumns($report);
 
         return response()->json(['data' => $this->full($report)], 201);
     }
@@ -186,6 +299,7 @@ class PmcController extends Controller
         $pmcReport->update($values + ['updated_by' => $user->id]);
         $this->claimFiles($pmcReport);
         $this->keepPackages($pmcReport, $old);
+        $this->keepColumns($pmcReport);
         foreach (array_diff($before, $pmcReport->files()) as $gone) {
             Storage::disk(self::DISK)->delete($this->dir($pmcReport->id).'/'.$gone);
         }
@@ -230,6 +344,10 @@ class PmcController extends Controller
         if ($to && $to !== $user->id) {
             $this->notify($to, $pmcReport, 'DPR approved', "Checked by {$user->name}.");
         }
+        // Client portal: the project's client logins see it from now on
+        foreach ($pmcReport->project?->clientUserIds() ?? [] as $client) {
+            $this->notify($client, $pmcReport, 'New daily progress report', 'Approved and ready to view.', 'client_dpr');
+        }
 
         return response()->json(['data' => $this->full($pmcReport)]);
     }
@@ -244,6 +362,20 @@ class PmcController extends Controller
         $to = (int) ($pmcReport->submitted_by ?: $pmcReport->created_by);
         if ($to && $to !== $user->id) {
             $this->notify($to, $pmcReport, 'DPR sent back', "{$user->name}: {$reason}");
+        }
+
+        return response()->json(['data' => $this->full($pmcReport)]);
+    }
+
+    /** The team answers the client under an approved DPR; the project's client logins get a notice */
+    public function comment(Request $request, PmcReport $pmcReport): JsonResponse
+    {
+        $user = $this->allowed($request);
+        abort_unless($pmcReport->status === 'approved', 422, 'Comments are for approved reports (the ones the client sees).');
+        $body = trim((string) $request->validate(['body' => ['required', 'string', 'max:2000']])['body']);
+        PmcReportComment::create(['report_id' => $pmcReport->id, 'user_id' => $user->id, 'body' => $body, 'created_at' => now()]);
+        foreach ($pmcReport->project?->clientUserIds() ?? [] as $client) {
+            $this->notify($client, $pmcReport, 'Reply on a DPR', "{$user->name}: {$body}", 'client_dpr');
         }
 
         return response()->json(['data' => $this->full($pmcReport)]);
@@ -282,7 +414,10 @@ class PmcController extends Controller
     {
         $report->loadMissing('project');
 
-        return $report->toApi($this->names([$report->submitted_by, $report->approved_by, $report->created_by]));
+        return $report->toApi($this->names([$report->submitted_by, $report->approved_by, $report->created_by])) + [
+            'comments' => PmcReportComment::query()->with('user')->where('report_id', $report->id)->orderBy('id')->limit(300)->get()
+                ->map(fn (PmcReportComment $c) => $c->toApi())->values(),
+        ];
     }
 
     /** DPR/001, DPR/002 … numbered within the project */
@@ -349,11 +484,37 @@ class PmcController extends Controller
         });
     }
 
-    private function notify(int $userId, PmcReport $report, string $title, string $message): void
+    /** Manpower column names: trimmed, no blanks or repeats (case ignored), 6 at most */
+    private static function columns(array $list): array
+    {
+        $out = [];
+        foreach ($list as $c) {
+            $c = mb_substr(trim((string) $c), 0, 40);
+            if ($c !== '' && ! in_array(mb_strtolower($c), array_map('mb_strtolower', $out), true)) {
+                $out[] = $c;
+            }
+        }
+
+        return array_slice($out, 0, 6);
+    }
+
+    /** Columns added or removed in the newest DPR (+ / −) become the project's: its next DPRs start with them */
+    private function keepColumns(PmcReport $report): void
+    {
+        $cols = self::columns((array) ($report->data['man_cols'] ?? []));
+        $project = PmcProject::query()->find($report->project_id);
+        // Only the newest DPR: an older one changed later does not bring back the columns it had
+        $newer = PmcReport::query()->where('project_id', $report->project_id)->whereKeyNot($report->id)->whereDate('report_date', '>', $report->report_date)->exists();
+        if ($cols && $project && ! $newer && $cols !== ($project->man_columns ?: PmcProject::MAN_COLUMNS)) {
+            $project->update(['man_columns' => $cols]);
+        }
+    }
+
+    private function notify(int $userId, PmcReport $report, string $title, string $message, string $type = 'pmc_dpr'): void
     {
         $report->loadMissing('project');
         Notification::create([
-            'user_id' => $userId, 'type' => 'pmc_dpr', 'title' => $title,
+            'user_id' => $userId, 'type' => $type, 'title' => $title,
             'message' => mb_strimwidth("{$report->report_no} · {$report->report_date?->format('d/m/Y')} · {$report->project?->short_name} · {$message}", 0, 400, '…'),
             'data' => ['report_id' => $report->id, 'project_id' => $report->project_id], 'created_at' => now(),
         ]);

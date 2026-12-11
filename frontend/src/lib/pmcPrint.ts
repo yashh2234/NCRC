@@ -3,7 +3,7 @@
  * footer with the page number. "Save as PDF" in the print dialog gives the PDF. Not yet approved → DRAFT across it.
  */
 import {
-  FOOTER_LINE, FORMAT_NO, SENIOR_PM, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
+  FOOTER_LINE, FORMAT_NO, manColLabel, SENIOR_PM, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
 import { addPrintBackBar } from './printBack'
@@ -106,8 +106,14 @@ function pageOne(r: PmcPrintInput): string {
   const done = d.work.filter((w) => !isBlankWork(w))
   const work = (done.length ? done : [emptyWork()]).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c">${esc(w.qty)}</td><td class="c">${esc(w.unit)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
 
-  const man = d.manpower.map((m) => `<tr><td>${esc(m.cat)}</td><td class="c">${esc(m.civil)}</td><td class="c">${esc(m.peb)}</td><td class="c">${esc(m.others)}</td><td class="c b">${total([m.civil, m.peb, m.others])}</td></tr>`).join('')
-  const manTotal = `<tr><td class="b">TOTAL</td><td class="c b">${total(d.manpower.map((m) => m.civil))}</td><td class="c b">${total(d.manpower.map((m) => m.peb))}</td><td class="c b">${total(d.manpower.map((m) => m.others))}</td><td class="c b">${total(d.manpower.flatMap((m) => [m.civil, m.peb, m.others]))}</td></tr>`
+  const cols = d.man_cols
+  const man = d.manpower.map((m) => `<tr><td>${esc(m.cat)}</td>${cols.map((_, k) => `<td class="c">${esc(m.n[k] ?? '')}</td>`).join('')}<td class="c b">${total(m.n)}</td></tr>`).join('')
+  const manTotal = `<tr><td class="b">TOTAL</td>${cols.map((_, k) => `<td class="c b">${total(d.manpower.map((m) => m.n[k] ?? ''))}</td>`).join('')}<td class="c b">${total(d.manpower.flatMap((m) => m.n))}</td></tr>`
+  const colHead = manColLabel
+  const colWidth = 50 / Math.max(1, cols.length)
+  // Machinery not ticked: no machinery table, and manpower takes the whole width
+  const manTable = `<table class="mm"><colgroup><col style="width:36%">${cols.map(() => `<col style="width:${colWidth}%">`).join('')}<col style="width:14%"></colgroup>
+<tr><th>Category</th>${cols.map((c) => `<th>${esc(colHead(c))}</th>`).join('')}<th>Total</th></tr>${man}${manTotal}</table>`
   const mac = d.machinery.map((m) => `<tr><td>${esc(m.name)}</td><td class="c">${esc(m.nos)}</td><td class="c">${esc(m.hours)}</td></tr>`).join('')
   const macTotal = `<tr><td class="b">TOTAL</td><td class="c b">${total(d.machinery.map((m) => m.nos))}</td><td class="c b">${total(d.machinery.map((m) => m.hours))}</td></tr>`
 
@@ -123,9 +129,8 @@ ${info}
 <table class="w"><colgroup><col style="width:3.5%"><col style="width:28%"><col style="width:31%"><col style="width:13%"><col style="width:6%"><col style="width:6%"><col style="width:12.5%"></colgroup>
 <tr><th>#</th><th>Work Package</th><th>Activity Done Today</th><th>Location / Grid</th><th>Qty</th><th>Unit</th><th>Status</th></tr>${work}</table></div>
 <div class="sec">${bar(3, 'MANPOWER & MACHINERY ON SITE', 'Write numbers; total at the bottom')}
-<div class="two"><table class="mm"><colgroup><col style="width:36%"><col style="width:18%"><col style="width:18%"><col style="width:14%"><col style="width:14%"></colgroup>
-<tr><th>Category</th><th>Civil Contractor</th><th>PEB Contractor</th><th>Others</th><th>Total</th></tr>${man}${manTotal}</table>
-<table class="mm"><colgroup><col style="width:56%"><col style="width:22%"><col style="width:22%"></colgroup><tr><th>Machinery</th><th>Nos.</th><th>Hours</th></tr>${mac}${macTotal}</table></div></div>
+${d.machinery_on ? `<div class="two">${manTable}
+<table class="mm"><colgroup><col style="width:56%"><col style="width:22%"><col style="width:22%"></colgroup><tr><th>Machinery</th><th>Nos.</th><th>Hours</th></tr>${mac}${macTotal}</table></div>` : manTable}</div>
 <div class="sec">${bar(4, 'MATERIALS RECEIVED TODAY', 'Check challan, quantity and quality on arrival')}
 <table class="mm"><colgroup><col style="width:24%"><col style="width:16%"><col style="width:8%"><col style="width:8%"><col style="width:24%"><col style="width:20%"></colgroup>
 <tr><th>Material</th><th>Challan No.</th><th>Qty</th><th>Unit</th><th>Supplied by</th><th>Condition</th></tr>${mat}</table></div></div>

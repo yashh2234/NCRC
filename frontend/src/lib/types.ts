@@ -1,5 +1,5 @@
 /** Job role: only a label. 'staff' is the inside name for "no job role" */
-export type TrackerRole = 'admin' | 'office_admin' | 'registration' | 'lab' | 'report_staff' | 'accounts' | 'manager' | 'staff' | 'attendance_staff' | 'pmc'
+export type TrackerRole = 'admin' | 'office_admin' | 'registration' | 'lab' | 'report_staff' | 'accounts' | 'manager' | 'staff' | 'attendance_staff' | 'pmc' | 'client'
 
 export interface User {
   id: number
@@ -89,6 +89,8 @@ export interface RoleSummary {
 
 export interface UserRecord {
   id: number
+  /** Job role Client: their PMC projects (client portal) */
+  pmc_project_ids?: number[]
   /** User 1: listed only for full admins; always a full admin, active, never deleted */
   is_super_admin?: boolean
   username: string
@@ -127,6 +129,8 @@ export interface UserFormData {
   /** '' = no job role */
   tracker_role: Exclude<TrackerRole, 'admin' | 'staff'> | ''
   allowed_modules: string[]
+  /** Job role Client: the PMC projects whose approved DPRs they see */
+  pmc_project_ids?: number[]
 }
 
 export interface StageLog {

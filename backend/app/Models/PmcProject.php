@@ -3,26 +3,120 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
-/** PMC: a project Namotech manages for a client (header of its Daily Progress Reports, team, work packages) */
+/**
+ * PMC: a project Namotech manages for a client (header of its Daily Progress Reports, the people assigned, work
+ * packages, the site's location). The people assigned are kept in site_engineer_ids (any job role); the Project
+ * Manager (project_manager_id) is one of them and checks the DPRs.
+ */
 class PmcProject extends Model
 {
+    /** Manpower columns of a DPR unless the project has its own */
+    public const MAN_COLUMNS = ['Civil', 'PEB', 'Others'];
+
     protected $fillable = [
         'short_name', 'project', 'client_name', 'pmc_name', 'start_date', 'site_hours', 'agreement_ref',
         'project_manager_id', 'site_engineer_ids', 'senior_pm_id', 'client_rep', 'work_packages', 'is_active', 'created_by',
+        'site_lat', 'site_lng', 'site_radius', 'site_link', 'man_columns', 'client_mobiles',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'work_packages' => 'array',
         'site_engineer_ids' => 'array',
+        'man_columns' => 'array',
         'is_active' => 'boolean',
+        'site_lat' => 'float',
+        'site_lng' => 'float',
+        'site_radius' => 'integer',
     ];
 
-    /** @return int[] */
-    public function engineerIds(): array
+    /** Everyone assigned (the Project Manager included) @return int[] */
+    public function assignedIds(): array
     {
-        return array_values(array_map('intval', $this->site_engineer_ids ?? []));
+        $ids = array_map('intval', $this->site_engineer_ids ?? []);
+        if ($this->project_manager_id) {
+            array_unshift($ids, (int) $this->project_manager_id);
+        }
+
+        return array_values(array_unique(array_filter($ids)));
+    }
+
+    public function hasSite(): bool
+    {
+        return $this->site_lat !== null && $this->site_lng !== null;
+    }
+
+    /** @var array<int, Collection<int, PmcProject>> */
+    private static array $sitesCache = [];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => self::$sitesCache = []);
+        static::deleted(fn () => self::$sitesCache = []);
+    }
+
+    /**
+     * Active projects with a site location, with whom they are assigned to (one small query per request). For a user:
+     * only the projects they are assigned to.
+     *
+     * @return Collection<int, PmcProject>
+     */
+    public static function sites(?int $userId = null): Collection
+    {
+        $all = self::$sitesCache[0] ??= self::query()->where('is_active', true)->whereNotNull('site_lat')->whereNotNull('site_lng')
+            ->get(['id', 'short_name', 'project_manager_id', 'site_engineer_ids', 'site_lat', 'site_lng', 'site_radius']);
+
+        return $userId === null ? $all : $all->filter(fn (PmcProject $p) => in_array($userId, $p->assignedIds(), true))->values();
+    }
+
+    /** Client logins ticked for this project (or the project ticked on the client's user) */
+    public function clients()
+    {
+        return $this->belongsToMany(User::class, 'pmc_project_clients', 'pmc_project_id', 'user_id');
+    }
+
+    /** The client mobile numbers typed on the project, each as ten digits @return string[] */
+    public function clientMobiles(): array
+    {
+        return self::mobiles((string) $this->client_mobiles);
+    }
+
+    /** "98290 12345, +91 9876543210" → the ten digit numbers in it, no repeats @return string[] */
+    public static function mobiles(string $text): array
+    {
+        $out = [];
+        foreach (preg_split('/[,;\/\n]+/', $text) ?: [] as $part) {
+            $n = User::normalizePhone($part);
+            if ($n !== null && ! in_array($n, $out, true)) {
+                $out[] = $n;
+            }
+        }
+
+        return array_slice($out, 0, 20);
+    }
+
+    /** The projects a client login sees: ticked for them, or their mobile is one of the project's client mobiles */
+    public static function forClient(User $client)
+    {
+        $mobile = User::normalizePhone($client->phone);
+
+        return self::query()->where(fn ($q) => $q
+            ->whereIn('id', \Illuminate\Support\Facades\DB::table('pmc_project_clients')->where('user_id', $client->id)->select('pmc_project_id'))
+            ->when($mobile, fn ($q) => $q->orWhere('client_mobiles', 'like', '%'.$mobile.'%')));
+    }
+
+    /** Every active client login who sees this project (ticked or by mobile): they get its notices @return int[] */
+    public function clientUserIds(): array
+    {
+        $ids = $this->clients()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+        foreach ($this->clientMobiles() as $mobile) {
+            $ids = [...$ids, ...User::withPhone($mobile)->filter(fn (User $u) => $u->isClient())->pluck('id')->map(fn ($id) => (int) $id)->all()];
+        }
+
+        return User::query()->whereIn('id', array_unique($ids))->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
+            ->get()->filter(fn (User $u) => $u->isClient())->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
     }
 
     /** @param array<int, string> $names user id => name */
@@ -40,14 +134,20 @@ class PmcProject extends Model
             'site_hours' => $this->site_hours ?? '',
             'agreement_ref' => $this->agreement_ref ?? '',
             'project_manager_id' => $this->project_manager_id,
-            'site_engineer_ids' => $this->engineerIds(),
-            'senior_pm_id' => $this->senior_pm_id,
             'project_manager' => $name($this->project_manager_id),
-            'site_engineers' => array_values(array_filter(array_map($name, $this->engineerIds()))),
-            'senior_pm' => $name($this->senior_pm_id),
+            'assigned_ids' => $this->assignedIds(),
+            'assigned' => array_values(array_filter(array_map($name, $this->assignedIds()))),
             'client_rep' => $this->client_rep ?? '',
             'work_packages' => array_values(array_filter((array) ($this->work_packages ?? []), 'is_string')),
             'is_active' => (bool) $this->is_active,
+            'site_lat' => $this->site_lat,
+            'site_lng' => $this->site_lng,
+            'site_radius' => (int) ($this->site_radius ?: 200),
+            'site_link' => $this->site_link ?? '',
+            'man_columns' => array_values(array_filter((array) ($this->man_columns ?? []), 'is_string')) ?: self::MAN_COLUMNS,
+            // Client portal: logins ticked for the project, and the client mobiles typed on it
+            'client_user_ids' => $this->relationLoaded('clients') ? $this->clients->pluck('id')->map(fn ($id) => (int) $id)->values()->all() : [],
+            'client_mobiles' => implode(', ', $this->clientMobiles()),
         ];
     }
 }

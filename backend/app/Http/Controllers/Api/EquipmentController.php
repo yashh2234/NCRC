@@ -37,7 +37,7 @@ class EquipmentController extends Controller
         return response()->json([
             'data' => $list->map(fn (Equipment $e) => $this->present($e, $today)),
             'today' => $today,
-            'people' => User::query()->where('is_active', true)->get()->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->sortBy('name')->values(),
+            'people' => User::query()->staff()->where('is_active', true)->get()->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->sortBy('name')->values(),
         ]);
     }
 

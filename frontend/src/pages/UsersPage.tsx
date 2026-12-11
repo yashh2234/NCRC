@@ -3,8 +3,9 @@ import { UserPlus, UserCog, Trash2 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { DataTable } from '../components/DataTable'
 import type { UserFormData, UserRecord } from '../lib/types'
-import { api } from '../lib/api'
-import { FEATURES, isFixedRole, JOB_ROLES, PMC_ROLE, STAFF_ROLE } from '../lib/roleConfig'
+import { api, request } from '../lib/api'
+import { CLIENT_ROLE, FEATURES, isFixedRole, JOB_ROLES, PMC_ROLE, STAFF_ROLE } from '../lib/roleConfig'
+import { UserMultiSelect } from '../components/UserMultiSelect'
 import { rupees, salaryApi, type Bank, type CtcRequest, type CtcRow } from '../lib/salary'
 import { monthName, thisMonth } from '../lib/hr'
 import { Req } from '../components/ui'
@@ -16,7 +17,34 @@ import { showSaved } from '../lib/toast'
 const emptyUserForm: UserFormData = {
   username: '', email: '', password: '', password_confirmation: '',
   firstname: '', lastname: '', phone: '', gender: '1', is_active: '1',
-  date_of_birth: '', is_admin: false, tracker_role: '', allowed_modules: [],
+  date_of_birth: '', is_admin: false, tracker_role: '', allowed_modules: [], pmc_project_ids: [],
+}
+
+/** Job role Client: the PMC projects to tick, asked once when the form first shows the role */
+interface ClientProjectOption { id: number; short_name: string; client_name: string; is_active: boolean }
+let clientProjects: Promise<ClientProjectOption[]> | null = null
+const loadClientProjects = () => {
+  clientProjects ??= request<{ data: ClientProjectOption[] }>('/users/client-projects').then((r) => r.data).catch((e: unknown) => { clientProjects = null; throw e })
+  return clientProjects
+}
+
+/** Job role Client: which PMC projects they see (also ticked on the project as "Client logins") */
+function ClientProjectsField({ value, onChange }: { value: number[]; onChange: (ids: number[]) => void }) {
+  const [list, setList] = useState<ClientProjectOption[] | null>(null)
+  const [failed, setFailed] = useState('')
+  useEffect(() => { loadClientProjects().then(setList).catch((e: Error) => setFailed(e.message || 'Could not load the projects')) }, [])
+  return (
+    <div className="form-field" style={{ marginTop: 12 }}>
+      <span>PMC projects this client sees</span>
+      {failed ? <span style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{failed}</span> : (
+        <UserMultiSelect users={(list ?? []).map((p) => ({ id: p.id, name: [p.short_name, p.client_name].filter(Boolean).join(' · ') + (p.is_active ? '' : ' (closed)') }))}
+          value={value} onChange={onChange} placeholder={list ? 'Choose projects' : 'Loading…'} ariaLabel="PMC projects" />
+      )}
+      <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 4, display: 'block' }}>
+        They also see any project whose “Client mobiles” has their phone number. Only approved DPRs are shown.
+      </span>
+    </div>
+  )
 }
 
 const FEATURE_GROUPS = [...new Set(FEATURES.map((f) => f.group))]
@@ -36,6 +64,10 @@ function accessSummary(record: UserRecord): string {
   if (record.is_admin) return 'Super admin'
   if ((record.job_role || record.tracker_role) === 'office_admin') return 'Admin: all but Administration & Salary'
   if ((record.job_role || record.tracker_role) === PMC_ROLE) return 'Dashboard, Tasks and PMC'
+  if ((record.job_role || record.tracker_role) === CLIENT_ROLE) {
+    const n = record.pmc_project_ids?.length ?? 0
+    return `Client portal${n ? `: ${n} project${n === 1 ? '' : 's'} ticked` : ''}`
+  }
   if (!Array.isArray(record.allowed_modules)) return 'Role defaults'
   const n = record.allowed_modules.filter((key) => FEATURES.some((f) => f.key === key)).length
   return `${n} feature${n === 1 ? '' : 's'}`
@@ -70,6 +102,7 @@ export function UsersPage() {
       tracker_role: jobRole,
       // Not configured yet → start from what the user can open today (their role's defaults)
       allowed_modules: Array.isArray(record.allowed_modules) ? record.allowed_modules.filter((key) => FEATURES.some((f) => f.key === key)) : [],
+      pmc_project_ids: record.pmc_project_ids ?? [],
     }); clearError(); setLocalError(''); setStatus('Editing user'); setShowForm(true)
   }
 
@@ -179,6 +212,8 @@ export function UsersPage() {
                 <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 4, display: 'block' }}>
                   {form.tracker_role === STAFF_ROLE
                     ? 'Staff can open only My Attendance, Leave and the Holiday Calendar. No other page or approval can be given.'
+                    : form.tracker_role === CLIENT_ROLE
+                    ? 'Client: not staff. Logs in with the mobile number (Phone) and the password you set here, and sees only the approved Daily Progress Reports of the PMC projects linked below, with photos, PDF and comments to the team. No attendance, tasks or other pages.'
                     : form.tracker_role === PMC_ROLE
                     ? 'PMC can open only the Dashboard, Tasks and PMC. They check in and out from any place, with the location; each day they check in is a full paid day, without late, half day or approval. An admin adds their leave in Edit Attendance.'
                     : form.tracker_role === 'office_admin'
@@ -187,7 +222,11 @@ export function UsersPage() {
                 </span>
               </label>}
 
-              {fullAdmin && !editingSuper ? (
+              {form.tracker_role === CLIENT_ROLE && !editingSuper ? (
+                <ClientProjectsField value={form.pmc_project_ids ?? []} onChange={(ids) => setForm((c) => ({ ...c, pmc_project_ids: ids }))} />
+              ) : null}
+
+              {fullAdmin && !editingSuper && form.tracker_role !== CLIENT_ROLE ? (
                 <SalaryFields userId={editingId} value={salary} onChange={setSalary} now={salaryNow} onLoaded={(now) => {
                   setSalaryNow(now)
                   setSalary((c) => ({ ...c, account_no: now.bank.account_no ?? '', ifsc: now.bank.ifsc ?? '', bank_name: now.bank.bank_name ?? '' }))

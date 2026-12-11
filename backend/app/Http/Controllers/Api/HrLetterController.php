@@ -30,7 +30,7 @@ class HrLetterController extends Controller
 
         $designations = SalaryStructure::query()->pluck('designation', 'user_id');
         $firstDay = DB::table('attendances')->selectRaw('user_id, MIN(date) AS first')->groupBy('user_id')->pluck('first', 'user_id');
-        $people = User::query()->with(['designationRef', 'departmentRef'])->get()
+        $people = User::query()->staff()->with(['designationRef', 'departmentRef'])->get()
             ->map(fn (User $u) => [
                 'id' => $u->id,
                 'name' => $u->name,

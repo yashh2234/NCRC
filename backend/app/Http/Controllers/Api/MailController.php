@@ -50,7 +50,7 @@ class MailController extends Controller
     {
         $this->requireUserAdmin();
 
-        $users = User::query()->orderBy('firstname')->orderBy('lastname')->get()->map(fn (User $u) => [
+        $users = User::query()->staff()->orderBy('firstname')->orderBy('lastname')->get()->map(fn (User $u) => [
             'id' => $u->id,
             'name' => $u->name ?: $u->username,
             'username' => $u->username,

@@ -41,6 +41,8 @@ class BootstrapController extends Controller
         $user = $request->user();
         $refused = [
             ...($user->isAttendanceStaff() || $user->isPmc() ? self::NOT_FOR_STAFF : []),
+            // Client portal: no attendance or tasks either
+            ...($user->isClient() ? [...self::NOT_FOR_STAFF, 'attendance', 'my_tasks'] : []),
             ...($user->hasPermissionTo('view_roles') ? [] : ['roles']),
             ...($user->hasPermissionTo('view_users') ? [] : ['users']),
         ];

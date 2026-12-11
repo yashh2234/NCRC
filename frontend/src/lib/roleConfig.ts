@@ -42,8 +42,11 @@ export const isStaffUser = (user: AccessUser | null | undefined) => Boolean(user
 export const PMC_PAGES = ['dashboard', 'tasks', 'pmc', 'profile'] as const
 export const PMC_ROLE = 'pmc'
 export const isPmcUser = (user: AccessUser | null | undefined) => Boolean(user && !user.is_admin && user.tracker_role === PMC_ROLE)
+/** Job role Client (client portal): not staff; sees only the approved DPRs of the PMC projects linked to them */
+export const CLIENT_ROLE = 'client'
+export const isClientUser = (user: AccessUser | null | undefined) => Boolean(user && !user.is_admin && user.tracker_role === CLIENT_ROLE)
 /** Job roles whose pages are fixed: nothing to tick (backend User::FIXED_ROLES) */
-export const isFixedRole = (role: string | null | undefined) => role === STAFF_ROLE || role === PMC_ROLE
+export const isFixedRole = (role: string | null | undefined) => role === STAFF_ROLE || role === PMC_ROLE || role === CLIENT_ROLE
 
 const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
   admin: {
@@ -168,6 +171,16 @@ const ROLE_CONFIGS: Record<TrackerRole, RoleConfig> = {
     ownedStages: [],
   },
 
+  client: {
+    label: 'Client',
+    color: '#9a3412',
+    bgColor: '#fff7ed',
+    description: 'Client portal: approved DPRs of their PMC projects',
+    allowedModules: [],
+    dashboardWidgets: [],
+    ownedStages: [],
+  },
+
   pmc: {
     label: 'PMC',
     color: '#0b2a63',
@@ -269,6 +282,7 @@ export const JOB_ROLES: Array<{ key: Exclude<TrackerRole, 'admin' | 'staff'>; la
   { key: 'manager', label: 'Manager' },
   { key: 'pmc', label: 'PMC (site)' },
   { key: 'attendance_staff', label: 'Staff (attendance only)' },
+  { key: 'client', label: 'Client (client portal)' },
 ]
 
 export interface AccessUser {

@@ -49,7 +49,7 @@ class User extends Authenticatable
 
     /** Job roles that drive the dashboard and the job queues. */
     /** Job roles (only a label). No role = null */
-    public const JOB_ROLES = [self::OFFICE_ADMIN_ROLE, 'registration', 'lab', 'accounts', 'manager', self::PMC_ROLE, self::STAFF_ROLE];
+    public const JOB_ROLES = [self::OFFICE_ADMIN_ROLE, 'registration', 'lab', 'accounts', 'manager', self::PMC_ROLE, self::STAFF_ROLE, self::CLIENT_ROLE];
 
     /**
      * Job role "Admin": every page and every approval, but not Administration (users and access) or Salary.
@@ -69,8 +69,15 @@ class User extends Authenticatable
      */
     public const PMC_ROLE = 'pmc';
 
+    /**
+     * Job role "Client" (client portal): not staff. Logs in with the mobile number and a password and sees only the
+     * approved DPRs of the PMC projects linked to them (ticked on the project or the user, or their mobile is one of
+     * the project's client mobiles), with comments to the team. No attendance, tasks or staff lists.
+     */
+    public const CLIENT_ROLE = 'client';
+
     /** Job roles with fixed pages: nothing is ticked for them, and they are never a full admin */
-    public const FIXED_ROLES = [self::STAFF_ROLE, self::PMC_ROLE];
+    public const FIXED_ROLES = [self::STAFF_ROLE, self::PMC_ROLE, self::CLIENT_ROLE];
 
     /** Permissions granted by the "Administration" feature (manage users). */
     private const USER_ADMIN_PERMISSIONS = ['view_users', 'create_users', 'update_users', 'delete_users', 'view_roles'];
@@ -119,6 +126,17 @@ class User extends Authenticatable
         return ($this->attributes['tracker_role'] ?? null) === self::PMC_ROLE && ! $this->isFullAdmin();
     }
 
+    public function isClient(): bool
+    {
+        return ($this->attributes['tracker_role'] ?? null) === self::CLIENT_ROLE && ! $this->isFullAdmin();
+    }
+
+    /** Staff only: client logins are left out of every staff list (attendance, salary, people pickers) */
+    public function scopeStaff($query)
+    {
+        return $query->where(fn ($q) => $q->whereNull('tracker_role')->orWhere('tracker_role', '!=', self::CLIENT_ROLE));
+    }
+
     /** 98290 12345, +91-9829012345, 09829012345 → 9829012345; null when it is not a 10 digit mobile number */
     public static function normalizePhone(?string $phone): ?string
     {
@@ -155,6 +173,9 @@ class User extends Authenticatable
     {
         if ($this->isPmc()) {
             return ['pmc'];
+        }
+        if ($this->isClient()) {
+            return [];
         }
         $ticked = $this->allowed_modules ?? [];
         if (! $this->isOfficeAdmin()) {

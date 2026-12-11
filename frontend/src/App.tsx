@@ -11,7 +11,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, useMemo } from 'rea
 import { lazyPage, PageLoading } from './lib/lazyPage'
 import { IS_MAIL_TAB, leaveMailTab, openMailTab } from './lib/mailTab'
 import type { ModuleKey } from './lib/types'
-import { canUserAccess, isPmcUser, isStaffUser } from './lib/roleConfig'
+import { canUserAccess, isClientUser, isPmcUser, isStaffUser } from './lib/roleConfig'
 import { CheckInGate } from './components/CheckInGate'
 import { onPageFromHistory, pageFromAddress, showPageInAddress } from './lib/backNav'
 import { LoadingScreen } from './components/LoadingScreen'
@@ -22,6 +22,7 @@ import { isAttendanceTab, isSalaryTab } from './lib/hubs'
 import { Briefcase, ClipboardList, Handshake, FlaskConical, Users, ReceiptText, CalendarCheck, type LucideIcon } from 'lucide-react'
 
 // Each page is downloaded when it is first opened (the app was one 2 MB file before anything showed)
+const ClientPortal = lazyPage(() => import('./pages/ClientPortal').then((m) => ({ default: m.ClientPortal })))
 const UsersPage = lazyPage(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })))
 const RegistrationsPage = lazyPage(() => import('./pages/RegistrationsPage').then((m) => ({ default: m.RegistrationsPage })))
 const BillingPage = lazyPage(() => import('./pages/BillingPage').then((m) => ({ default: m.BillingPage })))
@@ -80,6 +81,9 @@ function AuthenticatedApp() {
   // Computer: the page in the address (#/tenders) opens on refresh or from a bookmark; checked against access in Workspace
   const [activeModule, setActiveModule] = useState<ModuleKey>(() => (pageFromAddress() ?? 'dashboard') as ModuleKey)
   const showTenderPage = useCallback(() => setActiveModule('tenders' as ModuleKey), [])
+
+  // Job role Client: the client portal only (the server refuses every other page to them)
+  if (isClientUser(user)) return <Suspense fallback={<LoadingScreen />}><ClientPortal /></Suspense>
 
   return (
     <TenderAnalysesProvider enabled={canUserAccess(user, 'tenders')} onOpen={showTenderPage}>

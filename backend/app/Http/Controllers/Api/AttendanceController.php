@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrection;
 use App\Models\HrSetting;
+use App\Models\PmcProject;
 use App\Models\User;
 use App\Models\WfhRequest;
 use App\Services\AdminAlert;
@@ -47,7 +48,10 @@ class AttendanceController extends Controller
             'must_check_in' => $this->book->mustCheckIn($user),
             // Urgent work from home asked today (the latest), and whether the app must ask "site or WFH" away from the office
             'wfh' => WfhRequest::query()->with('decider')->where('user_id', $user->id)->where('date', $today)->where('status', '!=', 'cancelled')->latest('id')->first()?->toApi(),
-            'office' => $user->isPmc() ? null : $this->officeForApp(),
+            // Job role PMC: checked only once one of their projects has a site location (then the office or a site)
+            'office' => $user->isPmc() && ($sites = $this->sitesForApp($user)) === [] ? null : $this->officeForApp(),
+            // Sites of the PMC projects the user is assigned to: checking in there counts as being at the office
+            'sites' => $sites ?? $this->sitesForApp($user),
             // Job role Staff: location only (no photo, note, site visit or work from home), checking in at the office
             'gps_only' => $user->isAttendanceStaff() || $user->isPmc(),
             // Job role PMC: the same from any place, and no times or hours are shown
@@ -91,7 +95,8 @@ class AttendanceController extends Controller
             abort_if($values['action'] === 'in' && $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false,
                 422, 'You are not at the office. Check in when you reach the office.');
         }
-        // Job role PMC: the location is always needed; any place will do
+        // Job role PMC: the location is always needed; away from the office and from every site of theirs (once one
+        // has a location) the check in waits for approval
         if ($user->isPmc()) {
             unset($values['selfie'], $values['mode'], $values['note']);
             abort_unless(isset($values['lat'], $values['lng']), 422, 'Turn on the location and try again.');
@@ -101,9 +106,17 @@ class AttendanceController extends Controller
         $selfie = null;
         $located = isset($values['lat'], $values['lng']);
         abort_if($values['action'] === 'in' && ! $located && blank($values['note'] ?? null), 422, 'Allow the location, or write where you are working today.');
-        // Away from the office (or no location) a check in is a site visit; working from home is asked for instead
-        $away = $user->isPmc() ? false : ($located ? $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false : $this->book->hasOffice());
-        abort_if($values['action'] === 'in' && $away && (($values['mode'] ?? null) !== 'site' || blank($values['note'] ?? null)), 422,
+        // Away from the office (or no location) a check in is a site visit; working from home is asked for instead.
+        // At the site of a PMC project the user is assigned to counts as at the office.
+        $accuracy = isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null;
+        $atSite = $located && $this->book->atSite($user->id, (float) $values['lat'], (float) $values['lng'], $accuracy) !== null;
+        $away = $user->isPmc()
+            ? $located && ! $atSite && $this->sitesForApp($user) !== [] && $this->book->atOffice((float) $values['lat'], (float) $values['lng'], $accuracy) !== true
+            : ! $atSite && ($located ? $this->book->atOffice((float) $values['lat'], (float) $values['lng'], $accuracy) === false : $this->book->hasOffice());
+        if ($user->isPmc() && $away && $values['action'] === 'in') {
+            $values['note'] = 'Not at the office or a project site';
+        }
+        abort_if($values['action'] === 'in' && $away && ! $user->isPmc() && (($values['mode'] ?? null) !== 'site' || blank($values['note'] ?? null)), 422,
             'You are away from the office. Choose "At site / client visit" and write the place, or ask to work from home.');
 
         $row = $this->book->punch($request->user(), $values['action'], [
@@ -148,6 +161,14 @@ class AttendanceController extends Controller
         }
 
         return response()->json(['data' => $this->book->present($row)]);
+    }
+
+    /** @return list<array{name: string, lat: float, lng: float, radius: int}> */
+    private function sitesForApp(User $user): array
+    {
+        return PmcProject::sites($user->id)->map(fn (PmcProject $p) => [
+            'name' => (string) $p->short_name, 'lat' => (float) $p->site_lat, 'lng' => (float) $p->site_lng, 'radius' => (int) $p->site_radius,
+        ])->values()->all();
     }
 
     /** The office location, so the app knows when to ask "site visit or work from home"; null when not set */

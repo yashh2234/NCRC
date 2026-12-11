@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { House, MapPin, TimerReset, X } from 'lucide-react'
-import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
+import { atSite, awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
 import { WfhAsk, WfhWaiting } from '../components/WfhBits'
 import { PUNCH_EVENT } from '../components/PunchButton'
 import { TimeWheel } from '../components/TimeWheel'
@@ -21,6 +21,9 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   const [asking, setAsking] = useState(false)
   // Away from the office (or no location): no check in, only urgent work from home (an admin approves it)
   const away = !out && !looking && awayFromOffice(status, place)
+  // Job role PMC away from the office and their sites: may check in, but it waits for approval
+  const pmcAway = gpsOnly && Boolean(status.no_timing) && away
+  const siteName = !out && !looking ? atSite(status, place) : null
   const wfhOnly = away && !gpsOnly
   const rejected = status.wfh?.status === 'rejected' ? status.wfh : null
   const waiting = !out && status.wfh?.status === 'pending' ? status.wfh : null
@@ -37,7 +40,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   }, [findPlace])
 
   const canSave = gpsOnly
-    ? !saving && !looking && place !== null && (!missed || leftAt !== '') && !away
+    ? !saving && !looking && place !== null && (!missed || leftAt !== '') && (!away || pmcAway)
     : !saving && !looking && !away && (out || place !== null) && (!missed || leftAt !== '')
 
   // Checking out before the office end time: confirm, with a reason (the admins see it)
@@ -69,7 +72,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   }
 
   // Staff away from the office cannot check in, so the daily popup can be closed
-  const closable = !locked || (gpsOnly && away)
+  const closable = !locked || (gpsOnly && away && !pmcAway)
 
   if (waiting) {
     return (
@@ -110,11 +113,12 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
           <p className={`m-note ${place && !away ? 'm-note--ok' : placeProblem || away ? 'm-note--warn' : ''}`}>
             <MapPin size={16} />
-            <span>{looking ? 'Finding your location…' : place ? (away ? `Outside the office (location within about ${place.accuracy} m).` : `Location found (within about ${place.accuracy} m).`) : placeProblem}</span>
+            <span>{looking ? 'Finding your location…' : place ? (away ? `Outside the office${status.sites?.length ? ' and your sites' : ''} (location within about ${place.accuracy} m).` : `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m).`) : placeProblem}</span>
             {!looking && (!place || away) ? <button type="button" className="m-link" onClick={findPlace}>Try again</button> : null}
           </p>
 
-          {gpsOnly && away ? <p className="m-note m-note--warn"><MapPin size={16} /> <span>You are not at the office. Check in when you reach the office.</span></p> : null}
+          {pmcAway ? <p className="m-note m-note--warn"><MapPin size={16} /> <span>You are not at the office or at the site of your projects. You can check in, but it waits for approval by an admin.</span></p>
+            : gpsOnly && away ? <p className="m-note m-note--warn"><MapPin size={16} /> <span>You are not at the office. Check in when you reach the office.</span></p> : null}
           {wfhOnly ? (
             <div className="wfh-choice">
               <p className="wfh-choice__lead">You are not at the office, so you cannot check in. Check in when you reach the office, or ask for work from home.</p>

@@ -15,22 +15,33 @@ export interface PmcProject {
   start_date: string
   site_hours: string
   agreement_ref: string
+  /** Checks the DPRs (one of the people assigned); none: an admin checks them */
   project_manager_id: number | null
-  /** Users with the job role PMC */
-  site_engineer_ids: number[]
-  senior_pm_id: number | null
   project_manager: string
-  site_engineers: string[]
-  senior_pm: string
+  /** Everyone on the project, any job role (the one who checks the DPRs included) */
+  assigned_ids: number[]
+  assigned: string[]
   client_rep: string
   work_packages: string[]
   is_active: boolean
+  /** The site: checking in within the radius counts as at the office for the people assigned */
+  site_lat: number | null
+  site_lng: number | null
+  site_radius: number
+  site_link: string
+  /** Manpower columns of its DPRs (Civil, PEB, Others unless changed) */
+  man_columns: string[]
+  /** Client portal: client logins ticked for the project (job role Client) */
+  client_user_ids: number[]
+  /** Client portal: a Client login with one of these mobiles sees the project too (comma separated) */
+  client_mobiles: string
 }
-export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'site_engineers' | 'senior_pm'>
+export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned'>
 
 export interface TeamRow { position: string; name: string; status: string; in: string; out: string; remarks: string }
 export interface WorkRow { package: string; activity: string; location: string; qty: string; unit: string; status: '' | 'on_time' | 'delayed' }
-export interface ManRow { cat: string; civil: string; peb: string; others: string }
+/** One number per manpower column of the DPR (`man_cols`), in the same order */
+export interface ManRow { cat: string; n: string[] }
 export interface MachineRow { name: string; nos: string; hours: string }
 export interface MaterialRow { material: string; challan: string; qty: string; unit: string; by: '' | 'client' | 'contractor'; cond: '' | 'ok' | 'rejected' }
 export interface PmcPhoto { file: string; location: string; activity: string }
@@ -39,7 +50,11 @@ export interface PmcData {
   weather: string[]
   team: TeamRow[]
   work: WorkRow[]
+  /** The manpower columns this DPR was made with (from its project's list) */
+  man_cols: string[]
   manpower: ManRow[]
+  /** "Machinery on site" ticked: the machinery box is shown (hidden until then) */
+  machinery_on: boolean
   machinery: MachineRow[]
   materials: MaterialRow[]
   photos: PmcPhoto[]
@@ -61,17 +76,30 @@ export interface PmcReportRow {
   created_by: number | null
   created_by_name: string
   updated_at: string | null
+  /** Comments under it (client portal) */
+  comments_count?: number
 }
-export interface PmcReport extends PmcReportRow { data: PmcData }
+/** A comment under an approved DPR: the client asks, the team answers */
+export interface PmcComment { id: number; body: string; user_id: number; name: string; /** Written by a client login */ client: boolean; created_at: string | null }
+export interface PmcReport extends PmcReportRow { data: PmcData; comments?: PmcComment[] }
 
-export interface PmcStaff { id: number; name: string; /** Job role PMC: can be a Site Engineer */ pmc: boolean }
-export interface PmcIndex { projects: PmcProject[]; staff: PmcStaff[]; me: { id: number; is_admin: boolean } }
+export interface PmcStaff { id: number; name: string; /** Job role PMC */ pmc: boolean; /** Can open PMC (the page is ticked, or job role PMC) */ access: boolean }
+export interface PmcClientLogin { id: number; name: string; phone: string }
+export interface PmcIndex { projects: PmcProject[]; staff: PmcStaff[]; /** Users with job role Client */ clients: PmcClientLogin[]; me: { id: number; is_admin: boolean } }
 
 export const WEATHER = ['Sunny', 'Cloudy', 'Rain', 'Hot / Dusty', 'Cold / Fog']
 export const MAN_CATEGORIES = [
   'Engineer / Supervisor', 'Mason', 'Carpenter / Shuttering', 'Bar Bender / Fitter', 'Welder / Erector', 'Electrician / Plumber',
   'Machine Operator / Driver', 'Helper / Labour',
 ]
+export const MAN_COLUMNS = ['Civil', 'PEB', 'Others']
+/** How a column is headed on screen and in the print (the saved name stays Civil) */
+export const manColLabel = (c: string) => (c.trim().toLowerCase() === 'civil' ? 'Civil & Road' : c)
+/** The columns a project's new DPR shows: those of Civil, PEB and Others its last DPR showed */
+export const manColumns = (project: Pick<PmcProject, 'man_columns'>) => {
+  const shown = MAN_COLUMNS.filter((c) => project.man_columns?.some((x) => x.trim().toLowerCase() === c.toLowerCase()))
+  return shown.length ? shown : MAN_COLUMNS
+}
 export const MACHINES = ['JCB / Excavator', 'Hydra / Crane', 'Transit Mixer', 'Concrete Mixer', 'Vibrator / Needle', 'Roller / Compactor', 'Tractor / Dumper', 'Water Tanker']
 export const STATUS_LABEL: Record<ReportStatus, { label: string; color: string; background: string }> = {
   draft: { label: 'Draft', color: '#475569', background: '#f1f5f9' },
@@ -117,11 +145,14 @@ export function emptyData(project: PmcProject): PmcData {
     weather: [],
     team: [
       teamRow(PROJECT_MANAGER, project.project_manager),
-      ...project.site_engineers.map((name) => teamRow(SITE_ENGINEER, name)),
-      teamRow(SENIOR_PM, project.senior_pm),
+      // The others assigned: one attendance line each
+      ...project.assigned.filter((name) => name !== project.project_manager).map((name) => teamRow(SITE_ENGINEER, name)),
+      teamRow(SENIOR_PM, ''),
     ],
     work: [emptyWork()],
-    manpower: MAN_CATEGORIES.map((cat) => ({ cat, civil: '', peb: '', others: '' })),
+    man_cols: [...manColumns(project)],
+    manpower: MAN_CATEGORIES.map((cat) => ({ cat, n: manColumns(project).map(() => '') })),
+    machinery_on: false,
     machinery: MACHINES.map((name) => ({ name, nos: '', hours: '' })),
     materials: [emptyMaterial(), emptyMaterial(), emptyMaterial(), emptyMaterial()],
     photos: [emptyPhoto(), emptyPhoto(), emptyPhoto(), emptyPhoto()],
@@ -140,10 +171,31 @@ const noNulls = (v: unknown): unknown => {
   return v
 }
 
+type LegacyMan = { civil?: string; peb?: string; others?: string }
+
+/** The manpower of one DPR moved onto other columns (by column name), e.g. "Copy from the last DPR" */
+export function manpowerFor(from: Pick<PmcData, 'man_cols' | 'manpower'>, cols: string[]): ManRow[] {
+  const key = (c: string) => c.trim().toLowerCase()
+  return MAN_CATEGORIES.map((cat) => {
+    const row = from.manpower.find((m) => m.cat === cat)
+    return { cat, n: cols.map((c) => { const i = from.man_cols.findIndex((x) => key(x) === key(c)); return i >= 0 ? row?.n[i] ?? '' : '' }) }
+  })
+}
+
 export function normalizeData(raw: Partial<PmcData> | null | undefined, project: PmcProject): PmcData {
   const base = emptyData(project)
   const d = (raw && typeof raw === 'object' ? noNulls(raw) : {}) as Partial<PmcData>
   const team = arr<TeamRow>(d.team).map((t) => ({ ...teamRow('', ''), ...t }))
+  const machinery = base.machinery.map((b) => {
+    const m = arr<Partial<MachineRow>>(d.machinery).find((x) => x.name === b.name)
+    return { name: b.name, nos: String(m?.nos ?? ''), hours: String(m?.hours ?? '') }
+  })
+  const savedCols = arr<string>(d.man_cols).map(String).filter(Boolean)
+  const legacy = !savedCols.length && arr<LegacyMan>(d.manpower).some((m) => m && typeof m === 'object' && 'civil' in m)
+  const picked = savedCols.length ? savedCols : legacy ? MAN_COLUMNS : base.man_cols
+  // Only Civil, PEB and Others, in that order (shown or hidden); none left shows all three
+  const fixed = MAN_COLUMNS.filter((c) => picked.some((x) => x.trim().toLowerCase() === c.toLowerCase()))
+  const cols = fixed.length ? fixed : MAN_COLUMNS
   const one = (position: string) => team.find((t) => t.position === position) ?? base.team.find((t) => t.position === position)!
   const filled = (t: TeamRow) => [t.name, t.status, t.in, t.out, t.remarks].some((v) => v.trim())
   // Before 10 Dec 2026 every DPR had all the project's packages (with `other`): the ones without any work are left out
@@ -154,8 +206,17 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
     weather: arr<string>(d.weather).filter((w) => WEATHER.includes(w)),
     team: team.length ? [one(PROJECT_MANAGER), ...team.filter((t) => t.position === SITE_ENGINEER && filled(t)), one(SENIOR_PM)] : base.team,
     work: work.length ? work : base.work,
-    manpower: base.manpower.map((b) => ({ ...b, ...(arr<ManRow>(d.manpower).find((m) => m.cat === b.cat) ?? {}) })),
-    machinery: base.machinery.map((b) => ({ ...b, ...(arr<MachineRow>(d.machinery).find((m) => m.name === b.name) ?? {}) })),
+    man_cols: cols,
+    manpower: MAN_CATEGORIES.map((cat) => {
+      const m = arr<ManRow & LegacyMan>(d.manpower).find((x) => x.cat === cat)
+      // Before 11 Dec 2026 the three columns were fixed: civil, peb, others
+      const n = Array.isArray(m?.n) ? m.n.map(String) : legacy ? [m?.civil ?? '', m?.peb ?? '', m?.others ?? ''] : []
+      // Numbers are kept in the order of the columns they were saved with: matched by name
+      return { cat, n: cols.map((c) => n[picked.findIndex((x) => x.trim().toLowerCase() === c.toLowerCase())] ?? '') }
+    }),
+    // A DPR with any machine written in shows the box ticked
+    machinery_on: d.machinery_on === true || machinery.some((m) => m.nos.trim() || m.hours.trim()),
+    machinery,
     materials: pad(arr<MaterialRow>(d.materials).map((m) => ({ ...emptyMaterial(), ...m })), 4, emptyMaterial),
     photos: pad(arr<PmcPhoto>(d.photos).map((x) => ({ ...emptyPhoto(), ...x })), 4, emptyPhoto),
   }
@@ -236,6 +297,10 @@ export async function stampPhoto(file: File): Promise<Blob> {
   }
 }
 
+/** Client portal: photos come from the client's own address (approved DPRs of their projects only) */
+let clientPhotos = false
+export const setClientPhotoSource = () => { clientPhotos = true }
+
 /** Photos are private: fetched with the login, kept in memory while the page is open */
 const blobCache = new Map<string, Promise<Blob>>()
 export function photoBlob(file: string, reportId: number | null): Promise<Blob> {
@@ -243,7 +308,10 @@ export function photoBlob(file: string, reportId: number | null): Promise<Blob> 
   let p = blobCache.get(key)
   if (!p) {
     const token = getToken()
-    p = fetch(`${BASE_URL}/pmc/files/${encodeURIComponent(file)}${reportId ? `?report=${reportId}` : ''}`, {
+    const url = clientPhotos && reportId
+      ? `${BASE_URL}/client/reports/${reportId}/files/${encodeURIComponent(file)}`
+      : `${BASE_URL}/pmc/files/${encodeURIComponent(file)}${reportId ? `?report=${reportId}` : ''}`
+    p = fetch(url, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     }).then((r) => {
       if (!r.ok) throw new Error('The photo could not be loaded')
@@ -262,6 +330,21 @@ export const blobToDataUrl = (blob: Blob) => new Promise<string>((resolve, rejec
   reader.readAsDataURL(blob)
 })
 
+/** Coordinates read from a Google Maps link, or "lat, lng" typed; null when none are in it (a short link: ask the server) */
+export function coordsIn(text: string): { lat: number; lng: number } | null {
+  let t = text
+  try { t = decodeURIComponent(text) } catch { /* keep as typed */ }
+  const n = '(-?\\d{1,3}\\.\\d+)'
+  const patterns = [`!3d${n}!4d${n}`, `[?&](?:q|query|ll|center|destination|daddr)=(?:loc:)?\\s*${n}\\s*,\\s*\\+?${n}`, `@${n},${n}`, `/(?:search|place|dir)/${n},\\s*\\+?${n}`, `^\\s*${n}\\s*,\\s*${n}\\s*$`]
+  for (const p of patterns) {
+    const m = new RegExp(p).exec(t)
+    if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) return { lat: Math.round(+m[1] * 1e7) / 1e7, lng: Math.round(+m[2] * 1e7) / 1e7 }
+  }
+  return null
+}
+
+export interface MaterialDay { report_no: string; report_date: string; materials: MaterialRow[] }
+
 // ---------------------------------------------------------------- server
 
 type ReportBody = { project_id?: number; report_date: string; data: PmcData }
@@ -271,6 +354,11 @@ export const pmcApi = {
   index: () => request<{ data: PmcIndex }>('/pmc').then((r) => r.data),
   saveProject: (p: PmcProjectInput, id?: number) =>
     request<{ data: PmcProject }>(id ? `/pmc/projects/${id}` : '/pmc/projects', { method: id ? 'PUT' : 'POST', body: JSON.stringify(p) }).then((r) => r.data),
+  /** Materials received, day by day, from the approved DPRs between two dates */
+  materials: (projectId: number, from: string, to: string) =>
+    request<{ data: MaterialDay[] }>(`/pmc/projects/${projectId}/materials?from=${from}&to=${to}`).then((r) => r.data),
+  /** The coordinates in a Google Maps link (a short share link is followed on the server) */
+  geoLink: (url: string) => request<{ data: { lat: number; lng: number } }>('/pmc/geo-link', { method: 'POST', body: JSON.stringify({ url }) }).then((r) => r.data),
   deleteProject: (id: number) => request<{ message: string }>(`/pmc/projects/${id}`, { method: 'DELETE' }),
   reports: (projectId: number) => request<{ data: PmcReportRow[] }>(`/pmc/projects/${projectId}/reports`).then((r) => r.data),
   get: (id: number) => request<{ data: PmcReport }>(`/pmc/reports/${id}`).then((r) => r.data),
@@ -279,6 +367,9 @@ export const pmcApi = {
   remove: (id: number) => request<{ message: string }>(`/pmc/reports/${id}`, { method: 'DELETE' }),
   submit: (id: number) => request<{ data: PmcReport }>(`/pmc/reports/${id}/submit`, { method: 'POST' }).then((r) => r.data),
   approve: (id: number) => request<{ data: PmcReport }>(`/pmc/reports/${id}/approve`, { method: 'POST' }).then((r) => r.data),
+  /** The team answers the client under an approved DPR */
+  comment: (id: number, body: string) =>
+    request<{ data: PmcReport }>(`/pmc/reports/${id}/comments`, { method: 'POST', body: JSON.stringify({ body }) }).then((r) => r.data),
   sendBack: (id: number, reason: string) =>
     request<{ data: PmcReport }>(`/pmc/reports/${id}/send-back`, { method: 'POST', body: JSON.stringify({ reason }) }).then((r) => r.data),
   async upload(blob: Blob, reportId: number | null): Promise<string> {
@@ -293,4 +384,23 @@ export const pmcApi = {
     if (!response.ok) throw new Error(json?.message || 'The photo could not be uploaded')
     return String(json.data.file)
   },
+}
+
+// ---------------------------------------------------------------- client portal
+
+export interface ClientReportRow { id: number; report_no: string; report_date: string; approved_at: string | null; comments_count: number }
+export interface ClientProject {
+  id: number; short_name: string; project: string; client_name: string; start_date: string; project_manager: string; is_active: boolean
+  /** Approved DPRs, newest first */
+  reports: ClientReportRow[]
+}
+export interface ClientHome { name: string; projects: ClientProject[] }
+/** An approved DPR as the client sees it, with its project's header */
+export interface ClientReport extends PmcReport { project: PmcProject }
+
+export const clientApi = {
+  home: () => request<{ data: ClientHome }>('/client/home').then((r) => r.data),
+  get: (id: number) => request<{ data: ClientReport }>(`/client/reports/${id}`).then((r) => r.data),
+  comment: (id: number, body: string) =>
+    request<{ data: ClientReport }>(`/client/reports/${id}/comments`, { method: 'POST', body: JSON.stringify({ body }) }).then((r) => r.data),
 }

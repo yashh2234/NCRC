@@ -9,7 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Job role "Staff": only their own attendance, leave and the holiday calendar (plus signing in and out, their
- * notifications and the phone app's alerts). Job role "PMC": check in / out, tasks and PMC instead.
+ * notifications and the phone app's alerts). Job role "PMC": check in / out, tasks and PMC instead. Job role
+ * "Client": the client portal only (client/*).
  * Every other call is refused, whatever the page shows.
  */
 class LimitAttendanceStaff
@@ -34,6 +35,11 @@ class LimitAttendanceStaff
         'POST' => ['attendance/punch'],
     ];
 
+    /** Job role Client: the client portal */
+    private const CLIENT = [
+        '*' => ['client/*', 'client/*/*', 'client/*/*/*', 'client/*/*/*/*'],
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -41,6 +47,7 @@ class LimitAttendanceStaff
             ! $user instanceof User => null,
             $user->isAttendanceStaff() => self::STAFF,
             $user->isPmc() => self::PMC,
+            $user->isClient() => self::CLIENT,
             default => null,
         };
         if ($allowed === null) {
@@ -55,8 +62,10 @@ class LimitAttendanceStaff
             }
         }
 
-        return response()->json(['message' => $user->isPmc()
-            ? 'PMC users can use the dashboard, tasks and PMC only.'
-            : 'Staff can use attendance, leave and the holiday calendar only.'], 403);
+        return response()->json(['message' => match (true) {
+            $user->isPmc() => 'PMC users can use the dashboard, tasks and PMC only.',
+            $user->isClient() => 'Client logins can use the client portal only.',
+            default => 'Staff can use attendance, leave and the holiday calendar only.',
+        }], 403);
     }
 }

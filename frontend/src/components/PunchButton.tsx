@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { LogIn, LogOut, MapPin, TimerReset } from 'lucide-react'
 import { Modal } from './Modal'
 import { Req } from './ui'
-import { awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
+import { atSite, awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
 import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from './WfhBits'
 import { TimeWheel } from './TimeWheel'
 import { checkInLater, OPEN_PUNCH_EVENT, PUNCH_EVENT, useAttendanceStatus, useCheckInLater } from '../lib/attendanceStatus'
@@ -59,6 +59,9 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
   const [mode, setMode] = useState<AwayMode>(null)
   // Away from the office: a site visit (checked in) or urgent work from home (asked; not checked in)
   const away = !out && !looking && awayFromOffice(status, place)
+  // Job role PMC away from the office and their sites: may check in, but it waits for approval
+  const pmcAway = gpsOnly && Boolean(status.no_timing) && away
+  const siteName = !out && !looking ? atSite(status, place) : null
   const waiting = !out && status.wfh?.status === 'pending' ? status.wfh : null
 
   const find = useCallback(() => {
@@ -92,7 +95,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
 
   const asking = away && mode === 'wfh'
   // Staff: location only; away from the office they cannot check in (and may close the daily popup)
-  const blocked = gpsOnly ? looking || !place || Boolean(missed && !leftAt) || away : null
+  const blocked = gpsOnly ? looking || !place || Boolean(missed && !leftAt) || (away && !pmcAway) : null
   return (
     <Modal title={locked ? 'Good morning! Check in for today' : out ? 'Check out' : 'Check in'} subtitle={dmy(status.date)} size="sm" onClose={onClose} onSave={() => void save()} saving={saving}
       footer={asking ? null : undefined}
@@ -108,10 +111,11 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
       {status.spells.length && !status.no_timing ? <p style={{ margin: '0 0 12px', fontSize: '0.88rem' }}>Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')} · <strong>{duration(seconds)}</strong></p> : null}
       <p className={`hr-note ${place ? 'hr-note--ok' : problem ? 'hr-note--warn' : ''}`}>
         <MapPin size={15} />
-        <span>{looking ? 'Finding your location…' : place ? `Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : problem}</span>
+        <span>{looking ? 'Finding your location…' : place ? `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : problem}</span>
         {!looking && !place ? <button type="button" className="ghost-button" onClick={find}>Try again</button> : null}
       </p>
-      {gpsOnly && away ? <p className="hr-note hr-note--warn"><MapPin size={15} /> <span>You are not at the office. Check in when you reach the office.</span></p> : null}
+      {pmcAway ? <p className="hr-note hr-note--warn"><MapPin size={15} /> <span>You are not at the office or at the site of your projects. You can check in, but it waits for approval by an admin.</span></p>
+        : gpsOnly && away ? <p className="hr-note hr-note--warn"><MapPin size={15} /> <span>You are not at the office. Check in when you reach the office.</span></p> : null}
       {away && !gpsOnly ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
       {gpsOnly ? null : asking ? <WfhAsk place={place} /> : away && mode !== 'site' ? null : (
         <label style={{ display: 'block', marginTop: 12 }}><span>{away ? 'Which site or client? (needed)' : !out && !place && !looking ? 'Where are you working today? (needed without location)' : 'Note (optional), e.g. site name'}</span>

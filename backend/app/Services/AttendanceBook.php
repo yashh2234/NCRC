@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrection;
 use App\Models\Notification;
+use App\Models\PmcProject;
 use App\Models\User;
 use App\Models\WfhRequest;
 use Illuminate\Support\Carbon;
@@ -63,7 +64,7 @@ class AttendanceBook
     {
         $hidden = array_map('intval', $this->calendar->settings()['hidden_users']);
 
-        return User::query()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
+        return User::query()->staff()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
             ->when($hidden, fn ($q) => $q->whereNotIn('id', $hidden))
             ->orderBy('firstname')->orderBy('lastname')->get()
             ->filter(fn (User $u) => $u->name !== '' && ! $u->isSuperAdmin())->values();
@@ -209,13 +210,24 @@ class AttendanceBook
         $meters = $lat !== null && $lng !== null && $s['office_lat'] !== null && $s['office_lng'] !== null
             ? $this->distance((float) $s['office_lat'], (float) $s['office_lng'], $lat, $lng) : null;
 
+        // The phone's own error counts in the user's favour, up to the office radius once more
+        $atOffice = $meters === null ? null : $meters <= (int) $s['office_radius'] + min((int) $a->{"{$side}_accuracy"}, (int) $s['office_radius']);
+
         return [
             'lat' => $lat, 'lng' => $lng, 'accuracy' => $a->{"{$side}_accuracy"}, 'note' => $a->{"{$side}_note"}, 'ip' => $a->{"{$side}_ip"},
             'selfie' => (bool) $a->{"{$side}_selfie"},
             'meters' => $meters,
-            // The phone's own error counts in the user's favour, up to the office radius once more
-            'at_office' => $meters === null ? null : $meters <= (int) $s['office_radius'] + min((int) $a->{"{$side}_accuracy"}, (int) $s['office_radius']),
+            'at_office' => $atOffice,
+            // Away from the office, at the site of a PMC project the user is assigned to: its short name
+            'site' => ! $atOffice && $lat !== null && $lng !== null ? $this->atSite((int) $a->user_id, (float) $lat, (float) $lng, $a->{"{$side}_accuracy"})?->short_name : null,
         ];
+    }
+
+    /** The active PMC project, of those the user is assigned to, whose site this place is in (the phone's error counts as at the office) */
+    public function atSite(int $userId, float $lat, float $lng, ?int $accuracy): ?PmcProject
+    {
+        return PmcProject::sites($userId)->first(fn (PmcProject $p) => $this->distance((float) $p->site_lat, (float) $p->site_lng, $lat, $lng)
+            <= (int) $p->site_radius + min((int) $accuracy, (int) $p->site_radius));
     }
 
     /** Whether a place is at the office (the phone's error counts in the user's favour); null without an office location */
@@ -373,6 +385,9 @@ class AttendanceBook
     public function placeText(Attendance $a, string $side): string
     {
         $p = $this->place($a, $side);
+        if ($p['site']) {
+            return 'at the site of '.$p['site'];
+        }
         if ($p['meters'] !== null) {
             return $p['at_office'] ? 'at the office'
                 : ($p['meters'] >= 1000 ? round($p['meters'] / 1000, 1).' km' : round($p['meters']).' m').' from the office';

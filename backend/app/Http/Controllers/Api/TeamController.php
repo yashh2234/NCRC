@@ -209,7 +209,7 @@ class TeamController extends Controller
     {
         $this->admin($request);
 
-        return response()->json(['data' => HrSetting::values(), 'users' => User::query()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))->orderBy('firstname')->get()->reject(fn (User $u) => $u->isSuperAdmin())->values()
+        return response()->json(['data' => HrSetting::values(), 'users' => User::query()->staff()->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))->orderBy('firstname')->get()->reject(fn (User $u) => $u->isSuperAdmin())->values()
             ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name ?: $u->username])]);
     }
 

@@ -111,6 +111,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->middleware('permission:delete_roles');
     Route::get('/users/assignable', [UserController::class, 'assignable']);
     Route::get('/users/availability', [UserController::class, 'availability']);
+    Route::get('/users/client-projects', [UserController::class, 'clientProjects'])->middleware('permission:view_users');
     Route::get('/users', [UserController::class, 'index'])->middleware('permission:view_users');
     Route::get('/users/{user}', [UserController::class, 'show'])->middleware('permission:view_users');
     Route::post('/users', [UserController::class, 'store'])->middleware('permission:create_users');
@@ -534,15 +535,23 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     // PMC (below Tenders): PMC projects and their Daily Progress Reports
     Route::get('pmc', [\App\Http\Controllers\Api\PmcController::class, 'index']);
     Route::get('pmc/home', [\App\Http\Controllers\Api\PmcController::class, 'home']);
+    Route::post('pmc/geo-link', [\App\Http\Controllers\Api\PmcController::class, 'geoLink'])->middleware('throttle:20,1');
     Route::post('pmc/projects', [\App\Http\Controllers\Api\PmcController::class, 'saveProject']);
     Route::put('pmc/projects/{pmcProject}', [\App\Http\Controllers\Api\PmcController::class, 'saveProject']);
     Route::delete('pmc/projects/{pmcProject}', [\App\Http\Controllers\Api\PmcController::class, 'destroyProject']);
     Route::get('pmc/projects/{pmcProject}/reports', [\App\Http\Controllers\Api\PmcController::class, 'reports']);
+    Route::get('pmc/projects/{pmcProject}/materials', [\App\Http\Controllers\Api\PmcController::class, 'materials']);
     Route::post('pmc/files', [\App\Http\Controllers\Api\PmcController::class, 'upload'])->middleware('throttle:60,1');
     Route::get('pmc/files/{name}', [\App\Http\Controllers\Api\PmcController::class, 'file']);
     Route::post('pmc/reports/{pmcReport}/submit', [\App\Http\Controllers\Api\PmcController::class, 'submit']);
     Route::post('pmc/reports/{pmcReport}/approve', [\App\Http\Controllers\Api\PmcController::class, 'approve']);
     Route::post('pmc/reports/{pmcReport}/send-back', [\App\Http\Controllers\Api\PmcController::class, 'sendBack']);
+    Route::post('pmc/reports/{pmcReport}/comments', [\App\Http\Controllers\Api\PmcController::class, 'comment'])->middleware('throttle:30,1');
+    // Client portal (job role Client): their PMC projects' approved DPRs
+    Route::get('client/home', [\App\Http\Controllers\Api\ClientPortalController::class, 'home']);
+    Route::get('client/reports/{pmcReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'show']);
+    Route::post('client/reports/{pmcReport}/comments', [\App\Http\Controllers\Api\ClientPortalController::class, 'comment'])->middleware('throttle:30,1');
+    Route::get('client/reports/{pmcReport}/files/{name}', [\App\Http\Controllers\Api\ClientPortalController::class, 'file']);
     Route::apiResource('pmc/reports', \App\Http\Controllers\Api\PmcController::class)->except(['index'])->parameters(['reports' => 'pmcReport'])->names('pmc.reports');
 
     // Business → NDT Report (short NDT reports and structural audits)
