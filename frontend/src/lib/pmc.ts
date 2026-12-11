@@ -39,14 +39,18 @@ export interface PmcProject {
 export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned'>
 
 export interface TeamRow { position: string; name: string; status: string; in: string; out: string; remarks: string }
-export interface WorkRow { package: string; activity: string; location: string; qty: string; unit: string; status: '' | 'on_time' | 'delayed' }
+/** `spec`: area / size / grade written after the unit, like the materials */
+export interface WorkRow { package: string; activity: string; location: string; qty: string; unit: string; spec: string; status: '' | 'on_time' | 'delayed' }
 /** One number per manpower column of the DPR (`man_cols`), in the same order */
 export interface ManRow { cat: string; n: string[] }
 export interface MachineRow { name: string; nos: string; hours: string }
-export interface MaterialRow { material: string; challan: string; qty: string; unit: string; by: '' | 'client' | 'contractor'; cond: '' | 'ok' | 'rejected' }
+/** `spec`: size / grade / area written after the unit (e.g. 12 mm, M25, 40 m²) */
+export interface MaterialRow { material: string; challan: string; qty: string; unit: string; spec: string; by: '' | 'client' | 'contractor'; cond: '' | 'ok' | 'rejected'; remarks: string }
 export interface PmcPhoto { file: string; location: string; activity: string }
 
 export interface PmcData {
+  /** Day No. typed over the one worked out from the start date; '' = from the start date */
+  day_no: string
   weather: string[]
   team: TeamRow[]
   work: WorkRow[]
@@ -130,18 +134,21 @@ export const WORK_PACKAGES = [
   'Rectification & Rework Activities',
 ]
 
-export const emptyWork = (): WorkRow => ({ package: '', activity: '', location: '', qty: '', unit: '', status: '' })
-export const emptyMaterial = (): MaterialRow => ({ material: '', challan: '', qty: '', unit: '', by: '', cond: '' })
+export const emptyWork = (): WorkRow => ({ package: '', activity: '', location: '', qty: '', unit: '', spec: '', status: '' })
+export const emptyMaterial = (): MaterialRow => ({ material: '', challan: '', qty: '', unit: '', spec: '', by: '', cond: '', remarks: '' })
 export const emptyPhoto = (): PmcPhoto => ({ file: '', location: '', activity: '' })
-export const isBlankWork = (w: WorkRow) => ![w.package, w.activity, w.location, w.qty, w.unit, w.status].some((v) => v.trim())
+export const isBlankWork = (w: WorkRow) => ![w.package, w.activity, w.location, w.qty, w.unit, w.spec, w.status].some((v) => v.trim())
 
 export const PROJECT_MANAGER = 'Project Manager'
 export const SITE_ENGINEER = 'Site Engineer'
+/** One of the day's engineers, picked on its own; their line comes first after the Project Manager */
+export const SENIOR_SE = 'Senior Site Engineer'
 export const SENIOR_PM = 'Senior Project Manager'
 export const teamRow = (position: string, name: string): TeamRow => ({ position, name, status: '', in: '', out: '', remarks: '' })
 
 export function emptyData(project: PmcProject): PmcData {
   return {
+    day_no: '',
     weather: [],
     team: [
       teamRow(PROJECT_MANAGER, project.project_manager),
@@ -201,10 +208,11 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
   // Before 10 Dec 2026 every DPR had all the project's packages (with `other`): the ones without any work are left out
   const work = arr<WorkRow & { other?: boolean }>(d.work)
     .filter((w) => w.other === undefined || w.activity || w.location || w.qty || w.unit || w.status || (w.other && w.package))
-    .map((w): WorkRow => ({ package: w.package, activity: w.activity, location: w.location, qty: w.qty, unit: w.unit, status: w.status }))
+    .map((w): WorkRow => ({ package: w.package, activity: w.activity, location: w.location, qty: w.qty, unit: w.unit, spec: w.spec ?? '', status: w.status }))
   return {
+    day_no: /^\d{1,5}$/.test(String(d.day_no ?? '').trim()) ? String(d.day_no).trim() : '',
     weather: arr<string>(d.weather).filter((w) => WEATHER.includes(w)),
-    team: team.length ? [one(PROJECT_MANAGER), ...team.filter((t) => t.position === SITE_ENGINEER && filled(t)), one(SENIOR_PM)] : base.team,
+    team: team.length ? [one(PROJECT_MANAGER), ...team.filter((t) => t.position === SENIOR_SE && filled(t)).slice(0, 1), ...team.filter((t) => t.position === SITE_ENGINEER && filled(t)), one(SENIOR_PM)] : base.team,
     work: work.length ? work : base.work,
     man_cols: cols,
     manpower: MAN_CATEGORIES.map((cat) => {

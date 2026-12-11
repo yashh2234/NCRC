@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
-  MAN_COLUMNS, manColLabel, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SITE_ENGINEER, STATUS_LABEL, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
+  MAN_COLUMNS, manColLabel, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, STATUS_LABEL, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
   NEW_PMC_KEY, coordsIn, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total,
-  type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow,
+  type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow, type TeamRow,
 } from '../lib/pmc'
 import { openPmcPrint } from '../lib/pmcPrint'
 import { materialsHtml, openMaterialsPrint, type MaterialFilters } from '../lib/pmcMaterialsPrint'
 import { ComboInput } from '../components/ComboInput'
+import { Dropdown } from '../components/Dropdown'
 import { UserMultiSelect } from '../components/UserMultiSelect'
 import { NoLink } from '../components/NoLink'
 import { Select } from '../components/Select'
@@ -131,8 +132,10 @@ const PMC_CSS = `
 .pmc-grid.hd{padding:9px 8px;font-size:.74rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:2px}
 .pmc-grid.hd>span.l{text-align:left}
 .pmc-grid.hd>span{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pmc-work{grid-template-columns:22px minmax(0,1.4fr) minmax(0,2.3fr) minmax(0,1.1fr) 70px 70px 128px}
-.pmc-mat{grid-template-columns:minmax(0,2fr) minmax(0,1fr) 70px 70px 150px 128px}
+.pmc-work{grid-template-columns:22px minmax(0,1.4fr) minmax(0,2.1fr) minmax(0,1fr) 64px 64px minmax(0,.9fr) 128px}
+.pmc-mat{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) 64px 64px minmax(0,1fr) 176px 132px}
+.pmc-mat .rem{grid-column:1/-1}
+.pmc-mat .seg2{min-width:0}.pmc-mat .seg2 .pmc-seg button{flex:1 1 auto}
 .pmc-team{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 236px 118px 118px minmax(0,1.3fr)}
 .pmc-grid .pk{font-size:.84rem;font-weight:500;color:#1e293b;line-height:1.3}
 .pmc-grid .no{font-size:.8rem;font-weight:600;color:#94a3b8;text-align:center}
@@ -147,10 +150,10 @@ const PMC_CSS = `
   .pmc-grid{padding:10px 0}
   .pmc-work{grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) 64px 64px}
   .pmc-work .loc{grid-column:2/4}
-  .pmc-work .pk,.pmc-work .wide,.pmc-work .st{grid-column:2/-1}
+  .pmc-work .pk,.pmc-work .wide,.pmc-work .st,.pmc-work .spec{grid-column:2/-1}
   .pmc-mat{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px 64px}
   .pmc-mat .chal{grid-column:1/3}
-  .pmc-mat .wide{grid-column:1/-1}.pmc-mat .seg2{grid-column:span 2}
+  .pmc-mat .wide,.pmc-mat .spec{grid-column:1/-1}.pmc-mat .seg2{grid-column:span 2}
   .pmc-team{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .pmc-team .pk,.pmc-team .wide,.pmc-team .pmc-seg,.pmc-team>.input{grid-column:1/-1}
 }
@@ -183,7 +186,7 @@ const PMC_CSS = `
   .pmc-team .pk.cellx{font-size:.98rem;font-weight:600;min-height:28px}
   .pmc-team .pk.cellx .x{position:absolute;top:6px;right:6px}
   .pmc-work{grid-template-columns:68px 68px minmax(0,1fr)}
-  .pmc-work .no,.pmc-work .pk,.pmc-work .wide,.pmc-work .loc{grid-column:1/-1}
+  .pmc-work .no,.pmc-work .pk,.pmc-work .wide,.pmc-work .loc,.pmc-work .spec{grid-column:1/-1}
   .pmc-work .st{grid-column:auto}
   .pmc-work .no{text-align:left;font-size:.8rem;color:#64748b;line-height:24px}
   .pmc-work .no::before{content:'Work '}
@@ -529,7 +532,7 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
               {text('pmc_name', 'PMC')}
               {text('agreement_ref', 'Agreement clause', 'PMC Agreement Cl. 7.1–7.2')}
             </div>
-            <p style={note}>The agreement clause is printed in “How to fill” on the DPR.</p>
+            <p style={note}>Kept with the project for reference; it is not printed on the DPR.</p>
           </FormSection>
 
           <FormSection title="Team">
@@ -816,16 +819,33 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     }
   }
 
-  const day = dayNo(project.start_date, reportDate)
+  const autoDay = dayNo(project.start_date, reportDate)
+  // Day No.: from the start date, or as typed over it
+  const day = d.day_no ? Number(d.day_no) : autoDay
   // Site Engineers of the day: ticked from the people assigned to the project, one attendance line each, between the two managers
   const engineers = d.team.filter((t) => t.position === SITE_ENGINEER)
-  const engineerUsers = staff.filter((s) => (project.assigned_ids.includes(s.id) && s.id !== project.project_manager_id) || engineers.some((t) => t.name === s.name))
+  const senior = d.team.find((t) => t.position === SENIOR_SE)
+  const engineerUsers = staff.filter((s) => (project.assigned_ids.includes(s.id) && s.id !== project.project_manager_id) || d.team.some((t) => (t.position === SITE_ENGINEER || t.position === SENIOR_SE) && t.name === s.name))
+  const seniorId = senior ? engineerUsers.find((s) => s.name === senior.name)?.id ?? null : null
+  const order = (team: TeamRow[]) => [
+    ...team.filter((t) => t.position === PROJECT_MANAGER), ...team.filter((t) => t.position === SENIOR_SE).slice(0, 1),
+    ...team.filter((t) => t.position === SITE_ENGINEER), ...team.filter((t) => t.position === SENIOR_PM),
+  ]
   const pickEngineers = (ids: number[]) => up((x) => {
-    const names = engineerUsers.filter((s) => ids.includes(s.id)).map((s) => s.name)
+    const sen = x.team.find((t) => t.position === SENIOR_SE)?.name
+    const names = engineerUsers.filter((s) => ids.includes(s.id) && s.name !== sen).map((s) => s.name)
     const known = new Set(engineerUsers.map((s) => s.name))
     const kept = x.team.filter((t) => t.position === SITE_ENGINEER && (names.includes(t.name) || (t.name !== '' && !known.has(t.name))))
     const added = names.filter((n) => !kept.some((t) => t.name === n)).map((n) => teamRow(SITE_ENGINEER, n))
-    return { ...x, team: [...x.team.filter((t) => t.position === PROJECT_MANAGER), ...kept, ...added, ...x.team.filter((t) => t.position === SENIOR_PM)] }
+    return { ...x, team: order([...x.team.filter((t) => t.position !== SITE_ENGINEER), ...kept, ...added]) }
+  })
+  // Senior Site Engineer: one person; picked from the Site Engineers, their line (and what is written on it) moves up
+  const pickSenior = (id: string) => up((x) => {
+    const name = engineerUsers.find((s) => String(s.id) === id)?.name ?? ''
+    const was = x.team.find((t) => t.position === SENIOR_SE)
+    const rest = x.team.filter((t) => t.position !== SENIOR_SE && !(t.position === SITE_ENGINEER && t.name === name))
+    const line = name ? { ...(x.team.find((t) => t.position === SITE_ENGINEER && t.name === name) ?? teamRow(SENIOR_SE, name)), position: SENIOR_SE } : null
+    return { ...x, team: order([...rest, ...(line ? [line] : []), ...(was && was.name !== name ? [{ ...was, position: SITE_ENGINEER }] : [])]) }
   })
   // Machinery box: hidden until "Machinery on site" is ticked; unticking clears what was written
   const toggleMachinery = (on: boolean) => {
@@ -880,6 +900,9 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
         <div style={card}>
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <label className="pmc-date" style={{ width: 180 }}><span style={label}>Date</span><input type="date" className="input" value={reportDate} max={todayIso()} onChange={(e) => { setReportDate(e.target.value); setDirty(true) }} /></label>
+            <label className="pmc-date" style={{ width: 120 }}><span style={label}>Day No.{d.day_no && autoDay !== null ? <button type="button" className="ghost-button" style={{ padding: '0 4px', marginLeft: 4, fontSize: '.72rem', minHeight: 0 }} title={`From the start date: ${autoDay}`} onClick={() => up((x) => ({ ...x, day_no: '' }))}>Reset</button> : null}</span>
+              <input className="input" inputMode="numeric" placeholder={autoDay !== null ? String(autoDay) : 'Day'} value={d.day_no || (autoDay !== null ? String(autoDay) : '')} aria-label="Day No."
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 5); up((x) => ({ ...x, day_no: v === String(autoDay ?? '') ? '' : v })) }} /></label>
             <div className="pmc-wx"><span style={label}>Weather</span>
               <Pick multi options={WEATHER.map((w) => ({ v: w, l: w }))} value={d.weather} onChange={(v) => up((x) => ({ ...x, weather: v as string[] }))} />
             </div>
@@ -887,16 +910,20 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
         </div>
 
         <div style={card}>
-          <h3 style={head}>1 · PMC team attendance{project.site_hours ? <span style={hint}>Site hours {project.site_hours}</span> : null}</h3>
-          <div style={{ maxWidth: 560, marginBottom: 12 }}><span style={label}>Site Engineers today</span>
-            <UserMultiSelect users={engineerUsers} value={engineerUsers.filter((s) => engineers.some((t) => t.name === s.name)).map((s) => s.id)} onChange={pickEngineers}
-              disabled={locked} placeholder="Choose one or more" ariaLabel="Site Engineers today" />
+          <h3 style={head}>1 · PMC team attendance</h3>
+          <div className="pmc-assign" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.6fr)', gap: 12, maxWidth: 820, marginBottom: 12 }}>
+            <div><span style={label}>Senior Site Engineer</span>
+              <Dropdown value={seniorId ? String(seniorId) : ''} onChange={pickSenior} disabled={locked} ariaLabel="Senior Site Engineer" placeholder="Choose one"
+                options={[{ value: '', label: 'None' }, ...engineerUsers.map((s) => ({ value: String(s.id), label: s.name }))]} /></div>
+            <div><span style={label}>Site Engineers today</span>
+              <UserMultiSelect users={engineerUsers.filter((s) => s.id !== seniorId)} value={engineerUsers.filter((s) => engineers.some((t) => t.name === s.name)).map((s) => s.id)} onChange={pickEngineers}
+                disabled={locked} placeholder="Choose one or more" ariaLabel="Site Engineers today" /></div>
           </div>
           <div className="pmc-grid pmc-team hd"><span className="l">Position</span><span>Name</span><span>Attendance</span><span>In</span><span>Out</span><span>Substitute / Remarks</span></div>
           {d.team.map((t, i) => (
-            <div key={t.position === SITE_ENGINEER ? `${t.position} ${i}` : t.position} className="pmc-grid pmc-team">
+            <div key={t.position === SITE_ENGINEER || t.position === SENIOR_SE ? `${t.position} ${t.name} ${i}` : t.position} className="pmc-grid pmc-team">
               <span className="pk">{t.position}</span>
-              {t.position === SITE_ENGINEER ? (
+              {t.position === SITE_ENGINEER || t.position === SENIOR_SE ? (
                 <span className="pk cellx"><span style={{ flex: 1 }}>{t.name}</span>
                   <button type="button" className="x" title="Remove" aria-label={`Remove ${t.name}`} onClick={() => up((x) => ({ ...x, team: x.team.filter((_, j) => j !== i) }))}><X size={14} /></button></span>
               ) : <input className="input" placeholder="Name" aria-label={`${t.position} name`} value={t.name} onChange={(e) => setRow('team', i, { name: e.target.value })} />}
@@ -911,7 +938,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
 
         <div style={card}>
           <h3 style={head}>2 · Work done today<span style={hint}>Pick the work package, or Other / Custom to type a new one; it is kept for next time.</span></h3>
-          <div className="pmc-grid pmc-work hd"><span>#</span><span className="l">Work package</span><span>Activity done today</span><span>Location / Grid</span><span>Qty</span><span>Unit</span><span>Status</span></div>
+          <div className="pmc-grid pmc-work hd"><span>#</span><span className="l">Work package</span><span>Activity done today</span><span>Location / Grid</span><span>Qty</span><span>Unit</span><span>Spec / Area</span><span>Status</span></div>
           {d.work.map((w, i) => (
             <div key={i} className="pmc-grid pmc-work">
               <span className="no">{i + 1}</span>
@@ -923,6 +950,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
               <input className="input loc" placeholder="Location / Grid" value={w.location} onChange={(e) => setRow('work', i, { location: e.target.value })} />
               <input className="input" placeholder="Qty" inputMode="decimal" value={w.qty} onChange={(e) => setRow('work', i, { qty: e.target.value })} />
               <input className="input" placeholder="Unit" value={w.unit} onChange={(e) => setRow('work', i, { unit: e.target.value })} />
+              <input className="input spec" placeholder="Spec / Area (40 m², 12 mm…)" title="Area, size, grade or anything more about it" value={w.spec} onChange={(e) => setRow('work', i, { spec: e.target.value })} />
               <span className="st"><Pick options={[{ v: 'on_time', l: 'On time' }, { v: 'delayed', l: 'Delayed' }]} value={w.status} onChange={(v) => setRow('work', i, { status: v as 'on_time' })} /></span>
             </div>
           ))}
@@ -977,7 +1005,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
 
         <div style={card}>
           <h3 style={head}>4 · Materials received today<span style={hint}>Check challan, quantity and quality on arrival</span></h3>
-          <div className="pmc-grid pmc-mat hd"><span className="l">Material</span><span>Challan No.</span><span>Qty</span><span>Unit</span><span>Supplied by</span><span>Condition</span></div>
+          <div className="pmc-grid pmc-mat hd"><span className="l">Material</span><span>Challan No.</span><span>Qty</span><span>Unit</span><span>Spec / Size</span><span>Supplied by</span><span>Condition</span></div>
           {d.materials.slice(0, materialsShown).map((m, i) => (
             <div key={i} className="pmc-grid pmc-mat">
               <span className="wide cellx">
@@ -987,8 +1015,10 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
               <input className="input chal" placeholder="Challan No." value={m.challan} onChange={(e) => setRow('materials', i, { challan: e.target.value })} />
               <input className="input" placeholder="Qty" inputMode="decimal" value={m.qty} onChange={(e) => setRow('materials', i, { qty: e.target.value })} />
               <input className="input" placeholder="Unit" value={m.unit} onChange={(e) => setRow('materials', i, { unit: e.target.value })} />
+              <input className="input spec" placeholder="Spec / Size (12 mm, M25, 40 m²…)" title="Size, grade, area or anything more about it" value={m.spec} onChange={(e) => setRow('materials', i, { spec: e.target.value })} />
               <span className="seg2"><Pick options={[{ v: 'client', l: 'Client' }, { v: 'contractor', l: 'Contractor' }]} value={m.by} onChange={(v) => setRow('materials', i, { by: v as 'client' })} /></span>
               <span className="seg2"><Pick options={[{ v: 'ok', l: 'OK' }, { v: 'rejected', l: 'Rejected' }]} value={m.cond} onChange={(v) => setRow('materials', i, { cond: v as 'ok' })} /></span>
+              <input className="input rem" placeholder="Remarks" aria-label={`Material ${i + 1} remarks`} value={m.remarks} onChange={(e) => setRow('materials', i, { remarks: e.target.value })} />
             </div>
           ))}
           <button type="button" className="ghost-button pmc-addline" style={addLine} onClick={addMaterial}><Plus size={14} /> Another material</button>

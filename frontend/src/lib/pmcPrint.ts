@@ -1,17 +1,21 @@
 /**
  * Daily Progress Report printed like the format NCS/PMC/F-01 Rev 0: two A4 pages, logo and title on each page,
- * footer with the page number. "Save as PDF" in the print dialog gives the PDF. Not yet approved → DRAFT across it.
+ * footer with the page number, the N mark faint on every page. "Save as PDF" in the print dialog gives the PDF. Not yet approved → DRAFT across it.
  */
 import {
-  FOOTER_LINE, FORMAT_NO, manColLabel, SENIOR_PM, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
+  manColLabel, SENIOR_PM, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
 import { addPrintBackBar } from './printBack'
+import { COMPANIES, SERVICES } from './bills'
+import { FONT_URL } from './quotationPrint'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
 /** A tick box with its label */
 const cb = (on: boolean, label: string) => `<span class="cb${on ? ' on' : ''}">${on ? '✓' : ''}</span>${esc(label)}`
 const cbs = (list: Array<[boolean, string]>) => `<span class="cbs">${list.map(([on, l]) => `<span>${cb(on, l)}</span>`).join('')}</span>`
+/** Unit and the spec typed after it, in one box: "m³ · M25" */
+const unitOf = (unit: string, spec: string) => esc([unit, spec].map((v) => (v ?? '').trim()).filter(Boolean).join(' · '))
 const blank = (v: string, width = 10) => (v.trim() ? `<u>${esc(v)}</u>` : `<span class="ln" style="width:${width}mm"></span>`)
 
 export interface PmcPrintInput {
@@ -28,70 +32,90 @@ const CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{font-family:Lato,Carlito,Calibri,'Segoe UI',Arial,sans-serif;font-size:8.2pt;line-height:1.2;color:#1f2937;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+:root{--brand:#092765;--accent:#D30202;--tint:#F1F4F8;--tint-2:#F8FAFC;--line:#D5DCE4;--line-2:#E7EBF0;--muted:#6A7889;--text2:#3F4B5A}
+body{font-family:"Inter","Segoe UI",Roboto,Arial,sans-serif;font-size:7.9pt;line-height:1.35;color:#14213D;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
 .toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
 .toolbar span{opacity:.8}
-.sheet{position:relative;width:210mm;height:297mm;padding:8mm 10mm 0;background:#fff;break-after:page;page-break-after:always;overflow:hidden}
+.sheet{position:relative;width:210mm;height:297mm;padding:11mm 12mm 0;background:#fff;break-after:page;page-break-after:always;overflow:hidden}
 .sheet:last-child{break-after:auto;page-break-after:auto}
-.hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2.2px solid #c8102e;padding-bottom:2.4mm;margin-bottom:2.2mm}
-.logo{display:flex;align-items:center;gap:2mm}
-.logo img{height:12mm;width:auto}
-.logo b{display:block;font-size:15pt;line-height:1;color:#0b2a63;font-weight:800;letter-spacing:-.2px}
-.logo i{display:block;font-style:normal;font-size:7.2pt;letter-spacing:2.4px;color:#d30202;font-weight:600;margin-top:.5mm}
-.logo small{display:block;font-size:5.6pt;letter-spacing:.6px;color:#334155;margin-top:1.6mm}
-.tt{text-align:right}
-.tt h1{margin:1mm 0 1.5mm;font-size:17pt;color:#0b2a63;font-weight:800;letter-spacing:.2px}
-.tt div{color:#d30202;font-size:9pt}
-.how{font-size:7.6pt;margin:0 0 2.5mm;color:#334155;font-style:italic}
-.how b{color:#c8102e;font-style:normal}
+/* As on the quotations: brand bar with the red line under it */
+.brandbar{position:absolute;top:0;left:0;right:0;height:4.5mm;background:var(--brand)}
+.brandbar::after{content:"";position:absolute;left:0;right:0;bottom:-1.2mm;height:1.2mm;background:var(--accent)}
+.header{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm;padding-top:2mm}
+.company{flex:1;display:flex;gap:3.5mm;align-items:flex-start;min-width:0}
+.company>div{min-width:0}
+.logo{width:23mm;height:17mm;object-fit:contain;object-position:left top;flex:none}
+.company-name{font-size:11pt;font-weight:700;color:var(--brand);margin:0 0 .8mm;line-height:1.2;white-space:nowrap}
+.company-line{color:var(--text2);font-size:7.4pt;line-height:1.35}
+.doc-title{text-align:right;flex:0 0 auto;max-width:68mm}
+.doc-title h1{margin:0;padding-bottom:1.2mm;border-bottom:2.5px solid var(--accent);display:inline-block;white-space:nowrap;font-size:14pt;font-weight:800;letter-spacing:1px;color:var(--brand);line-height:1.1}
+.doc-title .sub{margin-top:2mm;font-size:8pt;line-height:1.35;color:var(--muted)}
+.doc-title .sub b{color:#14213D;font-size:9pt}
+.rule{border:0;border-top:1px solid var(--line);margin:3.5mm 0 4mm}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
-td,th{border:1px solid #b8c4d8;padding:.7mm 1.3mm;vertical-align:middle;word-wrap:break-word}
-th{background:#e8edf6;color:#0b2a63;font-weight:700;text-align:center;font-size:8.2pt}
-td.k{background:#e8edf6;color:#0b2a63;font-weight:700}
-.info td{height:6.2mm}
-.sec{margin-top:2.2mm}
-.bar{background:#0b2a63;color:#fff;font-weight:700;font-size:9.2pt;padding:1mm 2mm;letter-spacing:.2px}
-.bar em{font-weight:400;font-style:italic;font-size:7.6pt;margin-left:2mm;color:#dbe4f3}
+td,th{border:1px solid var(--line);padding:.9mm 1.5mm;vertical-align:middle;word-wrap:break-word}
+th{background:var(--brand);color:#fff;font-weight:600;text-align:center;font-size:7pt;text-transform:uppercase;letter-spacing:.5px;border-color:var(--brand)}
+td.k{background:var(--tint);color:var(--muted);font-weight:600}
+.info td{height:6.4mm}
+.info td:not(.k){font-weight:600}
+.sec{margin-top:5mm}
+/* Section title: tinted, red stripe on the left (as the quotation's subject line) */
+.bar{display:flex;align-items:baseline;gap:2.5mm;background:var(--tint);border-left:3px solid var(--accent);padding:1.5mm 3mm;margin-bottom:2mm;color:var(--brand);font-weight:700;font-size:8.6pt;text-transform:uppercase;letter-spacing:1px}
+.bar .no{color:var(--accent)}
+.bar em{margin-left:auto;font-weight:400;font-style:italic;font-size:7.2pt;color:var(--muted);text-transform:none;letter-spacing:0}
 .c{text-align:center}
 .r{text-align:right}
 .b{font-weight:700}
-.cb{display:inline-block;width:2.6mm;height:2.6mm;border:.8px solid #475569;margin-right:.8mm;vertical-align:-.3mm;font-size:6.6pt;line-height:2.4mm;text-align:center;color:#0b2a63;font-weight:900}
-.cbs{display:inline-flex;flex-wrap:wrap;gap:.6mm 2.2mm;color:#475569}
-.cbs.col{flex-direction:column;gap:0;line-height:1.15}
+.cb{display:inline-block;width:2.6mm;height:2.6mm;border:.8px solid #64748b;border-radius:.4mm;margin-right:.8mm;vertical-align:-.3mm;font-size:6.4pt;line-height:2.4mm;text-align:center;color:#fff;font-weight:900;background:#fff}
+.cb.on{background:var(--brand);border-color:var(--brand)}
+.cbs{display:inline-flex;flex-wrap:wrap;gap:.6mm 2.2mm;color:var(--text2)}
+.cbs.col{flex-direction:column;gap:0;line-height:1.2}
 .ln{display:inline-block;border-bottom:.8px solid #334155;height:3mm;vertical-align:-.6mm}
 u{text-decoration:none;border-bottom:.8px solid #334155;font-weight:600}
 .w td{height:7.4mm}
 .mm td{height:5mm}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:2.4mm}
-.ph{display:grid;grid-template-columns:1fr 1fr;border:1px solid #b8c4d8;border-top:0}
-.ph>div{border-top:1px solid #b8c4d8}
-.ph>div:nth-child(odd){border-right:1px solid #b8c4d8}
-.pbox{height:57mm;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-style:italic}
+tr.tot td{background:var(--tint);font-weight:700;color:var(--brand)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+.ph{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-top:0}
+.ph>div{border-top:1px solid var(--line)}
+.ph>div:nth-child(odd){border-right:1px solid var(--line)}
+.pbox{height:57mm;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-style:italic;background:#fff}
 .pbox img{max-width:100%;max-height:57mm;object-fit:contain;display:block}
 /* Up to 4 photos have the page to themselves */
-.ph.big .pbox{height:96mm}
-.ph.big .pbox img{max-height:96mm}
-.cap{border-top:1px solid #b8c4d8;padding:1mm 1.6mm;font-size:7.8pt;color:#475569;background:#f8fafc}
-.sig{margin-top:3mm}
+.ph.big .pbox{height:92mm}
+.ph.big .pbox img{max-height:92mm}
+.cap{border-top:1px solid var(--line);padding:1mm 1.6mm;font-size:7.6pt;color:var(--text2);background:var(--tint-2)}
+.sig{margin-top:4mm}
 .sig td{height:8mm;vertical-align:top}
-.ft{position:absolute;left:10mm;right:10mm;bottom:7mm;border-top:1.4px solid #0b2a63;padding-top:1.4mm;display:flex;justify-content:space-between;font-size:7.4pt;color:#0b2a63}
+/* Footer as on the quotations: light box, services in brand colour, page number */
+.ft{position:absolute;left:12mm;right:12mm;bottom:7mm;padding:2.2mm 4mm;border-radius:2mm;background:var(--tint);display:grid;gap:.8mm;font-size:7.4pt;color:#5B6878}
+.ft .services{color:var(--brand);font-weight:600;text-align:center;letter-spacing:.3px}
+.ft .services i{color:var(--accent);font-style:normal;padding:0 1.5mm}
+.ft .meta{display:flex;justify-content:space-between}
 .in{width:100%}
-.draft{position:absolute;top:42%;left:0;right:0;text-align:center;font:800 90pt Arial,sans-serif;color:rgba(200,16,46,.08);transform:rotate(-30deg);pointer-events:none}
+/* The N mark, faint, in the middle of every page */
+.wm{position:absolute;left:50%;top:53%;width:115mm;transform:translate(-50%,-50%);opacity:.05;pointer-events:none;z-index:2}
+.draft{position:absolute;top:42%;left:0;right:0;text-align:center;font:800 90pt Arial,sans-serif;color:rgba(211,2,2,.08);transform:rotate(-30deg);pointer-events:none;z-index:3}
 @media print{.toolbar{display:none}}
 @media screen{body{background:#e5e7eb}.sheet{margin:16px auto;box-shadow:0 2px 12px rgba(0,0,0,.18)}}
 `
 
+/** NCS LLP's header, as on its quotations (no GSTIN / PAN on a site report) */
+const CO = COMPANIES.ncs
 function header(p: PmcProject, img: (n: string) => string): string {
-  return `<div class="hd"><div class="logo"><img src="${img('ncs-mark.png')}" alt=""><div><b>Namotech</b><i>CONSULTANCY</i><small>Engineering | Design | Audits | Testing</small></div></div>
-<div class="tt"><h1>DAILY PROGRESS REPORT</h1><div>Project Management Consultancy${p.short_name ? `&nbsp; | &nbsp;${esc(p.short_name)}` : ''}</div></div></div>`
+  return `<div class="header"><div class="company"><img class="logo" src="${img(CO.logo)}" alt="" onerror="this.remove()"><div>
+<div class="company-name">${esc(CO.name)}</div><div class="company-line">${esc(CO.address)}</div>
+<div class="company-line">Ph: ${esc(CO.phones.join(' / '))} &nbsp;|&nbsp; ${esc(CO.email)} &nbsp;|&nbsp; ${esc(CO.website)}</div></div></div>
+<div class="doc-title"><h1>DAILY PROGRESS REPORT</h1><div class="sub">Project Management Consultancy${p.short_name ? `<br><b>${esc(p.short_name)}</b>` : ''}</div></div></div><hr class="rule">`
 }
-const footer = (page: number) => `<div class="ft"><span>${esc(FOOTER_LINE)}</span><span>${esc(FORMAT_NO)}&nbsp; | &nbsp;Page ${page} of 2</span></div>`
-const bar = (no: number, title: string, hint = '') => `<div class="bar">${no}&nbsp; ${esc(title)}${hint ? `<em>${esc(hint)}</em>` : ''}</div>`
+let footerNo = ''
+const footer = (page: number) => `<div class="ft"><div class="services">${SERVICES.map(esc).join('<i>•</i>')}</div><div class="meta"><span>${esc(footerNo)}</span><span>Daily Progress Report</span><span>Page ${page} of 2</span></div></div>`
+const bar = (no: number, title: string, hint = '') => `<div class="bar"><span class="no">${String(no).padStart(2, '0')}</span><span>${esc(title)}</span>${hint ? `<em>${esc(hint)}</em>` : ''}</div>`
 
 function pageOne(r: PmcPrintInput): string {
   const { project: p, data: d } = r
-  const day = dayNo(p.start_date, r.report_date)
+  const day = d.day_no ? Number(d.day_no) : dayNo(p.start_date, r.report_date)
   const [mDay, mMonth, mYear] = (dmy(r.report_date).match(/^(\d{2})\/(\d{2})\/(\d{4})$/) ?? []).slice(1)
   const info = `<table class="info"><colgroup><col style="width:13%"><col style="width:19%"><col style="width:9%"><col style="width:22%"><col style="width:13%"><col style="width:24%"></colgroup>
 <tr><td class="k">Project</td><td colspan="5">${esc(p.project)}</td></tr>
@@ -104,36 +128,37 @@ function pageOne(r: PmcPrintInput): string {
     : cbs([[t.status === 'visited', 'Visited today'], [t.status === 'no_visit', 'No visit']])}</td><td class="c">${esc(t.in)}</td><td class="c">${esc(t.out)}</td><td>${esc(t.remarks)}</td></tr>`).join('')
 
   const done = d.work.filter((w) => !isBlankWork(w))
-  const work = (done.length ? done : [emptyWork()]).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c">${esc(w.qty)}</td><td class="c">${esc(w.unit)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
+  const work = (done.length ? done : [emptyWork()]).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c">${esc(w.qty)}</td><td class="c">${unitOf(w.unit, w.spec)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
 
   const cols = d.man_cols
   const man = d.manpower.map((m) => `<tr><td>${esc(m.cat)}</td>${cols.map((_, k) => `<td class="c">${esc(m.n[k] ?? '')}</td>`).join('')}<td class="c b">${total(m.n)}</td></tr>`).join('')
-  const manTotal = `<tr><td class="b">TOTAL</td>${cols.map((_, k) => `<td class="c b">${total(d.manpower.map((m) => m.n[k] ?? ''))}</td>`).join('')}<td class="c b">${total(d.manpower.flatMap((m) => m.n))}</td></tr>`
+  const manTotal = `<tr class="tot"><td class="b">TOTAL</td>${cols.map((_, k) => `<td class="c b">${total(d.manpower.map((m) => m.n[k] ?? ''))}</td>`).join('')}<td class="c b">${total(d.manpower.flatMap((m) => m.n))}</td></tr>`
   const colHead = manColLabel
   const colWidth = 50 / Math.max(1, cols.length)
   // Machinery not ticked: no machinery table, and manpower takes the whole width
   const manTable = `<table class="mm"><colgroup><col style="width:36%">${cols.map(() => `<col style="width:${colWidth}%">`).join('')}<col style="width:14%"></colgroup>
 <tr><th>Category</th>${cols.map((c) => `<th>${esc(colHead(c))}</th>`).join('')}<th>Total</th></tr>${man}${manTotal}</table>`
   const mac = d.machinery.map((m) => `<tr><td>${esc(m.name)}</td><td class="c">${esc(m.nos)}</td><td class="c">${esc(m.hours)}</td></tr>`).join('')
-  const macTotal = `<tr><td class="b">TOTAL</td><td class="c b">${total(d.machinery.map((m) => m.nos))}</td><td class="c b">${total(d.machinery.map((m) => m.hours))}</td></tr>`
+  const macTotal = `<tr class="tot"><td class="b">TOTAL</td><td class="c b">${total(d.machinery.map((m) => m.nos))}</td><td class="c b">${total(d.machinery.map((m) => m.hours))}</td></tr>`
 
-  const mat = d.materials.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="c">${esc(m.qty)}</td><td class="c">${esc(m.unit)}</td><td>${cbs([[m.by === 'client', 'Client'], [m.by === 'contractor', 'Contractor']])}</td><td>${cbs([[m.cond === 'ok', 'OK'], [m.cond === 'rejected', 'Rejected']])}</td></tr>`).join('')
+  // Remarks column only when a material has remarks
+  const matRem = d.materials.some((m) => (m.remarks ?? '').trim())
+  const mat = d.materials.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="c">${esc(m.qty)}</td><td class="c">${unitOf(m.unit, m.spec)}</td><td>${cbs([[m.by === 'client', 'Client'], [m.by === 'contractor', 'Contractor']])}</td><td>${cbs([[m.cond === 'ok', 'OK'], [m.cond === 'rejected', 'Rejected']])}</td>${matRem ? `<td>${esc(m.remarks)}</td>` : ''}</tr>`).join('')
 
   return `<div class="in">${header(p, imgOf)}
-<p class="how"><b>How to fill:</b> Tick the boxes, write quantities with units, leave unused rows blank. Attach at least 4 date-stamped photos. Site Engineer prepares, Project Manager checks, then email it to the Client's representative the same day${p.agreement_ref ? ` (${esc(p.agreement_ref)})` : ''}.</p>
 ${info}
-<div class="sec">${bar(1, 'PMC TEAM ATTENDANCE', p.site_hours ? `Site hours ${p.site_hours}` : '')}
+<div class="sec">${bar(1, 'PMC Team Attendance')}
 <table><colgroup><col style="width:16%"><col style="width:20%"><col style="width:29%"><col style="width:7%"><col style="width:7%"><col style="width:21%"></colgroup>
 <tr><th>Position</th><th>Name</th><th>Attendance</th><th>In</th><th>Out</th><th>Substitute / Remarks</th></tr>${team}</table></div>
-<div class="sec">${bar(2, 'WORK DONE TODAY', 'Write what was done, where and how much')}
-<table class="w"><colgroup><col style="width:3.5%"><col style="width:28%"><col style="width:31%"><col style="width:13%"><col style="width:6%"><col style="width:6%"><col style="width:12.5%"></colgroup>
+<div class="sec">${bar(2, 'Work Done Today')}
+<table class="w"><colgroup><col style="width:3.5%"><col style="width:25%"><col style="width:29%"><col style="width:12%"><col style="width:6%"><col style="width:12%"><col style="width:12.5%"></colgroup>
 <tr><th>#</th><th>Work Package</th><th>Activity Done Today</th><th>Location / Grid</th><th>Qty</th><th>Unit</th><th>Status</th></tr>${work}</table></div>
-<div class="sec">${bar(3, 'MANPOWER & MACHINERY ON SITE', 'Write numbers; total at the bottom')}
+<div class="sec">${bar(3, 'Manpower & Machinery on Site')}
 ${d.machinery_on ? `<div class="two">${manTable}
 <table class="mm"><colgroup><col style="width:56%"><col style="width:22%"><col style="width:22%"></colgroup><tr><th>Machinery</th><th>Nos.</th><th>Hours</th></tr>${mac}${macTotal}</table></div>` : manTable}</div>
-<div class="sec">${bar(4, 'MATERIALS RECEIVED TODAY', 'Check challan, quantity and quality on arrival')}
-<table class="mm"><colgroup><col style="width:24%"><col style="width:16%"><col style="width:8%"><col style="width:8%"><col style="width:24%"><col style="width:20%"></colgroup>
-<tr><th>Material</th><th>Challan No.</th><th>Qty</th><th>Unit</th><th>Supplied by</th><th>Condition</th></tr>${mat}</table></div></div>
+<div class="sec">${bar(4, 'Materials Received Today')}
+<table class="mm"><colgroup>${(matRem ? [16, 11, 6, 12, 19.5, 15, 20.5] : [24, 14, 7, 15, 22, 18]).map((w) => `<col style="width:${w}%">`).join('')}</colgroup>
+<tr><th>Material</th><th>Challan No.</th><th>Qty</th><th>Unit</th><th>Supplied by</th><th>Condition</th>${matRem ? '<th>Remarks</th>' : ''}</tr>${mat}</table></div></div>
 ${footer(1)}`
 }
 
@@ -141,21 +166,21 @@ let imgOf = (n: string) => n
 
 /** A page with more text than the format has room for is made a little smaller, so the DPR stays on 2 sheets */
 const FIT = `(function(){function fit(){var t=document.createElement('div');t.style.cssText='position:absolute;height:100mm;visibility:hidden';document.body.appendChild(t);var mm=t.offsetHeight/100;t.remove();
-document.querySelectorAll('.sheet .in').forEach(function(el){el.style.zoom='';var room=(297-8-15)*mm,h=el.scrollHeight;if(h>room)el.style.zoom=String(Math.max(.6,room/h))})}
-fit();window.addEventListener('load',fit);document.querySelectorAll('img').forEach(function(i){i.addEventListener('load',fit)})})()`
+document.querySelectorAll('.sheet .in').forEach(function(el){el.style.zoom='';var room=(297-11-25)*mm,h=el.scrollHeight;if(h>room)el.style.zoom=String(Math.max(.6,room/h))})}
+fit();window.addEventListener('load',fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);document.querySelectorAll('img').forEach(function(i){i.addEventListener('load',fit)})})()`
 
 function pageTwo(r: PmcPrintInput, photos: Map<string, string>): string {
   const { project: p, data: d } = r
   const pics = d.photos.slice(0, 4).map((x, i) => {
     const src = x.file ? photos.get(x.file) : ''
-    return `<div><div class="pbox">${src ? `<img src="${src}" alt="">` : `Photo ${i + 1}`}</div><div class="cap">Photo ${i + 1}:&nbsp; Location ${blank(x.location, 22)}&nbsp;&nbsp; Activity ${blank(x.activity, 34)}</div></div>`
+    return `<div><div class="pbox">${src ? `<img src="${src}" alt="">` : `Photo ${i + 1}`}</div><div class="cap">Photo ${i + 1}:&nbsp; Location ${blank(x.location, 18)}&nbsp;&nbsp; Activity ${blank(x.activity, 26)}</div></div>`
   }).join('')
   const extraPics = d.photos.slice(4).filter((x) => x.file && photos.get(x.file))
-  const more = extraPics.length ? `<div class="ph" style="border-top:1px solid #b8c4d8;margin-top:2mm">${extraPics.map((x, i) => `<div><div class="pbox"><img src="${photos.get(x.file)}" alt=""></div><div class="cap">Photo ${i + 5}:&nbsp; Location ${blank(x.location, 22)}&nbsp;&nbsp; Activity ${blank(x.activity, 34)}</div></div>`).join('')}</div>` : ''
+  const more = extraPics.length ? `<div class="ph" style="border-top:1px solid var(--line);margin-top:4mm">${extraPics.map((x, i) => `<div><div class="pbox"><img src="${photos.get(x.file)}" alt=""></div><div class="cap">Photo ${i + 5}:&nbsp; Location ${blank(x.location, 18)}&nbsp;&nbsp; Activity ${blank(x.activity, 26)}</div></div>`).join('')}</div>` : ''
   const date = (iso: string | null) => (iso ? dmy(iso.slice(0, 10)) : '')
   return `<div class="in">${header(p, imgOf)}
-<div class="sec" style="margin-top:0">${bar(5, 'SITE PHOTOGRAPHS', 'Date-stamped photos; one line caption each')}<div class="ph${extraPics.length ? '' : ' big'}">${pics}</div>${more}</div>
-<table class="sig" style="width:50%;margin:3mm auto 0"><tr><th style="background:#0b2a63;color:#fff">Prepared by – Site Engineer</th></tr>
+<div class="sec" style="margin-top:0">${bar(5, 'Site Photographs')}<div class="ph${extraPics.length ? '' : ' big'}">${pics}</div>${more}</div>
+<table class="sig" style="width:50%;margin:6mm auto 0"><tr><th>Prepared by – Site Engineer</th></tr>
 <tr><td>Name: <b>${esc(r.prepared_by)}</b></td></tr>
 <tr><td>Sign: <span style="display:inline-block;width:34mm"></span> Date: ${esc(date(r.prepared_at))}</td></tr></table></div>
 ${footer(2)}`
@@ -172,9 +197,10 @@ export async function pmcPhotos(data: PmcData, reportId: number | null): Promise
 export function pmcReportHtml(r: PmcPrintInput, photos: Map<string, string>): string {
   const origin = window.location.origin
   imgOf = (name: string) => `${origin}/letterhead/${name}`
-  const draft = r.status !== 'approved' ? '<div class="draft">DRAFT</div>' : ''
+  footerNo = r.report_no
+  const draft = `<div class="brandbar"></div><img class="wm" src="${imgOf('ncs-mark.png')}" alt="">${r.status !== 'approved' ? '<div class="draft">DRAFT</div>' : ''}`
   const title = ['DPR', r.report_no.replace(/^DPR\/?/, ''), dmy(r.report_date)].filter(Boolean).join(' ')
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${FONT_URL}" rel="stylesheet"><style>${CSS}</style></head><body>
 <div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose “Save as PDF” as the printer to get a PDF. Paper: A4, margins: none, background graphics on.</span></div>
 <div class="sheet">${draft}${pageOne(r)}</div>
 <div class="sheet">${draft}${pageTwo(r, photos)}</div>

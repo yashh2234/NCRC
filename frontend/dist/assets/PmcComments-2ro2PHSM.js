@@ -1,0 +1,106 @@
+import{r as e}from"./rolldown-runtime-QTnfLwEv.js";import{s as t,t as n}from"./jsx-runtime-DSkn_uSy.js";import{u as r}from"./api-CRENGkS5.js";import{t as i}from"./message-square-DI87vH1H.js";import{t as a}from"./time-ibqs63rV.js";import{i as o,t as s}from"./bills-Bdo4yUed.js";import{Jn as c,Y as l,Z as u,_t as d,at as f,dt as p,et as m,ot as h,st as g,tt as _,v}from"./index-R2D42dSf.js";var y=e=>String(e??``).replace(/[&<>"']/g,e=>({"&":`&amp;`,"<":`&lt;`,">":`&gt;`,'"':`&quot;`,"'":`&#39;`})[e]),b=(e,t)=>`<span class="cb${e?` on`:``}">${e?`✓`:``}</span>${y(t)}`,x=e=>`<span class="cbs">${e.map(([e,t])=>`<span>${b(e,t)}</span>`).join(``)}</span>`,S=(e,t)=>y([e,t].map(e=>(e??``).trim()).filter(Boolean).join(` · `)),C=(e,t=10)=>e.trim()?`<u>${y(e)}</u>`:`<span class="ln" style="width:${t}mm"></span>`,w=`
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+:root{--brand:#092765;--accent:#D30202;--tint:#F1F4F8;--tint-2:#F8FAFC;--line:#D5DCE4;--line-2:#E7EBF0;--muted:#6A7889;--text2:#3F4B5A}
+body{font-family:"Inter","Segoe UI",Roboto,Arial,sans-serif;font-size:7.9pt;line-height:1.35;color:#14213D;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
+.toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
+.toolbar span{opacity:.8}
+.sheet{position:relative;width:210mm;height:297mm;padding:11mm 12mm 0;background:#fff;break-after:page;page-break-after:always;overflow:hidden}
+.sheet:last-child{break-after:auto;page-break-after:auto}
+/* As on the quotations: brand bar with the red line under it */
+.brandbar{position:absolute;top:0;left:0;right:0;height:4.5mm;background:var(--brand)}
+.brandbar::after{content:"";position:absolute;left:0;right:0;bottom:-1.2mm;height:1.2mm;background:var(--accent)}
+.header{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm;padding-top:2mm}
+.company{flex:1;display:flex;gap:3.5mm;align-items:flex-start;min-width:0}
+.company>div{min-width:0}
+.logo{width:23mm;height:17mm;object-fit:contain;object-position:left top;flex:none}
+.company-name{font-size:11pt;font-weight:700;color:var(--brand);margin:0 0 .8mm;line-height:1.2;white-space:nowrap}
+.company-line{color:var(--text2);font-size:7.4pt;line-height:1.35}
+.doc-title{text-align:right;flex:0 0 auto;max-width:68mm}
+.doc-title h1{margin:0;padding-bottom:1.2mm;border-bottom:2.5px solid var(--accent);display:inline-block;white-space:nowrap;font-size:14pt;font-weight:800;letter-spacing:1px;color:var(--brand);line-height:1.1}
+.doc-title .sub{margin-top:2mm;font-size:8pt;line-height:1.35;color:var(--muted)}
+.doc-title .sub b{color:#14213D;font-size:9pt}
+.rule{border:0;border-top:1px solid var(--line);margin:3.5mm 0 4mm}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+td,th{border:1px solid var(--line);padding:.9mm 1.5mm;vertical-align:middle;word-wrap:break-word}
+th{background:var(--brand);color:#fff;font-weight:600;text-align:center;font-size:7pt;text-transform:uppercase;letter-spacing:.5px;border-color:var(--brand)}
+td.k{background:var(--tint);color:var(--muted);font-weight:600}
+.info td{height:6.4mm}
+.info td:not(.k){font-weight:600}
+.sec{margin-top:5mm}
+/* Section title: tinted, red stripe on the left (as the quotation's subject line) */
+.bar{display:flex;align-items:baseline;gap:2.5mm;background:var(--tint);border-left:3px solid var(--accent);padding:1.5mm 3mm;margin-bottom:2mm;color:var(--brand);font-weight:700;font-size:8.6pt;text-transform:uppercase;letter-spacing:1px}
+.bar .no{color:var(--accent)}
+.bar em{margin-left:auto;font-weight:400;font-style:italic;font-size:7.2pt;color:var(--muted);text-transform:none;letter-spacing:0}
+.c{text-align:center}
+.r{text-align:right}
+.b{font-weight:700}
+.cb{display:inline-block;width:2.6mm;height:2.6mm;border:.8px solid #64748b;border-radius:.4mm;margin-right:.8mm;vertical-align:-.3mm;font-size:6.4pt;line-height:2.4mm;text-align:center;color:#fff;font-weight:900;background:#fff}
+.cb.on{background:var(--brand);border-color:var(--brand)}
+.cbs{display:inline-flex;flex-wrap:wrap;gap:.6mm 2.2mm;color:var(--text2)}
+.cbs.col{flex-direction:column;gap:0;line-height:1.2}
+.ln{display:inline-block;border-bottom:.8px solid #334155;height:3mm;vertical-align:-.6mm}
+u{text-decoration:none;border-bottom:.8px solid #334155;font-weight:600}
+.w td{height:7.4mm}
+.mm td{height:5mm}
+tr.tot td{background:var(--tint);font-weight:700;color:var(--brand)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+.ph{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-top:0}
+.ph>div{border-top:1px solid var(--line)}
+.ph>div:nth-child(odd){border-right:1px solid var(--line)}
+.pbox{height:57mm;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-style:italic;background:#fff}
+.pbox img{max-width:100%;max-height:57mm;object-fit:contain;display:block}
+/* Up to 4 photos have the page to themselves */
+.ph.big .pbox{height:92mm}
+.ph.big .pbox img{max-height:92mm}
+.cap{border-top:1px solid var(--line);padding:1mm 1.6mm;font-size:7.6pt;color:var(--text2);background:var(--tint-2)}
+.sig{margin-top:4mm}
+.sig td{height:8mm;vertical-align:top}
+/* Footer as on the quotations: light box, services in brand colour, page number */
+.ft{position:absolute;left:12mm;right:12mm;bottom:7mm;padding:2.2mm 4mm;border-radius:2mm;background:var(--tint);display:grid;gap:.8mm;font-size:7.4pt;color:#5B6878}
+.ft .services{color:var(--brand);font-weight:600;text-align:center;letter-spacing:.3px}
+.ft .services i{color:var(--accent);font-style:normal;padding:0 1.5mm}
+.ft .meta{display:flex;justify-content:space-between}
+.in{width:100%}
+/* The N mark, faint, in the middle of every page */
+.wm{position:absolute;left:50%;top:53%;width:115mm;transform:translate(-50%,-50%);opacity:.05;pointer-events:none;z-index:2}
+.draft{position:absolute;top:42%;left:0;right:0;text-align:center;font:800 90pt Arial,sans-serif;color:rgba(211,2,2,.08);transform:rotate(-30deg);pointer-events:none;z-index:3}
+@media print{.toolbar{display:none}}
+@media screen{body{background:#e5e7eb}.sheet{margin:16px auto;box-shadow:0 2px 12px rgba(0,0,0,.18)}}
+`,T=s.ncs;function E(e,t){return`<div class="header"><div class="company"><img class="logo" src="${t(T.logo)}" alt="" onerror="this.remove()"><div>
+<div class="company-name">${y(T.name)}</div><div class="company-line">${y(T.address)}</div>
+<div class="company-line">Ph: ${y(T.phones.join(` / `))} &nbsp;|&nbsp; ${y(T.email)} &nbsp;|&nbsp; ${y(T.website)}</div></div></div>
+<div class="doc-title"><h1>DAILY PROGRESS REPORT</h1><div class="sub">Project Management Consultancy${e.short_name?`<br><b>${y(e.short_name)}</b>`:``}</div></div></div><hr class="rule">`}var D=``,O=e=>`<div class="ft"><div class="services">${o.map(y).join(`<i>•</i>`)}</div><div class="meta"><span>${y(D)}</span><span>Daily Progress Report</span><span>Page ${e} of 2</span></div></div>`,k=(e,t,n=``)=>`<div class="bar"><span class="no">${String(e).padStart(2,`0`)}</span><span>${y(t)}</span>${n?`<em>${y(n)}</em>`:``}</div>`;function A(e){let{project:t,data:n}=e,r=n.day_no?Number(n.day_no):m(t.start_date,e.report_date),[i,a,o]=(_(e.report_date).match(/^(\d{2})\/(\d{2})\/(\d{4})$/)??[]).slice(1),s=`<table class="info"><colgroup><col style="width:13%"><col style="width:19%"><col style="width:9%"><col style="width:22%"><col style="width:13%"><col style="width:24%"></colgroup>
+<tr><td class="k">Project</td><td colspan="5">${y(t.project)}</td></tr>
+<tr><td class="k">Client</td><td colspan="2">${y(t.client_name)}</td><td class="k">PMC</td><td colspan="2">${y(t.pmc_name)}</td></tr>
+<tr><td class="k">Report No.</td><td>${y(e.report_no||`DPR / ______`)}</td><td class="k">Date</td><td>${i?`${i} / ${a} / ${o}`:`____ / ____ / 20____`}</td><td class="k">Day No.</td><td>${r===null?`______`:`<b>${r}</b>`} <span style="color:#64748b">(from Commencement)</span></td></tr>
+<tr><td class="k">Weather</td><td colspan="5">${x(l.map(e=>[n.weather.includes(e),e]))}</td></tr></table>`,c=n.team.map(e=>`<tr><td class="b">${y(e.position)}</td><td>${y(e.name)}</td><td>${e.position===`Senior Project Manager`?x([[e.status===`visited`,`Visited today`],[e.status===`no_visit`,`No visit`]]):x([[e.status===`present`,`Present`],[e.status===`absent`,`Absent`],[e.status===`leave`,`Leave`]])}</td><td class="c">${y(e.in)}</td><td class="c">${y(e.out)}</td><td>${y(e.remarks)}</td></tr>`).join(``),u=n.work.filter(e=>!h(e)),p=(u.length?u:[f()]).map((e,t)=>`<tr><td>${t+1}</td><td>${y(e.package)}</td><td>${y(e.activity)}</td><td>${y(e.location)}</td><td class="c">${y(e.qty)}</td><td class="c">${S(e.unit,e.spec)}</td><td>${x([[e.status===`on_time`,`On time`],[e.status===`delayed`,`Delayed`]]).replace(`cbs`,`cbs col`)}</td></tr>`).join(``),v=n.man_cols,b=n.manpower.map(e=>`<tr><td>${y(e.cat)}</td>${v.map((t,n)=>`<td class="c">${y(e.n[n]??``)}</td>`).join(``)}<td class="c b">${d(e.n)}</td></tr>`).join(``),C=`<tr class="tot"><td class="b">TOTAL</td>${v.map((e,t)=>`<td class="c b">${d(n.manpower.map(e=>e.n[t]??``))}</td>`).join(``)}<td class="c b">${d(n.manpower.flatMap(e=>e.n))}</td></tr>`,w=g,T=50/Math.max(1,v.length),D=`<table class="mm"><colgroup><col style="width:36%">${v.map(()=>`<col style="width:${T}%">`).join(``)}<col style="width:14%"></colgroup>
+<tr><th>Category</th>${v.map(e=>`<th>${y(w(e))}</th>`).join(``)}<th>Total</th></tr>${b}${C}</table>`,A=n.machinery.map(e=>`<tr><td>${y(e.name)}</td><td class="c">${y(e.nos)}</td><td class="c">${y(e.hours)}</td></tr>`).join(``),M=`<tr class="tot"><td class="b">TOTAL</td><td class="c b">${d(n.machinery.map(e=>e.nos))}</td><td class="c b">${d(n.machinery.map(e=>e.hours))}</td></tr>`,N=n.materials.some(e=>(e.remarks??``).trim()),P=n.materials.map(e=>`<tr><td>${y(e.material)}</td><td>${y(e.challan)}</td><td class="c">${y(e.qty)}</td><td class="c">${S(e.unit,e.spec)}</td><td>${x([[e.by===`client`,`Client`],[e.by===`contractor`,`Contractor`]])}</td><td>${x([[e.cond===`ok`,`OK`],[e.cond===`rejected`,`Rejected`]])}</td>${N?`<td>${y(e.remarks)}</td>`:``}</tr>`).join(``);return`<div class="in">${E(t,j)}
+${s}
+<div class="sec">${k(1,`PMC Team Attendance`)}
+<table><colgroup><col style="width:16%"><col style="width:20%"><col style="width:29%"><col style="width:7%"><col style="width:7%"><col style="width:21%"></colgroup>
+<tr><th>Position</th><th>Name</th><th>Attendance</th><th>In</th><th>Out</th><th>Substitute / Remarks</th></tr>${c}</table></div>
+<div class="sec">${k(2,`Work Done Today`)}
+<table class="w"><colgroup><col style="width:3.5%"><col style="width:25%"><col style="width:29%"><col style="width:12%"><col style="width:6%"><col style="width:12%"><col style="width:12.5%"></colgroup>
+<tr><th>#</th><th>Work Package</th><th>Activity Done Today</th><th>Location / Grid</th><th>Qty</th><th>Unit</th><th>Status</th></tr>${p}</table></div>
+<div class="sec">${k(3,`Manpower & Machinery on Site`)}
+${n.machinery_on?`<div class="two">${D}
+<table class="mm"><colgroup><col style="width:56%"><col style="width:22%"><col style="width:22%"></colgroup><tr><th>Machinery</th><th>Nos.</th><th>Hours</th></tr>${A}${M}</table></div>`:D}</div>
+<div class="sec">${k(4,`Materials Received Today`)}
+<table class="mm"><colgroup>${(N?[16,11,6,12,19.5,15,20.5]:[24,14,7,15,22,18]).map(e=>`<col style="width:${e}%">`).join(``)}</colgroup>
+<tr><th>Material</th><th>Challan No.</th><th>Qty</th><th>Unit</th><th>Supplied by</th><th>Condition</th>${N?`<th>Remarks</th>`:``}</tr>${P}</table></div></div>
+${O(1)}`}var j=e=>e,M=`(function(){function fit(){var t=document.createElement('div');t.style.cssText='position:absolute;height:100mm;visibility:hidden';document.body.appendChild(t);var mm=t.offsetHeight/100;t.remove();
+document.querySelectorAll('.sheet .in').forEach(function(el){el.style.zoom='';var room=(297-11-25)*mm,h=el.scrollHeight;if(h>room)el.style.zoom=String(Math.max(.6,room/h))})}
+fit();window.addEventListener('load',fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);document.querySelectorAll('img').forEach(function(i){i.addEventListener('load',fit)})})()`;function N(e,t){let{project:n,data:r}=e,i=r.photos.slice(0,4).map((e,n)=>{let r=e.file?t.get(e.file):``;return`<div><div class="pbox">${r?`<img src="${r}" alt="">`:`Photo ${n+1}`}</div><div class="cap">Photo ${n+1}:&nbsp; Location ${C(e.location,18)}&nbsp;&nbsp; Activity ${C(e.activity,26)}</div></div>`}).join(``),a=r.photos.slice(4).filter(e=>e.file&&t.get(e.file)),o=a.length?`<div class="ph" style="border-top:1px solid var(--line);margin-top:4mm">${a.map((e,n)=>`<div><div class="pbox"><img src="${t.get(e.file)}" alt=""></div><div class="cap">Photo ${n+5}:&nbsp; Location ${C(e.location,18)}&nbsp;&nbsp; Activity ${C(e.activity,26)}</div></div>`).join(``)}</div>`:``;return`<div class="in">${E(n,j)}
+<div class="sec" style="margin-top:0">${k(5,`Site Photographs`)}<div class="ph${a.length?``:` big`}">${i}</div>${o}</div>
+<table class="sig" style="width:50%;margin:6mm auto 0"><tr><th>Prepared by – Site Engineer</th></tr>
+<tr><td>Name: <b>${y(e.prepared_by)}</b></td></tr>
+<tr><td>Sign: <span style="display:inline-block;width:34mm"></span> Date: ${y((e=>e?_(e.slice(0,10)):``)(e.prepared_at))}</td></tr></table></div>
+${O(2)}`}async function P(e,t){let n=new Map;return await Promise.all(e.photos.filter(e=>e.file).map(async e=>{try{n.set(e.file,await u(await p(e.file,t)))}catch{}})),n}function F(e,t){let n=window.location.origin;j=e=>`${n}/letterhead/${e}`,D=e.report_no;let r=`<div class="brandbar"></div><img class="wm" src="${j(`ncs-mark.png`)}" alt="">${e.status===`approved`?``:`<div class="draft">DRAFT</div>`}`;return`<!doctype html><html><head><meta charset="utf-8"><title>${y([`DPR`,e.report_no.replace(/^DPR\/?/,``),_(e.report_date)].filter(Boolean).join(` `))}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${v}" rel="stylesheet"><style>${w}</style></head><body>
+<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose “Save as PDF” as the printer to get a PDF. Paper: A4, margins: none, background graphics on.</span></div>
+<div class="sheet">${r}${A(e)}</div>
+<div class="sheet">${r}${N(e,t)}</div>
+<script>${M}<\/script>
+</body></html>`}async function I(e,t,n){let i=n??window.open(``,`_blank`);if(!i){window.alert(`Allow pop-ups for this site to print the report.`);return}i.document.open(),i.document.write(`<p style="font:16px system-ui;padding:24px">Preparing the report…</p>`),i.document.close();let a=await P(e.data,t);i.document.open(),i.document.write(F(e,a)),i.document.close(),r(i),i.focus()}var L=e(t(),1),R=n();function z({comments:e,onSend:t,intro:n,clientView:r=!1}){let[o,s]=(0,L.useState)(``),[l,u]=(0,L.useState)(!1),d=async()=>{let e=o.trim();if(e){u(!0);try{await t(e),s(``)}catch(e){window.alert(e.message||`Could not send the comment`)}finally{u(!1)}}};return(0,R.jsxs)(`div`,{className:`pmc-comments`,style:{background:`#fff`,border:`1px solid rgba(0,0,0,0.09)`,borderRadius:8,padding:16,marginBottom:16},children:[(0,R.jsxs)(`h3`,{style:{margin:`0 0 4px`,fontSize:`0.98rem`,color:`#0b2a63`,display:`flex`,alignItems:`center`,gap:6},children:[(0,R.jsx)(i,{size:17}),` Comments`,e.length?` (${e.length})`:``]}),(0,R.jsx)(`p`,{style:{margin:`0 0 12px`,fontSize:`0.8rem`,color:`#64748b`},children:n}),e.length===0?(0,R.jsx)(`p`,{style:{fontSize:`0.86rem`,color:`#94a3b8`,margin:`0 0 12px`},children:`No comments yet.`}):(0,R.jsx)(`div`,{style:{display:`grid`,gap:8,marginBottom:12},children:e.map(e=>(0,R.jsxs)(`div`,{style:{justifySelf:(r?e.client:!e.client)?`end`:`start`,maxWidth:`85%`,padding:`8px 12px`,borderRadius:12,background:e.client?`#eef2fb`:`#f0fdf4`,border:`1px solid ${e.client?`#c7d2fe`:`#bbf7d0`}`},children:[(0,R.jsxs)(`div`,{style:{fontSize:`0.74rem`,color:`#64748b`,marginBottom:2},children:[(0,R.jsx)(`b`,{style:{color:`#334155`},children:e.name||(e.client?`Client`:`Namotech`)}),e.client?` · Client`:` · Namotech`,e.created_at?` · ${a(new Date(e.created_at))}`:``]}),(0,R.jsx)(`div`,{style:{whiteSpace:`pre-wrap`,fontSize:`0.9rem`,color:`#0f172a`,overflowWrap:`anywhere`},children:e.body})]},e.id))}),(0,R.jsxs)(`div`,{style:{display:`flex`,gap:8,alignItems:`flex-end`},children:[(0,R.jsx)(`textarea`,{className:`input`,rows:2,maxLength:2e3,value:o,placeholder:r?`Write a comment or question to the team`:`Write a reply to the client`,onChange:e=>s(e.target.value),style:{flex:1,minWidth:0,resize:`vertical`}}),(0,R.jsxs)(`button`,{type:`button`,className:`btn btn-primary`,disabled:l||!o.trim(),onClick:()=>void d(),children:[(0,R.jsx)(c,{size:15}),` `,l?`Sending…`:`Send`]})]})]})}export{F as i,I as n,P as r,z as t};

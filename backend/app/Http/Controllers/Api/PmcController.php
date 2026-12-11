@@ -254,7 +254,8 @@ class PmcController extends Controller
                 'materials' => collect((array) ($r->data['materials'] ?? []))->filter(fn ($m) => is_array($m) && trim((string) ($m['material'] ?? '')) !== '')
                     ->map(fn (array $m): array => [
                         'material' => trim((string) ($m['material'] ?? '')), 'challan' => (string) ($m['challan'] ?? ''), 'qty' => (string) ($m['qty'] ?? ''),
-                        'unit' => (string) ($m['unit'] ?? ''), 'by' => (string) ($m['by'] ?? ''), 'cond' => (string) ($m['cond'] ?? ''),
+                        'unit' => (string) ($m['unit'] ?? ''), 'spec' => (string) ($m['spec'] ?? ''), 'by' => (string) ($m['by'] ?? ''), 'cond' => (string) ($m['cond'] ?? ''),
+                        'remarks' => (string) ($m['remarks'] ?? ''),
                     ])->values(),
             ])->filter(fn (array $d) => $d['materials']->isNotEmpty())->values();
 

@@ -81,10 +81,12 @@ export function materialsHtml(project: PmcProject, from: string, to: string, f: 
   const days = filterDays(all, f)
   const img = `${window.location.origin}/letterhead/ncs-mark.png`
   const filters = [f.material.trim() ? `Material: “${f.material.trim()}”` : '', f.by ? `Supplied by: ${BY[f.by]}` : '', f.cond ? `Condition: ${COND[f.cond]}` : ''].filter(Boolean)
-  const cols = '<colgroup><col style="width:5%"><col style="width:31%"><col style="width:18%"><col style="width:11%"><col style="width:10%"><col style="width:13%"><col style="width:12%"></colgroup>'
-  const head = '<tr><th>#</th><th>Material</th><th>Challan No.</th><th>Qty</th><th>Unit</th><th>Supplied by</th><th>Condition</th></tr>'
+  // Remarks column only when some material in the report has remarks
+  const rem = days.some((d) => d.materials.some((m) => (m.remarks ?? '').trim()))
+  const cols = `<colgroup>${(rem ? [4, 20, 12, 8, 15, 11, 10, 20] : [4, 30, 16, 9, 16, 13, 12]).map((w) => `<col style="width:${w}%">`).join('')}</colgroup>`
+  const head = `<tr><th>#</th><th>Material</th><th>Challan No.</th><th>Qty</th><th>Unit</th><th>Supplied by</th><th>Condition</th>${rem ? '<th>Remarks</th>' : ''}</tr>`
   const body = days.map((d) => `<div class="day"><div class="bar"><span>${esc(dmy(d.report_date))}</span><em>${esc(d.report_no)} · ${d.materials.length} ${d.materials.length === 1 ? 'entry' : 'entries'}</em></div>
-<table>${cols}${head}${d.materials.map((m, i) => `<tr${m.cond === 'rejected' ? ' class="rej"' : ''}><td class="c">${i + 1}</td><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="r">${esc(m.qty)}</td><td class="c">${esc(m.unit)}</td><td class="c">${esc(BY[m.by] ?? '')}</td><td class="c">${esc(COND[m.cond] ?? '')}</td></tr>`).join('')}</table></div>`).join('')
+<table>${cols}${head}${d.materials.map((m, i) => `<tr${m.cond === 'rejected' ? ' class="rej"' : ''}><td class="c">${i + 1}</td><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="r">${esc(m.qty)}</td><td class="c">${esc([m.unit, m.spec ?? ''].map((v) => v.trim()).filter(Boolean).join(' · '))}</td><td class="c">${esc(BY[m.by] ?? '')}</td><td class="c">${esc(COND[m.cond] ?? '')}</td>${rem ? `<td>${esc(m.remarks ?? '')}</td>` : ''}</tr>`).join('')}</table></div>`).join('')
   const sum = summarise(days)
   const summary = sum.length ? `<h2>Summary, ${esc(dmy(from))} to ${esc(dmy(to))}</h2>
 <table><colgroup><col style="width:5%"><col style="width:37%"><col style="width:12%"><col style="width:14%"><col style="width:16%"><col style="width:16%"></colgroup>

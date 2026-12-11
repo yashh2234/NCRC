@@ -42,9 +42,13 @@ class PmcReport extends Model
         return array_values(array_unique($names));
     }
 
-    /** Day No. from the project's commencement (the start date is day 1) */
+    /** Day No. typed on the DPR, else from the project's commencement (the start date is day 1) */
     public function dayNo(): ?int
     {
+        $typed = trim((string) ((is_array($this->data) ? $this->data : [])['day_no'] ?? ''));
+        if (preg_match('/^\d{1,5}$/', $typed)) {
+            return (int) $typed;
+        }
         $start = $this->project?->start_date;
         if (! $start || ! $this->report_date) {
             return null;
