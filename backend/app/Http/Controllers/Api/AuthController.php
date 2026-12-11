@@ -19,11 +19,11 @@ class AuthController extends Controller
     public function login(Request $request, LoginSecurity $security): JsonResponse
     {
         $credentials = $request->validate([
-            // Email or mobile number (the field keeps its old name for the apps already installed)
+            // Email, mobile number or username (the field keeps its old name for the apps already installed)
             'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
             'device_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],
-        ], ['email.required' => 'Enter your email or mobile number.']);
+        ], ['email.required' => 'Enter your username, email or mobile number.']);
         $credentials['email'] = trim($credentials['email']);
         // One way of writing a mobile number, so the wrong-password count is the same however it is typed
         if (! str_contains($credentials['email'], '@')) {
@@ -38,9 +38,10 @@ class AuthController extends Controller
             $user = User::query()->where('email', $credentials['email'])->first();
         } else {
             $same = User::withPhone($credentials['email']);
-            // Two users with one number (saved before numbers had to differ): only the email can tell them apart
-            abort_if($same->count() > 1, 422, 'More than one user has this mobile number. Log in with your email.');
-            $user = $same->first();
+            // Two users with one number (saved before numbers had to differ): only the email or username can tell them apart
+            abort_if($same->count() > 1, 422, 'More than one user has this mobile number. Log in with your username or email.');
+            // Not a mobile number of anyone: the username
+            $user = $same->first() ?? User::query()->where('username', $credentials['email'])->first();
         }
 
         if ($user && ! ($user->is_active ?? true)) {
