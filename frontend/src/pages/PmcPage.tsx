@@ -131,6 +131,7 @@ const PMC_CSS = `
 .pmc-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
 .pmc-nophoto{height:150px;border-radius:6px;background:#f8fafc;border:1px dashed #cbd5e1;display:flex;gap:8px;align-items:center;justify-content:center}
 .pmc-foot{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.pmc-foot-back{margin-right:auto}
 .pmc-box{border:1px solid #e2e8f0;border-radius:8px;overflow:hidden}
 .pmc-two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
 .pmc-grid{display:grid;gap:10px;align-items:center;padding:10px 8px;border-bottom:1px solid #f1f5f9;border-radius:6px}
@@ -430,7 +431,7 @@ export function PmcPage() {
                 <div key={r.id} className="pmc-card">
                   <button type="button" className="pmc-card__main" disabled={busy} onClick={() => void open(r, 'edit')}>
                     <b>{r.report_no || 'DPR'} · {dmy(r.report_date)}</b>
-                    <span style={{ justifySelf: 'end', display: 'inline-flex', gap: 6, alignItems: 'center' }}>{r.comments_count ? <span style={{ fontSize: '0.78rem', color: '#3730a3' }}><MessageSquare size={13} style={{ verticalAlign: -2 }} /> {r.comments_count}</span> : null}<StatusChip status={r.status} /></span>
+                    <span style={{ justifySelf: 'end', display: 'inline-flex', gap: 6, alignItems: 'center' }}>{r.comments_count ? <span title="Client comments" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', fontWeight: 600, color: '#3730a3', whiteSpace: 'nowrap' }}><MessageSquare size={13} style={{ flex: 'none' }} />{r.comments_count}</span> : null}<StatusChip status={r.status} /></span>
                     <small>{[r.day_no ? `Day ${r.day_no}` : '', r.submitted_by_name || r.created_by_name].filter(Boolean).join(' · ')}{r.status === 'approved' && r.approved_by_name ? <><br />Checked by {r.approved_by_name}</> : null}</small>
                     <ChevronRight size={17} color="#94a3b8" style={{ justifySelf: 'end' }} />
                     {r.status === 'returned' && r.return_reason ? <small className="why">Sent back: {r.return_reason}</small> : null}
@@ -453,7 +454,7 @@ export function PmcPage() {
                     <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open" onClick={() => void open(r, 'edit')}>{r.report_no || 'Open'}</NoLink></td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dmy(r.report_date)}</td>
                     <td>{r.day_no ?? '-'}</td>
-                    <td><StatusChip status={r.status} />{r.comments_count ? <span title="Client comments" style={{ marginLeft: 6, fontSize: '0.78rem', color: '#3730a3', whiteSpace: 'nowrap' }}><MessageSquare size={13} style={{ verticalAlign: -2 }} /> {r.comments_count}</span> : null}{r.status === 'returned' && r.return_reason ? <div style={{ fontSize: '0.75rem', color: '#b91c1c', maxWidth: 220 }}>{r.return_reason}</div> : null}</td>
+                    <td><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}><StatusChip status={r.status} />{r.comments_count ? <span title="Client comments" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', fontWeight: 600, color: '#3730a3' }}><MessageSquare size={13} style={{ flex: 'none' }} />{r.comments_count}</span> : null}</span>{r.status === 'returned' && r.return_reason ? <div style={{ fontSize: '0.75rem', color: '#b91c1c', maxWidth: 220 }}>{r.return_reason}</div> : null}</td>
                     <td>{r.submitted_by_name || r.created_by_name || '-'}</td>
                     <td>{r.status === 'approved' ? `${r.approved_by_name}${r.approved_at ? `, ${dateTimeOf(new Date(r.approved_at))}` : ''}` : '-'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
@@ -1135,7 +1136,10 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
       ) : null}
       <div className="pmc-end" style={{ ...card, padding: '14px', textAlign: 'center' }}>
         {dirty ? <div style={{ fontSize: '0.82rem', color: '#b45309', marginBottom: 8 }}>Changes not saved yet</div> : null}
-        <div className="pmc-foot">{actions}</div>
+        <div className="pmc-foot">
+          <button type="button" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
+          {actions}
+        </div>
       </div>
     </div>
   )

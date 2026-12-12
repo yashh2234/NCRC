@@ -183,8 +183,9 @@ export function UsersPage() {
               : <span style={{ fontSize: '0.8rem', color: '#475569' }}>{accessSummary(record)}</span>,
             is_active: record.is_active !== false ? <span className="badge badge-success">Active</span> : <span className="badge badge-danger">Inactive</span>,
             actions: <div className="row-actions-inline">
-              <button className="icon-btn" onClick={() => beginEdit(record)} type="button" title="Edit"><UserCog size={15} /></button>
-              {record.is_super_admin ? null : <button className="icon-btn" onClick={() => void handleDelete(record)} type="button" title="Delete"><Trash2 size={15} /></button>}
+              {/* Only a super admin changes a super admin */}
+              {record.is_admin && !fullAdmin ? null : <button className="icon-btn" onClick={() => beginEdit(record)} type="button" title="Edit"><UserCog size={15} /></button>}
+              {record.is_super_admin || (record.is_admin && !fullAdmin) ? null : <button className="icon-btn" onClick={() => void handleDelete(record)} type="button" title="Delete"><Trash2 size={15} /></button>}
             </div>,
           }))}
         />
@@ -234,10 +235,11 @@ export function UsersPage() {
               ) : null}
 
               {isFixedRole(form.tracker_role) && !editingSuper ? null : <div style={{ marginTop: 16, border: '1px solid var(--color-border, #e2e8f0)', borderRadius: 10, padding: 14 }}>
-                <label className="checkbox-label" style={{ fontWeight: 700 }}>
+                {/* Only a super admin can make a super admin */}
+                {fullAdmin ? <label className="checkbox-label" style={{ fontWeight: 700 }}>
                   <input type="checkbox" checked={form.is_admin} disabled={editingSuper} title={editingSuper ? 'The super admin always has full access' : undefined} onChange={(e) => setForm((c) => ({ ...c, is_admin: e.target.checked }))} />
                   Super admin (full access: everything, including Administration, Salary and deleting)
-                </label>
+                </label> : null}
 
                 {form.is_admin ? (
                   <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '8px 0 0' }}>This user can open every feature.</p>

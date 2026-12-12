@@ -261,7 +261,7 @@ class AuthController extends Controller
     private function presentUser(User $user): array
     {
         $groups = $user->groups()->get();
-        $isAdmin = $user->is_admin || $groups->contains(fn (LegacyGroup $group): bool => (int) $group->id === 1 || strtolower($group->group_name) === 'administrator');
+        $isAdmin = $user->isFullAdmin();
 
         // Detect tracker role from group names (aligned with Namotech Job Tracker)
         $trackerRole = 'staff';

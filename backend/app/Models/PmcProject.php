@@ -58,10 +58,13 @@ class PmcProject extends Model
     /** @var array<int, Collection<int, PmcProject>> */
     private static array $sitesCache = [];
 
+    /** @var int[]|null */
+    private static ?array $teamCache = null;
+
     protected static function booted(): void
     {
-        static::saved(fn () => self::$sitesCache = []);
-        static::deleted(fn () => self::$sitesCache = []);
+        static::saved(function (): void { self::$sitesCache = []; self::$teamCache = null; });
+        static::deleted(function (): void { self::$sitesCache = []; self::$teamCache = null; });
     }
 
     /**
@@ -76,6 +79,20 @@ class PmcProject extends Model
             ->get(['id', 'short_name', 'project_manager_id', 'checker_ids', 'site_engineer_ids', 'site_lat', 'site_lng', 'site_radius']);
 
         return $userId === null ? $all : $all->filter(fn (PmcProject $p) => in_array($userId, $p->assignedIds(), true))->values();
+    }
+
+    /**
+     * The people on an active PMC project (Project Manager, Senior PM, Senior Site Engineer, those who check the DPRs
+     * and those assigned): one small query per request. They use the PMC team mailbox (pmc@namotech.in).
+     *
+     * @return int[]
+     */
+    public static function teamIds(): array
+    {
+        return self::$teamCache ??= self::query()->where('is_active', true)
+            ->get(['id', 'project_manager_id', 'checker_ids', 'site_engineer_ids', 'senior_pm_id', 'senior_se_id'])
+            ->flatMap(fn (PmcProject $p) => [...$p->assignedIds(), (int) $p->project_manager_id, (int) $p->senior_pm_id, (int) $p->senior_se_id])
+            ->filter()->unique()->values()->all();
     }
 
     /** Client logins ticked for this project (or the project ticked on the client's user) */

@@ -43,7 +43,7 @@ class PasswordReset
             RateLimiter::hit($name, $seconds);
         }
 
-        $account = MailAccount::query()->whereNull('owner_id')->orderBy('id')->first();
+        $account = MailAccount::query()->whereNull('owner_id')->whereNull('audience')->orderBy('id')->first();
         abort_unless($account !== null, 503, 'The software has no office mail account to send the code from. Please ask the admin for a new password.');
         $user = $this->user($email);
         if (! $user) {

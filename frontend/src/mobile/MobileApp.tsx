@@ -99,8 +99,8 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
   const [barTabs, setBarTabs] = useBarTabs(user?.id ?? 0)
   const staff = isStaffUser(user)
   const pmc = isPmcUser(user)
-  // Staff: their leave, the holidays and notifications; PMC: tasks, PMC and notifications; nothing else to choose from
-  const shownTabs = (staff ? ['leave', 'holidays', 'alerts'] : pmc ? ['tasks', 'pmc', 'alerts'] : barTabs ?? DEFAULT_TABS).map((k) => tabChoices.find((c) => c.key === k)).filter((c): c is (typeof tabChoices)[number] => Boolean(c)).slice(0, MAX_TABS)
+  // Staff: their leave, the holidays and notifications; PMC: tasks, PMC, the PMC mailbox and notifications; nothing else to choose from
+  const shownTabs = (staff ? ['leave', 'holidays', 'alerts'] : pmc ? ['tasks', 'pmc', ...(canMail ? ['mail'] : []), 'alerts'] : barTabs ?? DEFAULT_TABS).map((k) => tabChoices.find((c) => c.key === k)).filter((c): c is (typeof tabChoices)[number] => Boolean(c)).slice(0, MAX_TABS)
   const titleOf = (key: string) => SCREEN_TITLES[key] ?? allModules.find((m) => m.key === key)?.label ?? (key.startsWith('report') ? 'Lab Reports' : key)
 
   /** Opens what a notification is about; returns false when there is no screen for it */

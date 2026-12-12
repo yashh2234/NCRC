@@ -70,6 +70,8 @@ export interface MailSettings {
   sent_folder: string
   default_bcc: string
   shared?: boolean
+  /** A shared mailbox for one team only: 'pmc' = the PMC team (job role PMC and the people on a PMC project) */
+  audience?: string | null
   id?: number
   has_password?: boolean
 }
@@ -80,6 +82,7 @@ export interface MailAccount {
   from_name: string
   /** Office mailbox for everyone with Mail access; otherwise the user's own */
   shared: boolean
+  audience?: string | null
   can_manage: boolean
   default_bcc: string
   unread: number | null

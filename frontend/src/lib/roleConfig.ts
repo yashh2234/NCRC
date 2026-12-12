@@ -308,7 +308,8 @@ export function canUserAccess(user: AccessUser | null | undefined, requestedKey:
   const moduleKey = requestedKey === 'credit_notes' || requestedKey === 'performa' ? 'billing' : requestedKey
   if (moduleKey === 'my_attendance' && user.is_super_admin) return false
   if (isStaffUser(user)) return (STAFF_PAGES as readonly string[]).includes(moduleKey)
-  if (isPmcUser(user)) return (PMC_PAGES as readonly string[]).includes(moduleKey)
+  // The PMC team mailbox (pmc@namotech.in) opens Mail for them: the server sends 'mail' when it is added
+  if (isPmcUser(user)) return (PMC_PAGES as readonly string[]).includes(moduleKey) || (moduleKey === 'mail' && Array.isArray(user.allowed_modules) && user.allowed_modules.includes('mail'))
   if (ALWAYS_ALLOWED.includes(moduleKey)) return true
   if (user.is_admin) return true
   // Salary approvers see the month's sheet (not advances or CTC)

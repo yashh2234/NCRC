@@ -99,7 +99,7 @@ class UserController extends Controller
     {
         $this->authorizeLegacy($request, 'createUser');
 
-        $validated = $this->staffLimits($request->validated());
+        $validated = $this->superLimits($request, $this->staffLimits($request->validated()), null);
         // A full admin adding a user may set the salary with it; left empty, it is set later on the Salary page
         $setsSalary = (bool) $request->user()?->isFullAdmin();
 
@@ -113,9 +113,7 @@ class UserController extends Controller
                 'phone' => User::normalizePhone($validated['phone'] ?? null) ?? '',
                 'gender' => (int) $validated['gender'],
                 'date_of_birth' => $validated['date_of_birth'] ?? null,
-                'is_admin' => array_key_exists('is_admin', $validated)
-                    ? (bool) $validated['is_admin']
-                    : (int) ($validated['group_id'] ?? 0) === 1,
+                'is_admin' => (bool) ($validated['is_admin'] ?? false),
                 'tracker_role' => $validated['tracker_role'] ?? null,
                 'allowed_modules' => $this->normalizeModules($validated['allowed_modules'] ?? null, []),
             ]);
@@ -165,7 +163,7 @@ class UserController extends Controller
         $this->authorizeLegacy($request, 'updateUser');
         $this->guardSuperAdmin($request, $user);
 
-        $validated = $this->staffLimits($request->validated());
+        $validated = $this->superLimits($request, $this->staffLimits($request->validated()), $user);
 
         // The super admin stays a full admin and stays active
         if ($user->isSuperAdmin()) {
@@ -195,8 +193,6 @@ class UserController extends Controller
             }
             if (array_key_exists('is_admin', $validated)) {
                 $payload['is_admin'] = (bool) $validated['is_admin'];
-            } elseif (! empty($validated['group_id'])) {
-                $payload['is_admin'] = (int) $validated['group_id'] === 1;
             }
             if (array_key_exists('tracker_role', $validated)) {
                 // The super admin has no job role
@@ -245,6 +241,7 @@ class UserController extends Controller
 
         abort_if((int) $request->user()?->id === (int) $user->id, 422, 'You cannot delete your own account.');
         abort_if($user->isSuperAdmin(), 422, 'The super admin cannot be deleted.');
+        abort_if($user->isFullAdmin() && ! $request->user()?->isFullAdmin(), 403, 'Only a super admin can delete a super admin.');
 
         DB::transaction(function () use ($user): void {
             $user->tokens()->delete();
@@ -311,6 +308,23 @@ class UserController extends Controller
                 $validated['group_id'] = null;
             }
         }
+
+        return $validated;
+    }
+
+    /**
+     * Only a super admin makes or changes a super admin: anyone else managing users cannot tick "Super admin", put a
+     * user in the old Administrator group, or change a super admin at all.
+     */
+    private function superLimits(Request $request, array $validated, ?User $target): array
+    {
+        if ($request->user()?->isFullAdmin()) {
+            return $validated;
+        }
+        abort_if($target?->isFullAdmin(), 403, 'Only a super admin can change a super admin.');
+        abort_if(! empty($validated['is_admin']), 403, 'Only a super admin can make a user super admin.');
+        abort_if((int) ($validated['group_id'] ?? 0) === 1, 403, 'Only a super admin can put a user in the Administrator group.');
+        unset($validated['is_admin']);
 
         return $validated;
     }

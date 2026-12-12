@@ -158,7 +158,11 @@ class MailInboxWatcher
             return;
         }
 
-        $recipients = $account->isShared() ? $this->recipients() : collect([$account->owner_id]);
+        $recipients = match (true) {
+            ! $account->isShared() => collect([$account->owner_id]),
+            $account->audience !== null => $this->teamRecipients($account),
+            default => $this->recipients(),
+        };
         if ($recipients->isEmpty()) {
             return;
         }
@@ -183,13 +187,24 @@ class MailInboxWatcher
         }
     }
 
-    /** IDs of active users who can open Mail. */
+    /** IDs of active users who can open the office mailboxes (Mail ticked, or admins) */
     private function recipients(): Collection
     {
         return User::query()
             ->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
             ->get()
-            ->filter(fn (User $u) => $u->isFullAdmin() || in_array('mail', $u->effectiveModules(), true))
+            ->filter(fn (User $u) => $u->isFullAdmin() || (! $u->isPmc() && in_array('mail', $u->ownModules(), true)))
+            ->pluck('id');
+    }
+
+    /** IDs of the active people of a team mailbox (the PMC team: job role PMC and the people on a PMC project) */
+    private function teamRecipients(MailAccount $account): Collection
+    {
+        return User::query()
+            ->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', true))
+            ->where(fn ($q) => $q->where('tracker_role', User::PMC_ROLE)->orWhereIn('id', $account->teamIds() ?? []))
+            ->get()
+            ->filter(fn (User $u) => ! $u->isClient())
             ->pluck('id');
     }
 

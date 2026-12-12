@@ -33,6 +33,7 @@ class MailAccountController extends Controller
                 'email' => $a->email,
                 'from_name' => $a->from_name,
                 'shared' => $a->isShared(),
+                'audience' => $a->audience,
                 'can_manage' => $a->canBeManagedBy($user),
                 'default_bcc' => $a->default_bcc,
                 'unread' => Cache::get(MailInboxWatcher::cacheKey($a))['unread'] ?? null,
@@ -54,6 +55,7 @@ class MailAccountController extends Controller
         $user = $this->user();
         $values = $this->validated($request, null, $user);
         $values['owner_id'] = $request->boolean('shared') && $user->isFullAdmin() ? null : $user->id;
+        $values['audience'] = $values['owner_id'] === null ? $this->audience($request) : null;
         if (MailAccount::visibleTo($user)->whereRaw('lower(email) = ?', [strtolower($values['email'])])->exists()) {
             throw ValidationException::withMessages(['email' => 'This account is already added.']);
         }
@@ -70,6 +72,9 @@ class MailAccountController extends Controller
         $user = $this->user();
         $emailBefore = $account->email;
         $account->fill($this->validated($request, $account, $user));
+        if ($account->isShared() && $user->isFullAdmin() && $request->has('audience')) {
+            $account->audience = $this->audience($request);
+        }
         $taken = MailAccount::visibleTo($user)->whereKeyNot($account->id)->whereRaw('lower(email) = ?', [strtolower($account->email)])->exists();
         if ($taken) {
             throw ValidationException::withMessages(['email' => 'This account is already added.']);
@@ -98,7 +103,18 @@ class MailAccountController extends Controller
     private function settings(MailAccount $account): array
     {
         return $account->only(['id', 'email', 'from_name', 'username', 'imap_host', 'imap_port', 'imap_encryption', 'smtp_host', 'smtp_port', 'smtp_encryption', 'sent_folder', 'default_bcc'])
-            + ['shared' => $account->isShared(), 'has_password' => true];
+            + ['shared' => $account->isShared(), 'audience' => $account->audience, 'has_password' => true];
+    }
+
+    /** Who a shared mailbox is for: everyone with Mail (null) or one team ('pmc') */
+    private function audience(Request $request): ?string
+    {
+        $audience = $request->input('audience') ?: null;
+        if ($audience !== null && ! in_array($audience, MailAccount::AUDIENCES, true)) {
+            throw ValidationException::withMessages(['audience' => 'Choose who uses this mailbox.']);
+        }
+
+        return $audience;
     }
 
     private function validated(Request $request, ?MailAccount $account, User $user): array

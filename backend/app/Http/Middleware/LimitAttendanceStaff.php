@@ -30,7 +30,8 @@ class LimitAttendanceStaff
 
     /** Job role PMC */
     private const PMC = [
-        '*' => ['tasks', 'tasks/*', 'tasks/*/*', 'pmc', 'pmc/*', 'pmc/*/*', 'pmc/*/*/*'],
+        // Mail: the PMC team mailbox (pmc@namotech.in), checked again in MailController
+        '*' => ['tasks', 'tasks/*', 'tasks/*/*', 'pmc', 'pmc/*', 'pmc/*/*', 'pmc/*/*/*', 'mail/*', 'mail/*/*', 'mail/*/*/*', 'mail/*/*/*/*'],
         'GET' => ['attendance/status', 'users/assignable', 'users/availability'],
         'POST' => ['attendance/punch'],
     ];
@@ -63,7 +64,7 @@ class LimitAttendanceStaff
         }
 
         return response()->json(['message' => match (true) {
-            $user->isPmc() => 'PMC users can use the dashboard, tasks and PMC only.',
+            $user->isPmc() => 'PMC users can use the dashboard, tasks, PMC and the PMC mailbox only.',
             $user->isClient() => 'Client logins can use the client portal only.',
             default => 'Staff can use attendance, leave and the holiday calendar only.',
         }], 403);

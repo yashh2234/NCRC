@@ -171,6 +171,24 @@ class User extends Authenticatable
     /** The pages and approvals the user has: the ticked ones; for the Admin job role, all but Administration and Salary */
     public function effectiveModules(): array
     {
+        $modules = $this->ownModules();
+        // The PMC team (job role PMC and the people on a PMC project) opens Mail for the PMC team mailbox
+        if (! in_array('mail', $modules, true) && $this->inPmcTeam() && MailAccount::hasTeamBox(MailAccount::PMC_TEAM)) {
+            $modules[] = 'mail';
+        }
+
+        return $modules;
+    }
+
+    /** Job role PMC, or on an active PMC project (never a client login) */
+    public function inPmcTeam(): bool
+    {
+        return $this->isPmc() || (! $this->isClient() && in_array((int) $this->id, PmcProject::teamIds(), true));
+    }
+
+    /** Pages ticked for the user (or given by the job role), without the PMC team's Mail */
+    public function ownModules(): array
+    {
         if ($this->isPmc()) {
             return ['pmc'];
         }
@@ -185,9 +203,10 @@ class User extends Authenticatable
         return array_values(array_unique([...$ticked, ...array_diff(self::FEATURE_KEYS, self::OFFICE_ADMIN_WITHOUT)]));
     }
 
+    /** Super admin: only the "Super admin" tick on the user (the old Administrator group no longer gives it) */
     public function isFullAdmin(): bool
     {
-        return (bool) $this->is_admin || $this->isLegacyAdmin();
+        return (bool) $this->is_admin;
     }
 
     /**
@@ -310,9 +329,10 @@ class User extends Authenticatable
             ->all();
     }
 
+    /** Older checks: now the same as isFullAdmin (the old Administrator group no longer makes a super admin) */
     public function isLegacyAdmin(): bool
     {
-        return $this->groups->contains(fn (LegacyGroup $group): bool => (int) $group->id === 1 || strtolower($group->group_name) === 'administrator');
+        return $this->isFullAdmin();
     }
 
     // === Enterprise RBAC Methods ===

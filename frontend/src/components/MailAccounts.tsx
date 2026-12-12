@@ -46,7 +46,7 @@ export function MailAccountMenu({ accounts, current, onSwitch, onAdd, onSettings
               <span className="tb-avatar">{initial(a)}</span>
               <span className="tb-accounts__text">
                 <strong>{a.from_name || a.email}</strong>
-                <small>{a.email}{a.shared ? ' · shared' : ''}</small>
+                <small>{a.email}{a.audience === 'pmc' ? ' · PMC team' : a.shared ? ' · shared' : ''}</small>
               </span>
               {a.id === current.id ? <Check size={16} aria-label="Open" /> : a.unread ? <span className="tb-accounts__unread" aria-label={`${a.unread} unread`}>{a.unread}</span> : null}
             </button>
@@ -80,7 +80,8 @@ export function MailAccountDialog({ id, canShare, first, defaultBcc, onClose, on
   onRemoved: () => void
 }) {
   const [form, setForm] = useState<MailSettings>({ ...EMPTY, default_bcc: defaultBcc })
-  const [shared, setShared] = useState(canShare && first)
+  /** Who uses it: only me, everyone with Mail (the office mailbox) or the PMC team */
+  const [who, setWho] = useState<'own' | 'all' | 'pmc'>(canShare && first ? 'all' : 'own')
   const [loading, setLoading] = useState(id !== null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -91,7 +92,7 @@ export function MailAccountDialog({ id, canShare, first, defaultBcc, onClose, on
   useEffect(() => {
     if (id === null) return
     mailApi.account(id)
-      .then(({ data }) => { setForm({ ...EMPTY, ...data, password: '' }); setShared(Boolean(data.shared)) })
+      .then(({ data }) => { setForm({ ...EMPTY, ...data, password: '' }); setWho(data.audience === 'pmc' ? 'pmc' : data.shared ? 'all' : 'own') })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
   }, [id])
@@ -107,7 +108,10 @@ export function MailAccountDialog({ id, canShare, first, defaultBcc, onClose, on
     try {
       // Mailboxes log in with the email address, unless this one was set up with another user name
       const payload = { ...form, email: form.email.trim(), username: id !== null && form.username !== form.email ? form.username : form.email.trim() }
-      const { data } = id === null ? await mailApi.addAccount({ ...payload, shared }) : await mailApi.saveAccount(id, payload)
+      const audience = who === 'pmc' ? 'pmc' : null
+      const { data } = id === null
+        ? await mailApi.addAccount({ ...payload, shared: who !== 'own', audience })
+        : await mailApi.saveAccount(id, who === 'own' ? payload : { ...payload, audience })
       showSaved('Saved mailbox')
       onSaved(data.id!)
     } catch (err) {
@@ -160,10 +164,18 @@ export function MailAccountDialog({ id, canShare, first, defaultBcc, onClose, on
         <label><span>Sender name</span><input className="input" value={form.from_name} onChange={(e) => set('from_name', e.target.value)} placeholder="Namotech" /></label>
         <label><span>Always Bcc</span><input className="input" value={form.default_bcc} onChange={(e) => set('default_bcc', e.target.value)} placeholder="name@example.com, another@example.com" /><small className="tb-muted">Filled into every new mail; can be removed in a single mail.</small></label>
       </div>
-      {canShare && id === null ? (
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 0 0', fontSize: '0.85rem' }}>
-          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} style={{ width: 'auto', margin: 0 }} /> Shared: everyone with Mail access can read and send from it. Otherwise only you can.
-        </label>
+      {canShare && (id === null || who !== 'own') ? (
+        <div className="tb-settings-grid" style={{ marginTop: 14 }}>
+          <label>
+            <span>Who uses it</span>
+            <Select className="input" value={who} onChange={(e) => setWho(e.target.value as typeof who)}>
+              {id === null ? <option value="own">Only me</option> : null}
+              <option value="all">Everyone with Mail access (office mailbox)</option>
+              <option value="pmc">PMC team: job role PMC and the people on a PMC project</option>
+            </Select>
+            {who === 'pmc' ? <small className="tb-muted">They get Mail with only this mailbox (job role PMC) or this one as well as their own. Admins see it too.</small> : null}
+          </label>
+        </div>
       ) : null}
       <button type="button" className="ghost-button" style={{ margin: '14px 0 8px' }} aria-expanded={servers} onClick={() => setServers(!servers)}>{servers ? 'Hide server settings' : 'Server settings'}</button>
       {servers ? (
