@@ -78,7 +78,7 @@ interface NavGroup {
 
 function AuthenticatedApp() {
   const { user } = useAuth()
-  // Computer: the page in the address (#/tenders) opens on refresh or from a bookmark; checked against access in Workspace
+  // Computer: the page in the address (/tenders) opens on refresh or from a bookmark; checked against access in Workspace
   const [activeModule, setActiveModule] = useState<ModuleKey>(() => (pageFromAddress() ?? 'dashboard') as ModuleKey)
   const showTenderPage = useCallback(() => setActiveModule('tenders' as ModuleKey), [])
 
@@ -377,7 +377,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
   )
 }
 
-/** Mail in its own browser tab (#mail) */
+/** Mail in its own browser tab (/mail) */
 function MailTab() {
   const { user } = useAuth()
   useEffect(() => { document.title = 'Mail · Namotech Software' }, [])
@@ -386,7 +386,7 @@ function MailTab() {
   return <Suspense fallback={<LoadingScreen />}><MailPage onBack={leaveMailTab} /></Suspense>
 }
 
-/** One tender summary in its own browser tab (#tender-summary?id=12) */
+/** One tender summary in its own browser tab (/tender-summary?id=12) */
 function TenderSummaryOnly({ id }: { id: number }) {
   const { user } = useAuth()
   if (!user) return <LoadingScreen />

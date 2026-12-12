@@ -1,25 +1,40 @@
 /**
  * Browser Back / Forward on the computer.
  *
- *  - Every page has its own address (#/tenders, #/inquiries …): opening a page adds it to the browser history, so Back
- *    goes to the page before, Forward comes back, and a refresh or a bookmark opens the same page.
+ *  - Every page has its own address (/tenders, /inquiries …), and a record opened in it its own too
+ *    (/reports/NCS-LAB-2026-109211): opening one adds it to the browser history, so Back goes to the one before,
+ *    Forward comes back, and a refresh, a bookmark or a copied link opens the same one. Older #/page links still open.
  *  - An open pop-up (Modal) is closed by Back first, staying on the page; when something was typed in it, Back asks
  *    before closing. Pop-ups add no history entries of their own: Back is taken back to the page's entry instead.
  *
  * The phone app keeps its own Back (to the tabs, then out of the app): see MobileApp.
  */
 
-const PREFIX = '#/'
+const LEGACY = '#/'
+
+// An older address (/#/tenders) is moved to the clean one (/tenders) before anything reads it
+if (typeof window !== 'undefined' && window.location.hash.startsWith(LEGACY)) {
+  const rest = window.location.hash.slice(LEGACY.length)
+  window.history.replaceState(null, '', `/${rest}`)
+}
+
+const segments = () => window.location.pathname.split('/').filter(Boolean)
 
 /** The page key in the address, or null (no page named: the dashboard) */
 export function pageFromAddress(): string | null {
-  const hash = window.location.hash
-  if (!hash.startsWith(PREFIX)) return null
-  const key = decodeURIComponent(hash.slice(PREFIX.length).split('?')[0]).trim()
+  const key = decodeURIComponent(segments()[0] ?? '').trim()
   return /^[a-z0-9_]{1,40}$/.test(key) ? key : null
 }
 
-const addressOf = (key: string) => `${window.location.pathname}${window.location.search}${key === 'dashboard' ? '' : PREFIX + key}`
+/** The record opened in the page (/reports/NCS-LAB-2026-109211 → NCS-LAB-2026-109211), or null */
+export function recordFromAddress(page: string): string | null {
+  if (pageFromAddress() !== page) return null
+  const rest = segments().slice(1).map(decodeURIComponent).join('/').trim()
+  return rest || null
+}
+
+const addressOf = (key: string, record?: string | null) =>
+  key === 'dashboard' ? '/' : `/${key}${record ? `/${record.split('/').map(encodeURIComponent).join('/')}` : ''}`
 
 /** Opens a page of the app in a new browser tab. Call it straight from the click (pop-up blockers). */
 export function openPageInNewTab(key: string): void {
@@ -37,6 +52,21 @@ export function showPageInAddress(key: string, replace = false): void {
   if (replace) window.history.replaceState(null, '', addressOf(key))
   else window.history.pushState(null, '', addressOf(key))
   remember()
+}
+
+/** A record was opened in the page (or closed: null): its own history entry, so Back closes it */
+export function showRecordInAddress(page: string, record: string | null, replace = false): void {
+  if ((pageFromAddress() ?? 'dashboard') !== page || recordFromAddress(page) === record) { remember(); return }
+  if (replace) window.history.replaceState(null, '', addressOf(page, record))
+  else window.history.pushState(null, '', addressOf(page, record))
+  remember()
+}
+
+/** Back / Forward that changed the record of this page */
+export function onRecordFromHistory(page: string, go: (record: string | null) => void): () => void {
+  const fn = () => { if (pageFromAddress() === page) go(recordFromAddress(page)) }
+  window.addEventListener('popstate', fn)
+  return () => window.removeEventListener('popstate', fn)
 }
 
 /** Back / Forward to another page; returns a remover */

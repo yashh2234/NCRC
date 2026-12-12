@@ -7,6 +7,8 @@ import { DocPreview } from '../components/DocPreview'
 import { request } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { documentMailUrl, openMailWindow } from '../lib/mailTab'
+import { SentMailsButton } from '../components/SentMails'
+import { useMailCounts } from '../lib/mailCounts'
 import { canUserAccess } from '../lib/roleConfig'
 import {
   COMPANIES, billToInput, billsApi, creditNoteApproval, creditNoteInput, calcBill, dotDate, emptyBill, emptyItem, itemAmount, money2, today,
@@ -56,6 +58,8 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
   const isCn = mode === 'credit_notes'
   const [notice, setNotice] = useState('')
   const [list, setList] = useState<Bill[]>([])
+  const billMails = useMailCounts('bill', list.map((b) => b.id))
+  const cnMails = useMailCounts('credit_note', list.filter((b) => b.credit_note_no).map((b) => b.id))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -252,7 +256,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
           </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); reload() }}>Retry</button></p> : null}
-        {isCn ? <CreditNoteTable ticks={ticks} rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} onPreview={(b) => (canApprove ? setReviewing({ bill: b, cn: true }) : setPreviewing({ bill: b, cn: true }))} onApprove={canApprove ? (b) => void approve(b, true) : undefined} approving={approving} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} onDelete={(b) => void remove(b)} /> : (
+        {isCn ? <CreditNoteTable ticks={ticks} rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} mailCounts={cnMails} onPreview={(b) => (canApprove ? setReviewing({ bill: b, cn: true }) : setPreviewing({ bill: b, cn: true }))} onApprove={canApprove ? (b) => void approve(b, true) : undefined} approving={approving} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} onDelete={(b) => void remove(b)} /> : (
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 1000 }}>
             <thead>
@@ -291,6 +295,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
                       <>
                         <button className="icon-button" type="button" title="Print / PDF" onClick={() => (COMPANIES[b.company].seal ? setPrinting({ bill: b }) : openBillPrint(billToInput(b), false))}><Printer size={16} /></button>
                         {canMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => mail(b)}><Mail size={16} /></button> : null}
+                        <SentMailsButton type="bill" id={b.id} count={billMails[b.id]} title={`Invoice ${b.invoice_no ?? ''}`} />
                       </>
                     ) : null}
                     <HistoryButton type="Bill" id={b.id} title={`Invoice ${b.invoice_no ?? ''} · ${b.client_name ?? ''}`} />
@@ -387,9 +392,9 @@ const inCreditNotes = (b: Bill) => b.cancelled && b.company === 'ncs'
 /** Its credit note or its invoice is approved */
 const canPrintAny = (b: Bill) => b.approval === 'approved' || (Boolean(b.credit_note_no) && b.cn_approval === 'approved')
 
-function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, onPreview, onApprove, approving, onMakeCn, onEdit, onRestore, onDelete }: {
+function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, mailCounts, onPreview, onApprove, approving, onMakeCn, onEdit, onRestore, onDelete }: {
   ticks: RowSelection; rows: Bill[]; loading: boolean; empty: boolean
-  onPrint: (b: Bill) => void; onMail?: (b: Bill) => void; onPreview: (b: Bill) => void; onApprove?: (b: Bill) => void; approving: number | null; onMakeCn: (b: Bill) => void; onEdit: (b: Bill) => void; onRestore: (b: Bill) => void; onDelete: (b: Bill) => void
+  onPrint: (b: Bill) => void; onMail?: (b: Bill) => void; mailCounts: Record<number, number>; onPreview: (b: Bill) => void; onApprove?: (b: Bill) => void; approving: number | null; onMakeCn: (b: Bill) => void; onEdit: (b: Bill) => void; onRestore: (b: Bill) => void; onDelete: (b: Bill) => void
 }) {
   return (
     <div style={{ overflowX: 'auto' }}>
@@ -431,6 +436,7 @@ function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, onPrevi
                   <>
                     <button className="icon-button" type="button" title="Print / PDF" onClick={() => onPrint(b)}><Printer size={16} /></button>
                     {onMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => onMail(b)}><Mail size={16} /></button> : null}
+                    <SentMailsButton type="credit_note" id={b.id} count={mailCounts[b.id]} title={`Credit note ${b.credit_note_no ?? ''}`} />
                   </>
                 ) : null}
                 <HistoryButton type="Bill" id={b.id} title={`Credit note ${b.credit_note_no ?? ''} · ${b.client_name ?? ''}`} />

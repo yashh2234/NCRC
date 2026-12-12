@@ -195,7 +195,7 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
           className="btn"
           style={{ background: '#2563eb', color: '#fff', fontSize: '0.85rem', fontWeight: 600, padding: '8px 16px', borderRadius: 6 }}
         >
-          📂 Document Repository & Version History
+          📂 Documents
         </button>
       </div>
 

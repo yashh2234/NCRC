@@ -942,3 +942,16 @@ tr.row-ticked > td { background: var(--color-primary-tint, #eff4ff); }
 .link-button { padding: 0; border: 0; background: none; color: var(--color-primary, #2563eb); font: inherit; font-weight: 600; cursor: pointer; }
 .link-button:hover { text-decoration: underline; }
 .tick-count { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--color-primary-tint, #eff4ff); color: #1d4ed8; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+
+/* Mails sent from a record: count beside its Mail button, and their list */
+.icon-button.sent-mails-btn { width: auto; gap: 3px; padding: 0 6px; color: #047857; }
+.icon-button.sent-mails-btn small { font-size: 0.72rem; font-weight: 700; }
+.sent-mails { display: grid; gap: 8px; }
+.sent-mails__row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
+.sent-mails__text { display: grid; gap: 2px; min-width: 0; }
+.sent-mails__text strong { font-size: 0.9rem; color: #0f172a; overflow-wrap: anywhere; }
+.sent-mails__text span { font-size: 0.82rem; color: #334155; overflow-wrap: anywhere; }
+.sent-mails__text small { font-size: 0.75rem; color: #64748b; }
+.sent-mails__actions { display: flex; gap: 6px; flex: none; }
+.sent-mails__actions .btn { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (max-width: 640px) { .sent-mails__row { flex-direction: column; align-items: stretch; } }

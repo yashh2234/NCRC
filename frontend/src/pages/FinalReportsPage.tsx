@@ -5,6 +5,8 @@ import { DateRangeFilter } from '../components/DateRangeFilter'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { documentMailUrl, openMailWindow } from '../lib/mailTab'
+import { SentMailsButton } from '../components/SentMails'
+import { useMailCounts } from '../lib/mailCounts'
 import { canUserAccess } from '../lib/roleConfig'
 import { DataTable } from '../components/DataTable'
 import { ReportEditPage } from './ReportEditPage'
@@ -41,6 +43,7 @@ const STATUS_COLORS: Record<string, { bg: string; color: string; border: string 
 
 export function FinalReportsPage() {
   const [data, setData] = useState<FinalReport[]>([])
+  const mailCounts = useMailCounts('report', data.map((r) => r.iReportId))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [startDate, setStartDate] = useState('')
@@ -239,6 +242,7 @@ export function FinalReportsPage() {
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <button className="icon-button" type="button" title="Print / PDF" disabled={printingId === r.iReportId} onClick={() => void handlePrint(r)}><Printer size={16} /></button>
           {canMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => openMailWindow(documentMailUrl('report', r.iReportId, false, r.report_type))}><Mail size={16} /></button> : null}
+          <SentMailsButton type="report" id={r.iReportId} count={mailCounts[r.iReportId]} title={`Report ${r.uid_no ?? ''}`} />
           <HistoryButton type="Report" id={r.iReportId} title={`Report ${r.uid_no ?? ''}`} />
           <button className="icon-button" type="button" title="Edit report" onClick={() => setEditingReport({ type: r.report_type, id: r.iReportId })}><Pencil size={16} /></button>
           <button className="icon-button" type="button" title="Delete report" onClick={() => void handleDelete(r.iReportId)}><Trash2 size={16} /></button>

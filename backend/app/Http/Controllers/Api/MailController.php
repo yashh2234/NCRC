@@ -284,7 +284,13 @@ class MailController extends Controller
             }
         }
 
-        $row = MailOutbox::create(['user_id' => $user->id, 'mail_account_id' => $account->id, 'subject' => $payload['subject'], 'status' => 'preparing']);
+        // Sent from a record: kept with it, so the record lists its mails
+        $docType = $payload['quotation_id'] ? 'quotation' : ($payload['doc_type'] ?: null);
+        $docId = $payload['quotation_id'] ?: ($payload['doc_type'] ? (int) $payload['doc_id'] : null);
+        $row = MailOutbox::create([
+            'user_id' => $user->id, 'mail_account_id' => $account->id, 'subject' => $payload['subject'], 'status' => 'preparing',
+            'doc_type' => $docType, 'doc_id' => $docId, 'recipients' => mb_substr(trim($payload['to'].($payload['cc'] ? ', '.$payload['cc'] : ''), ', '), 0, 1000),
+        ]);
         try {
             File::ensureDirectoryExists($row->dir(), 0700);
             foreach ($payload['files'] as $i => $file) {
@@ -307,6 +313,45 @@ class MailController extends Controller
         $row->update(['status' => 'queued']);
 
         return response()->json(['data' => $row->toApi()], 202);
+    }
+
+    /** The mails sent from one record (any user's), newest first */
+    public function forDocument(Request $request): JsonResponse
+    {
+        $user = $this->user();
+        $v = $request->validate(['type' => ['required', 'in:'.implode(',', MailOutbox::DOC_TYPES)], 'id' => 'required|integer']);
+        $rows = MailOutbox::query()->where('doc_type', $v['type'])->where('doc_id', $v['id'])->where('status', 'sent')
+            ->orderByDesc('sent_at')->orderByDesc('id')->limit(50)->get();
+        $names = User::query()->whereIn('id', $rows->pluck('user_id')->unique())->pluck('name', 'id');
+        $mine = MailAccount::visibleTo($user)->pluck('id')->all();
+
+        return response()->json(['data' => $rows->map(fn (MailOutbox $r) => [
+            'id' => $r->id, 'subject' => $r->subject ?? '', 'to' => $r->recipients ?? '', 'sent_at' => ($r->sent_at ?? $r->updated_at)?->toIso8601String(),
+            'by' => $names[$r->user_id] ?? '', 'message_id' => $r->message_id ?? '', 'can_open' => in_array($r->mail_account_id, $mine, true) && $r->message_id,
+        ])->values()]);
+    }
+
+    /** How many mails were sent from each of these records (for the lists) */
+    public function documentCounts(Request $request): JsonResponse
+    {
+        $this->user();
+        $v = $request->validate(['type' => ['required', 'in:'.implode(',', MailOutbox::DOC_TYPES)], 'ids' => 'required|array|max:500', 'ids.*' => 'integer']);
+
+        return response()->json(['data' => MailOutbox::query()->where('doc_type', $v['type'])->whereIn('doc_id', $v['ids'])->where('status', 'sent')
+            ->groupBy('doc_id')->selectRaw('doc_id, count(*) as n')->pluck('n', 'doc_id')]);
+    }
+
+    /** Where a sent mail is in this mailbox (Sent folder), by its Message-ID, to open its conversation */
+    public function locate(Request $request): JsonResponse
+    {
+        $v = $request->validate(['message_id' => 'required|string|max:255']);
+        $client = $this->client();
+        $sent = $this->account()->sent_folder ?: MailFolders::find($client, 'sent');
+        abort_unless($sent, 404, 'The Sent folder was not found.');
+        $uid = (new MailReader($client, $sent))->findByMessageId($v['message_id']);
+        abort_unless($uid, 404, 'This mail was not found in Sent (it may have been deleted or moved).');
+
+        return response()->json(['data' => ['folder' => $sent, 'uid' => $uid]]);
     }
 
     /** Sends a mail of the outbox now; goes on when the browser is closed. */

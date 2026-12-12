@@ -312,7 +312,7 @@ function billHtml(b: BillInput, cn?: CreditNote, performa = false): string {
  * Runs inside the print page (its source text is written there): the invoice is one A4 page, so when its content is
  * taller than the page (many items) it shrinks a little at a time until it all fits, instead of being cut off.
  */
-function fitPage(): void {
+export function fitPage(): void {
   const root = document.documentElement
   const page = document.querySelector('.page') as HTMLElement | null
   if (!page) return

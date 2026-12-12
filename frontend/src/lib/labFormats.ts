@@ -1320,16 +1320,24 @@ const PIPE_CODES: Record<'NP2' | 'NP3' | 'NP4', PipeCode[]> = {
   NP4: [['200', '3', '1.25', '26.4', '33'], ['300', '3', '3', '26.4', '79.2'], ['450', '5', '3', '36.9', '110.7'], ['600', '5', '3', '46.3', '138.9'], ['900', '10', '1.25', '66.3', '82.87']],
 }
 const PIPE_OTHER = 'other'
-/** Up to 3 decimals, no trailing zeros (29.425, 31.375) */
-const upTo3 = (x: number) => String(Number(x.toFixed(3)))
+/** Required load = length × kN / linear m, cut to 2 decimals (2.5 × 11.77 = 29.42) */
+const pipeLoad = (len: number, kn: number) => String(Math.floor(len * kn * 100 + 1e-6) / 100)
 
-/** The code values of the picked size; another size: what was typed (required load = kN/m × length) */
+/**
+ * The code values of the picked size; another size: what was typed. Length and kN / linear m are typed (filled from
+ * the code for a size in the list, kept per size); the required load is always length × kN / linear m.
+ */
 function pipeCode(cls: keyof typeof PIPE_CODES, v: Values) {
   const row = PIPE_CODES[cls].find((r) => r[0] === (v.pipe_dia || PIPE_CODES[cls][0][0]))
-  if (row) return { table: true, dia: row[0], tol: row[1], len: row[2], kn: row[3], load: row[4] }
-  const len = num(v.o_len)
-  const kn = num(v.o_kn)
-  return { table: false, dia: v.o_dia ?? '', tol: v.o_tol ?? '', len: v.o_len ?? '', kn: v.o_kn ?? '', load: len !== null && kn !== null ? upTo3(len * kn) : '' }
+  const lenKey = row ? `len_${row[0]}` : 'o_len'
+  const knKey = row ? `kn_${row[0]}` : 'o_kn'
+  const lenText = v[lenKey] ?? row?.[2] ?? ''
+  const knText = v[knKey] ?? row?.[3] ?? ''
+  const len = num(lenText)
+  const kn = num(knText)
+  const load = len !== null && kn !== null ? pipeLoad(len, kn) : ''
+  if (row) return { table: true, dia: row[0], tol: row[1], len: lenText, kn: knText, load, lenKey, knKey, lenDefault: row[2], knDefault: row[3] }
+  return { table: false, dia: v.o_dia ?? '', tol: v.o_tol ?? '', len: lenText, kn: knText, load, lenKey, knKey, lenDefault: '', knDefault: '' }
 }
 
 function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
@@ -1342,10 +1350,15 @@ function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
     if (found.length && dia !== null && tol !== null) out.d_rem = found.every((x) => Math.abs(x - dia) <= tol + 1e-9) ? 'Ok' : 'Not Ok'
     const req = num(code.load)
     const loads = rowIds(v, 'l_n', 3).map((id) => num(v[`l${id}`])).filter((x): x is number => x !== null)
-    if (loads.length && req !== null) {
+    // Filled from the start with length × kN / linear m; can be typed over
+    if (req !== null) {
       out.l_rem = loads.every((x) => x >= req)
         ? `All Observation is greater than ${code.load} kN  Hence Ok`
         : `Observation is less than ${code.load} kN  Hence Not Ok`
+    }
+    if (code.table) {
+      out[code.lenKey] = code.lenDefault
+      out[code.knKey] = code.knDefault
     }
     return out
   }
@@ -1367,8 +1380,8 @@ function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
       const lIds = rowIds(v, 'l_n', 3)
       const diaCell = code.table ? t(code.dia, { rs: dIds.length }) : i('o_dia', { rs: dIds.length })
       const tolCell = code.table ? t(`${code.dia}mm  ± ${code.tol}mm`, { rs: dIds.length }) : i('o_tol', { rs: dIds.length, prefix: '± ' })
-      const lenCell = code.table ? t(code.len, { rs: lIds.length }) : i('o_len', { rs: lIds.length })
-      const knCell = code.table ? t(code.kn, { rs: lIds.length }) : i('o_kn', { rs: lIds.length })
+      const lenCell = i(code.lenKey, { rs: lIds.length })
+      const knCell = i(code.knKey, { rs: lIds.length })
       return [
         {
           title: 'Test Results as per IS Code :  458-2021',

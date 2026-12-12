@@ -11,7 +11,7 @@ import {
   mailApi, defaultBcc, formatAddress, formatMailDate, formatSize, setOpenMailAccount,
   type MailAccount, type MailAddress, type MailFilter, type MailFolder, type MailMessage, type MailSummary, type OutboxMail,
 } from '../lib/mail'
-import { MAIL_COMPOSE } from '../lib/mailTab'
+import { MAIL_COMPOSE, MAIL_HOME, MAIL_OPEN, MAIL_SEARCH } from '../lib/mailTab'
 import { draftHtml, forwardHtml, newMailHtml, replyHtml } from '../lib/mailCompose'
 import { dateTimeOf } from '../lib/time'
 
@@ -223,6 +223,33 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
     setCursor(threads.findIndex((x) => x.key === t.key))
   }
   const closeThread = () => setOpen(null)
+
+  // Opened from a record's mails (/mail?open=<Message-ID>): that mail's conversation in Sent, ready to reply;
+  // /mail?search=…: the Inbox searched for the replies
+  const wantUid = useRef<number | null>(null)
+  useEffect(() => {
+    if (!MAIL_OPEN && !MAIL_SEARCH) return
+    window.history.replaceState(null, '', MAIL_HOME)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (MAIL_SEARCH) { setSearchInput(MAIL_SEARCH); setSearch(MAIL_SEARCH); return }
+    mailApi.locate(MAIL_OPEN as string)
+      .then(async ({ folder: where, uid }) => {
+        const { data } = await mailApi.message(where, uid)
+        const subject = data.subject.replace(/^\s*((re|fwd?)\s*:\s*)+/i, '').trim()
+        wantUid.current = uid
+        setFolder(where)
+        setPage(1)
+        if (subject && subject !== '(no subject)') { setSearchInput(subject); setSearch(subject) }
+      })
+      .catch((e: Error) => window.alert(e.message))
+  }, [])
+  useEffect(() => {
+    const uid = wantUid.current
+    if (uid === null) return
+    const t = threads.find((x) => x.uids.includes(uid))
+    if (t) { wantUid.current = null; openThread(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threads])
 
   const toggleExpanded = (uid: number) => {
     if (!expanded.has(uid)) loadBody(uid)
@@ -748,7 +775,7 @@ export function MailPage({ onBack }: { onBack: () => void }) {
     try { localStorage.setItem(storageKey, String(id)) } catch { /* ignore */ }
   }
 
-  // #mail?quotation=… / ?doc=…: a mail with that document as PDF
+  // /mail?quotation=… / ?doc=…: a mail with that document as PDF
   const [prepared, setPrepared] = useState<MailDraft | null>(null)
   const [preparing, setPreparing] = useState(Boolean(MAIL_COMPOSE))
   const [prepareError, setPrepareError] = useState('')
@@ -768,7 +795,7 @@ export function MailPage({ onBack }: { onBack: () => void }) {
   const preparedOpened = () => {
     setPrepared(null)
     // Reloading this tab must not write the same mail again
-    window.history.replaceState(null, '', '#mail')
+    window.history.replaceState(null, '', MAIL_HOME)
   }
 
   const updateSend = (mail: OutboxMail) => setSends((list) => list.map((m) => (m.id === mail.id ? mail : m)))

@@ -70,6 +70,10 @@ class MailSender
                 return $this->fail($row, $account, $payload, $this->short($e));
             }
 
+            // Our own Message-ID, kept with the outbox row: the record's list opens this mail's conversation in Mail
+            $domain = substr(strrchr((string) $account->email, '@') ?: '@namotech.in', 1) ?: 'namotech.in';
+            $messageId = bin2hex(random_bytes(12)).'@'.$domain;
+            $email->getHeaders()->addIdHeader('Message-ID', $messageId);
             try {
                 $transport->send($email);
             } catch (Throwable $e) {
@@ -78,7 +82,7 @@ class MailSender
 
                 return $this->fail($row, $account, $payload, $refused ? 'The mail server did not accept it: '.$this->short($e) : self::UNCERTAIN);
             }
-            $row->update(['status' => 'sent', 'error' => null]);
+            $row->update(['status' => 'sent', 'error' => null, 'message_id' => $messageId, 'sent_at' => now()] + $this->linkReply($row, $email));
             $this->markQuotationSent((int) ($payload['quotation_id'] ?? 0));
 
             // The mail is out: nothing below may make it look as if sending failed
@@ -94,6 +98,23 @@ class MailSender
         }
 
         return $row->refresh();
+    }
+
+    /** A reply written in Mail to a mail sent from a record is linked to that record too */
+    private function linkReply(MailOutbox $row, Email $email): array
+    {
+        if ($row->doc_type) {
+            return [];
+        }
+        $refs = trim(($email->getHeaders()->get('In-Reply-To')?->getBodyAsString() ?? '').' '.($email->getHeaders()->get('References')?->getBodyAsString() ?? ''));
+        $ids = preg_match_all('/<([^<>\s]+)>/', $refs, $m) ? array_unique($m[1]) : [];
+        $from = $ids ? MailOutbox::query()->whereIn('message_id', $ids)->whereNotNull('doc_type')->latest('id')->first() : null;
+        if (! $from) {
+            return [];
+        }
+        $payload = $this->payloadOrNull($row) ?? [];
+
+        return ['doc_type' => $from->doc_type, 'doc_id' => $from->doc_id, 'recipients' => mb_substr(trim(($payload['to'] ?? '').(($payload['cc'] ?? '') ? ', '.$payload['cc'] : ''), ', '), 0, 1000)];
     }
 
     /** For the scheduler: what the browser did not finish (closed tab, lost connection) */

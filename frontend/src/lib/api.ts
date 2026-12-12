@@ -382,6 +382,11 @@ export const api = {
     return request(`/purchase-orders${qs}`)
   },
 
+  /** The record a page address names (/reports/NCS-LAB-2026-109211): its id (and report type, DPR project) */
+  locate(kind: 'report' | 'ndt' | 'quotation' | 'proposal' | 'bill' | 'dpr' | 'task', slug: string): Promise<{ data: { id: number; type?: string; project_id?: number } }> {
+    return request(`/locate/${kind}/${encodeURIComponent(slug)}`)
+  },
+
   purchaseOrder(id: number): Promise<{ data: PurchaseOrder }> {
     return request(`/purchase-orders/${id}`)
   },

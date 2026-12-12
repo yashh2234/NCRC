@@ -142,6 +142,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::put('/billing/{id}', [BillingController::class, 'update']);
         Route::put('/billing/registration/{id}', [BillingController::class, 'updateRegistration']);
         Route::delete('/billing/{id}', [BillingController::class, 'destroy']);
+    // The record a page address names (/reports/NCS-LAB-2026-109211): its id
+    Route::get('/locate/{kind}/{slug}', [\App\Http\Controllers\Api\RecordLocateController::class, 'show'])->where('slug', '.*');
     Route::get('/reports/types', [ReportController::class, 'types']);
     Route::get('/reports/{type}', [ReportController::class, 'index']);
     Route::get('/reports/{type}/{reportId}', [ReportController::class, 'show']);
@@ -302,6 +304,9 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::post('drafts', [MailController::class, 'saveDraft']);
         Route::get('outbox/{outbox}', [MailController::class, 'outbox'])->whereNumber('outbox');
         Route::post('outbox/{outbox}/run', [MailController::class, 'runOutbox'])->whereNumber('outbox');
+        Route::get('for-document', [MailController::class, 'forDocument']);
+        Route::get('document-counts', [MailController::class, 'documentCounts']);
+        Route::get('locate', [MailController::class, 'locate']);
     });
     Route::post('tenders/import', [TenderController::class, 'import']);
     Route::get('tenders/{tender}/summary', [TenderController::class, 'summary']);

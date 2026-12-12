@@ -40,7 +40,7 @@ const tableColumns: Array<[ColumnKey, string]> = [
 ]
 
 const TITLE_PREVIEW_CHARS = 120
-/** Tenders with these statuses move straight to the Past tenders table. */
+/** Tenders with these statuses move straight to the Closed tenders table (and so does any tender past its closing date). */
 const PAST_STATUSES = ['Won', 'Lost', 'Not Participated']
 
 const STATUS_BADGE: Record<string, { background: string; color: string }> = {
@@ -50,6 +50,17 @@ const STATUS_BADGE: Record<string, { background: string; color: string }> = {
   Won: { background: '#dcfce7', color: '#15803d' },
   Lost: { background: '#fee2e2', color: '#b91c1c' },
   'Not Participated': { background: '#e2e8f0', color: '#334155' },
+}
+
+/** Closed: Won / Lost / Not Participated, or its closing date is over (whatever the status) */
+const isPast = (t: Tender) => PAST_STATUSES.includes(t.submissionStatus) || isClosed(t)
+
+/** Closed tenders: their result, or until one is set "No result yet" (submitted) / "Not submitted" */
+function ResultBadge({ tender }: { tender: Tender }) {
+  if (PAST_STATUSES.includes(tender.submissionStatus)) return <StatusBadge status={tender.submissionStatus} />
+  const submitted = tender.submissionStatus === 'Submitted'
+  const style = submitted ? { background: '#fef3c7', color: '#b45309' } : { background: '#f1f5f9', color: '#475569' }
+  return <span title={`Status: ${tender.submissionStatus || 'Not Started'}`} style={{ ...style, display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700, whiteSpace: 'nowrap' }}>{submitted ? 'No result yet' : 'Not submitted'}</span>
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -253,7 +264,8 @@ export function TenderPage() {
   }), [tenders, search])
   // Status filter: '' = everything, '__active' / '__past' = one whole table, otherwise one exact status
   const showActive = !status || status === '__active' || (!PAST_STATUSES.includes(status) && status !== '__past')
-  const showPast = !status || status === '__past' || PAST_STATUSES.includes(status)
+  // An exact status (Submitted…) can be in either table: closed ones are among the closed tenders
+  const showPast = !status || status !== '__active'
   const { activeTenders, pastTenders, shownTenders } = useMemo(() => {
     const sorted = sortTenders(searched, sortBy)
     const byCard = (t: Tender) => !card
@@ -263,8 +275,8 @@ export function TenderPage() {
     const matches = (t: Tender) => byCard(t) && (!status || status === '__active' || status === '__past' || t.submissionStatus === status)
     const rank = (t: Tender) => ({ red: 0, yellow: 1 } as Record<string, number>)[tenderUrgency(t) ?? ''] ?? 2
     // A stable sort keeps the chosen order inside each colour
-    const active = sorted.filter((t) => !PAST_STATUSES.includes(t.submissionStatus) && matches(t)).sort((a, b) => rank(a) - rank(b))
-    const past = sorted.filter((t) => PAST_STATUSES.includes(t.submissionStatus) && matches(t))
+    const active = sorted.filter((t) => !isPast(t) && matches(t)).sort((a, b) => rank(a) - rank(b))
+    const past = sorted.filter((t) => isPast(t) && matches(t))
     return {
       // Red (4 days or less) first, then yellow (5–7 days), then the rest; the chosen sort within each
       activeTenders: active,
@@ -563,7 +575,7 @@ export function TenderPage() {
           return (
             <tr key={tender.id} className={[urgency ? `tender-row--${urgency}` : '', ticks.isTicked(String(tender.id)) ? 'row-ticked' : ''].filter(Boolean).join(' ') || undefined}>
               <td className="tick-col"><RowBox selection={ticks} rowKey={String(tender.id)} /></td>
-              {statusAt === 'start' ? <td style={{ textAlign: 'center' }}><StatusBadge status={tender.submissionStatus} /></td> : null}
+              {statusAt === 'start' ? <td style={{ textAlign: 'center' }}><ResultBadge tender={tender} /></td> : null}
               <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open tender" onClick={() => openEditForm(tender)}>{tender.srNo}</NoLink></td>
               {/* An empty remark's dash sits in the middle; a written one reads from the left */}
               {tableColumns.map(([key]) => <td key={key} style={{ ...cellStyle(key), ...(key === 'remarks' && !tender.remarks?.trim() ? { textAlign: 'center' } : {}) }}>{renderCell(tender, key)}</td>)}
@@ -637,7 +649,7 @@ export function TenderPage() {
             <option>In Progress</option>
             <option>Submitted</option>
           </optgroup>
-          <optgroup label="Past tenders">
+          <optgroup label="Closed tenders">
             <option value="__past">All past</option>
             <option>Won</option>
             <option>Lost</option>
@@ -676,10 +688,10 @@ export function TenderPage() {
 
       <section className="surface" style={showPast ? { marginTop: showActive ? 16 : 0 } : { display: 'none' }}>
         <div className="surface-heading">
-          <div><p className="section-label">Tender Tracker</p><h2>Past tenders ({pastTenders.length})</h2></div>
-          <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Won: <strong style={{ color: '#15803d' }}>{pastTenders.filter((t) => t.submissionStatus === 'Won').length}</strong> · Lost: <strong style={{ color: '#b91c1c' }}>{pastTenders.filter((t) => t.submissionStatus === 'Lost').length}</strong> · Not participated: <strong style={{ color: '#334155' }}>{pastTenders.filter((t) => t.submissionStatus === 'Not Participated').length}</strong></span>
+          <div><p className="section-label">Tender Tracker</p><h2>Closed tenders ({pastTenders.length})</h2></div>
+          <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Won: <strong style={{ color: '#15803d' }}>{pastTenders.filter((t) => t.submissionStatus === 'Won').length}</strong> · Lost: <strong style={{ color: '#b91c1c' }}>{pastTenders.filter((t) => t.submissionStatus === 'Lost').length}</strong> · Not participated: <strong style={{ color: '#334155' }}>{pastTenders.filter((t) => t.submissionStatus === 'Not Participated').length}</strong> · No result yet: <strong style={{ color: '#b45309' }}>{pastTenders.filter((t) => t.submissionStatus === 'Submitted').length}</strong></span>
         </div>
-        {renderTable(pastTenders, 'No past tenders yet. Tenders marked Won, Lost or Not Participated will appear here.', 'start')}
+        {renderTable(pastTenders, 'No closed tenders yet. Tenders past their closing date, or marked Won, Lost or Not Participated, appear here.', 'start')}
       </section>
 
       {datesFor ? <Modal title="Tender dates" subtitle={`${datesFor.srNo} · ${datesFor.tenderId}`} onClose={() => setDatesFor(null)} size="sm">

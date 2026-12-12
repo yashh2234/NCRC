@@ -7,6 +7,8 @@ import { QuotationReview } from '../components/QuotationReview'
 import { COMPANIES, dotDate, money2, type BillCompany } from '../lib/bills'
 import { useAuth } from '../lib/auth'
 import { openMailWindow, quotationMailUrl } from '../lib/mailTab'
+import { SentMailsButton } from '../components/SentMails'
+import { useMailCounts } from '../lib/mailCounts'
 import { openPrintWindow, previewDocument, printQuotation } from '../lib/quotationPrint'
 import { ScaledPreview } from '../components/ScaledPreview'
 import { canUserAccess } from '../lib/roleConfig'
@@ -42,6 +44,7 @@ function fromEnquiry(inq: Inquiry): QuotationInput {
 
 export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { fromInquiry?: Inquiry | null; onFromInquiryHandled?: () => void } = {}) {
   const [list, setList] = useState<Quotation[]>([])
+  const mailCounts = useMailCounts('quotation', list.map((q) => q.id))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -232,6 +235,7 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
                       <>
                         <button className="icon-button" type="button" title="Print / PDF" onClick={() => print(r)}><Printer size={16} /></button>
                         {canMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => mail(r)}><Mail size={16} /></button> : null}
+                        <SentMailsButton type="quotation" id={r.id} count={mailCounts[r.id]} title={`Quotation ${r.quotation_no ?? ''}`} />
                       </>
                     )}
                     <HistoryButton type="Quotation" id={r.id} title={`Quotation ${r.quotation_no ?? ''} · ${r.client_name ?? ''}`} />

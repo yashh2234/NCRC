@@ -8,6 +8,8 @@ import { Req } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { billPreview, openPerformaPrint } from '../lib/billPrint'
 import { documentMailUrl, openMailWindow } from '../lib/mailTab'
+import { SentMailsButton } from '../components/SentMails'
+import { useMailCounts } from '../lib/mailCounts'
 import { canUserAccess } from '../lib/roleConfig'
 import { COMPANIES, billsApi, calcBill, dotDate, emptyItem, itemAmount, money2, type BillInput, type BillItem } from '../lib/bills'
 import { emptyPerforma, performaApi, performaToInput, type Performa } from '../lib/performa'
@@ -32,6 +34,7 @@ const message = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
 /** Performa invoices of NCS LLP */
 export function PerformaPage() {
   const [list, setList] = useState<Performa[]>([])
+  const mailCounts = useMailCounts('performa', list.map((p) => p.id))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -165,6 +168,7 @@ export function PerformaPage() {
                       <>
                         <button className="icon-button" type="button" title="Print / PDF" onClick={() => setPrinting({ performa: p, mail: false })}><Printer size={16} /></button>
                         {canMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => setPrinting({ performa: p, mail: true })}><Mail size={16} /></button> : null}
+                        <SentMailsButton type="performa" id={p.id} count={mailCounts[p.id]} title={`Performa invoice ${p.invoice_no ?? ''}`} />
                       </>
                     )}
                     <HistoryButton type="PerformaInvoice" id={p.id} title={`Performa ${p.invoice_no ?? ''} · ${p.client_name ?? ''}`} />

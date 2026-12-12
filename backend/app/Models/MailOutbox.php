@@ -9,9 +9,12 @@ class MailOutbox extends Model
 {
     protected $table = 'mail_outbox';
 
-    protected $fillable = ['user_id', 'mail_account_id', 'subject', 'status', 'attempts', 'error', 'in_sent', 'in_drafts'];
+    protected $fillable = ['user_id', 'mail_account_id', 'subject', 'status', 'attempts', 'error', 'in_sent', 'in_drafts', 'doc_type', 'doc_id', 'recipients', 'message_id', 'sent_at'];
 
-    protected $casts = ['in_sent' => 'boolean', 'in_drafts' => 'boolean', 'attempts' => 'integer', 'user_id' => 'integer'];
+    protected $casts = ['in_sent' => 'boolean', 'in_drafts' => 'boolean', 'attempts' => 'integer', 'user_id' => 'integer', 'doc_id' => 'integer', 'sent_at' => 'datetime'];
+
+    /** The records a mail can be sent from */
+    public const DOC_TYPES = ['report', 'bill', 'credit_note', 'performa', 'quotation'];
 
     /** Folder with payload.json and the attached files */
     public function dir(): string

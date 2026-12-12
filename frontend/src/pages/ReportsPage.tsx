@@ -5,6 +5,8 @@ import { ReportPreview } from '../components/ReportPreview'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { documentMailUrl, openMailWindow } from '../lib/mailTab'
+import { SentMailsButton } from '../components/SentMails'
+import { useMailCounts } from '../lib/mailCounts'
 import { canUserAccess } from '../lib/roleConfig'
 import { ReportEditPage } from './ReportEditPage'
 import { ReportCreatePage } from './ReportCreatePage'
@@ -19,6 +21,7 @@ import { HistoryButton } from '../components/History'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
 import { usePrintSign } from '../components/PrintSignModal'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 
 interface ReportTypeInfo {
   key: string
@@ -52,6 +55,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
   const [types, setTypes] = useState<ReportTypeInfo[]>([])
   const [activeType, setActiveType] = useState<string>(defaultType || '')
   const [reports, setReports] = useState<ReportRow[]>([])
+  const mailCounts = useMailCounts('report', reports.map((r) => r.iReportId))
   const [loading, setLoading] = useState(true)
   const [localError, setLocalError] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('')
@@ -71,7 +75,6 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
   const [editing, setEditing] = useState<{ id: number; type: string } | null>(null)
   // "All tests" and format selections mix types, so each row acts with its own report type
   const rowType = (report: ReportRow) => report.report_type || activeType
-  const openReport = (report: ReportRow) => setEditing({ id: report.iReportId, type: rowType(report) })
   const [showCreate, setShowCreate] = useState(false)
   // Not approved yet: a preview in the app (no draft print)
   const [previewing, setPreviewing] = useState<ReportRow | null>(null)
@@ -127,6 +130,15 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
 
   useEffect(() => { void loadTypes() }, [loadTypes])
   useEffect(() => { void loadReports() }, [loadReports])
+
+  // An open report has its own address: /reports/NCS-LAB-2026-109211 (by its ULR; r-3172 before it has one)
+  const showInAddress = useAddressedRecord(defaultType ? `report_${defaultType}` : 'reports', 'report',
+    (found) => setEditing({ id: found.id, type: found.type || activeType }),
+    () => { setEditing(null); void loadReports() })
+  const openReport = (report: ReportRow) => {
+    setEditing({ id: report.iReportId, type: rowType(report) })
+    showInAddress(fullUlr(report.ulr_no, report.create_date) || `r-${report.iReportId}`)
+  }
 
   // Old software: trash button -> "Remove Report / Do you really want to remove?"
   const confirmRemove = async () => {
@@ -199,7 +211,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
   }
 
   if (editing) {
-    return <ReportEditPage type={editing.type} reportId={editing.id} onBack={() => { setEditing(null); void loadReports() }} />
+    return <ReportEditPage type={editing.type} reportId={editing.id} onBack={() => { setEditing(null); showInAddress(null); void loadReports() }} />
   }
 
   return (
@@ -344,6 +356,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                               ? <button className="icon-button" onClick={() => void handlePrint(report)} type="button" title="Print report" aria-label={`Print report ${report.uid_no}`}><Printer size={16} /></button>
                               : <button className="icon-button" onClick={() => setPreviewing(report)} type="button" title="Preview (not approved yet)" aria-label={`Preview report ${report.uid_no}`}><Eye size={16} /></button>}
                             {canMail && report.status === 'Complete' ? <button className="icon-button" onClick={() => openMailWindow(documentMailUrl('report', report.iReportId, false, rowType(report)))} type="button" title="Mail PDF" aria-label={`Mail report ${report.uid_no}`}><Mail size={16} /></button> : null}
+                            <SentMailsButton type="report" id={report.iReportId} count={mailCounts[report.iReportId]} title={`Lab report ${report.uid_no ?? ''}`} />
                             <HistoryButton type="Report" id={report.iReportId} title={`Lab report ${report.uid_no ?? ''}`} />
                             <button className="icon-button" onClick={() => openReport(report)} type="button" title="Edit report" aria-label={`Edit report ${report.uid_no}`}><Pencil size={16} /></button>
                             <button className="icon-button" onClick={() => setRemoving(report)} type="button" title="Remove report" aria-label={`Remove report ${report.uid_no}`}><Trash2 size={16} /></button>

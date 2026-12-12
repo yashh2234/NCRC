@@ -9,7 +9,7 @@ import { Modal } from '../components/Modal'
 import { Dropdown } from '../components/Dropdown'
 import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
-import { addPrintBackBar } from '../lib/printBack'
+import { openPurchaseOrderPrint } from '../lib/purchaseOrderPrint'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
 
@@ -223,15 +223,12 @@ export function PurchaseOrdersPage() {
     }
   }
 
+  // In the invoice design, with NCS LLP's current address
   const handlePrint = async (id: number) => {
     const w = window.open('', '_blank')
     try {
-      const res = await api.printPurchaseOrder(id)
-      if (w) {
-        w.document.write(res.html)
-        w.document.close()
-        addPrintBackBar(w)
-      }
+      const { data } = await api.purchaseOrder(id)
+      openPurchaseOrderPrint(data, w)
     } catch {
       w?.close()
       setLocalError('Failed to load print view')

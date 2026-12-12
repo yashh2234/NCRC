@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-DSkn_uSy.js";import{U as t}from"./api-CRENGkS5.js";var n=e();function r({placeholder:e=`Select...`,...r}){return(0,n.jsx)(t,{...r,placeholder:e,searchable:!0})}export{r as t};

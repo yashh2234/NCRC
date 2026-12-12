@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { X, FileText, Image as ImageIcon, History, Download, Eye, Folder, ShieldCheck, Trash2 } from 'lucide-react'
+import { X, FileText, Image as ImageIcon, History, Download, Eye, Folder, Trash2 } from 'lucide-react'
 import { api, resolveFileUrl, request } from '../lib/api'
 
 interface UIDDocumentDrawerProps {
@@ -286,10 +286,6 @@ export function UIDDocumentDrawer({ uidNo, isOpen, onClose }: UIDDocumentDrawerP
           fontSize: '0.7rem', color: 'var(--gray-400)',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <ShieldCheck size={12} style={{ color: 'var(--color-green)' }} /> Immutable Version Control Enabled
-          </span>
-          <span className="badge badge-success" style={{ fontSize: '0.65rem' }}>Zero Overwriting</span>
         </div>
       </div>
     </div>

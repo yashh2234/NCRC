@@ -23,6 +23,10 @@ export interface MailFolder {
   total: number | null
 }
 
+export type SentDocType = 'report' | 'bill' | 'credit_note' | 'performa' | 'quotation'
+/** A mail sent from a record */
+export interface DocumentMail { id: number; subject: string; to: string; sent_at: string | null; by: string; message_id: string; can_open: boolean }
+
 export interface MailSummary {
   uid: number
   subject: string
@@ -167,6 +171,12 @@ export const mailApi = {
   send: (form: FormData, onProgress?: (percent: number) => void) =>
     postForm<{ data: OutboxMail }>('/mail/send', form, 'The mail could not be uploaded. Nothing was sent', onProgress).then((r) => r.data),
   runOutbox: (id: number) => request<{ data: OutboxMail }>(`/mail/outbox/${id}/run`, { method: 'POST' }).then((r) => r.data),
+  /** Mails sent from a record (lab report, invoice, …) */
+  forDocument: (type: SentDocType, id: number) => request<{ data: DocumentMail[] }>(`/mail/for-document?type=${type}&id=${id}`).then((r) => r.data),
+  documentCounts: (type: SentDocType, ids: number[]) =>
+    request<{ data: Record<string, number> }>(`/mail/document-counts?type=${type}&${ids.map((id) => `ids[]=${id}`).join('&')}`).then((r) => r.data),
+  /** Where a sent mail is in Sent, by its Message-ID */
+  locate: (messageId: string) => request<{ data: { folder: string; uid: number } }>(`/mail/locate?message_id=${encodeURIComponent(messageId)}`).then((r) => r.data),
   outbox: (id: number) => request<{ data: OutboxMail }>(`/mail/outbox/${id}`).then((r) => r.data),
   saveDraft: (form: FormData, onProgress?: (percent: number) => void) =>
     postForm<{ data: { uid: number | null; folder: string; attachments: MailAttachment[] } }>('/mail/drafts', form, 'Could not save the draft', onProgress).then((r) => r.data),
