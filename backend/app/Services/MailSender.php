@@ -73,6 +73,7 @@ class MailSender
             // Our own Message-ID, kept with the outbox row: the record's list opens this mail's conversation in Mail
             $domain = substr(strrchr((string) $account->email, '@') ?: '@namotech.in', 1) ?: 'namotech.in';
             $messageId = bin2hex(random_bytes(12)).'@'.$domain;
+            $email->getHeaders()->remove('Message-ID'); // MailComposer already gave it one; a mail may carry only one
             $email->getHeaders()->addIdHeader('Message-ID', $messageId);
             try {
                 $transport->send($email);

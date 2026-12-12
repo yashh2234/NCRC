@@ -8,15 +8,16 @@ use App\Models\PmcProject;
 use App\Models\PmcReport;
 use App\Models\PmcScheduleUpdate;
 use App\Models\User;
+use App\Services\XlsxReader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
 /**
- * PMC: Weekly Project Schedule (master schedule & Gantt, 3-week look-ahead, S-curve, update log). Each weekly update
- * (data date) holds the whole schedule; a new one starts from the last update. Qty done and actual start / finish of an
- * activity come from the approved DPRs whose work lines picked it (actuals). Checked like the WPRs; approved updates are
- * shown in the client portal.
+ * PMC: Project Schedule (Project_Schedule Rev 3: baseline & progress). Each weekly update (status date) holds the whole
+ * list; a new one starts from the last update. Actual start / finish and % complete of an activity can be filled from
+ * the approved DPRs whose work lines picked it (actuals). The list can be read from an Excel in the same format.
+ * Checked like the WPRs; approved updates are shown in the client portal.
  */
 class PmcScheduleController extends Controller
 {
@@ -38,7 +39,7 @@ class PmcScheduleController extends Controller
         $out = [];
         foreach ((array) ((is_array($last?->data) ? $last->data : [])['activities'] ?? []) as $a) {
             if (is_array($a) && empty($a['group']) && trim((string) ($a['id'] ?? '')) !== '') {
-                $out[] = ['id' => trim((string) $a['id']), 'name' => (string) ($a['name'] ?? ''), 'unit' => (string) ($a['unit'] ?? '')];
+                $out[] = ['id' => trim((string) $a['id']), 'name' => (string) ($a['name'] ?? '')];
             }
         }
 
@@ -46,8 +47,8 @@ class PmcScheduleController extends Controller
     }
 
     /**
-     * From the approved DPRs up to the data date: for each schedule activity picked on a work line, the quantity done
-     * (added up), and the first and last day it was worked on
+     * From the approved DPRs up to the status date: for each schedule activity picked on a work line, the first and last
+     * day it was worked on, the latest % complete written on it and the first day it reached 100% (actual finish)
      */
     public function actuals(Request $request, PmcProject $pmcProject): JsonResponse
     {
@@ -64,21 +65,156 @@ class PmcScheduleController extends Controller
                         if ($id === '' || ! $day) {
                             continue;
                         }
-                        $a = $acts[$id] ?? ['qty' => 0.0, 'first' => $day, 'last' => $day, 'days' => 0];
-                        $n = $this->number($w['qty'] ?? null);
-                        $a['qty'] += $n ?? 0;
+                        $a = $acts[$id] ?? ['first' => $day, 'last' => $day, 'days' => 0, 'pct' => null, 'pct_day' => '', 'done' => ''];
                         $a['first'] = min($a['first'], $day);
                         $a['last'] = max($a['last'], $day);
                         $a['days']++;
+                        $p = $this->number($w['act_pct'] ?? null);
+                        if ($p !== null) {
+                            $p = max(0, min(100, $p));
+                            if ($day >= $a['pct_day']) {
+                                $a['pct'] = $p;
+                                $a['pct_day'] = $day;
+                            }
+                            if ($p >= 100 && ($a['done'] === '' || $day < $a['done'])) {
+                                $a['done'] = $day;
+                            }
+                        }
                         $acts[$id] = $a;
                     }
                 }
             });
         foreach ($acts as $id => $a) {
-            $acts[$id]['qty'] = round($a['qty'], 3);
+            unset($acts[$id]['pct_day']);
         }
 
         return response()->json(['data' => ['date' => $date, 'activities' => (object) $acts]]);
+    }
+
+    /**
+     * Reads a schedule Excel (Project_Schedule format: a header row with ID, ACTIVITY, RESPONSIBLE, PREDECESSOR,
+     * BASELINE START / FINISH, ACTUAL START / FINISH, % COMPLETE, CRITICAL, REMARKS) into the activities; nothing is
+     * saved. A row whose ID is a whole number is a group heading. Notes under it ("1. …") are returned too.
+     */
+    public function import(Request $request, PmcProject $pmcProject): JsonResponse
+    {
+        $this->allowed($request);
+        $request->validate(['file' => ['required', 'file', 'max:10240']]);
+        try {
+            $rows = XlsxReader::firstSheetRows($request->file('file')->getRealPath());
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Could not read the Excel file: '.$e->getMessage()], 422);
+        }
+
+        // The header row: the one with ID and ACTIVITY
+        $cols = [];
+        $headerRow = null;
+        foreach (array_slice($rows, 0, 40, true) as $n => $cells) {
+            $found = [];
+            foreach ($cells as $col => $value) {
+                $v = strtolower(trim(preg_replace('/\s+/', ' ', $value)));
+                $key = match (true) {
+                    $v === 'id' => 'id',
+                    $v === 'activity' || str_starts_with($v, 'activity') => 'name',
+                    str_starts_with($v, 'responsib') => 'responsible',
+                    str_starts_with($v, 'predecessor') => 'pred',
+                    str_contains($v, 'baseline') && str_contains($v, 'start') => 'b_start',
+                    str_contains($v, 'baseline') && str_contains($v, 'finish') => 'b_finish',
+                    str_contains($v, 'actual') && str_contains($v, 'start') => 'a_start',
+                    str_contains($v, 'actual') && str_contains($v, 'finish') => 'a_finish',
+                    str_contains($v, 'complete') => 'pct',
+                    str_starts_with($v, 'critical') => 'critical',
+                    str_starts_with($v, 'remark') => 'remarks',
+                    default => null,
+                };
+                if ($key !== null && ! isset($found[$key])) {
+                    $found[$key] = $col;
+                }
+            }
+            if (isset($found['id'], $found['name'])) {
+                $cols = $found;
+                $headerRow = $n;
+                break;
+            }
+        }
+        if ($headerRow === null) {
+            return response()->json(['message' => 'The Excel needs a header row with "ID" and "Activity" columns (as in Project_Schedule).'], 422);
+        }
+
+        $acts = [];
+        $notes = [];
+        $inNotes = false;
+        foreach ($rows as $n => $cells) {
+            if ($n <= $headerRow) {
+                continue;
+            }
+            $get = fn (string $k) => isset($cols[$k]) ? trim((string) ($cells[$cols[$k]] ?? '')) : '';
+            $id = $get('id');
+            $name = $get('name');
+            $first = trim((string) (reset($cells) ?: ''));
+            if (strcasecmp($id, 'notes') === 0 || strcasecmp($first, 'notes') === 0) {
+                $inNotes = true;
+
+                continue;
+            }
+            if ($inNotes) {
+                if (preg_match('/^\d+\.\s*(.+)$/s', $first, $m)) {
+                    $notes[] = trim($m[1]);
+                }
+
+                continue;
+            }
+            if ($name === '' || $id === '' || preg_match('/^(prepared|reviewed|name|revision)/i', $name)) {
+                continue;
+            }
+            // Excel keeps 1.10 as the number 1.1: the IDs are written as text in the Project_Schedule file
+            $group = (bool) preg_match('/^\d+$/', $id);
+            $pct = $this->number($get('pct'));
+            $acts[] = [
+                'id' => $id, 'group' => $group, 'name' => $name,
+                'responsible' => $group ? '' : $get('responsible'),
+                'pred' => $group ? '' : $get('pred'),
+                'b_start' => $group ? '' : $this->excelDate($get('b_start')),
+                'b_finish' => $group ? '' : $this->excelDate($get('b_finish')),
+                'a_start' => $group ? '' : $this->excelDate($get('a_start')),
+                'a_finish' => $group ? '' : $this->excelDate($get('a_finish')),
+                // 0.45 in the cell (shown 45%) or 45 typed
+                'pct' => $group || $pct === null ? '' : (string) round($pct <= 1 && ! str_contains($get('pct'), '%') ? $pct * 100 : $pct, 1),
+                'critical' => ! $group && in_array(strtolower($get('critical')), ['y', 'yes', 'true', '1'], true),
+                'remarks' => $group ? '' : $get('remarks'),
+            ];
+            if (count($acts) >= 600) {
+                break;
+            }
+        }
+        if (! $acts) {
+            return response()->json(['message' => 'No activities were found under the header row of the Excel.'], 422);
+        }
+
+        return response()->json(['data' => ['activities' => $acts, 'notes' => $notes]]);
+    }
+
+    /** An Excel date (a day number such as 46362, or text 15-12-2026 / 2026-12-15) as YYYY-MM-DD; '' when it is not a date */
+    private function excelDate(string $v): string
+    {
+        $v = trim($v);
+        if ($v === '') {
+            return '';
+        }
+        if (is_numeric($v) && (float) $v > 20000 && (float) $v < 80000) {
+            return Carbon::create(1899, 12, 30)->addDays((int) floor((float) $v))->toDateString();
+        }
+        foreach (['Y-m-d', 'd-m-Y', 'd/m/Y', 'd.m.Y', 'd-M-Y', 'd-M-y', 'd/m/y'] as $f) {
+            try {
+                $d = Carbon::createFromFormat('!'.$f, $v);
+                if ($d && $d->format($f) === $v) {
+                    return $d->toDateString();
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return '';
     }
 
     public function show(Request $request, PmcScheduleUpdate $pmcScheduleUpdate): JsonResponse
@@ -225,7 +361,7 @@ class PmcScheduleController extends Controller
         $projectId = $report?->project_id ?? (int) $values['project_id'];
         $taken = PmcScheduleUpdate::query()->where('project_id', $projectId)->whereDate('data_date', $values['data_date'])
             ->when($report, fn ($q) => $q->whereKeyNot($report->id))->value('report_no');
-        abort_if($taken !== null, 422, "There is already an update with this data date ({$taken}). Open that one instead.");
+        abort_if($taken !== null, 422, "There is already an update with this status date ({$taken}). Open that one instead.");
 
         return $values;
     }

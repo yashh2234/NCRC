@@ -15,6 +15,8 @@ import { ScaledPreview } from '../components/ScaledPreview'
 import { dateTimeOf } from '../lib/time'
 import { clientWprApi, normalizeWpr, type ClientWpr } from '../lib/pmcWeekly'
 import { openWprPrint, wprHtml, wprPhotos, wprPrintInput } from '../lib/pmcWeeklyPrint'
+import { clientScheduleApi, normalizeSchedule, pct, type ClientSched } from '../lib/pmcSchedule'
+import { openSchedulePrint, scheduleHtml, type SchedPrintInput } from '../lib/pmcSchedulePrint'
 
 // Photos of the DPRs come from the client's own address
 setClientPhotoSource()
@@ -92,6 +94,7 @@ export function ClientPortal() {
   const [projectId, setProjectId] = useState(0)
   const [report, setReport] = useState<ClientReport | null>(null)
   const [weekly, setWeekly] = useState<ClientWpr | null>(null)
+  const [sched, setSched] = useState<ClientSched | null>(null)
   const [opening, setOpening] = useState(false)
   const [notifs, setNotifs] = useState<ApiNotification[]>([])
   const [showNotifs, setShowNotifs] = useState(false)
@@ -149,13 +152,27 @@ export function ClientPortal() {
       setOpening(false)
     }
   }, [])
+  const openSchedule = useCallback(async (id: number) => {
+    setOpening(true)
+    try {
+      const r = await clientScheduleApi.get(id)
+      setSched(r)
+      setProjectId(r.project_id)
+      window.history.pushState({ clientReport: id }, '')
+      window.scrollTo(0, 0)
+    } catch (e) {
+      window.alert((e as Error).message || 'This schedule is not available.')
+    } finally {
+      setOpening(false)
+    }
+  }, [])
   // Back (the phone's key or the browser's) closes the report
   useEffect(() => {
-    const onPop = () => { setReport(null); setWeekly(null) }
+    const onPop = () => { setReport(null); setWeekly(null); setSched(null) }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  const closeReport = () => { if (window.history.state?.clientReport) window.history.back(); else { setReport(null); setWeekly(null) } }
+  const closeReport = () => { if (window.history.state?.clientReport) window.history.back(); else { setReport(null); setWeekly(null); setSched(null) } }
 
   const openNotice = useCallback(async (n: ApiNotification) => {
     setShowNotifs(false)
@@ -165,9 +182,11 @@ export function ClientPortal() {
     }
     const id = Number(n.data?.report_id)
     const week = Number(n.data?.weekly_id)
-    if (week) await openWeekly(week)
+    const su = Number(n.data?.schedule_id)
+    if (su) await openSchedule(su)
+    else if (week) await openWeekly(week)
     else if (id) await openReport(id)
-  }, [openReport, openWeekly])
+  }, [openReport, openWeekly, openSchedule])
 
   // Opened from a phone notice (?nid=…), or a notice tapped while the portal is open
   useEffect(() => {
@@ -217,7 +236,7 @@ export function ClientPortal() {
       </div>
 
       <main className="cp-main" onClick={() => showNotifs && setShowNotifs(false)}>
-        {weekly ? <WeeklyView report={weekly} onBack={closeReport} /> : report ? <ReportView report={report} onBack={closeReport} onChange={setReport} /> : !home ? (
+        {sched ? <ScheduleView report={sched} onBack={closeReport} /> : weekly ? <WeeklyView report={weekly} onBack={closeReport} /> : report ? <ReportView report={report} onBack={closeReport} onChange={setReport} /> : !home ? (
           <div className="cp-card">{error ? <p style={{ color: '#b91c1c', margin: 0 }}>{error} <button type="button" className="cp-btn" onClick={() => void load(true)}>Retry</button></p> : <LoadingScreen inline />}</div>
         ) : home.projects.length === 0 ? (
           <div className="cp-card">
@@ -247,6 +266,21 @@ export function ClientPortal() {
                 <p className="cp-muted" style={{ margin: 0 }}>
                   {project.start_date ? <>Started {dmy(project.start_date)}</> : null}{project.project_manager ? <> · Project Manager: {project.project_manager}</> : null}
                 </p>
+                {project.schedules?.length ? (
+                  <>
+                    <h3 style={{ margin: '16px 0 0', fontSize: '0.95rem', color: '#0b2a63' }}>Project Schedule ({project.schedules.length})</h3>
+                    <div className="cp-list">
+                      {project.schedules.map((s) => (
+                        <button key={s.id} type="button" className="cp-row" disabled={opening} onClick={() => void openSchedule(s.id)}>
+                          <span className="no">{s.report_no || 'SU'}</span>
+                          <span className="date" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CalendarDays size={15} color="#64748b" /> {dmy(s.data_date)}</span>
+                          <span className="cp-chip">{s.planned_pct !== null || s.actual_pct !== null ? `${pct(s.planned_pct) || '-'} / ${pct(s.actual_pct) || '-'}` : null}</span>
+                          <ChevronRight className="arrow" size={18} color="#94a3b8" />
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
                 {project.weekly?.length ? (
                   <>
                     <h3 style={{ margin: '16px 0 0', fontSize: '0.95rem', color: '#0b2a63' }}>Weekly Progress Reports ({project.weekly.length})</h3>
@@ -281,6 +315,24 @@ export function ClientPortal() {
         )}
       </main>
     </div>
+  )
+}
+
+/** One approved project schedule update: the sheet as printed and Download PDF */
+function ScheduleView({ report, onBack }: { report: ClientSched; onBack: () => void }) {
+  const input = useMemo<SchedPrintInput>(() => ({ project: report.project, report_no: report.report_no, data_date: report.data_date, status: report.status, data: normalizeSchedule(report.data) }), [report])
+  const html = useMemo(() => scheduleHtml(input).replace('</style>', '.toolbar{display:none!important}</style>'), [input])
+  return (
+    <>
+      <button type="button" className="cp-btn" style={{ marginBottom: 12 }} onClick={onBack}><ArrowLeft size={16} /> All reports</button>
+      <div className="cp-card">
+        <p className="cp-muted" style={{ margin: 0 }}>{report.project.short_name}</p>
+        <h2>Project Schedule · {report.report_no} · {dmy(report.data_date)}</h2>
+        <p className="cp-muted" style={{ margin: '0 0 12px' }}>Planned {pct(report.planned_pct) || '-'} · Actual {pct(report.actual_pct) || '-'} · Approved{report.approved_by_name ? ` by ${report.approved_by_name}` : ''}{report.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}</p>
+        <div className="cp-acts"><button type="button" className="cp-btn primary" onClick={() => openSchedulePrint(input, window.open('', '_blank'))}><FileDown size={16} /> Download PDF</button></div>
+      </div>
+      <div className="cp-card"><ScaledPreview title={`Schedule ${report.report_no}`} html={html} height={640} /></div>
+    </>
   )
 }
 

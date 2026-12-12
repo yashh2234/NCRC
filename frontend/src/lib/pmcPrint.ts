@@ -132,7 +132,7 @@ function pageOne(r: PmcPrintInput): string {
 <tr><td class="k">Report No.</td><td>${esc(r.report_no || 'DPR / ______')}</td><td class="k">Date</td><td>${mDay ? `${mDay} / ${mMonth} / ${mYear}` : '____ / ____ / 20____'}</td><td class="k">Day No.</td><td>${day !== null ? `<b>${day}</b>` : '______'} <span style="color:#64748b">(from Commencement)</span></td></tr>
 <tr><td class="k">Site Work Started</td><td>${esc(d.work_start)}</td><td class="k">Site Work Ended</td><td>${esc(d.work_end)}</td><td class="k">Working Hours</td><td>${esc(workHours(d.work_start, d.work_end))}</td></tr>
 <tr><td class="k">Weather</td><td colspan="5">${cbs(WEATHER.map((w) => [d.weather.includes(w), w]))}</td></tr>
-<tr><td class="k">Temp (Min / Max)</td><td>${tempText(d.temp_min, d.temp_max)}</td><td colspan="4" style="font-weight:400"><span style="color:var(--muted);font-weight:600">Site Impact / Remarks:</span> <b>${esc(d.weather_remarks)}</b></td></tr>
+<tr><td class="k">Temp (Min / Max)</td><td>${tempText(d.temp_min, d.temp_max)}</td><td colspan="4" style="font-weight:400"><span style="color:var(--muted);font-weight:600">Site Remarks:</span> <b>${d.weather_remarks.split('\n').filter((x) => x.trim()).map(esc).join('<br>')}</b></td></tr>
 <tr><td class="k">Safety Observation</td><td colspan="2">${esc(d.safety)}</td><td class="k">Incident Log</td><td colspan="2">${esc(d.incident)}</td></tr></table>`
 
   const team = d.team.map((t) => `<tr><td class="b">${esc(t.position)}</td><td>${esc(t.name)}</td><td>${t.position !== SENIOR_PM

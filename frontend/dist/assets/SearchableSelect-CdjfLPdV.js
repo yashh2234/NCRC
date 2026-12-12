@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-DSkn_uSy.js";import{W as t}from"./api-CaNRsxPr.js";var n=e();function r({placeholder:e=`Select...`,...r}){return(0,n.jsx)(t,{...r,placeholder:e,searchable:!0})}export{r as t};

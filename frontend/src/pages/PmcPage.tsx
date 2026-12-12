@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LoadingScreen } from '../components/LoadingScreen'
 import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
-import { ArrowLeft, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, CalendarRange, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
   DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manColLabel, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
   NEW_PMC_KEY, coordsIn, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total, workHours, SAFETY_OPTIONS, INCIDENT_OPTIONS,
@@ -28,6 +28,8 @@ import { Pick, StatusChip } from '../components/PmcUi'
 import { addLine, canCheck, card, cell, checkersOf, grid, head, hint, label, note, page, tone, useFormBack } from '../lib/pmcUi'
 import { WeeklyEditor, WeeklyList } from './PmcWeekly'
 import { OPEN_WPR_KEY, wprApi, type Wpr } from '../lib/pmcWeekly'
+import { ScheduleEditor, ScheduleList } from './PmcSchedule'
+import { OPEN_SCHEDULE_KEY, newScheduleData, scheduleApi, type SchedData, type SchedUpdate } from '../lib/pmcSchedule'
 
 const PROJECT_KEY = 'pmc_project'
 
@@ -91,6 +93,9 @@ const PMC_CSS = `
 .pmc-grid.hd>span.l{text-align:left}
 .pmc-grid.hd>span{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pmc-work{grid-template-columns:22px minmax(0,1.4fr) minmax(0,2.1fr) minmax(0,1fr) 80px 80px 128px}
+.pmc-work .sched{grid-column:2/-1;display:flex;gap:8px}
+.pmc-work .sched select{flex:1;min-width:0}
+.pmc-work .sched .pct{width:120px;flex:none}
 .pmc-mat{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) 80px 80px 176px 132px}
 .pmc-mat .rem{grid-column:1/-1}
 .pmc-mat .seg2{min-width:0}.pmc-mat .seg2 .pmc-seg button{flex:1 1 auto}
@@ -144,7 +149,7 @@ const PMC_CSS = `
   .pmc-team .pk.cellx{font-size:.98rem;font-weight:600;min-height:28px}
   .pmc-team .pk.cellx .x{position:absolute;top:6px;right:6px}
   .pmc-work{grid-template-columns:68px 68px minmax(0,1fr)}
-  .pmc-work .no,.pmc-work .pk,.pmc-work .wide,.pmc-work .loc,.pmc-work .spec{grid-column:1/-1}
+  .pmc-work .no,.pmc-work .pk,.pmc-work .wide,.pmc-work .loc,.pmc-work .spec,.pmc-work .sched{grid-column:1/-1}
   .pmc-work .st{grid-column:auto}
   .pmc-work .no{text-align:left;font-size:.8rem;color:#64748b;line-height:24px}
   .pmc-work .no::before{content:'Work '}
@@ -217,9 +222,16 @@ export function PmcPage() {
   const [materialsOpen, setMaterialsOpen] = useState(false)
   const keyRef = useRef(0)
   // Daily Progress Reports or Weekly Progress Reports of the project
-  const [kind, setKind] = useState<'daily' | 'weekly'>(() => (sessionStorage.getItem(OPEN_WPR_KEY) || localStorage.getItem('pmc_kind') === 'weekly' ? 'weekly' : 'daily'))
+  type Kind = 'daily' | 'weekly' | 'schedule'
+  const [kind, setKind] = useState<Kind>(() => {
+    if (sessionStorage.getItem(OPEN_SCHEDULE_KEY)) return 'schedule'
+    if (sessionStorage.getItem(OPEN_WPR_KEY)) return 'weekly'
+    const k = localStorage.getItem('pmc_kind')
+    return k === 'weekly' || k === 'schedule' ? k : 'daily'
+  })
   const [weekly, setWeekly] = useState<{ report: Wpr | null; week: string; key: number } | null>(null)
-  const showKind = (k: 'daily' | 'weekly') => { setKind(k); localStorage.setItem('pmc_kind', k) }
+  const [sched, setSched] = useState<{ report: SchedUpdate | null; start: SchedData | null; baseline: boolean; key: number } | null>(null)
+  const showKind = (k: Kind) => { setKind(k); localStorage.setItem('pmc_kind', k) }
 
   const loadIndex = () => pmcApi.index().then((data) => { setIndex(data); setError('') }).catch((e: Error) => setError(e.message || 'Could not load PMC'))
   useEffect(() => { void loadIndex() }, [])
@@ -251,6 +263,12 @@ export function PmcPage() {
     if (wpr) {
       wprApi.get(wpr).then((r) => { setProjectId(r.project_id); setWeekly({ report: r, week: r.week_start, key: ++keyRef.current }) })
         .catch(() => window.alert('This weekly report is no longer there.'))
+    }
+    const su = Number(sessionStorage.getItem(OPEN_SCHEDULE_KEY))
+    sessionStorage.removeItem(OPEN_SCHEDULE_KEY)
+    if (su) {
+      scheduleApi.get(su).then((r) => { setProjectId(r.project_id); setSched({ report: r, start: null, baseline: false, key: ++keyRef.current }) })
+        .catch(() => window.alert('This schedule update is no longer there.'))
     }
     if (!id) return
     pmcApi.get(id).then((r) => { setProjectId(r.project_id); setEditing({ report: r, date: r.report_date, key: ++keyRef.current }) })
@@ -309,6 +327,14 @@ export function PmcPage() {
     return (
       <div><style>{PMC_CSS}</style>
         <WeeklyEditor key={weekly.key} project={project} me={index.me} initial={weekly.report} weekStart={weekly.week} onClose={() => setWeekly(null)} onSaved={() => undefined} />
+      </div>
+    )
+  }
+
+  if (sched && project) {
+    return (
+      <div><style>{PMC_CSS}</style>
+        <ScheduleEditor key={sched.key} project={project} me={index.me} initial={sched.report} start={sched.start} baselineApproved={sched.baseline} onClose={() => setSched(null)} onSaved={() => undefined} />
       </div>
     )
   }
@@ -386,9 +412,26 @@ export function PmcPage() {
         <div className="pmc-seg" role="tablist" style={{ marginBottom: 10 }}>
           <button type="button" role="tab" aria-pressed={kind === 'daily'} aria-selected={kind === 'daily'} onClick={() => showKind('daily')}>Daily reports (DPR)</button>
           <button type="button" role="tab" aria-pressed={kind === 'weekly'} aria-selected={kind === 'weekly'} onClick={() => showKind('weekly')}>Weekly reports (WPR)</button>
+          <button type="button" role="tab" aria-pressed={kind === 'schedule'} aria-selected={kind === 'schedule'} onClick={() => showKind('schedule')}>Project schedule</button>
         </div>
       ) : null}
-      {project && kind === 'weekly' ? (
+      {project && kind === 'schedule' ? (
+        <section className="surface">
+          <ScheduleList key={project.id} project={project} me={index.me} busy={busy}
+            onOpen={(r) => {
+              setBusy(true)
+              scheduleApi.list(r.project_id).then(async (list) => {
+                const full = await scheduleApi.get(r.id)
+                setSched({ report: full, start: null, baseline: list.some((x) => x.status === 'approved' && x.data_date < full.data_date) || full.status === 'approved', key: ++keyRef.current })
+              }).catch((e: Error) => window.alert(e.message || 'Could not open the schedule')).finally(() => setBusy(false))
+            }}
+            onNew={(list) => {
+              setBusy(true)
+              newScheduleData(list).then(({ data, baselineApproved }) => setSched({ report: null, start: data, baseline: baselineApproved, key: ++keyRef.current }))
+                .catch((e: Error) => window.alert(e.message || 'Could not start the update')).finally(() => setBusy(false))
+            }} />
+        </section>
+      ) : project && kind === 'weekly' ? (
         <section className="surface">
           <WeeklyList key={project.id} project={project} me={index.me} busy={busy}
             onOpen={(r) => { setBusy(true); wprApi.get(r.id).then((full) => setWeekly({ report: full, week: full.week_start, key: ++keyRef.current })).catch((e: Error) => window.alert(e.message || 'Could not open the report')).finally(() => setBusy(false)) }}
@@ -406,6 +449,7 @@ export function PmcPage() {
               <h2>Daily Progress Reports ({reports.length}){toCheck && mayCheck ? <span style={{ ...hint, color: '#b45309', fontWeight: 600 }}>{toCheck} to check</span> : null}</h2>
             </div>
             <div className="pmc-new" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" data-m-icon="no" className="btn btn-secondary" onClick={() => showKind('schedule')}><CalendarRange size={16} /> Project schedule</button>
               <button type="button" data-m-icon="no" className="btn btn-secondary" aria-pressed={materialsOpen} onClick={() => setMaterialsOpen((x) => !x)}><Package size={16} /> Materials report</button>
               <button type="button" className="btn btn-primary" disabled={busy || !project.is_active} onClick={startNew}><Plus size={16} /> New DPR</button>
             </div>
@@ -730,10 +774,30 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState<number | null>(null)
+  // The project schedule's activities: a work line can say which one it is for (and its % complete)
+  const [schedActs, setSchedActs] = useState<Array<{ id: string; name: string }>>([])
+  useEffect(() => {
+    let live = true
+    scheduleApi.activities(project.id).then((l) => { if (live) setSchedActs(l) }).catch(() => { /* no schedule: no choice */ })
+    return () => { live = false }
+  }, [project.id])
   const id = report?.id ?? null
   const status = report?.status ?? 'draft'
   const checker = canCheck(me, project)
   const locked = status === 'approved' && !checker
+  // Site remarks: one per line (kept in weather_remarks, a line each)
+  const [extraRemark, setExtraRemark] = useState(0)
+  const remarkLines = [...d.weather_remarks.split('\n'), ...Array.from({ length: extraRemark }, () => '')]
+  const setRemark = (k: number, v: string | null) => {
+    const lines = [...remarkLines]
+    if (v === null) lines.splice(k, 1)
+    else lines[k] = v.replace(/\n/g, ' ')
+    // Trailing empty lines stay on screen only
+    let n = lines.length
+    while (n > 1 && lines[n - 1] === '') n -= 1
+    setExtraRemark(lines.length - n)
+    up((x) => ({ ...x, weather_remarks: lines.slice(0, n).join('\n') }))
+  }
   const [phone] = useMobileLayout()
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   // Phone: the empty material lines wait behind "Another material"
@@ -954,8 +1018,16 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
               </span>
               {wx.note ? <small style={{ display: 'block', color: wx.error ? '#b91c1c' : '#64748b', fontSize: '.72rem', marginTop: 2 }}>{wx.note}</small> : null}
             </div>
-            <label style={{ flex: '1 1 260px', minWidth: 0 }}><span style={label}>Site Impact / Remarks</span>
-              <input className="input" maxLength={300} placeholder="e.g. Normal working conditions; no weather delay." value={d.weather_remarks} onChange={(e) => up((x) => ({ ...x, weather_remarks: e.target.value }))} /></label>
+            <div style={{ flex: '1 1 260px', minWidth: 0 }}><span style={label}>Site Remarks</span>
+              {remarkLines.map((line, k) => (
+                <div key={k} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                  <input className="input" style={{ flex: 1, minWidth: 0 }} maxLength={300} placeholder={k ? 'Another remark' : 'e.g. Normal working conditions; no weather delay.'} aria-label={`Site remark ${k + 1}`} value={line}
+                    onChange={(e) => setRemark(k, e.target.value)} />
+                  {remarkLines.length > 1 ? <button type="button" className="icon-button" title="Remove this remark" onClick={() => setRemark(k, null)}><X size={14} /></button> : null}
+                </div>
+              ))}
+              {locked || remarkLines.length >= 10 ? null : <button type="button" className="ghost-button" style={{ padding: '2px 8px', fontSize: '.8rem' }} onClick={() => setRemark(remarkLines.length, '')}><Plus size={13} /> Another remark</button>}
+            </div>
           </div>
           <div className="pmc-safety" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginTop: 14 }}>
             <label><span style={label}>Contractor Name</span>
@@ -1008,6 +1080,17 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
               <input className="input" placeholder="Qty" inputMode="decimal" value={w.qty} onChange={(e) => setRow('work', i, { qty: e.target.value })} />
               <input className="input" placeholder="Unit" value={w.unit} onChange={(e) => setRow('work', i, { unit: e.target.value })} />
               <span className="st"><Pick options={[{ v: 'on_time', l: 'On time' }, { v: 'delayed', l: 'Delayed' }]} value={w.status} onChange={(v) => setRow('work', i, { status: v as 'on_time' })} /></span>
+              {schedActs.length || w.act ? (
+                <span className="sched">
+                  <select className="input" value={w.act ?? ''} aria-label={`Schedule activity ${i + 1}`} onChange={(e) => setRow('work', i, { act: e.target.value, ...(e.target.value ? {} : { act_pct: '' }) })}>
+                    <option value="">Schedule activity (optional)</option>
+                    {w.act && !schedActs.some((a) => a.id === w.act) ? <option value={w.act}>{w.act}</option> : null}
+                    {schedActs.map((a) => <option key={a.id} value={a.id}>{a.id} · {a.name}</option>)}
+                  </select>
+                  {w.act ? <input className="input pct" inputMode="decimal" placeholder="% complete" title="% of this schedule activity complete after today's work" aria-label={`% complete ${i + 1}`}
+                    value={w.act_pct ?? ''} onChange={(e) => setRow('work', i, { act_pct: e.target.value.replace(/[^\d.]/g, '').slice(0, 5) })} /> : null}
+                </span>
+              ) : null}
             </div>
           ))}
           <button type="button" className="ghost-button pmc-addline" style={addLine} onClick={() => up((x) => ({ ...x, work: [...x.work, emptyWork()] }))}><Plus size={14} /> Add work</button>

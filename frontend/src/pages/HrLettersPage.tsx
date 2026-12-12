@@ -253,7 +253,7 @@ export function HrLettersPage() {
               <span>Letter text {form.edited ? <em className="text-muted" style={{ fontWeight: 400 }}>(changed by hand)</em> : <em className="text-muted" style={{ fontWeight: 400 }}>(made from the details above; you can change it)</em>}</span>
               {form.edited ? <button type="button" className="link-button" onClick={() => setForm({ ...form, edited: false, data: { ...form.data, fields: { ...form.data.fields, body: '' } } })}><RotateCcw size={12} /> Back to the standard text</button> : null}
             </span>
-            <textarea rows={11} value={bodyValue} style={{ fontFamily: "'Times New Roman', serif", fontSize: '0.95rem', lineHeight: 1.5 }}
+            <textarea rows={11} value={bodyValue} style={{ fontFamily: 'inherit', fontSize: '0.95rem', lineHeight: 1.5 }}
               onChange={(e) => setForm({ ...form, edited: true, data: { ...form.data, fields: { ...form.data.fields, body: e.target.value } } })} />
           </div>
         </Modal>

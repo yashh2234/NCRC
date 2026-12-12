@@ -291,7 +291,9 @@ function Register({ onUser }: { onUser: (id: number) => void }) {
       {error ? <p className="hr-error">{error}</p> : null}
       <div className="hr-scroll print-area">
         <p className="print-title">Attendance register · {monthName(month)}</p>
-        <table className="hr-register">
+        {/* Every person's column the same width; long names go on two lines */}
+        <table className="hr-register hr-register--people" style={{ width: 110 + 56 + users.length * 120 }}>
+          <colgroup><col style={{ width: 110 }} /><col style={{ width: 56 }} />{users.map((u) => <col key={u.user_id} style={{ width: 120 }} />)}</colgroup>
           <thead><tr><th className="date">Date</th><th>Day</th>{users.map((u) => <th key={u.user_id}><button type="button" className="hr-link" title="Show day by day" onClick={() => onUser(u.user_id)}>{u.name}</button></th>)}</tr></thead>
           <tbody>
             {days.map((row, i) => (

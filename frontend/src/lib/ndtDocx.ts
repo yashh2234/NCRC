@@ -170,7 +170,7 @@ export async function downloadNdtDocx(r: NdtReportInput, reportId: number | null
   const doc = new Document({
     creator: 'Namotech Consultancy Services LLP',
     title: ['NDT Report', r.report_no].filter(Boolean).join(' '),
-    styles: { default: { document: { run: { font: 'Times New Roman', size: 24 } } } },
+    styles: { default: { document: { run: { font: 'Arial', size: 22 } } } },
     numbering: {
       config: [
         { reference: 'ndt-num', levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 567, hanging: 340 } } } }] },

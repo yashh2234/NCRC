@@ -5,6 +5,7 @@
 import { ndtParts, type Cell, type Part } from './ndtDocument'
 import { blobToDataUrl, pictureBlob, type NdtPicture, type NdtReportInput } from './ndt'
 import { addPrintBackBar, waitingHtml } from './printBack'
+import { INTER_FAMILY, INTER_LINK } from './fonts'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
 
@@ -15,7 +16,7 @@ const CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{font-family:'Times New Roman',Times,serif;font-size:12pt;line-height:1.4;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:${INTER_FAMILY};font-size:10.5pt;line-height:1.4;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
 .toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
 .toolbar span{opacity:.8}
@@ -96,7 +97,7 @@ export function ndtReportHtml(r: NdtReportInput, pictures: Map<string, string>):
   const pic = (x: NdtPicture) => pictures.get(x.file) ?? ''
   const body = ndtParts(r).map((part) => partHtml(part, pic, img)).join('\n')
   const title = ['NDT Report', r.report_no].filter(Boolean).join(' ')
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>${INTER_LINK}<style>${CSS}</style></head><body>
 <div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose “Save as PDF” as the printer to get a PDF. Paper: A4, margins: none.</span></div>
 <div class="page">
 <table class="lh"><thead><tr><td class="lh-hdr"><img src="${img('header.jpg')}" alt="Namotech Consultancy Services LLP"></td></tr></thead>

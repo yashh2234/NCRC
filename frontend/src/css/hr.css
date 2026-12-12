@@ -50,6 +50,9 @@
 .hr-register td b { display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 6px; font-weight: 700; }
 .hr-register td small { margin-left: 8px; color: #475569; font-size: 0.78rem; }
 .hr-register tfoot td { background: #f8fafc; font-weight: 700; }
+.hr-register--people { table-layout: fixed; }
+.hr-register--people thead th { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.hr-register--people td { overflow: hidden; text-overflow: ellipsis; }
 /* Column lines and centred headings */
 .hr-register th, .hr-register td { border-right: 1px solid #e2e8f0; }
 .hr-register tr > :first-child { border-left: 1px solid #e2e8f0; }

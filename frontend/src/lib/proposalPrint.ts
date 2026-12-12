@@ -6,6 +6,7 @@
  */
 import { feeLine, feeTotal, formatFee, longDate, rupeesInWords, type ProposalInput } from './proposals'
 import { addPrintBackBar } from './printBack'
+import { INTER_FAMILY, INTER_LINK } from './fonts'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
 
@@ -148,7 +149,7 @@ const CSS = `
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #e5e7eb; }
-  body { font-family: 'Times New Roman', Times, serif; font-size: 15.5px; line-height: 1.42; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: ${INTER_FAMILY}; font-size: 14px; line-height: 1.42; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .toolbar { position: sticky; top: 0; z-index: 5; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 10px; background: #1e293b; color: #fff; font: 14px system-ui, sans-serif; }
   .toolbar button { font: 600 14px system-ui, sans-serif; padding: 8px 18px; border-radius: 6px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
   .toolbar span { opacity: .8; }
@@ -158,7 +159,7 @@ const CSS = `
   .wm { position: absolute; left: 27%; top: 34%; width: 49%; opacity: 1; z-index: 0; }
   .ftr { position: absolute; bottom: 0; left: 0; width: 100%; }
   .stamp { position: absolute; left: 50%; transform: translateX(-62%); bottom: 84px; width: 143px; z-index: 2; }
-  .pno { position: absolute; left: 96px; bottom: 112px; font: 12px 'Times New Roman', serif; color: #555; z-index: 2; }
+  .pno { position: absolute; left: 96px; bottom: 112px; font: 11px ${INTER_FAMILY}; color: #555; z-index: 2; }
   .content { position: absolute; top: 180px; left: 96px; right: 96px; height: 760px; z-index: 1; }
   #measure { position: absolute; left: -10000px; top: 0; width: calc(210mm - 192px); visibility: hidden; }
   p { margin: 0 0 13px; }
@@ -230,7 +231,7 @@ export function openProposalPrint(p: ProposalInput, target?: Window | null, embe
 
   const title = [p.ref_no, p.project_name || p.title].filter(Boolean).join(' – ') || 'Proposal'
   w.document.open()
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head>
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>${INTER_LINK}<style>${CSS}</style></head>
     ${embed ? '<style>.toolbar{display:none}body{background:#e5e7eb}.page{margin:0 auto 14px}</style>' : ''}
     <body><div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose “Save as PDF” as the printer to get a PDF. Paper: A4, margins: none.</span></div>
     <div id="pages"></div><div id="measure"></div></body></html>`)

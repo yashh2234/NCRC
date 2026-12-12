@@ -185,7 +185,7 @@ export function moduleForNotification(type: string, isAdmin: boolean): string | 
   const map: Record<string, string> = {
     quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa',
     approval_needed: 'reports', leave: 'leave', attendance: isAdmin ? 'team' : 'my_attendance', company_knowledge: 'admin',
-    inquiry_handover: 'inquiries', task: 'tasks', meeting: 'meetings', salary: 'salary', salary_ctc: 'salary_ctc', new_mail: 'mail', mail_failed: 'mail', tender_analysis: 'tenders', tender_responsible: 'tenders', pmc_dpr: 'pmc', pmc_wpr: 'pmc',
+    inquiry_handover: 'inquiries', task: 'tasks', meeting: 'meetings', salary: 'salary', salary_ctc: 'salary_ctc', new_mail: 'mail', mail_failed: 'mail', tender_analysis: 'tenders', tender_responsible: 'tenders', pmc_dpr: 'pmc', pmc_wpr: 'pmc', pmc_schedule: 'pmc',
     job: 'registrations', job_assigned: 'registrations', registration: 'registrations', stage_transition: 'registrations',
     auto_transition: 'registrations', due_date_overdue: 'registrations', report: 'reports',
   }

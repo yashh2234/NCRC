@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ExternalLink, Inbox, MailCheck } from 'lucide-react'
 import { Modal } from './Modal'
 import { mailApi, type DocumentMail, type SentDocType } from '../lib/mail'
-import { mailOpenUrl, mailSearchUrl, openMailWindow } from '../lib/mailTab'
+import { mailOpenUrl, mailSearchUrl } from '../lib/mailTab'
 
 /** Beside a record's Mail button: the number of mails sent from it; opens their list */
 export function SentMailsButton({ type, id, count, title }: { type: SentDocType; id: number; count: number | undefined; title: string }) {
@@ -21,7 +21,7 @@ export function SentMailsButton({ type, id, count, title }: { type: SentDocType;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : '')
 const bareSubject = (s: string) => s.replace(/^\s*((re|fwd?)\s*:\s*)+/i, '').trim()
 
-/** The mails sent from one record: open one in Mail (its conversation, to reply), or see the replies in the Inbox */
+/** The mails sent from one record: open one in Mail in this tab (its conversation, to reply; Back returns to the record), or see the replies in the Inbox */
 export function SentMailsModal({ type, id, title, onClose }: { type: SentDocType; id: number; title: string; onClose: () => void }) {
   const [rows, setRows] = useState<DocumentMail[] | null>(null)
   const [error, setError] = useState('')
@@ -42,9 +42,9 @@ export function SentMailsModal({ type, id, title, onClose }: { type: SentDocType
               </div>
               <div className="sent-mails__actions">
                 <button type="button" className="btn btn-outline" disabled={!m.can_open} title={m.can_open ? 'Opens this mail in Mail: Reply / Reply all' : 'Sent from another mail account'}
-                  onClick={() => openMailWindow(mailOpenUrl(m.message_id))}><ExternalLink size={14} /> Open & reply</button>
+                  onClick={() => window.location.assign(mailOpenUrl(m.message_id))}><ExternalLink size={14} /> Open & reply</button>
                 <button type="button" className="btn btn-outline" title="The Inbox searched for this subject: the client's replies"
-                  onClick={() => openMailWindow(mailSearchUrl(bareSubject(m.subject)))}><Inbox size={14} /> Replies</button>
+                  onClick={() => window.location.assign(mailSearchUrl(bareSubject(m.subject)))}><Inbox size={14} /> Replies</button>
               </div>
             </div>
           ))}

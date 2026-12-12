@@ -64,7 +64,8 @@ class TeamController extends Controller
         $this->watcher($request);
         $this->book->closeForgotten();
         [$from, $to] = AttendanceController::monthRange($request);
-        $people = $this->book->people();
+        // The office register: site people (job role PMC) and clients are left out
+        $people = $this->book->people()->reject(fn (User $u) => $u->isPmc() || $u->isClient())->values();
         $days = $this->book->days($people->pluck('id')->all(), $from, $to);
 
         return response()->json(['data' => [

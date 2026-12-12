@@ -559,6 +559,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('pmc/projects/{pmcProject}/schedule', [\App\Http\Controllers\Api\PmcScheduleController::class, 'index']);
     Route::get('pmc/projects/{pmcProject}/schedule-activities', [\App\Http\Controllers\Api\PmcScheduleController::class, 'activities']);
     Route::get('pmc/projects/{pmcProject}/schedule-actuals', [\App\Http\Controllers\Api\PmcScheduleController::class, 'actuals']);
+    Route::post('pmc/projects/{pmcProject}/schedule-import', [\App\Http\Controllers\Api\PmcScheduleController::class, 'import']);
     Route::post('pmc/schedule', [\App\Http\Controllers\Api\PmcScheduleController::class, 'store']);
     Route::get('pmc/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\PmcScheduleController::class, 'show']);
     Route::put('pmc/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\PmcScheduleController::class, 'update']);

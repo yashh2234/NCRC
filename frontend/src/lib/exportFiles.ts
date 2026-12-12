@@ -11,6 +11,8 @@ export interface ExportTable {
   rows: string[][]
   /** File name without extension */
   filename: string
+  /** Columns kept as text in Excel even when they look like numbers (IDs such as 1.10) */
+  textCols?: number[]
 }
 
 // ─── zip (stored) ─────────────────────────────────────────────────────
@@ -131,13 +133,13 @@ function colName(i: number): string {
 
 export function downloadXlsx(t: ExportTable) {
   const widths = t.headers.map((h, i) => Math.min(60, Math.max(8, h.length + 2, ...t.rows.map((r) => (r[i] ?? '').length + 2))))
-  const cell = (v: string, ref: string, style: number) => {
-    const n = asNumber(v)
+  const cell = (v: string, ref: string, style: number, col = -1) => {
+    const n = t.textCols?.includes(col) ? null : asNumber(v)
     if (n !== null) return `<c r="${ref}" s="${style === 1 ? 1 : 2}"><v>${n}</v></c>`
     return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xml(v)}</t></is></c>`
   }
   const rowXml = (values: string[], r: number, style: number) =>
-    `<row r="${r}">${values.map((v, i) => cell(v ?? '', `${colName(i)}${r}`, style)).join('')}</row>`
+    `<row r="${r}">${values.map((v, i) => cell(v ?? '', `${colName(i)}${r}`, style, i)).join('')}</row>`
 
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
