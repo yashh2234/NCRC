@@ -1,5 +1,5 @@
 /**
- * PMC Weekly Progress Report (WPR, Monday to Sunday). The Project Manager starts one for a week; most of it is filled
+ * PMC Weekly Progress Report (WPR, 7 days from the project start date). The Project Manager starts one for a week; most of it is filled
  * from that week's approved DPRs (Fill from DPRs), the rest is typed. Checked like a DPR; approved ones go to the client portal.
  * Every list starts with 2 empty lines; more are added with "+".
  */
@@ -201,10 +201,25 @@ export function addDays(iso: string, n: number): string {
   t.setUTCDate(t.getUTCDate() + n)
   return t.toISOString().slice(0, 10)
 }
-/** Week No. from commencement: the week with the start date is week 1 */
+/**
+ * The first day of the report week that has this date: weeks run from the project's start date (start date, +7, +14 …);
+ * without a start date, Monday to Sunday (as the server works it out)
+ */
+export function weekStartOf(iso: string, startDate: string): string {
+  const a = Date.parse(`${startDate}T00:00:00Z`)
+  const b = Date.parse(`${iso}T00:00:00Z`)
+  if (!startDate || Number.isNaN(a) || Number.isNaN(b)) return mondayOf(iso)
+  return addDays(startDate, Math.floor((b - a) / (7 * 86400000)) * 7)
+}
+/** Mon, Tue … of a date */
+export const dayName = (iso: string) => DAY_NAMES[(new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7] ?? ''
+/** The 7 day names of a report week, from its first day */
+export const weekDays = (weekStart: string) => Array.from({ length: 7 }, (_, i) => dayName(addDays(weekStart, i)))
+
+/** Week No. from commencement: the week starting on the start date is week 1 */
 export function weekNo(startDate: string, weekStart: string): number | null {
   if (!startDate || !weekStart) return null
-  const a = Date.parse(`${mondayOf(startDate)}T00:00:00Z`)
+  const a = Date.parse(`${startDate}T00:00:00Z`)
   const b = Date.parse(`${weekStart}T00:00:00Z`)
   return Number.isNaN(a) || Number.isNaN(b) ? null : Math.floor((b - a) / (7 * 86400000)) + 1
 }

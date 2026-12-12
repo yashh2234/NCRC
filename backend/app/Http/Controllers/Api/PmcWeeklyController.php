@@ -36,7 +36,7 @@ class PmcWeeklyController extends Controller
     public function weekDprs(Request $request, PmcProject $pmcProject): JsonResponse
     {
         $this->allowed($request);
-        $start = Carbon::parse($request->validate(['week_start' => ['required', 'date']])['week_start'])->startOfWeek();
+        $start = PmcWeeklyReport::weekStartFor($pmcProject, $request->validate(['week_start' => ['required', 'date']])['week_start']);
         $end = $start->copy()->addDays(6);
         $week = PmcReport::query()->where('project_id', $pmcProject->id)->where('status', 'approved')
             ->whereDate('report_date', '>=', $start->toDateString())->whereDate('report_date', '<=', $end->toDateString())
@@ -211,9 +211,9 @@ class PmcWeeklyController extends Controller
             'data' => ['required', 'array'],
         ]);
         abort_if(strlen((string) json_encode($values['data'])) > 1_000_000, 422, 'The report is too large to save.');
-        // A week runs Monday to Sunday
-        $values['week_start'] = Carbon::parse($values['week_start'])->startOfWeek()->toDateString();
+        // A week runs from the project's start date (7 days); Monday to Sunday without a start date
         $projectId = $report?->project_id ?? (int) $values['project_id'];
+        $values['week_start'] = PmcWeeklyReport::weekStartFor(PmcProject::query()->find($projectId), $values['week_start'])->toDateString();
         $taken = PmcWeeklyReport::query()->where('project_id', $projectId)->whereDate('week_start', $values['week_start'])
             ->when($report, fn ($q) => $q->whereKeyNot($report->id))->value('report_no');
         abort_if($taken !== null, 422, "There is already a weekly report for this week ({$taken}). Open that one instead.");

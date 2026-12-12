@@ -394,7 +394,7 @@ export function PmcPage() {
             onOpen={(r) => { setBusy(true); wprApi.get(r.id).then((full) => setWeekly({ report: full, week: full.week_start, key: ++keyRef.current })).catch((e: Error) => window.alert(e.message || 'Could not open the report')).finally(() => setBusy(false)) }}
             onNew={(week, taken) => {
               const same = taken.find((r) => r.week_start === week)
-              if (same && !window.confirm(`There is already a weekly report for last week (${same.report_no}). Open it from the list.\n\nOK: start one for another week (change the week in the form).`)) return
+              if (same && !window.confirm(`There is already a weekly report for this week (${same.report_no}, ${dmy(same.week_start)}). Open it from the list.\n\nOK: start one for another week (change the week in the form).`)) return
               setWeekly({ report: null, week, key: ++keyRef.current })
             }} />
         </section>

@@ -7,7 +7,7 @@ import { ArrowLeft, Check, Download, Plus, Printer, Save, Send, Trash2, Undo2, X
 import { MACHINES, MAN_CATEGORIES, WORK_PACKAGES, dmy, manColLabel, todayIso, total, type PmcIndex, type PmcProject } from '../lib/pmc'
 import {
   DAY_NAMES, IMPACTS, OVERALL, addDays, daysPresent, dprPhotos, emptyBill, emptyIssue, emptyLook, emptyMaterial, emptyMilestone, emptyPhoto,
-  emptyWork, emptyWpr, fillFromDprs, mondayOf, normalizeWpr, observations, variance, weekNo, wprApi,
+  emptyWork, emptyWpr, fillFromDprs, weekDays, weekStartOf, normalizeWpr, observations, variance, weekNo, wprApi,
   type Mark, type WPhoto, type WeekDprs, type Wpr, type WprData, type WprRow,
 } from '../lib/pmcWeekly'
 import { openWprPrint, wprPrintInput } from '../lib/pmcWeeklyPrint'
@@ -62,8 +62,11 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
       window.alert((e as Error).message || 'Could not delete the report')
     }
   }
-  // The last full week (Monday to Sunday) is the usual one to report
-  const lastWeek = addDays(mondayOf(todayIso()), -7)
+  // The last full week is the usual one to report; this week when the project started this week
+  // or last week has its report already
+  const thisWeek = weekStartOf(todayIso(), project.start_date)
+  const prevWeek = addDays(thisWeek, -7)
+  const lastWeek = (project.start_date && prevWeek < project.start_date) || (list ?? []).some((r) => r.week_start === prevWeek) ? thisWeek : prevWeek
   const toCheck = (list ?? []).filter((r) => r.status === 'submitted').length
 
   return (
@@ -221,7 +224,9 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
       setSource(w)
       setD((x) => fillFromDprs(x, w, project))
       setDirty(true)
-      if (ask) showSaved(w.dprs.length ? `Filled from ${w.dprs.length} approved DPR${w.dprs.length > 1 ? 's' : ''}` : 'No approved DPRs in this week')
+      if (!w.dprs.length) {
+        if (ask) window.alert(`No approved DPRs in the week ${dmy(w.week_start)} – ${dmy(w.week_end)}.\n\nOnly approved DPRs are used. Change the week above, or approve the week's DPRs first.`)
+      } else if (ask) showSaved(`Filled from ${w.dprs.length} approved DPR${w.dprs.length > 1 ? 's' : ''}`)
     } catch (e) {
       window.alert((e as Error).message || 'Could not get the week’s DPRs')
     } finally {
@@ -238,7 +243,7 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
 
   const changeWeek = (v: string) => {
     if (!v) return
-    const monday = mondayOf(v)
+    const monday = weekStartOf(v, project.start_date)
     setWeek(monday)
     setDirty(true)
     if (!initial || window.confirm('Fill this report again from the DPRs of the new week?')) void fill(monday, false)
@@ -292,6 +297,7 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
     await openWprPrint(wprPrintInput(project, { ...base, week_start: week }, d), target)
   }
 
+  const days7 = weekDays(week)
   const rawWeek = weekNo(project.start_date, week)
   // A week before the start date has no number
   const autoWeek = rawWeek !== null && rawWeek > 0 ? rawWeek : null
@@ -334,12 +340,12 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <div style={card}>
           <div className="pmc-wtop">
-            <label style={{ width: 190 }}><span style={label}>Week (Monday to Sunday)</span><DateInput value={week} ariaLabel="Week" onChange={changeWeek} /></label>
+            <label style={{ width: 190 }}><span style={label}>Week (7 days from the start date)</span><DateInput value={week} ariaLabel="Week" onChange={changeWeek} /></label>
             <label style={{ width: 110 }}><span style={label}>Week No.</span>
               <input className="input" inputMode="numeric" placeholder={autoWeek !== null ? String(autoWeek) : ''} value={d.week_no || (autoWeek !== null ? String(autoWeek) : '')}
                 onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); set('week_no', v === String(autoWeek ?? '') ? '' : v) }} /></label>
             <button type="button" className="btn btn-secondary" disabled={filling} onClick={() => void fill(week, true)} title="From this week's approved DPRs"><Download size={15} /> {filling ? 'Filling…' : 'Fill from DPRs'}</button>
-            <span style={{ ...hint, marginLeft: 0 }}>{source ? `${source.dprs.length} approved DPR${source.dprs.length === 1 ? '' : 's'} this week` : ''}</span>
+            <span style={{ ...hint, marginLeft: 0, color: source && !source.dprs.length ? '#b45309' : undefined }}>{source ? (source.dprs.length ? `${source.dprs.length} approved DPR${source.dprs.length === 1 ? '' : 's'} this week (${source.dprs.map((r) => r.report_no).join(', ')})` : 'No approved DPRs in this week: only approved DPRs are used. Choose another week or approve the DPRs first.') : ''}</span>
           </div>
           <div className="pmc-wgrid" style={{ marginTop: 14 }}>
             <label style={{ gridColumn: 'span 2' }}><span style={label}>Contractor(s)</span><input className="input" value={d.contractor} onChange={(e) => set('contractor', e.target.value)} /></label>
@@ -374,14 +380,14 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
           <h3 style={head}>02 · PMC team attendance<span style={hint}>From the DPRs · P Present, A Absent, L Leave, V Visited (tap to change)</span></h3>
           <div style={{ overflowX: 'auto' }}>
             <table className="pmc-wtbl pmc-wtbl--cards pmc-wtbl--team">
-              <thead><tr><th style={{ width: 150 }}>Position</th><th style={{ width: 150 }}>Name</th>{DAY_NAMES.map((x) => <th key={x} style={{ width: 44 }}>{x}</th>)}<th style={{ width: 70 }}>Present</th><th>Substitute / Remarks</th><th style={{ width: 34 }} /></tr></thead>
+              <thead><tr><th style={{ width: 150 }}>Position</th><th style={{ width: 150 }}>Name</th>{days7.map((x) => <th key={x} style={{ width: 44 }}>{x}</th>)}<th style={{ width: 70 }}>Present</th><th>Substitute / Remarks</th><th style={{ width: 34 }} /></tr></thead>
               <tbody>
                 {d.team.map((t, i) => (
                   <tr key={i}>
                     <td className="wide" data-label="Position"><input className="input" value={t.position} aria-label={`Position ${i + 1}`} onChange={(e) => up((x) => { x.team[i].position = e.target.value; return x })} /></td>
                     <td className="wide" data-label="Name"><input className="input" value={t.name} aria-label={`Name ${i + 1}`} onChange={(e) => up((x) => { x.team[i].name = e.target.value; return x })} /></td>
                     {t.days.map((m, k) => (
-                      <td key={k} className="c" data-label={DAY_NAMES[k]}><button type="button" className={`pmc-mark pmc-mark--${m || 'none'}`} aria-label={`${t.name || t.position} ${DAY_NAMES[k]}`}
+                      <td key={k} className="c" data-label={days7[k]}><button type="button" className={`pmc-mark pmc-mark--${m || 'none'}`} aria-label={`${t.name || t.position} ${days7[k]}`}
                         onClick={() => up((x) => { const cur = MARKS.indexOf(x.team[i].days[k] as Mark); x.team[i].days[k] = cur === MARKS.length - 1 ? '' : MARKS[cur + 1]; return x })}>{m || '–'}</button></td>
                     ))}
                     <td className="c wide pres" data-label="Days present"><b>{daysPresent(t)} / 7</b></td>
@@ -407,9 +413,9 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
               <tbody>
                 {d.days.map((x, i) => (
                   <tr key={i}>
-                    <td className="wide day"><b>{DAY_NAMES[i]}</b> <small style={{ color: '#64748b' }}>{dmy(addDays(week, i)).slice(0, 5)}</small></td>
+                    <td className="wide day"><b>{days7[i]}</b> <small style={{ color: '#64748b' }}>{dmy(addDays(week, i)).slice(0, 5)}</small></td>
                     {(['dpr_no', 'weather', 'temp', 'work', 'hours', 'safety', 'incident'] as const).map((k) => (
-                      <td key={k} className={k === 'safety' || k === 'incident' || k === 'weather' ? 'wide' : undefined} data-label={DAY_FIELDS[k]}><input className="input" aria-label={`${DAY_NAMES[i]} ${DAY_FIELDS[k]}`} value={x[k]} onChange={(e) => up((y) => { y.days[i][k] = e.target.value; return y })} /></td>
+                      <td key={k} className={k === 'safety' || k === 'incident' || k === 'weather' ? 'wide' : undefined} data-label={DAY_FIELDS[k]}><input className="input" aria-label={`${days7[i]} ${DAY_FIELDS[k]}`} value={x[k]} onChange={(e) => up((y) => { y.days[i][k] = e.target.value; return y })} /></td>
                     ))}
                   </tr>
                 ))}
@@ -453,11 +459,11 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
               <tbody>
                 {d.man.map((x, i) => (
                   <tr key={i}>
-                    <td className="wide day"><b>{DAY_NAMES[i]}</b></td>
-                    {x.men.map((v, k) => <td key={k} data-label={manColLabel(d.man_cols[k])}><input className="input" inputMode="numeric" aria-label={`${DAY_NAMES[i]} ${d.man_cols[k]}`} value={v} onChange={(e) => up((y) => { y.man[i].men[k] = n(e.target.value); return y })} /></td>)}
+                    <td className="wide day"><b>{days7[i]}</b></td>
+                    {x.men.map((v, k) => <td key={k} data-label={manColLabel(d.man_cols[k])}><input className="input" inputMode="numeric" aria-label={`${days7[i]} ${d.man_cols[k]}`} value={v} onChange={(e) => up((y) => { y.man[i].men[k] = n(e.target.value); return y })} /></td>)}
                     <td className="c" data-label="Men"><b>{total(x.men)}</b></td>
-                    {x.machines.map((v, k) => <td key={k} data-label={MACHINES[k]}><input className="input" inputMode="numeric" aria-label={`${DAY_NAMES[i]} ${MACHINES[k]}`} value={v} onChange={(e) => up((y) => { y.man[i].machines[k] = n(e.target.value); return y })} /></td>)}
-                    <td data-label="Machine hours"><input className="input" inputMode="decimal" aria-label={`${DAY_NAMES[i]} machine hours`} value={x.hours} onChange={(e) => up((y) => { y.man[i].hours = n(e.target.value); return y })} /></td>
+                    {x.machines.map((v, k) => <td key={k} data-label={MACHINES[k]}><input className="input" inputMode="numeric" aria-label={`${days7[i]} ${MACHINES[k]}`} value={v} onChange={(e) => up((y) => { y.man[i].machines[k] = n(e.target.value); return y })} /></td>)}
+                    <td data-label="Machine hours"><input className="input" inputMode="decimal" aria-label={`${days7[i]} machine hours`} value={x.hours} onChange={(e) => up((y) => { y.man[i].hours = n(e.target.value); return y })} /></td>
                   </tr>
                 ))}
               </tbody>

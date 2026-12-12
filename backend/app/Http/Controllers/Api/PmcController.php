@@ -95,6 +95,21 @@ class PmcController extends Controller
     public function saveProject(Request $request, ?PmcProject $pmcProject = null): JsonResponse
     {
         $user = $this->allowed($request);
+        // A person removed from the users since the project was saved is left out (the form no longer shows them,
+        // so they could not be unticked and every save would fail)
+        foreach (['checker_ids', 'assigned_ids', 'client_user_ids'] as $list) {
+            $ids = $request->input($list);
+            if (is_array($ids) && $ids) {
+                $known = User::query()->whereIn('id', array_filter($ids, 'is_numeric'))->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $request->merge([$list => array_values(array_filter($ids, fn ($id) => is_numeric($id) && in_array((int) $id, $known, true)))]);
+            }
+        }
+        foreach (['project_manager_id', 'senior_se_id'] as $one) {
+            $id = $request->input($one);
+            if (is_numeric($id) && ! User::query()->whereKey((int) $id)->exists()) {
+                $request->merge([$one => null]);
+            }
+        }
         $values = $request->validate([
             'short_name' => ['required', 'string', 'max:200'],
             'project' => ['required', 'string', 'max:2000'],

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -29,7 +30,23 @@ class PmcWeeklyReport extends Model
         return $this->belongsTo(PmcProject::class, 'project_id');
     }
 
-    /** Week No. typed on the report, else from the project's commencement (the week of the start date is week 1) */
+    /**
+     * The first day of the report week that has this date: weeks run from the project's start date (start date, +7, +14 …);
+     * a project without a start date has Monday to Sunday weeks
+     */
+    public static function weekStartFor(?PmcProject $project, \DateTimeInterface|string $date): Carbon
+    {
+        $day = Carbon::parse($date)->startOfDay();
+        $start = $project?->start_date?->copy()->startOfDay();
+        if (! $start) {
+            return $day->startOfWeek();
+        }
+        $diff = (int) $start->diffInDays($day, false);
+
+        return $start->addDays((int) floor($diff / 7) * 7);
+    }
+
+    /** Week No. typed on the report, else from the project's commencement (the week starting on the start date is week 1) */
     public function weekNo(): ?int
     {
         $typed = trim((string) ((is_array($this->data) ? $this->data : [])['week_no'] ?? ''));
@@ -40,9 +57,9 @@ class PmcWeeklyReport extends Model
         if (! $start || ! $this->week_start) {
             return null;
         }
-        $first = $start->copy()->startOfDay()->startOfWeek();
+        $diff = (int) $start->copy()->startOfDay()->diffInDays($this->week_start->copy()->startOfDay(), false);
 
-        return intdiv((int) $first->diffInDays($this->week_start->copy()->startOfDay(), false), 7) + 1;
+        return (int) floor($diff / 7) + 1;
     }
 
     /** The DPRs whose photos the report uses: [dpr id => [file, …]] */

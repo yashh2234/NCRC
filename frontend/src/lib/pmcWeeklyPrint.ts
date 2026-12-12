@@ -8,7 +8,7 @@ import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter } from './pmcP
 import { addPrintBackBar, waitingHtml } from './printBack'
 import { FONT_URL } from './quotationPrint'
 import {
-  DAY_NAMES, IMPACTS, addDays, daysPresent, observations, variance, weekNo,
+  IMPACTS, addDays, weekDays, daysPresent, observations, variance, weekNo,
   type Wpr, type WprData,
 } from './pmcWeekly'
 
@@ -57,6 +57,7 @@ const shortDate = (iso: string) => { const m = iso.match(/^(\d{4})-(\d{2})-(\d{2
 
 function pageOne(r: WprPrintInput, img: (n: string) => string): string {
   const { project: p, data: d } = r
+  const DAY_NAMES = weekDays(r.week_start)
   const wk = d.week_no ? Number(d.week_no) : weekNo(p.start_date, r.week_start)
   const end = addDays(r.week_start, 6)
   const info = `<table class="info">${cols([14, 20, 13, 20, 13, 20])}
@@ -93,6 +94,7 @@ ${info}
 
 function pageTwo(r: WprPrintInput, img: (n: string) => string): string {
   const { project: p, data: d } = r
+  const DAY_NAMES = weekDays(r.week_start)
   const work = rows(d.work, (w, i) => `<tr><td class="c">${i + 1}</td><td>${v(w?.package ?? '')}</td><td>${v(w?.done ?? '')}</td><td class="c nw">${v(w?.qty ?? '')}</td><td class="c">${v(w?.unit ?? '')}</td><td class="c nw">${v(w?.cum ?? '')}</td><td class="c">${v(w?.plan ?? '')}</td><td class="c">${v(w?.actual ?? '')}</td><td>${cbs([[w?.status === 'on_time', 'On time'], [w?.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`)
   const ms = rows(d.milestones, (m) => {
     const late = m && m.baseline && m.forecast ? Math.round((Date.parse(m.forecast) - Date.parse(m.baseline)) / 86400000) : null
