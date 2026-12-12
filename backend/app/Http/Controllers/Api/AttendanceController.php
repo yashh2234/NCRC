@@ -56,8 +56,9 @@ class AttendanceController extends Controller
             'gps_only' => $user->isAttendanceStaff() || $user->isPmc(),
             // Job role PMC: the same from any place, and no times or hours are shown
             'no_timing' => $user->isPmc(),
-            // Office end on a working day without leave: a check out before it asks "check out early?" with a reason
-            'office_end' => $user->isPmc() ? null : $this->officeEndToday($user->id, $today),
+            // Office end on a working day without leave: a check out before it asks "check out early?" with a reason.
+            // Job role Staff and PMC: only check in and check out, no question
+            'office_end' => $user->isPmc() || $user->isAttendanceStaff() ? null : $this->officeEndToday($user->id, $today),
             // No check out on an earlier day: its time is typed before checking in
             'missed_out' => ! $user->isPmc() && ($missed = $this->book->missedCheckOut($user->id)) ? [
                 'id' => $missed->id, 'date' => $missed->date->toDateString(), 'check_in_at' => $missed->check_in_at->toIso8601String(),

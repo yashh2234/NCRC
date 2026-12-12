@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { AttendanceDayEditor } from '../components/AttendanceDayEditor'
 import { dmy, monthName, thisMonth, todayIso, weekday } from '../lib/hr'
-import { PAY_CODES, attendanceEditApi, codeStyle, type EditMonth, type SalaryDay } from '../lib/salary'
+import { PAY_CODES, attendanceEditApi, codeStyle, pmcGroups, type EditMonth, type SalaryDay } from '../lib/salary'
 
 /** Edit Attendance (full admins and users given "Attendance"): everyone's days of a month; click a day to change it. */
 export function AttendanceEditPage() {
@@ -37,7 +37,9 @@ export function AttendanceEditPage() {
             <tr><th className="date">Name</th>{days.map((d) => <th key={d.date} title={weekday(d.date)}>{Number(d.date.slice(8))}<small>{weekday(d.date).slice(0, 2)}</small></th>)}<th>Pay days</th></tr>
           </thead>
           <tbody>
-            {users.map((u) => (
+            {pmcGroups(users).map((g) => <Fragment key={g.title ?? 'all'}>
+              {g.title ? <tr className="salary-grid__group"><td colSpan={days.length + 2}>{g.title}</td></tr> : null}
+              {g.users.map((u) => (
               <tr key={u.user_id}>
                 <td className="date">{u.name}{u.self ? <small className="hr-muted"> (you)</small> : null}</td>
                 {u.days.map((d) => {
@@ -56,7 +58,8 @@ export function AttendanceEditPage() {
                 })}
                 <td><b>{u.pay_days}</b></td>
               </tr>
-            ))}
+              ))}
+            </Fragment>)}
           </tbody>
         </table>
       </div>

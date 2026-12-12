@@ -100,6 +100,8 @@ class Payroll
             $rows[] = [
                 'user_id' => $user->id,
                 'name' => $user->name,
+                // Job role PMC (site staff): shown in a group of their own
+                'pmc' => $user->isPmc(),
                 'designation' => $s?->designation,
                 'days' => $codes,
                 'count' => $count,

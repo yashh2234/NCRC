@@ -5,7 +5,7 @@ import { DateInput } from '../components/DateInput'
 import { Modal } from '../components/Modal'
 import { dmy, downloadCsv, monthName, thisMonth, todayIso, weekday } from '../lib/hr'
 import {
-  PAY_CODES, codeStyle, inWords, rupees, salaryApi,
+  PAY_CODES, codeStyle, inWords, pmcGroups, rupees, salaryApi,
   type AdvanceRow, type Bank, type CtcList, type CtcRequest, type CtcRow, type CutRow, type PayCode, type SalaryDay, type SalaryMonth, type SalaryRow,
 } from '../lib/salary'
 import { showSaved } from '../lib/toast'
@@ -182,7 +182,9 @@ function Sheet() {
               <tr><th className="date">Name</th>{days.map((d) => <th key={d.date} title={weekday(d.date)}>{Number(d.date.slice(8))}<small>{weekday(d.date).slice(0, 2)}</small></th>)}<th>Pay days</th></tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {pmcGroups(users).map((g) => <Fragment key={g.title ?? 'all'}>
+                {g.title ? <tr className="salary-grid__group"><td colSpan={days.length + 2}>{g.title}</td></tr> : null}
+                {g.users.map((u) => (
                 <tr key={u.user_id}>
                   <td className="date"><button type="button" className="hr-link" onClick={() => setDetail(u)}>{u.name}</button></td>
                   {u.days.map((d) => {
@@ -198,7 +200,8 @@ function Sheet() {
                   })}
                   <td><b>{num(u.pay_days)}</b></td>
                 </tr>
-              ))}
+                ))}
+              </Fragment>)}
             </tbody>
           </table>
         )}

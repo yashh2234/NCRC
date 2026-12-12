@@ -24,7 +24,7 @@ class AttendanceEditController extends Controller
         $v = $request->validate(['month' => ['required', 'date_format:Y-m']]);
         $sheet = $this->payroll->month($v['month']);
         $users = collect($sheet['users'])->map(fn (array $u) => [
-            'user_id' => $u['user_id'], 'name' => $u['name'], 'days' => $u['days'], 'count' => $u['count'], 'pay_days' => $u['pay_days'],
+            'user_id' => $u['user_id'], 'name' => $u['name'], 'days' => $u['days'], 'count' => $u['count'], 'pay_days' => $u['pay_days'], 'pmc' => $u['pmc'],
             'self' => $u['user_id'] === $by->id,
         ])->values();
 

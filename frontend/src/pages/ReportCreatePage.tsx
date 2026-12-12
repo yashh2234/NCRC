@@ -138,6 +138,8 @@ export function ReportCreatePage({ types, defaultType, onBack, onCreated }: {
         agency_name: reg.agency_name || '',
         source_location: reg.name_of_work || '',
         work_order_no: reg.work_order_no || '',
+        // The registration's "Reference No. / Client Ref", only into an empty box (still editable)
+        reference_no: f.reference_no.trim() ? f.reference_no : (reg.reference || ''),
       }))
       const same = links.data.filter((l) => l.uid_no.trim().toLowerCase() === id.toLowerCase()).map((l) => fullUlr(l.ulr_no, l.date))
       setLinkedUlrs([...new Set(same)])

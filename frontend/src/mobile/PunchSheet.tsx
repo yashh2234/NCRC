@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { House, MapPin, TimerReset, X } from 'lucide-react'
+import { MapPin, TimerReset, X } from 'lucide-react'
 import { atSite, awayFromOffice, clock, dmy, duration, hrApi, locate, type AttendanceStatus, type DevicePlace } from '../lib/hr'
-import { WfhAsk, WfhWaiting } from '../components/WfhBits'
+import { AwayChoice, WfhAsk, WfhWaiting, type AwayMode } from '../components/WfhBits'
 import { PUNCH_EVENT } from '../components/PunchButton'
 import { TimeWheel } from '../components/TimeWheel'
 import { checkInLater } from '../lib/attendanceStatus'
@@ -18,14 +18,14 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [asking, setAsking] = useState(false)
-  // Away from the office (or no location): no check in, only urgent work from home (an admin approves it)
+  const [mode, setMode] = useState<AwayMode>(null)
+  // Away from the office (or no location): a site / client visit (checked in, an admin approves it) or urgent work from home (asked)
   const away = !out && !looking && awayFromOffice(status, place)
   // Job role PMC away from the office and their sites: may check in, but it waits for approval
   const pmcAway = gpsOnly && Boolean(status.no_timing) && away
   const siteName = !out && !looking ? atSite(status, place) : null
-  const wfhOnly = away && !gpsOnly
-  const rejected = status.wfh?.status === 'rejected' ? status.wfh : null
+  const choosing = away && !gpsOnly
+  const visit = choosing && mode === 'site'
   const waiting = !out && status.wfh?.status === 'pending' ? status.wfh : null
 
   const findPlace = useCallback(() => {
@@ -41,7 +41,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
   const canSave = gpsOnly
     ? !saving && !looking && place !== null && (!missed || leftAt !== '') && (!away || pmcAway)
-    : !saving && !looking && !away && (out || place !== null) && (!missed || leftAt !== '')
+    : !saving && !looking && (!away || (visit && note.trim() !== '')) && (out || place !== null || visit) && (!missed || leftAt !== '')
 
   // Checking out before the office end time: confirm, with a reason (the admins see it)
   const nowHm = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
@@ -61,6 +61,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
         ...(place ?? {}),
         ...(note.trim() && (!gpsOnly || early) ? { note: note.trim() } : {}),
         ...(missed ? { missed_out: leftAt } : {}),
+        ...(visit ? { mode: 'site' as const } : {}),
       })
       window.dispatchEvent(new Event(PUNCH_EVENT))
       if ('vibrate' in navigator) navigator.vibrate(40)
@@ -119,27 +120,18 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
           {pmcAway ? <p className="m-note m-note--warn"><MapPin size={16} /> <span>You are not at the office or at the site of your projects. You can check in, but it waits for approval by an admin.</span></p>
             : gpsOnly && away ? <p className="m-note m-note--warn"><MapPin size={16} /> <span>You are not at the office. Check in when you reach the office.</span></p> : null}
-          {wfhOnly ? (
-            <div className="wfh-choice">
-              <p className="wfh-choice__lead">You are not at the office, so you cannot check in. Check in when you reach the office, or ask for work from home.</p>
-              {asking ? <WfhAsk place={place} /> : (
-                <button type="button" className="wfh-opt wfh-opt--home" disabled={Boolean(rejected)} onClick={() => setAsking(true)}>
-                  <House size={18} />
-                  <span>
-                    <strong>Work From Home</strong>
-                    <small>{rejected ? `Not approved today${rejected.remark ? `: ${rejected.remark}` : ''}` : 'An admin approves it first. Not counted as present.'}</small>
-                  </span>
-                </button>
-              )}
-            </div>
-          ) : null}
+          {choosing ? <AwayChoice status={status} mode={mode} onMode={setMode} /> : null}
+          {choosing && mode === 'wfh' ? <WfhAsk place={place} /> : null}
           {early ? <>
             <p className="m-note m-note--warn"><TimerReset size={16} /> <span>Office ends at <strong>{endText}</strong>. Check out early?</span></p>
             <label className="m-field">
               <span>Why are you leaving early? (needed)</span>
               <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. site visit, doctor, family work" />
             </label>
-          </> : gpsOnly || away ? null : <label className="m-field">
+          </> : visit ? <label className="m-field">
+            <span>Which site or client? (needed)</span>
+            <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Kalyani Resources site, Sojat" />
+          </label> : gpsOnly || away ? null : <label className="m-field">
             <span>Note (optional)</span>
             <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>}
@@ -148,7 +140,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
           {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>{status.no_timing ? 'Not now' : 'Not now (apply for leave, see tasks)'}</button> : null}
         </div>
 
-        {wfhOnly ? null : <div className="m-sheet__foot">
+        {choosing && !visit ? null : <div className="m-sheet__foot">
           <button type="button" className={`m-btn m-btn--block ${out ? 'm-btn--danger' : 'm-btn--primary'}`} disabled={!ready} onClick={() => void save()}>
             {saving ? 'Saving…' : early ? 'Check Out Early' : out ? 'Check Out' : 'Check In'}
           </button>

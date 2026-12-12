@@ -11,6 +11,13 @@ export const PAY_CODES: Array<{ code: PayCode; label: string; pay: string; color
   { code: 'WO', label: 'Week off (Sunday)', pay: 'paid', color: '#475569', background: '#f1f5f9' },
   { code: 'A', label: 'Absent beyond 2, work from home, leave beyond 2, LWP', pay: 'not paid', color: '#b91c1c', background: '#fee2e2' },
 ]
+/** The month grid: office staff first, then job role PMC (site staff) in a group of their own */
+export function pmcGroups<T extends { pmc?: boolean }>(users: T[]): Array<{ title: string | null; users: T[] }> {
+  const site = users.filter((u) => u.pmc)
+  if (!site.length) return [{ title: null, users }]
+  const office = users.filter((u) => !u.pmc)
+  return [...(office.length ? [{ title: 'Office staff', users: office }] : []), { title: 'PMC · site staff', users: site }]
+}
 export const codeStyle = (code: PayCode | null) => PAY_CODES.find((c) => c.code === code) ?? { color: '#94a3b8', background: 'transparent' }
 
 export interface SalaryDay {
@@ -27,7 +34,7 @@ export interface SalaryDay {
 export interface EditMonth {
   month: string
   days_in_month: number
-  users: Array<{ user_id: number; name: string; days: SalaryDay[]; count: Record<PayCode, number>; pay_days: number; self: boolean }>
+  users: Array<{ user_id: number; name: string; days: SalaryDay[]; count: Record<PayCode, number>; pay_days: number; self: boolean; pmc?: boolean }>
   can_edit: boolean
   leave_types: Array<{ id: number; name: string; code: string }>
 }
@@ -38,6 +45,8 @@ export interface Bank { account_no: string | null; ifsc: string | null; bank_nam
 export interface SalaryRow {
   user_id: number
   name: string
+  /** Job role PMC (site staff) */
+  pmc?: boolean
   designation: string | null
   days: SalaryDay[]
   count: Record<PayCode, number>

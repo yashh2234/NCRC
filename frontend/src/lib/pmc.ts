@@ -11,6 +11,8 @@ export interface PmcProject {
   short_name: string
   project: string
   client_name: string
+  /** The contractor; new DPRs start with it */
+  contractor_name: string
   pmc_name: string
   start_date: string
   site_hours: string
@@ -24,6 +26,9 @@ export interface PmcProject {
   /** Everyone on the project, any job role (the one who checks the DPRs included) */
   assigned_ids: number[]
   assigned: string[]
+  /** Senior Site Engineer (one of the people assigned): new DPRs start with them picked */
+  senior_se_id: number | null
+  senior_se: string
   client_rep: string
   work_packages: string[]
   is_active: boolean
@@ -39,7 +44,7 @@ export interface PmcProject {
   /** Client portal: a Client login with one of these mobiles sees the project too (comma separated) */
   client_mobiles: string
 }
-export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned' | 'checkers'>
+export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned' | 'checkers' | 'senior_se'>
 
 export interface TeamRow { position: string; name: string; status: string; in: string; out: string; remarks: string }
 /** `spec`: area / size / grade written after the unit, like the materials */
@@ -55,6 +60,19 @@ export interface PmcData {
   /** Day No. typed over the one worked out from the start date; '' = from the start date */
   day_no: string
   weather: string[]
+  /** The contractor on site (from the project, can be changed in the DPR) */
+  contractor: string
+  /** One of SAFETY_OPTIONS / INCIDENT_OPTIONS; '' in DPRs made before these were asked */
+  safety: string
+  incident: string
+  /** Site work started / ended today ("HH:MM") */
+  work_start: string
+  work_end: string
+  /** Temperature of the day, °C (from the site location) */
+  temp_min: string
+  temp_max: string
+  /** Weather: site impact / remarks */
+  weather_remarks: string
   team: TeamRow[]
   work: WorkRow[]
   /** The manpower columns this DPR was made with (from its project's list) */
@@ -99,13 +117,41 @@ export const MAN_CATEGORIES = [
   'Engineer / Supervisor', 'Mason', 'Carpenter / Shuttering', 'Bar Bender / Fitter', 'Welder / Erector', 'Electrician / Plumber',
   'Machine Operator / Driver', 'Helper / Labour',
 ]
+/** The columns that are always offered (ticked to show); more can be added by name */
 export const MAN_COLUMNS = ['Civil', 'PEB', 'Others']
+/** A new project's DPR: PEB not ticked */
+export const DEFAULT_MAN_COLUMNS = ['Civil', 'Others']
+export const MAX_MAN_COLUMNS = 6
+const colKey = (c: string) => c.trim().toLowerCase()
+export const isFixedCol = (c: string) => MAN_COLUMNS.some((m) => colKey(m) === colKey(c))
+/** Civil, PEB, Others (those shown) in that order, then the added ones as added; no repeats, at most 6 */
+export function orderCols(list: string[]): string[] {
+  const fixed = MAN_COLUMNS.filter((m) => list.some((x) => colKey(x) === colKey(m)))
+  const added: string[] = []
+  for (const c of list.map((x) => x.trim()).filter(Boolean)) {
+    if (!isFixedCol(c) && !added.some((a) => colKey(a) === colKey(c))) added.push(c)
+  }
+  return [...fixed, ...added].slice(0, MAX_MAN_COLUMNS)
+}
 /** How a column is headed on screen and in the print (the saved name stays Civil) */
-export const manColLabel = (c: string) => (c.trim().toLowerCase() === 'civil' ? 'Civil & Road' : c)
-/** The columns a project's new DPR shows: those of Civil, PEB and Others its last DPR showed */
+export const manColLabel = (c: string) => (colKey(c) === 'civil' ? 'Civil & Road' : c)
+/** The columns a project's new DPR shows: those its last DPR showed */
 export const manColumns = (project: Pick<PmcProject, 'man_columns'>) => {
-  const shown = MAN_COLUMNS.filter((c) => project.man_columns?.some((x) => x.trim().toLowerCase() === c.toLowerCase()))
-  return shown.length ? shown : MAN_COLUMNS
+  const shown = orderCols(project.man_columns ?? [])
+  return shown.length ? shown : DEFAULT_MAN_COLUMNS
+}
+/** Safety observation of the day; the first is the default */
+export const SAFETY_OPTIONS = ['All Safe / No Issues', 'PPE / Housekeeping Issue – Fixed', 'Unsafe Condition / Act – Fixed', 'Open Issue – Action Pending']
+/** Incident log of the day; the first is the default */
+export const INCIDENT_OPTIONS = ['Nil (Zero Incident)', 'Near Miss', 'First Aid Case', 'Medical / Lost Time Injury', 'Equipment / Property Damage']
+/** Hours between site work started and ended, e.g. "8 h 30 min"; '' when either is missing */
+export function workHours(start: string, end: string): string {
+  const m = (t: string) => { const [h, mi] = t.split(':').map(Number); return Number.isFinite(h) && Number.isFinite(mi) ? h * 60 + mi : null }
+  const a = m(start)
+  const b = m(end)
+  if (a === null || b === null) return ''
+  const mins = (b - a + 1440) % 1440
+  return mins ? `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}` : ''
 }
 export const MACHINES = ['JCB / Excavator', 'Hydra / Crane', 'Transit Mixer', 'Concrete Mixer', 'Vibrator / Needle', 'Roller / Compactor', 'Tractor / Dumper', 'Water Tanker']
 export const STATUS_LABEL: Record<ReportStatus, { label: string; color: string; background: string }> = {
@@ -153,10 +199,19 @@ export function emptyData(project: PmcProject): PmcData {
   return {
     day_no: '',
     weather: [],
+    contractor: project.contractor_name ?? '',
+    safety: SAFETY_OPTIONS[0],
+    incident: INCIDENT_OPTIONS[0],
+    work_start: '',
+    work_end: '',
+    temp_min: '',
+    temp_max: '',
+    weather_remarks: '',
     team: [
       teamRow(PROJECT_MANAGER, project.project_manager),
-      // The others assigned: one attendance line each
-      ...project.assigned.filter((name) => name !== project.project_manager).map((name) => teamRow(SITE_ENGINEER, name)),
+      // The project's Senior Site Engineer first, then the others assigned: one attendance line each
+      ...(project.senior_se && project.senior_se !== project.project_manager ? [teamRow(SENIOR_SE, project.senior_se)] : []),
+      ...project.assigned.filter((name) => name !== project.project_manager && name !== project.senior_se).map((name) => teamRow(SITE_ENGINEER, name)),
       teamRow(SENIOR_PM, ''),
     ],
     work: [emptyWork()],
@@ -203,9 +258,9 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
   const savedCols = arr<string>(d.man_cols).map(String).filter(Boolean)
   const legacy = !savedCols.length && arr<LegacyMan>(d.manpower).some((m) => m && typeof m === 'object' && 'civil' in m)
   const picked = savedCols.length ? savedCols : legacy ? MAN_COLUMNS : base.man_cols
-  // Only Civil, PEB and Others, in that order (shown or hidden); none left shows all three
-  const fixed = MAN_COLUMNS.filter((c) => picked.some((x) => x.trim().toLowerCase() === c.toLowerCase()))
-  const cols = fixed.length ? fixed : MAN_COLUMNS
+  // Civil, PEB and Others in that order (those shown), then the added ones
+  const ordered = orderCols(picked)
+  const cols = ordered.length ? ordered : DEFAULT_MAN_COLUMNS
   const one = (position: string) => team.find((t) => t.position === position) ?? base.team.find((t) => t.position === position)!
   const filled = (t: TeamRow) => [t.name, t.status, t.in, t.out, t.remarks].some((v) => v.trim())
   // Before 10 Dec 2026 every DPR had all the project's packages (with `other`): the ones without any work are left out
@@ -215,6 +270,14 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
   return {
     day_no: /^\d{1,5}$/.test(String(d.day_no ?? '').trim()) ? String(d.day_no).trim() : '',
     weather: arr<string>(d.weather).filter((w) => WEATHER.includes(w)),
+    contractor: String(d.contractor ?? base.contractor),
+    safety: SAFETY_OPTIONS.includes(String(d.safety ?? '')) ? String(d.safety) : '',
+    incident: INCIDENT_OPTIONS.includes(String(d.incident ?? '')) ? String(d.incident) : '',
+    work_start: String(d.work_start ?? ''),
+    work_end: String(d.work_end ?? ''),
+    temp_min: String(d.temp_min ?? ''),
+    temp_max: String(d.temp_max ?? ''),
+    weather_remarks: String(d.weather_remarks ?? ''),
     team: team.length ? [one(PROJECT_MANAGER), ...team.filter((t) => t.position === SENIOR_SE && filled(t)).slice(0, 1), ...team.filter((t) => t.position === SITE_ENGINEER && filled(t)), one(SENIOR_PM)] : base.team,
     work: work.length ? work : base.work,
     man_cols: cols,

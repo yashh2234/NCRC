@@ -228,17 +228,31 @@ function legacySampleRow(text?: string, newBack?: string): SampleRow | null {
   return { ...base, category: category.category, rate: listRateSum(items), items }
 }
 
-/** Multi-select dropdown (checkboxes) of a category's test sub-types. */
-function SubTypeMultiSelect({ options, selected, onToggle, disabled }: {
+/** The last two choices of the sub-type dropdown (values no rate-list test can have) */
+const PICK_NA = '\u0000na'
+const PICK_CUSTOM = '\u0000custom'
+const NA_NAME = 'NA'
+const isNaItem = (it: SubItem) => Boolean(it.custom) && sameText(it.name, NA_NAME)
+
+/** Multi-select dropdown (checkboxes) of a category's test sub-types, then NA and Other / Custom (each a line with its own qty and rate). */
+function SubTypeMultiSelect({ options, selected, hasNa, onToggle, onNa, onCustom, disabled }: {
   options: Array<{ name: string; rate?: number }>
   selected: string[]
+  hasNa: boolean
   onToggle: (name: string) => void
+  onNa: () => void
+  onCustom: () => void
   disabled?: boolean
 }) {
   return (
     <MultiDropdown disabled={disabled} placeholder={disabled ? 'Choose a category first' : 'Select tests...'} emptyText="No tests in this category"
-      options={options.map((o) => ({ value: o.name, note: o.rate !== undefined ? `(₹${o.rate})` : undefined }))}
-      isChosen={(name) => selected.some((x) => sameText(x, name))} onToggle={onToggle} />
+      options={[
+        ...options.map((o) => ({ value: o.name, note: o.rate !== undefined ? `(₹${o.rate})` : undefined })),
+        { value: PICK_NA, label: NA_NAME, note: '(type qty and rate)' },
+        { value: PICK_CUSTOM, label: '+ Other / Custom', note: '(own name, qty and rate)' },
+      ]}
+      isChosen={(v) => (v === PICK_NA ? hasNa : v === PICK_CUSTOM ? false : selected.some((x) => sameText(x, v)))}
+      onToggle={(v) => (v === PICK_NA ? onNa() : v === PICK_CUSTOM ? onCustom() : onToggle(v))} />
   )
 }
 
@@ -431,6 +445,14 @@ export function RegistrationWizard({
 
   const addCustomItem = (index: number) => {
     changeRow(index, (r) => ({ ...r, items: [...r.items, newCustomItem()] }))
+  }
+
+  /** NA in the dropdown: a line named NA (qty and rate typed); picked again, it is taken off */
+  const toggleNa = (index: number) => {
+    changeRow(index, (r) => ({
+      ...r,
+      items: r.items.some(isNaItem) ? r.items.filter((it) => !isNaItem(it)) : [...r.items, { name: NA_NAME, qty: '1', rate: '', custom: true }],
+    }))
   }
 
   const updateItem = (index: number, itemIndex: number, field: 'name' | 'qty' | 'rate', value: string) => {
@@ -690,7 +712,7 @@ export function RegistrationWizard({
                   placeholder="e.g. WO-2026-88"
                 />
               </FormField>
-              <FormField label="Reference Of / Client Ref">
+              <FormField label="Reference No. / Client Ref">
                 <input
                   value={form.reference ?? ''}
                   onChange={(e) => update({ reference: e.target.value })}
@@ -873,26 +895,17 @@ export function RegistrationWizard({
 
                   <FormField label="Test Sub-Types" required={i === 0}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', minWidth: 0 }}>
-                      {isOther ? null : (
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <SubTypeMultiSelect
-                            options={subOptions}
-                            selected={listItems.map((it) => it.name)}
-                            onToggle={(name) => toggleSubType(i, name)}
-                            disabled={!row.category}
-                          />
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        onClick={() => addCustomItem(i)}
-                        disabled={!row.category}
-                        title={row.category ? 'Add a custom test with its own name, qty and rate' : 'Choose a Test Category first'}
-                        style={{ whiteSpace: 'nowrap', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                      >
-                        <Plus size={14} /> Other / Custom
-                      </button>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <SubTypeMultiSelect
+                          options={isOther ? [] : subOptions}
+                          selected={listItems.map((it) => it.name)}
+                          hasNa={row.items.some(isNaItem)}
+                          onToggle={(name) => toggleSubType(i, name)}
+                          onNa={() => toggleNa(i)}
+                          onCustom={() => addCustomItem(i)}
+                          disabled={!row.category}
+                        />
+                      </div>
                     </div>
                   </FormField>
 

@@ -12,12 +12,12 @@ use Illuminate\Support\Collection;
  */
 class PmcProject extends Model
 {
-    /** Manpower columns of a DPR unless the project has its own */
-    public const MAN_COLUMNS = ['Civil', 'PEB', 'Others'];
+    /** Manpower columns of a DPR unless the project has its own: Civil & Road and Others (PEB and other columns are added in the DPR) */
+    public const MAN_COLUMNS = ['Civil', 'Others'];
 
     protected $fillable = [
-        'short_name', 'project', 'client_name', 'pmc_name', 'start_date', 'site_hours', 'agreement_ref',
-        'project_manager_id', 'checker_ids', 'site_engineer_ids', 'senior_pm_id', 'client_rep', 'work_packages', 'is_active', 'created_by',
+        'short_name', 'project', 'client_name', 'contractor_name', 'pmc_name', 'start_date', 'site_hours', 'agreement_ref',
+        'project_manager_id', 'checker_ids', 'site_engineer_ids', 'senior_pm_id', 'senior_se_id', 'client_rep', 'work_packages', 'is_active', 'created_by',
         'site_lat', 'site_lng', 'site_radius', 'site_link', 'man_columns', 'client_mobiles',
     ];
 
@@ -136,6 +136,7 @@ class PmcProject extends Model
             'short_name' => $this->short_name ?? '',
             'project' => $this->project ?? '',
             'client_name' => $this->client_name ?? '',
+            'contractor_name' => $this->contractor_name ?? '',
             'pmc_name' => $this->pmc_name ?? '',
             'start_date' => $this->start_date?->format('Y-m-d') ?? '',
             'site_hours' => $this->site_hours ?? '',
@@ -146,6 +147,9 @@ class PmcProject extends Model
             'checkers' => array_values(array_filter(array_map($name, $this->checkerIds()))),
             'assigned_ids' => $this->assignedIds(),
             'assigned' => array_values(array_filter(array_map($name, $this->assignedIds()))),
+            // Senior Site Engineer: new DPRs start with them picked
+            'senior_se_id' => $this->senior_se_id ? (int) $this->senior_se_id : null,
+            'senior_se' => $name($this->senior_se_id),
             'client_rep' => $this->client_rep ?? '',
             'work_packages' => array_values(array_filter((array) ($this->work_packages ?? []), 'is_string')),
             'is_active' => (bool) $this->is_active,

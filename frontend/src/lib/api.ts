@@ -499,7 +499,7 @@ export const api = {
     return request(`/ulr-links/${id}`, { method: 'DELETE' })
   },
 
-  ulrClientDetails(uid_no: string): Promise<{ data: { uid_no: string; agency_name: string; reporting_address?: string; name_of_work: string; sample_details: string; work_order_no?: string; test_categories?: string } | null }> {
+  ulrClientDetails(uid_no: string): Promise<{ data: { uid_no: string; agency_name: string; reporting_address?: string; name_of_work: string; sample_details: string; work_order_no?: string; reference?: string | null; test_categories?: string } | null }> {
     return request('/ulr-links/client-details', { method: 'POST', body: JSON.stringify({ uid_no }) })
   },
 

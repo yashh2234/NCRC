@@ -3,7 +3,7 @@
  * footer with the page number, the N mark faint on every page. "Save as PDF" in the print dialog gives the PDF. Not yet approved → DRAFT across it.
  */
 import {
-  manColLabel, SENIOR_PM, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
+  manColLabel, SENIOR_PM, workHours, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
 import { addPrintBackBar } from './printBack'
@@ -16,6 +16,8 @@ const cb = (on: boolean, label: string) => `<span class="cb${on ? ' on' : ''}">$
 const cbs = (list: Array<[boolean, string]>) => `<span class="cbs">${list.map(([on, l]) => `<span>${cb(on, l)}</span>`).join('')}</span>`
 /** Unit and the spec typed after it, in one box: "m³ · M25" */
 const unitOf = (unit: string, spec: string) => esc([unit, spec].map((v) => (v ?? '').trim()).filter(Boolean).join(' · '))
+/** "12°C / 26°C"; a side not written stays blank */
+const tempText = (min: string, max: string) => (min.trim() || max.trim() ? [min, max].map((v) => (v.trim() ? `${esc(v.trim())}°C` : '–')).join(' / ') : '')
 const blank = (v: string, width = 10) => (v.trim() ? `<u>${esc(v)}</u>` : `<span class="ln" style="width:${width}mm"></span>`)
 
 export interface PmcPrintInput {
@@ -33,11 +35,13 @@ const CSS = `
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 :root{--brand:#092765;--accent:#D30202;--tint:#F1F4F8;--tint-2:#F8FAFC;--line:#D5DCE4;--line-2:#E7EBF0;--muted:#6A7889;--text2:#3F4B5A}
-body{font-family:"Inter","Segoe UI",Roboto,Arial,sans-serif;font-size:7.9pt;line-height:1.35;color:#14213D;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:"Inter","Segoe UI",Roboto,Arial,sans-serif;font-size:7.9pt;line-height:1.35;color:#14213D;-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
 .toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
 .toolbar span{opacity:.8}
-.sheet{position:relative;width:210mm;height:297mm;padding:11mm 12mm 0;background:#fff;break-after:page;page-break-after:always;overflow:hidden}
+.sheet{position:relative;width:210mm;height:297mm;padding:11mm 12mm 7mm;background:#fff;break-after:page;page-break-after:always;overflow:hidden;display:flex;flex-direction:column}
+/* The page's text: whatever room is left above the footer (made smaller to fit, never under the footer) */
+.body{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;z-index:1}
 .sheet:last-child{break-after:auto;page-break-after:auto}
 /* As on the quotations: brand bar with the red line under it */
 .brandbar{position:absolute;top:0;left:0;right:0;height:4.5mm;background:var(--brand)}
@@ -66,6 +70,7 @@ td.k{background:var(--tint);color:var(--muted);font-weight:600}
 .bar em{margin-left:auto;font-weight:400;font-style:italic;font-size:7.2pt;color:var(--muted);text-transform:none;letter-spacing:0}
 .c{text-align:center}
 .r{text-align:right}
+.nw{white-space:nowrap}
 .b{font-weight:700}
 .cb{display:inline-block;width:2.6mm;height:2.6mm;border:.8px solid #64748b;border-radius:.4mm;margin-right:.8mm;vertical-align:-.3mm;font-size:6.4pt;line-height:2.4mm;text-align:center;color:#fff;font-weight:900;background:#fff}
 .cb.on{background:var(--brand);border-color:var(--brand)}
@@ -89,11 +94,11 @@ tr.tot td{background:var(--tint);font-weight:700;color:var(--brand)}
 .sig{margin-top:4mm}
 .sig td{height:8mm;vertical-align:top}
 /* Footer as on the quotations: light box, services in brand colour, page number */
-.ft{position:absolute;left:12mm;right:12mm;bottom:7mm;padding:2.2mm 4mm;border-radius:2mm;background:var(--tint);display:grid;gap:.8mm;font-size:7.4pt;color:#5B6878}
+.ft{position:relative;z-index:1;flex:none;margin-top:3mm;padding:2.2mm 4mm;border-radius:2mm;background:var(--tint);display:grid;gap:.8mm;font-size:7.4pt;color:#5B6878}
 .ft .services{color:var(--brand);font-weight:600;text-align:center;letter-spacing:.3px}
 .ft .services i{color:var(--accent);font-style:normal;padding:0 1.5mm}
 .ft .meta{display:flex;justify-content:space-between}
-.in{width:100%}
+.in{width:100%;transform-origin:0 0}
 /* The N mark, faint, in the middle of every page */
 .wm{position:absolute;left:50%;top:53%;width:115mm;transform:translate(-50%,-50%);opacity:.05;pointer-events:none;z-index:2}
 .draft{position:absolute;top:42%;left:0;right:0;text-align:center;font:800 90pt Arial,sans-serif;color:rgba(211,2,2,.08);transform:rotate(-30deg);pointer-events:none;z-index:3}
@@ -120,15 +125,19 @@ function pageOne(r: PmcPrintInput): string {
   const info = `<table class="info"><colgroup><col style="width:13%"><col style="width:19%"><col style="width:9%"><col style="width:22%"><col style="width:13%"><col style="width:24%"></colgroup>
 <tr><td class="k">Project</td><td colspan="5">${esc(p.project)}</td></tr>
 <tr><td class="k">Client</td><td colspan="2">${esc(p.client_name)}</td><td class="k">PMC</td><td colspan="2">${esc(p.pmc_name)}</td></tr>
+<tr><td class="k">Contractor</td><td colspan="5">${esc(d.contractor)}</td></tr>
 <tr><td class="k">Report No.</td><td>${esc(r.report_no || 'DPR / ______')}</td><td class="k">Date</td><td>${mDay ? `${mDay} / ${mMonth} / ${mYear}` : '____ / ____ / 20____'}</td><td class="k">Day No.</td><td>${day !== null ? `<b>${day}</b>` : '______'} <span style="color:#64748b">(from Commencement)</span></td></tr>
-<tr><td class="k">Weather</td><td colspan="5">${cbs(WEATHER.map((w) => [d.weather.includes(w), w]))}</td></tr></table>`
+<tr><td class="k">Site Work Started</td><td>${esc(d.work_start)}</td><td class="k">Site Work Ended</td><td>${esc(d.work_end)}</td><td class="k">Working Hours</td><td>${esc(workHours(d.work_start, d.work_end))}</td></tr>
+<tr><td class="k">Weather</td><td colspan="5">${cbs(WEATHER.map((w) => [d.weather.includes(w), w]))}</td></tr>
+<tr><td class="k">Temp (Min / Max)</td><td>${tempText(d.temp_min, d.temp_max)}</td><td colspan="4" style="font-weight:400"><span style="color:var(--muted);font-weight:600">Site Impact / Remarks:</span> <b>${esc(d.weather_remarks)}</b></td></tr>
+<tr><td class="k">Safety Observation</td><td colspan="2">${esc(d.safety)}</td><td class="k">Incident Log</td><td colspan="2">${esc(d.incident)}</td></tr></table>`
 
   const team = d.team.map((t) => `<tr><td class="b">${esc(t.position)}</td><td>${esc(t.name)}</td><td>${t.position !== SENIOR_PM
     ? cbs([[t.status === 'present', 'Present'], [t.status === 'absent', 'Absent'], [t.status === 'leave', 'Leave']])
     : cbs([[t.status === 'visited', 'Visited today'], [t.status === 'no_visit', 'No visit']])}</td><td class="c">${esc(t.in)}</td><td class="c">${esc(t.out)}</td><td>${esc(t.remarks)}</td></tr>`).join('')
 
   const done = d.work.filter((w) => !isBlankWork(w))
-  const work = (done.length ? done : [emptyWork()]).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c">${esc(w.qty)}</td><td class="c">${unitOf(w.unit, w.spec)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
+  const work = (done.length ? done : [emptyWork()]).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c nw">${esc(w.qty)}</td><td class="c">${unitOf(w.unit, w.spec)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
 
   const cols = d.man_cols
   const man = d.manpower.map((m) => `<tr><td>${esc(m.cat)}</td>${cols.map((_, k) => `<td class="c">${esc(m.n[k] ?? '')}</td>`).join('')}<td class="c b">${total(m.n)}</td></tr>`).join('')
@@ -143,31 +152,31 @@ function pageOne(r: PmcPrintInput): string {
 
   // Remarks column only when a material has remarks
   const matRem = d.materials.some((m) => (m.remarks ?? '').trim())
-  const mat = d.materials.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="c">${esc(m.qty)}</td><td class="c">${unitOf(m.unit, m.spec)}</td><td>${cbs([[m.by === 'client', 'Client'], [m.by === 'contractor', 'Contractor']])}</td><td>${cbs([[m.cond === 'ok', 'OK'], [m.cond === 'rejected', 'Rejected']])}</td>${matRem ? `<td>${esc(m.remarks)}</td>` : ''}</tr>`).join('')
+  const mat = d.materials.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="c nw">${esc(m.qty)}</td><td class="c">${unitOf(m.unit, m.spec)}</td><td>${cbs([[m.by === 'client', 'Client'], [m.by === 'contractor', 'Contractor']])}</td><td>${cbs([[m.cond === 'ok', 'OK'], [m.cond === 'rejected', 'Rejected']])}</td>${matRem ? `<td>${esc(m.remarks)}</td>` : ''}</tr>`).join('')
 
-  return `<div class="in">${header(p, imgOf)}
+  return `<div class="body"><div class="in">${header(p, imgOf)}
 ${info}
 <div class="sec">${bar(1, 'PMC Team Attendance')}
 <table><colgroup><col style="width:16%"><col style="width:20%"><col style="width:29%"><col style="width:7%"><col style="width:7%"><col style="width:21%"></colgroup>
 <tr><th>Position</th><th>Name</th><th>Attendance</th><th>In</th><th>Out</th><th>Substitute / Remarks</th></tr>${team}</table></div>
 <div class="sec">${bar(2, 'Work Done Today')}
-<table class="w"><colgroup><col style="width:3.5%"><col style="width:25%"><col style="width:29%"><col style="width:12%"><col style="width:6%"><col style="width:12%"><col style="width:12.5%"></colgroup>
+<table class="w"><colgroup><col style="width:3.5%"><col style="width:25%"><col style="width:29%"><col style="width:13%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:12.5%"></colgroup>
 <tr><th>#</th><th>Work Package</th><th>Activity Done Today</th><th>Location / Grid</th><th>Qty</th><th>Unit</th><th>Status</th></tr>${work}</table></div>
 <div class="sec">${bar(3, 'Manpower & Machinery on Site')}
 ${d.machinery_on ? `<div class="two">${manTable}
 <table class="mm"><colgroup><col style="width:56%"><col style="width:22%"><col style="width:22%"></colgroup><tr><th>Machinery</th><th>Nos.</th><th>Hours</th></tr>${mac}${macTotal}</table></div>` : manTable}</div>
 <div class="sec">${bar(4, 'Materials Received Today')}
-<table class="mm"><colgroup>${(matRem ? [16, 11, 6, 12, 19.5, 15, 20.5] : [24, 14, 7, 15, 22, 18]).map((w) => `<col style="width:${w}%">`).join('')}</colgroup>
-<tr><th>Material</th><th>Challan No.</th><th>Qty</th><th>Unit</th><th>Supplied by</th><th>Condition</th>${matRem ? '<th>Remarks</th>' : ''}</tr>${mat}</table></div></div>
+<table class="mm"><colgroup>${(matRem ? [16, 12, 8.5, 8.5, 19.5, 15, 20.5] : [24, 15, 9.5, 9.5, 22, 19.5]).map((w) => `<col style="width:${w}%">`).join('')}</colgroup>
+<tr><th>Material</th><th>Challan No.</th><th>Qty</th><th>Unit</th><th>Supplied by</th><th>Condition</th>${matRem ? '<th>Remarks</th>' : ''}</tr>${mat}</table></div></div></div>
 ${footer(1)}`
 }
 
 let imgOf = (n: string) => n
 
 /** A page with more text than the format has room for is made a little smaller, so the DPR stays on 2 sheets */
-const FIT = `(function(){function fit(){var t=document.createElement('div');t.style.cssText='position:absolute;height:100mm;visibility:hidden';document.body.appendChild(t);var mm=t.offsetHeight/100;t.remove();
-document.querySelectorAll('.sheet .in').forEach(function(el){el.style.zoom='';var room=(297-11-25)*mm,h=el.scrollHeight;if(h>room)el.style.zoom=String(Math.max(.6,room/h))})}
-fit();window.addEventListener('load',fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);document.querySelectorAll('img').forEach(function(i){i.addEventListener('load',fit)})})()`
+const FIT = `(function(){function fit(){document.querySelectorAll('.sheet .body').forEach(function(box){var el=box.querySelector('.in');if(!el)return;el.style.transform='';el.style.width='';
+var room=box.clientHeight,h=el.scrollHeight;if(h>room){var s=Math.max(.55,room/h);el.style.width=(100/s)+'%';el.style.transform='scale('+s+')';var h2=el.scrollHeight*s;if(h2>room){s=s*room/h2;el.style.width=(100/s)+'%';el.style.transform='scale('+s+')'}}})}
+fit();window.addEventListener('load',fit);window.addEventListener('beforeprint',fit);window.addEventListener('afterprint',fit);if(window.matchMedia)window.matchMedia('print').addListener(fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);document.querySelectorAll('img').forEach(function(i){i.addEventListener('load',fit)})})()`
 
 function pageTwo(r: PmcPrintInput, photos: Map<string, string>): string {
   const { project: p, data: d } = r
@@ -178,11 +187,11 @@ function pageTwo(r: PmcPrintInput, photos: Map<string, string>): string {
   const extraPics = d.photos.slice(4).filter((x) => x.file && photos.get(x.file))
   const more = extraPics.length ? `<div class="ph" style="border-top:1px solid var(--line);margin-top:4mm">${extraPics.map((x, i) => `<div><div class="pbox"><img src="${photos.get(x.file)}" alt=""></div><div class="cap">Photo ${i + 5}:&nbsp; Location ${blank(x.location, 18)}&nbsp;&nbsp; Activity ${blank(x.activity, 26)}</div></div>`).join('')}</div>` : ''
   const date = (iso: string | null) => (iso ? dmy(iso.slice(0, 10)) : '')
-  return `<div class="in">${header(p, imgOf)}
+  return `<div class="body"><div class="in">${header(p, imgOf)}
 <div class="sec" style="margin-top:0">${bar(5, 'Site Photographs')}<div class="ph${extraPics.length ? '' : ' big'}">${pics}</div>${more}</div>
 <table class="sig" style="width:50%;margin:6mm auto 0"><tr><th>Prepared by – Site Engineer</th></tr>
 <tr><td>Name: <b>${esc(r.prepared_by)}</b></td></tr>
-<tr><td>Sign: <span style="display:inline-block;width:34mm"></span> Date: ${esc(date(r.prepared_at))}</td></tr></table></div>
+<tr><td>Date: <b>${esc(date(r.prepared_at))}</b></td></tr></table></div></div>
 ${footer(2)}`
 }
 

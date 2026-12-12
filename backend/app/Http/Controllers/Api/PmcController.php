@@ -99,6 +99,7 @@ class PmcController extends Controller
             'short_name' => ['required', 'string', 'max:200'],
             'project' => ['required', 'string', 'max:2000'],
             'client_name' => ['nullable', 'string', 'max:300'],
+            'contractor_name' => ['nullable', 'string', 'max:300'],
             'pmc_name' => ['nullable', 'string', 'max:300'],
             'start_date' => ['nullable', 'date'],
             'site_hours' => ['nullable', 'string', 'max:200'],
@@ -108,6 +109,7 @@ class PmcController extends Controller
             'checker_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'assigned_ids' => ['nullable', 'array', 'max:50'],
             'assigned_ids.*' => ['integer', 'distinct', 'exists:users,id'],
+            'senior_se_id' => ['nullable', 'integer', 'exists:users,id'],
             'site_lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:site_lng'],
             'site_lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:site_lat'],
             'site_radius' => ['nullable', 'integer', 'between:20,10000'],
@@ -144,6 +146,12 @@ class PmcController extends Controller
         $values['project_manager_id'] = $checkers[0] ?? null;
         $values['site_engineer_ids'] = array_values(array_unique([...$checkers, ...$assigned]));
         $values['senior_pm_id'] = null;
+        // The Senior Site Engineer is one of the people assigned (an older screen does not send it: kept)
+        if (array_key_exists('senior_se_id', $values)) {
+            $values['senior_se_id'] = in_array((int) $values['senior_se_id'], $values['site_engineer_ids'], true) ? (int) $values['senior_se_id'] : null;
+        } elseif ($pmcProject?->senior_se_id && ! in_array((int) $pmcProject->senior_se_id, $values['site_engineer_ids'], true)) {
+            $values['senior_se_id'] = null;
+        }
         // Columns are changed in the DPR (+ / −); a project saved without them keeps its own
         if (array_key_exists('man_columns', $values)) {
             $values['man_columns'] = self::columns($values['man_columns'] ?? []) ?: ($pmcProject?->man_columns ?: PmcProject::MAN_COLUMNS);
@@ -152,7 +160,7 @@ class PmcController extends Controller
         foreach (['site_lat', 'site_lng'] as $key) {
             $values[$key] = isset($values[$key]) ? round((float) $values[$key], 7) : null;
         }
-        foreach (['client_name', 'pmc_name', 'site_hours', 'agreement_ref', 'client_rep', 'site_link'] as $key) {
+        foreach (['client_name', 'contractor_name', 'pmc_name', 'site_hours', 'agreement_ref', 'client_rep', 'site_link'] as $key) {
             $values[$key] = trim((string) ($values[$key] ?? '')) ?: null;
         }
         if ($pmcProject?->exists) {
@@ -331,7 +339,15 @@ class PmcController extends Controller
     {
         $user = $this->allowed($request);
         abort_if($pmcReport->status === 'approved', 422, 'This report is already approved.');
-        $pmcReport->update(['status' => 'submitted', 'return_reason' => null, 'submitted_by' => $user->id, 'submitted_at' => now(), 'updated_by' => $user->id]);
+        // Prepared by stays the site engineer: an admin or checker who changes it and sends it again is not put in their place
+        $preparer = $user->id;
+        if ($this->canCheck($user, $pmcReport->project)) {
+            $preparer = $pmcReport->submitted_by ?: $pmcReport->created_by ?: $user->id;
+        }
+        $pmcReport->update([
+            'status' => 'submitted', 'return_reason' => null, 'submitted_by' => $preparer,
+            'submitted_at' => $preparer === $user->id || ! $pmcReport->submitted_at ? now() : $pmcReport->submitted_at, 'updated_by' => $user->id,
+        ]);
         foreach ($pmcReport->project?->checkerIds() ?? [] as $to) {
             if ($to !== $user->id) {
                 $this->notify($to, $pmcReport, 'DPR to check', "{$user->name} sent it for checking.");
