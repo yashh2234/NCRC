@@ -52,7 +52,8 @@ body{font-family:"Inter","Segoe UI",Roboto,Arial,sans-serif;font-size:7.9pt;line
 .logo{width:23mm;height:17mm;object-fit:contain;object-position:left top;flex:none}
 .company-name{font-size:11pt;font-weight:700;color:var(--brand);margin:0 0 .8mm;line-height:1.2;white-space:nowrap}
 .company-line{color:var(--text2);font-size:7.4pt;line-height:1.35}
-.doc-title{text-align:right;flex:0 0 auto;max-width:68mm}
+.doc-title{text-align:right;flex:0 0 auto}
+.doc-title h1.long{font-size:12.5pt;letter-spacing:.6px}
 .doc-title h1{margin:0;padding-bottom:1.2mm;border-bottom:2.5px solid var(--accent);display:inline-block;white-space:nowrap;font-size:14pt;font-weight:800;letter-spacing:1px;color:var(--brand);line-height:1.1}
 .doc-title .sub{margin-top:2mm;font-size:8pt;line-height:1.35;color:var(--muted)}
 .doc-title .sub b{color:#14213D;font-size:9pt}
@@ -112,7 +113,7 @@ export function header(p: PmcProject, img: (n: string) => string, title = 'DAILY
   return `<div class="header"><div class="company"><img class="logo" src="${img(CO.logo)}" alt="" onerror="this.remove()"><div>
 <div class="company-name">${esc(CO.name)}</div><div class="company-line">${esc(CO.address)}</div>
 <div class="company-line">Ph: ${esc(CO.phones.join(' / '))} &nbsp;|&nbsp; ${esc(CO.email)} &nbsp;|&nbsp; ${esc(CO.website)}</div></div></div>
-<div class="doc-title"><h1>${esc(title)}</h1><div class="sub">Project Management Consultancy${p.short_name ? `<br><b>${esc(p.short_name)}</b>` : ''}</div></div></div><hr class="rule">`
+<div class="doc-title"><h1${title.length > 21 ? ' class="long"' : ''}>${esc(title)}</h1><div class="sub">Project Management Consultancy${p.short_name ? `<br><b>${esc(p.short_name)}</b>` : ''}</div></div></div><hr class="rule">`
 }
 let footerNo = ''
 /** The footer of a PMC print page: services, report number, name and page number */
