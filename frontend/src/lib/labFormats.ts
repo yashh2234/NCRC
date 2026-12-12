@@ -1336,8 +1336,11 @@ function pipeCode(cls: keyof typeof PIPE_CODES, v: Values) {
   const len = num(lenText)
   const kn = num(knText)
   const load = len !== null && kn !== null ? pipeLoad(len, kn) : ''
-  if (row) return { table: true, dia: row[0], tol: row[1], len: lenText, kn: knText, load, lenKey, knKey, lenDefault: row[2], knDefault: row[3] }
-  return { table: false, dia: v.o_dia ?? '', tol: v.o_tol ?? '', len: lenText, kn: knText, load, lenKey, knKey, lenDefault: '', knDefault: '' }
+  // Diameter, its "As per code" text and the title line are typed too (filled from the code, kept per size)
+  const size = row ? row[0] : 'o'
+  const typed = { diaKey: `dia_${size}`, codeKey: `code_${size}`, titleKey: `title_${size}` }
+  if (row) return { table: true, dia: v[typed.diaKey] ?? row[0], tol: row[1], len: lenText, kn: knText, load, lenKey, knKey, lenDefault: row[2], knDefault: row[3], ...typed, diaDefault: row[0], codeDefault: `${row[0]}mm  ± ${row[1]}mm` }
+  return { table: false, dia: v.o_dia ?? '', tol: v.o_tol ?? '', len: lenText, kn: knText, load, lenKey, knKey, lenDefault: '', knDefault: '', ...typed, diaDefault: '', codeDefault: '' }
 }
 
 function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
@@ -1347,7 +1350,8 @@ function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
     const dia = num(code.dia)
     const tol = num(code.tol)
     const found = rowIds(v, 'd_n', 3).map((id) => num(v[`d${id}`])).filter((x): x is number => x !== null)
-    if (found.length && dia !== null && tol !== null) out.d_rem = found.every((x) => Math.abs(x - dia) <= tol + 1e-9) ? 'Ok' : 'Not Ok'
+    // Ok from the start; Not Ok when a finding is outside the code tolerance; can be typed over
+    out.d_rem = found.length && dia !== null && tol !== null && !found.every((x) => Math.abs(x - dia) <= tol + 1e-9) ? 'Not Ok' : 'Ok'
     const req = num(code.load)
     const loads = rowIds(v, 'l_n', 3).map((id) => num(v[`l${id}`])).filter((x): x is number => x !== null)
     // Filled from the start with length × kN / linear m; can be typed over
@@ -1359,7 +1363,10 @@ function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
     if (code.table) {
       out[code.lenKey] = code.lenDefault
       out[code.knKey] = code.knDefault
+      out[code.diaKey] = code.diaDefault
+      out[code.codeKey] = code.codeDefault
     }
+    out[code.titleKey] = `(1) Precast Concrete Pipes : ${code.dia || '—'}mm, ${cls}`
     return out
   }
   const letters = (k: number) => String.fromCharCode(97 + k)
@@ -1375,11 +1382,12 @@ function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
     defaults: (v) => ({ pipe_dia: PIPE_CODES[cls][0][0], ...remarks(v) }),
     blocks: (v) => {
       const code = pipeCode(cls, v)
-      const title = `(1) Precast Concrete Pipes : ${code.dia || '—'}mm, ${cls}`
       const dIds = rowIds(v, 'd_n', 3)
       const lIds = rowIds(v, 'l_n', 3)
-      const diaCell = code.table ? t(code.dia, { rs: dIds.length }) : i('o_dia', { rs: dIds.length })
-      const tolCell = code.table ? t(`${code.dia}mm  ± ${code.tol}mm`, { rs: dIds.length }) : i('o_tol', { rs: dIds.length, prefix: '± ' })
+      const diaCell = code.table ? i(code.diaKey, { rs: dIds.length }) : i('o_dia', { rs: dIds.length })
+      const tolCell = code.table ? i(code.codeKey, { rs: dIds.length }) : i('o_tol', { rs: dIds.length, prefix: '± ' })
+      // The title line (size and class) is typed as well, printed bold like a group line
+      const titleRow = (): Row => [i(code.titleKey, { cs: 5, left: true, wide: true })]
       const lenCell = i(code.lenKey, { rs: lIds.length })
       const knCell = i(code.knKey, { rs: lIds.length })
       return [
@@ -1390,7 +1398,7 @@ function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
           head: [[t('S.No'), t('Diameter    (mm)'), t('As Per Code'), t('Finding  (mm)'), t('Remark')]],
           refs: [null, ...listRefs(dIds, 'd_n', 3)],
           rows: [
-            [t(title, { cs: 5, left: true, bold: true })],
+            titleRow(),
             ...dIds.map((id, k): Row => [t(letters(k)), ...(k === 0 ? [diaCell, tolCell] : []), i(`d${id}`), ...(k === 0 ? [i('d_rem', { rs: dIds.length })] : [])]),
           ],
         },
@@ -1400,7 +1408,7 @@ function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
           head: [[t('S.No'), t('Length (meter)'), t('As Per Code  (in kN/Linear mtr)'), t('Crack Observed at Load (kN)'), t('Remark')]],
           refs: [null, ...listRefs(lIds, 'l_n', 3)],
           rows: [
-            [t(title, { cs: 5, left: true, bold: true })],
+            titleRow(),
             ...lIds.map((id, k): Row => [t(letters(k)), ...(k === 0 ? [lenCell, knCell] : []), i(`l${id}`), ...(k === 0 ? [i('l_rem', { rs: lIds.length, wide: true })] : [])]),
           ],
           after: code.table ? [] : [() => (code.load ? `Required load = ${code.kn} kN/m × ${code.len} m = ${code.load} kN` : 'Type the length and kN / linear m of this size.')],

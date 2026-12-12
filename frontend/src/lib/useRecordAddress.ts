@@ -30,7 +30,8 @@ export type Located = Awaited<ReturnType<typeof api.locate>>['data']
 /**
  * A page whose records open by their number in the address. `onOpen` opens the record the address names (a fresh
  * load, a link, Forward), `onClose` closes it (Back). Returns `show`: call it with the number when the page opens a
- * record itself, and with null when it closes it.
+ * record itself, and with null when it closes it. `replace`: the address changes without a history entry of its own
+ * (a record shown in a pop-up, which Back already closes).
  */
 export function useAddressedRecord(page: string, kind: LocateKind, onOpen: (found: Located, slug: string) => void, onClose: () => void) {
   const [record, set] = useRecordAddress(page)
@@ -49,10 +50,10 @@ export function useAddressedRecord(page: string, kind: LocateKind, onOpen: (foun
     return () => { gone = true }
   }, [record, kind, set])
 
-  return useCallback((slug: string | null) => {
+  return useCallback((slug: string | null, replace = false) => {
     const next = slug ? slugOf(slug) || null : null
     shown.current = next
-    set(next)
+    set(next, replace)
   }, [set])
 }
 

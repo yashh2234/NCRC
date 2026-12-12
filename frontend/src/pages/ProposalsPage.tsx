@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 import { Copy, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react'
 import { emptyProposal, formatFee, longDate, nextRefNo, proposalApi, type ProposalInput, type ProposalSummary } from '../lib/proposals'
 import { openProposalPrint } from '../lib/proposalPrint'
@@ -100,13 +101,19 @@ export function ProposalsPage() {
     }
   }
 
+  // An open proposal has its own address: /proposals/NCS-PROP-2026-012 (by its ref no.)
+  const showInAddress = useAddressedRecord('proposals', 'proposal',
+    (found) => void openEditor(found.id),
+    () => { setEditing(null); setLoading(true); void reload() })
+  const edit = (p: ProposalSummary) => { void openEditor(p.id); showInAddress(p.ref_no || null) }
+
   if (editing) {
     return (
       <ProposalEditor
         key={editing.key}
         id={editing.id}
         initial={editing.form}
-        onClose={() => { setEditing(null); setLoading(true); void reload() }}
+        onClose={() => { setEditing(null); showInAddress(null); setLoading(true); void reload() }}
         onSaved={(id) => setEditing((cur) => (cur ? { ...cur, id } : cur))}
       />
     )
@@ -143,7 +150,7 @@ export function ProposalsPage() {
               ) : filtered.map((p) => (
                 <tr key={p.id} className={ticks.isTicked(String(p.id)) ? 'row-ticked' : undefined}>
                   <td className="tick-col"><RowBox selection={ticks} rowKey={String(p.id)} /></td>
-                  <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open proposal" onClick={() => { if (!opening) void openEditor(p.id) }}>{p.ref_no || 'Open'}</NoLink></td>
+                  <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open proposal" onClick={() => { if (!opening) edit(p) }}>{p.ref_no || 'Open'}</NoLink></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{p.proposal_date ? longDate(p.proposal_date) : '-'}</td>
                   <td style={{ minWidth: 260, maxWidth: 380, whiteSpace: 'normal' }}>{p.title}</td>
                   <td style={{ whiteSpace: 'normal', maxWidth: 220 }}>{p.project_name || '-'}</td>
@@ -152,7 +159,7 @@ export function ProposalsPage() {
                   <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: '#64748b' }}>{fmtUpdated(p.updated_at)}{p.updated_by ? <span style={{ display: 'block' }}>{p.updated_by}</span> : null}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <HistoryButton type="Proposal" id={p.id} title={`Proposal ${p.ref_no ?? ''}`} />
-                    <button className="icon-button" type="button" title="Edit" disabled={opening} onClick={() => void openEditor(p.id)}><Pencil size={16} /></button>
+                    <button className="icon-button" type="button" title="Edit" disabled={opening} onClick={() => edit(p)}><Pencil size={16} /></button>
                     <button className="icon-button" type="button" title="Preview / print" onClick={() => void print(p.id)}><Printer size={16} /></button>
                     <button className="icon-button" type="button" title="Make a copy as a new proposal" disabled={opening} onClick={() => void openEditor(p.id, true)}><Copy size={16} /></button>
                     <button className="icon-button" type="button" title="Delete" onClick={() => void remove(p)}><Trash2 size={16} /></button>

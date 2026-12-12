@@ -12,6 +12,7 @@ import { DataTable } from '../components/DataTable'
 import { ReportEditPage } from './ReportEditPage'
 import { HistoryButton } from '../components/History'
 import { usePrintSign } from '../components/PrintSignModal'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 
 interface FinalReport {
   iReportId: number
@@ -71,6 +72,16 @@ export function FinalReportsPage() {
 
   useEffect(() => { void load() }, [load])
 
+  // An open report has its own address: /final_reports/NCS-LAB-2026-109211 (by its ULR)
+  const showInAddress = useAddressedRecord('final_reports', 'report',
+    (found) => setEditingReport({ type: found.type ?? '', id: found.id }),
+    () => { setEditingReport(null); void load() })
+  const openReport = (r: FinalReport) => {
+    setEditingReport({ type: r.report_type, id: r.iReportId })
+    showInAddress(fullUlr(r.ulr_no, r.create_date) || `r-${r.iReportId}`)
+  }
+  const closeReport = () => { setEditingReport(null); showInAddress(null); void load() }
+
   const handleDelete = async (id: number) => {
     if (!confirm('Do you really want to remove this report?')) return
     try {
@@ -100,7 +111,7 @@ export function FinalReportsPage() {
         <div style={{ marginBottom: 16 }}>
           <button
             type="button"
-            onClick={() => { setEditingReport(null); void load() }}
+            onClick={closeReport}
             className="ghost-button"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
@@ -110,7 +121,7 @@ export function FinalReportsPage() {
         <ReportEditPage
           type={editingReport.type}
           reportId={editingReport.id}
-          onBack={() => { setEditingReport(null); void load() }}
+          onBack={closeReport}
         />
       </div>
     )
@@ -159,7 +170,7 @@ export function FinalReportsPage() {
       uid_no: (
         <button
           type="button"
-          onClick={() => setEditingReport({ type: r.report_type, id: r.iReportId })}
+          onClick={() => openReport(r)}
           style={{
             background: 'transparent',
             border: 'none',
@@ -244,7 +255,7 @@ export function FinalReportsPage() {
           {canMail ? <button className="icon-button" type="button" title="Mail PDF" onClick={() => openMailWindow(documentMailUrl('report', r.iReportId, false, r.report_type))}><Mail size={16} /></button> : null}
           <SentMailsButton type="report" id={r.iReportId} count={mailCounts[r.iReportId]} title={`Report ${r.uid_no ?? ''}`} />
           <HistoryButton type="Report" id={r.iReportId} title={`Report ${r.uid_no ?? ''}`} />
-          <button className="icon-button" type="button" title="Edit report" onClick={() => setEditingReport({ type: r.report_type, id: r.iReportId })}><Pencil size={16} /></button>
+          <button className="icon-button" type="button" title="Edit report" onClick={() => openReport(r)}><Pencil size={16} /></button>
           <button className="icon-button" type="button" title="Delete report" onClick={() => void handleDelete(r.iReportId)}><Trash2 size={16} /></button>
         </div>
       ),

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowLeft, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
   DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manColLabel, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, STATUS_LABEL, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
@@ -319,6 +320,15 @@ export function PmcPage() {
     }
   }
 
+  // An open DPR has its own address: /pmc/1-DPR-001 (project and DPR number: numbers start again in each project)
+  const showInAddress = useAddressedRecord('pmc', 'dpr',
+    (found) => {
+      pmcApi.get(found.id).then((r) => { setProjectId(r.project_id); setEditing({ report: r, date: r.report_date, key: ++keyRef.current }) })
+        .catch((e: Error) => window.alert(e.message || 'Could not open the report'))
+    },
+    () => { setEditing(null); if (project) void loadReports(project.id) })
+  const edit = (r: PmcReportRow) => { void open(r, 'edit'); if (project && r.report_no) showInAddress(`${project.id}-${r.report_no}`) }
+
   const remove = async (r: PmcReportRow) => {
     if (!window.confirm(`Delete ${r.report_no} (${dmy(r.report_date)}) and its photos? This cannot be undone.`)) return
     try {
@@ -346,7 +356,7 @@ export function PmcPage() {
     return (
       <ReportEditor key={editing.key} project={project} staff={index.staff} me={index.me} initial={editing.report} date={editing.date}
         previous={reports.find((r) => r.report_date < editing.date) ?? null}
-        onClose={() => { setEditing(null); void loadReports(project.id); if (editing.saved) void loadIndex() }} onSaved={() => setEditing((e) => (e ? { ...e, saved: true } : e))} />
+        onClose={() => { setEditing(null); showInAddress(null); void loadReports(project.id); if (editing.saved) void loadIndex() }} onSaved={() => setEditing((e) => (e ? { ...e, saved: true } : e))} />
     )
   }
 
@@ -429,7 +439,7 @@ export function PmcPage() {
             <div className="pmc-cards">
               {reports.length === 0 || loadedFor !== project.id ? <p className="empty-state">{loadedFor !== project.id ? 'Loading…' : 'No DPRs yet. Tap “New DPR”.'}</p> : reports.map((r) => (
                 <div key={r.id} className="pmc-card">
-                  <button type="button" className="pmc-card__main" disabled={busy} onClick={() => void open(r, 'edit')}>
+                  <button type="button" className="pmc-card__main" disabled={busy} onClick={() => edit(r)}>
                     <b>{r.report_no || 'DPR'} · {dmy(r.report_date)}</b>
                     <span style={{ justifySelf: 'end', display: 'inline-flex', gap: 6, alignItems: 'center' }}>{r.comments_count ? <span title="Client comments" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', fontWeight: 600, color: '#3730a3', whiteSpace: 'nowrap' }}><MessageSquare size={13} style={{ flex: 'none' }} />{r.comments_count}</span> : null}<StatusChip status={r.status} /></span>
                     <small>{[r.day_no ? `Day ${r.day_no}` : '', r.submitted_by_name || r.created_by_name].filter(Boolean).join(' · ')}{r.status === 'approved' && r.approved_by_name ? <><br />Checked by {r.approved_by_name}</> : null}</small>
@@ -451,7 +461,7 @@ export function PmcPage() {
                   <tr><td colSpan={7} className="empty-state">{loadedFor !== project.id ? 'Loading…' : 'No DPRs yet. Click “New DPR”.'}</td></tr>
                 ) : reports.map((r) => (
                   <tr key={r.id}>
-                    <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open" onClick={() => void open(r, 'edit')}>{r.report_no || 'Open'}</NoLink></td>
+                    <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open" onClick={() => edit(r)}>{r.report_no || 'Open'}</NoLink></td>
                     <td style={{ whiteSpace: 'nowrap' }}>{dmy(r.report_date)}</td>
                     <td>{r.day_no ?? '-'}</td>
                     <td><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}><StatusChip status={r.status} />{r.comments_count ? <span title="Client comments" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', fontWeight: 600, color: '#3730a3' }}><MessageSquare size={13} style={{ flex: 'none' }} />{r.comments_count}</span> : null}</span>{r.status === 'returned' && r.return_reason ? <div style={{ fontSize: '0.75rem', color: '#b91c1c', maxWidth: 220 }}>{r.return_reason}</div> : null}</td>
@@ -459,7 +469,7 @@ export function PmcPage() {
                     <td>{r.status === 'approved' ? `${r.approved_by_name}${r.approved_at ? `, ${dateTimeOf(new Date(r.approved_at))}` : ''}` : '-'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="icon-button" type="button" title="Print / PDF" disabled={busy} onClick={() => void open(r, 'print')}><Printer size={16} /></button>
-                      <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => void open(r, 'edit')}><Pencil size={16} /></button>
+                      <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => edit(r)}><Pencil size={16} /></button>
                       {r.status !== 'approved' || index.me.is_admin ? <button className="icon-button" type="button" title="Delete" onClick={() => void remove(r)}><Trash2 size={16} /></button> : null}
                     </td>
                   </tr>

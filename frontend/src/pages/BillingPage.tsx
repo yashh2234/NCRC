@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowLeft, ClipboardCheck, Eye, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
@@ -177,6 +178,15 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
     }
   }
 
+  // An open invoice has its own address: /billing/ncs-2026-27-0002 (company and invoice number)
+  const showInAddress = useAddressedRecord(mode === 'credit_notes' ? 'credit_notes' : 'billing', 'bill',
+    (found) => void openEdit(found.id),
+    () => { setEditing(null); reload() })
+  const editBill = (b: Bill) => {
+    void openEdit(b.id)
+    if (b.invoice_no) showInAddress(`${b.company}-${b.invoice_no}`)
+  }
+
   const remove = async (b: Bill) => {
     if (!window.confirm(`Delete invoice ${b.invoice_no ?? ''} (${b.client_name ?? ''})?`)) return
     try {
@@ -197,7 +207,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
         id={editing.id}
         initial={editing.form}
         cn={editing.cn}
-        onClose={(changed) => { setEditing(null); if (changed) reload() }}
+        onClose={(changed) => { setEditing(null); showInAddress(null); if (changed) reload() }}
       />
     )
   }
@@ -273,7 +283,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
                   <td className="tick-col"><RowBox selection={ticks} rowKey={String(b.id)} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dotDate(b.invoice_date) || '-'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {b.invoice_no ? <NoLink title="Open invoice" strike={b.cancelled} onClick={() => void openEdit(b.id)}>{b.invoice_no}</NoLink> : '-'}
+                    {b.invoice_no ? <NoLink title="Open invoice" strike={b.cancelled} onClick={() => editBill(b)}>{b.invoice_no}</NoLink> : '-'}
                     {b.cancelled ? <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#dc2626' }} title={b.cancel_reason ?? ''}>Cancelled{b.credit_note_no ? ` · CN ${b.credit_note_no}` : ''}</div> : null}
                     <ApprovalNote approval={b} />
                   </td>
@@ -299,7 +309,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
                       </>
                     ) : null}
                     <HistoryButton type="Bill" id={b.id} title={`Invoice ${b.invoice_no ?? ''} · ${b.client_name ?? ''}`} />
-                    <button className="icon-button" type="button" title="Edit / record payment" onClick={() => void openEdit(b.id)}><Pencil size={16} /></button>
+                    <button className="icon-button" type="button" title="Edit / record payment" onClick={() => editBill(b)}><Pencil size={16} /></button>
                     {b.cancelled ? (
                       <button className="icon-button" type="button" title="Undo cancel" onClick={() => void restore(b)}><RotateCcw size={16} /></button>
                     ) : null}
@@ -355,7 +365,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
             const { bill, cn } = reviewing
             setReviewing(null)
             if (cn) setEditing({ id: bill.id, form: creditNoteInput(bill), cn: cnMeta(bill) })
-            else void openEdit(bill.id)
+            else editBill(bill)
           }}
           onDecide={async (action, remark) => {
             const { bill, cn } = reviewing

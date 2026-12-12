@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ClipboardCheck, Eye, Mail, Pencil, Plus, Printer, Search, Stamp, Trash2, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { Modal } from '../components/Modal'
@@ -90,7 +91,12 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
       (!q || [r.quotation_no, r.client_name, r.subject, r.location, r.mobile_no].some((v) => (v ?? '').toLowerCase().includes(q))))
   }, [list, search, company, status, start, end, onlyWaiting])
   const waiting = list.filter((r) => r.approval !== 'approved').length
-  const openEditor = (r: Quotation) => setEditing({ id: r.id, form: quotationToInput(r), approval: r.approval, remark: r.approval_remark, createdBy: r.created_by_name })
+  const showEditor = (r: Quotation) => setEditing({ id: r.id, form: quotationToInput(r), approval: r.approval, remark: r.approval_remark, createdBy: r.created_by_name })
+  // An open quotation has its own address: /quotations/NCS-2026-1058 (by its number)
+  const showInAddress = useAddressedRecord('quotations', 'quotation',
+    (found) => { quotationsApi.get(found.id).then((res) => showEditor(res.data)).catch((e) => setError(message(e, 'Could not open the quotation'))) },
+    () => { setEditing(null); reload() })
+  const openEditor = (r: Quotation) => { showEditor(r); showInAddress(r.quotation_no || null) }
 
   const changeStatus = async (row: Quotation, next: QuotationStatus) => {
     try {
@@ -155,7 +161,7 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
         approvalRemark={editing.remark}
         createdByName={editing.createdBy}
         others={list}
-        onClose={(changed) => { setEditing(null); if (changed) reload() }}
+        onClose={(changed) => { setEditing(null); showInAddress(null); if (changed) reload() }}
       />
     )
   }

@@ -64,6 +64,10 @@ History: the process limit was hit 6 times between 1 Dec and 7 Dec 2026, and pro
 ### 6. Mail
 - Opening a mailbox (IMAP) is slow and holds a process. Check unread counts through the cached
   `MailInboxWatcher` (one check per mailbox per minute, whatever the number of tabs), never directly per request.
+  Only one check of a mailbox runs at a time (a lock); requests at that moment get the last count. Each extra
+  mailbox (info@, pmc@ …) is checked one after the other in the same `mail:check` process, not a process of its own.
+- Ask people not to add the software's mailboxes (info@, pmc@) to Outlook / a phone mail app: each one open there
+  holds a process all day (IMAP IDLE).
 - Sending mail happens once per user action; bulk mail goes through the scheduler (`mail:outbox`) in small batches.
 
 ### 7. Files and heavy work

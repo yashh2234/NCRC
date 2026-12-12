@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, Eye, FileDown, ImagePlus, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
 import {
   CARB_RESULTS, QUALITIES, RH_DIRECTIONS, UPV_DIRECTIONS, autoConclusion, autoInference, autoRecommendation, dmy, emptyBlock, emptyCarb, emptyHcp,
@@ -86,6 +87,12 @@ export function NdtReportsPage() {
     }
   }
 
+  // An open report has its own address: /ndt_reports/NCS-NDT-2026-014 (by its report number)
+  const showInAddress = useAddressedRecord('ndt_reports', 'ndt',
+    (found) => void open({ id: found.id } as NdtReportRow, 'edit'),
+    () => { setEditing(null); setLoading(true); void reload() })
+  const edit = (r: NdtReportRow) => { void open(r, 'edit'); showInAddress(r.report_no || null) }
+
   const remove = async (r: NdtReportRow) => {
     if (!window.confirm(`Delete report ${r.report_no || ''} and its photos? This cannot be undone.`)) return
     try {
@@ -97,7 +104,7 @@ export function NdtReportsPage() {
   }
 
   if (editing) {
-    return <ReportEditor key={editing.key} id={editing.id} initial={editing.form} onClose={() => { setEditing(null); setLoading(true); void reload() }} />
+    return <ReportEditor key={editing.key} id={editing.id} initial={editing.form} onClose={() => { setEditing(null); showInAddress(null); setLoading(true); void reload() }} />
   }
 
   return (
@@ -133,7 +140,7 @@ export function NdtReportsPage() {
                 <tr><td colSpan={7} className="empty-state">{loading ? 'Loading reports…' : list.length === 0 ? 'No reports yet. Click “New report” to make the first one.' : 'No reports match your search.'}</td></tr>
               ) : filtered.map((r) => (
                 <tr key={r.id}>
-                  <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open report" onClick={() => void open(r, 'edit')}>{r.report_no || 'Open'}</NoLink></td>
+                  <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open report" onClick={() => edit(r)}>{r.report_no || 'Open'}</NoLink></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dmy(r.report_date ?? '') || '-'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{r.kind === 'audit' ? 'Structural audit' : 'Short NDT'}</td>
                   <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{r.client_name || '-'}</td>
@@ -141,7 +148,7 @@ export function NdtReportsPage() {
                   <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: '#64748b' }}>{fmtUpdated(r.updated_at)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="icon-button" type="button" title="Print / PDF" disabled={busy} onClick={() => void open(r, 'print')}><Printer size={16} /></button>
-                    <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => void open(r, 'edit')}><Pencil size={16} /></button>
+                    <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => edit(r)}><Pencil size={16} /></button>
                     <button className="icon-button" type="button" title="Word file (.docx)" disabled={busy} onClick={() => void open(r, 'word')}><FileDown size={16} /></button>
                     <button className="icon-button" type="button" title="Delete" onClick={() => void remove(r)}><Trash2 size={16} /></button>
                   </td>

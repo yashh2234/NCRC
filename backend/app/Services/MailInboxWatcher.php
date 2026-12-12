@@ -93,6 +93,21 @@ class MailInboxWatcher
         if (is_array($known) && (! $fresh || $known['unread'] === null)) {
             return $known['unread'];
         }
+        // One login per mailbox at a time (25-process limit): when the count runs out, the first request checks the
+        // server and every other one at that moment gets the last count it found
+        $lock = Cache::lock('mail_inbox_check_'.$account->id, 60);
+        if (! $lock->get()) {
+            return is_array($last = Cache::get($key.'_last')) ? $last['unread'] : null;
+        }
+        try {
+            return $this->checkNow($account, $key);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function checkNow(MailAccount $account, string $key): ?int
+    {
         try {
             $unread = $this->check($account);
         } catch (Throwable $e) {
@@ -100,6 +115,9 @@ class MailInboxWatcher
             $unread = null;
         }
         Cache::put($key, ['unread' => $unread], $unread === null ? 300 : 60);
+        if ($unread !== null) {
+            Cache::put($key.'_last', ['unread' => $unread], 3600);
+        }
 
         return $unread;
     }

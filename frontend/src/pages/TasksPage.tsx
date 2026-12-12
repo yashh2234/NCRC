@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 import { UserMultiSelect } from '../components/UserMultiSelect'
 import { useAvailability } from '../lib/availability'
 import { AlertTriangle, CalendarClock, CheckCircle2, Download, FileText, Paperclip, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, Users, X } from 'lucide-react'
@@ -70,6 +71,10 @@ export function TasksPage() {
     tasksApi.list(scope, status).then(({ data }) => { setTasks(data); setError('') }).catch((e: Error) => setError(e.message)).finally(() => setLoading(false))
   }, [scope, status])
   useEffect(() => { load() }, [load])
+
+  // An open task has its own address: /tasks/245 (its number). Shown in a pop-up, so Back keeps closing the pop-up
+  const showInAddress = useAddressedRecord('tasks', 'task', (found) => setOpenId(found.id), () => setOpenId(null))
+  const openTask = (id: number) => { setOpenId(id); showInAddress(String(id), true) }
 
   // Open tasks by urgency; done / cancelled in their own card below, newest finished first (like Past tenders)
   const doneAt = (t: Task) => new Date(t.done_at ?? t.updated_at).getTime()
@@ -145,7 +150,7 @@ export function TasksPage() {
       {creating ? <TaskForm users={users} myId={user?.id ?? 0} canRepeat={isAdmin} onClose={() => setCreating(false)}
         onSaved={(t) => { setCreating(false); showSaved(`Task sent to ${t.assigned_to_name}`); load() }}
         onRepeatSaved={(r, today) => { setCreating(false); showSaved(`${repeatText(r)}: ${r.assigned_to_name}${today ? ' · today’s task sent' : ''}`); setRepeatsKey((n) => n + 1); load() }} /> : null}
-      {openId ? <TaskDetail id={openId} users={users} onClose={() => setOpenId(null)} onChanged={load} /> : null}
+      {openId ? <TaskDetail id={openId} users={users} onClose={() => { setOpenId(null); showInAddress(null, true) }} onChanged={load} /> : null}
     </div>
   )
 
@@ -158,7 +163,7 @@ export function TasksPage() {
               {rows.length === 0 ? (
                 <tr><td colSpan={7} className="empty-state">{empty}</td></tr>
               ) : rows.map((t) => (
-                <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}${ticks.isTicked(String(t.id)) ? ' row-ticked' : ''}`} onClick={() => setOpenId(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(t.id) }}>
+                <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}${ticks.isTicked(String(t.id)) ? ' row-ticked' : ''}`} onClick={() => openTask(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openTask(t.id) }}>
                   <td className="tick-col" onClick={(e) => e.stopPropagation()}><RowBox selection={ticks} rowKey={String(t.id)} /></td>
                   <td><PriorityPill priority={t.priority} /></td>
                   <td className="task-table__task" title={t.title}>

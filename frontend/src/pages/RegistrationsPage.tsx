@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { slugOf, useRecordAddress } from '../lib/useRecordAddress'
 import { Modal } from '../components/Modal'
 import { Search, Plus, Pencil, History, X, Folder } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
@@ -61,7 +62,9 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
   const [timelineData, setTimelineData] = useState<Array<{ event: string; timestamp: string | null; icon: string; user?: string; note?: string | null }>>([])
   const [timelineVisible, setTimelineVisible] = useState(false)
   const [timelineUid, setTimelineUid] = useState('')
-  const [drawerUid, setDrawerUid] = useState<string>('')
+  // The UID open in the side panel has its own address: /registrations/NAMO-MC-2026-03755 (Back closes it)
+  const [uidInAddress, setUidInAddress] = useRecordAddress('registrations')
+  const drawerUid = uidInAddress ? (registrations.find((r) => slugOf(r.uid_no) === uidInAddress)?.uid_no ?? uidInAddress.replace(/-/g, '/')) : ''
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [activeFilter, setActiveFilter] = useState(false)
@@ -456,7 +459,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
                   </button>
                   <button
                     className="icon-btn"
-                    onClick={() => setDrawerUid(registration.uid_no)}
+                    onClick={() => setUidInAddress(slugOf(registration.uid_no) || null)}
                     title="Documents"
                     aria-label={`Documents of ${registration.uid_no ?? ''}`}
                     type="button"
@@ -513,7 +516,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
       <UIDDocumentDrawer
         uidNo={drawerUid}
         isOpen={Boolean(drawerUid)}
-        onClose={() => setDrawerUid('')}
+        onClose={() => setUidInAddress(null)}
       />
     </div>
   )
