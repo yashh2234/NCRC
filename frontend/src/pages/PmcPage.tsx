@@ -506,12 +506,13 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
   )
 
   return (
-    <div style={{ ...page, maxWidth: 900 }} className="pmc-page" data-m-nofab="">
+    <div style={page} className="pmc-page" data-m-nofab="">
       <style>{PMC_CSS}</style>
       <button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button>
       <div style={{ ...card, marginTop: 10 }}>
         <h3 style={head}>{project ? 'Edit project' : 'New PMC project'}</h3>
-        <div style={{ display: 'grid', gap: 14 }}>
+        {/* The sections two side by side on a wide screen */}
+        <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(560px, 100%), 1fr))', alignItems: 'start' }}>
           <FormSection title="Project">
             <div className="pmc-form-row" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
               {text('short_name', 'Short name (top of the DPR) *', 'Kalyani Resources LLP, Sojat')}

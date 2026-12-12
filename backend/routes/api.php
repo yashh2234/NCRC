@@ -556,6 +556,16 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::post('pmc/weekly/{pmcWeeklyReport}/submit', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'submit']);
     Route::post('pmc/weekly/{pmcWeeklyReport}/approve', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'approve']);
     Route::post('pmc/weekly/{pmcWeeklyReport}/send-back', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'sendBack']);
+    Route::get('pmc/projects/{pmcProject}/schedule', [\App\Http\Controllers\Api\PmcScheduleController::class, 'index']);
+    Route::get('pmc/projects/{pmcProject}/schedule-activities', [\App\Http\Controllers\Api\PmcScheduleController::class, 'activities']);
+    Route::get('pmc/projects/{pmcProject}/schedule-actuals', [\App\Http\Controllers\Api\PmcScheduleController::class, 'actuals']);
+    Route::post('pmc/schedule', [\App\Http\Controllers\Api\PmcScheduleController::class, 'store']);
+    Route::get('pmc/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\PmcScheduleController::class, 'show']);
+    Route::put('pmc/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\PmcScheduleController::class, 'update']);
+    Route::delete('pmc/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\PmcScheduleController::class, 'destroy']);
+    Route::post('pmc/schedule/{pmcScheduleUpdate}/submit', [\App\Http\Controllers\Api\PmcScheduleController::class, 'submit']);
+    Route::post('pmc/schedule/{pmcScheduleUpdate}/approve', [\App\Http\Controllers\Api\PmcScheduleController::class, 'approve']);
+    Route::post('pmc/schedule/{pmcScheduleUpdate}/send-back', [\App\Http\Controllers\Api\PmcScheduleController::class, 'sendBack']);
     Route::post('pmc/files', [\App\Http\Controllers\Api\PmcController::class, 'upload'])->middleware('throttle:60,1');
     Route::get('pmc/files/{name}', [\App\Http\Controllers\Api\PmcController::class, 'file']);
     Route::post('pmc/reports/{pmcReport}/submit', [\App\Http\Controllers\Api\PmcController::class, 'submit']);
@@ -566,6 +576,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('client/home', [\App\Http\Controllers\Api\ClientPortalController::class, 'home']);
     Route::get('client/reports/{pmcReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'show']);
     Route::get('client/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'weekly']);
+    Route::get('client/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\ClientPortalController::class, 'schedule']);
     Route::post('client/reports/{pmcReport}/comments', [\App\Http\Controllers\Api\ClientPortalController::class, 'comment'])->middleware('throttle:30,1');
     Route::get('client/reports/{pmcReport}/files/{name}', [\App\Http\Controllers\Api\ClientPortalController::class, 'file']);
     Route::apiResource('pmc/reports', \App\Http\Controllers\Api\PmcController::class)->except(['index'])->parameters(['reports' => 'pmcReport'])->names('pmc.reports');

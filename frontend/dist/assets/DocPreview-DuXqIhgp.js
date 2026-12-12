@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-DSkn_uSy.js";import{Cn as t,K as n}from"./index-CR9rhBWQ.js";var r=e();function i({title:e,subtitle:i,html:a,onClose:o}){return(0,r.jsx)(t,{title:e,subtitle:`${i} · not approved yet`,onClose:o,size:`lg`,footer:null,children:(0,r.jsx)(n,{title:e,html:a})})}export{i as t};

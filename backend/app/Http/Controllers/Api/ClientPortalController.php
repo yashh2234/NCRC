@@ -8,6 +8,7 @@ use App\Models\PmcProject;
 use App\Models\PmcReport;
 use App\Models\PmcReportComment;
 use App\Models\PmcWeeklyReport;
+use App\Models\PmcScheduleUpdate;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,8 @@ class ClientPortalController extends Controller
         $byProject = $reports->groupBy('project_id');
         $weekly = PmcWeeklyReport::query()->whereIn('project_id', $projects->pluck('id'))->where('status', 'approved')
             ->orderByDesc('week_start')->limit(500)->get(['id', 'project_id', 'report_no', 'week_start', 'approved_at'])->groupBy('project_id');
+        $schedules = PmcScheduleUpdate::query()->whereIn('project_id', $projects->pluck('id'))->where('status', 'approved')
+            ->orderByDesc('data_date')->limit(500)->get(['id', 'project_id', 'report_no', 'data_date', 'planned_pct', 'actual_pct', 'approved_at'])->groupBy('project_id');
         $names = $this->names($projects->pluck('project_manager_id')->all());
 
         return response()->json(['data' => [
@@ -60,6 +63,12 @@ class ClientPortalController extends Controller
                     'week_start' => $w->week_start?->format('Y-m-d') ?? '',
                     'week_end' => $w->week_start?->copy()->addDays(6)->format('Y-m-d') ?? '',
                     'approved_at' => $w->approved_at?->toIso8601String(),
+                ])->values(),
+                // Approved updates of the project schedule, newest first
+                'schedules' => ($schedules->get($p->id) ?? collect())->map(fn (PmcScheduleUpdate $u): array => [
+                    'id' => $u->id, 'report_no' => $u->report_no ?? '', 'data_date' => $u->data_date?->format('Y-m-d') ?? '',
+                    'planned_pct' => $u->planned_pct === null ? null : (float) $u->planned_pct, 'actual_pct' => $u->actual_pct === null ? null : (float) $u->actual_pct,
+                    'approved_at' => $u->approved_at?->toIso8601String(),
                 ])->values(),
             ])->values(),
         ]]);
@@ -90,6 +99,27 @@ class ClientPortalController extends Controller
         $project = array_diff_key($p->toApi($names), array_flip(['client_user_ids', 'client_mobiles', 'site_lat', 'site_lng', 'site_link', 'assigned_ids', 'work_packages']));
 
         return response()->json(['data' => $row + ['project' => $project]]);
+    }
+
+    /** One approved schedule update with its project header, and the approved updates up to it (S-curve, log) */
+    public function schedule(Request $request, PmcScheduleUpdate $pmcScheduleUpdate): JsonResponse
+    {
+        $this->client($request);
+        abort_unless(
+            $pmcScheduleUpdate->status === 'approved' && PmcProject::forClient($request->user())->whereKey($pmcScheduleUpdate->project_id)->exists(),
+            404, 'This report is not available.'
+        );
+        $pmcScheduleUpdate->loadMissing('project');
+        $p = $pmcScheduleUpdate->project;
+        $names = $this->names([$pmcScheduleUpdate->submitted_by, $pmcScheduleUpdate->created_by, $pmcScheduleUpdate->approved_by, ...$p->assignedIds()]);
+        $row = $pmcScheduleUpdate->toApi($names);
+        unset($row['return_reason'], $row['created_by'], $row['submitted_by']);
+        $project = array_diff_key($p->toApi($names), array_flip(['client_user_ids', 'client_mobiles', 'site_lat', 'site_lng', 'site_link', 'assigned_ids', 'work_packages']));
+        $history = PmcScheduleUpdate::query()->where('project_id', $p->id)->where('status', 'approved')
+            ->whereDate('data_date', '<=', $pmcScheduleUpdate->data_date)->orderByDesc('data_date')->limit(300)->get()
+            ->map(fn (PmcScheduleUpdate $u) => $u->toApi([], false) + ['log' => PmcScheduleController::log($u)])->values();
+
+        return response()->json(['data' => $row + ['project' => $project, 'history' => $history]]);
     }
 
     /** The client writes under a DPR; the Project Manager and the people assigned get a notice */

@@ -47,8 +47,11 @@ export interface PmcProject {
 export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned' | 'checkers' | 'senior_se'>
 
 export interface TeamRow { position: string; name: string; status: string; in: string; out: string; remarks: string }
-/** `spec`: area / size / grade written after the unit, like the materials */
-export interface WorkRow { package: string; activity: string; location: string; qty: string; unit: string; spec: string; status: '' | 'on_time' | 'delayed' }
+/**
+ * `spec`: area / size / grade written after the unit, like the materials. `act`: the schedule activity (A2 …) the work is
+ * for: its qty adds up into that activity's Qty Done in the Weekly Project Schedule
+ */
+export interface WorkRow { package: string; activity: string; location: string; qty: string; unit: string; spec: string; status: '' | 'on_time' | 'delayed'; act?: string }
 /** One number per manpower column of the DPR (`man_cols`), in the same order */
 export interface ManRow { cat: string; n: string[] }
 export interface MachineRow { name: string; nos: string; hours: string }
@@ -266,7 +269,7 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
   // Before 10 Dec 2026 every DPR had all the project's packages (with `other`): the ones without any work are left out
   const work = arr<WorkRow & { other?: boolean }>(d.work)
     .filter((w) => w.other === undefined || w.activity || w.location || w.qty || w.unit || w.status || (w.other && w.package))
-    .map((w): WorkRow => ({ package: w.package, activity: w.activity, location: w.location, qty: w.qty, unit: w.unit, spec: w.spec ?? '', status: w.status }))
+    .map((w): WorkRow => ({ package: w.package, activity: w.activity, location: w.location, qty: w.qty, unit: w.unit, spec: w.spec ?? '', status: w.status, act: String(w.act ?? '') }))
   return {
     day_no: /^\d{1,5}$/.test(String(d.day_no ?? '').trim()) ? String(d.day_no).trim() : '',
     weather: arr<string>(d.weather).filter((w) => WEATHER.includes(w)),
