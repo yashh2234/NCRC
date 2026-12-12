@@ -7,6 +7,7 @@ use App\Models\Notification;
 use App\Models\PmcProject;
 use App\Models\PmcReport;
 use App\Models\PmcReportComment;
+use App\Models\PmcWeeklyReport;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,8 @@ class ClientPortalController extends Controller
         $comments = PmcReportComment::query()->whereIn('report_id', $reports->pluck('id'))->groupBy('report_id')
             ->selectRaw('report_id, count(*) as n')->pluck('n', 'report_id');
         $byProject = $reports->groupBy('project_id');
+        $weekly = PmcWeeklyReport::query()->whereIn('project_id', $projects->pluck('id'))->where('status', 'approved')
+            ->orderByDesc('week_start')->limit(500)->get(['id', 'project_id', 'report_no', 'week_start', 'approved_at'])->groupBy('project_id');
         $names = $this->names($projects->pluck('project_manager_id')->all());
 
         return response()->json(['data' => [
@@ -50,6 +53,14 @@ class ClientPortalController extends Controller
                     'approved_at' => $r->approved_at?->toIso8601String(),
                     'comments_count' => (int) ($comments[$r->id] ?? 0),
                 ])->values(),
+                // Approved Weekly Progress Reports, newest week first
+                'weekly' => ($weekly->get($p->id) ?? collect())->map(fn (PmcWeeklyReport $w): array => [
+                    'id' => $w->id,
+                    'report_no' => $w->report_no ?? '',
+                    'week_start' => $w->week_start?->format('Y-m-d') ?? '',
+                    'week_end' => $w->week_start?->copy()->addDays(6)->format('Y-m-d') ?? '',
+                    'approved_at' => $w->approved_at?->toIso8601String(),
+                ])->values(),
             ])->values(),
         ]]);
     }
@@ -61,6 +72,24 @@ class ClientPortalController extends Controller
         $this->visible($request, $pmcReport);
 
         return response()->json(['data' => $this->full($pmcReport)]);
+    }
+
+    /** One approved Weekly Progress Report with its project header */
+    public function weekly(Request $request, PmcWeeklyReport $pmcWeeklyReport): JsonResponse
+    {
+        $this->client($request);
+        abort_unless(
+            $pmcWeeklyReport->status === 'approved' && PmcProject::forClient($request->user())->whereKey($pmcWeeklyReport->project_id)->exists(),
+            404, 'This report is not available.'
+        );
+        $pmcWeeklyReport->loadMissing('project');
+        $p = $pmcWeeklyReport->project;
+        $names = $this->names([$pmcWeeklyReport->submitted_by, $pmcWeeklyReport->created_by, $pmcWeeklyReport->approved_by, ...$p->assignedIds()]);
+        $row = $pmcWeeklyReport->toApi($names);
+        unset($row['return_reason'], $row['created_by'], $row['submitted_by']);
+        $project = array_diff_key($p->toApi($names), array_flip(['client_user_ids', 'client_mobiles', 'site_lat', 'site_lng', 'site_link', 'assigned_ids', 'work_packages']));
+
+        return response()->json(['data' => $row + ['project' => $project]]);
     }
 
     /** The client writes under a DPR; the Project Manager and the people assigned get a notice */

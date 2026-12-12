@@ -23,7 +23,7 @@ export interface MailFolder {
   total: number | null
 }
 
-export type SentDocType = 'report' | 'bill' | 'credit_note' | 'performa' | 'quotation'
+export type SentDocType = 'report' | 'bill' | 'credit_note' | 'performa' | 'quotation' | 'dispatch_letter'
 /** A mail sent from a record */
 export interface DocumentMail { id: number; subject: string; to: string; sent_at: string | null; by: string; message_id: string; can_open: boolean }
 

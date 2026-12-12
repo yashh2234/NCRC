@@ -4,7 +4,7 @@
  */
 import { ndtParts, type Cell, type Part } from './ndtDocument'
 import { blobToDataUrl, pictureBlob, type NdtPicture, type NdtReportInput } from './ndt'
-import { addPrintBackBar } from './printBack'
+import { addPrintBackBar, waitingHtml } from './printBack'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
 
@@ -114,7 +114,7 @@ export async function openNdtReportPrint(r: NdtReportInput, reportId: number | n
   const w = target ?? window.open('', '_blank')
   if (!w) { window.alert('Allow pop-ups for this site to print the report.'); return }
   w.document.open()
-  w.document.write('<p style="font:16px system-ui;padding:24px">Preparing the report…</p>')
+  w.document.write(waitingHtml('Preparing the report…'))
   w.document.close()
   const pictures = await loadPictures(r, reportId)
   w.document.open()

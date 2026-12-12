@@ -546,6 +546,16 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::delete('pmc/projects/{pmcProject}', [\App\Http\Controllers\Api\PmcController::class, 'destroyProject']);
     Route::get('pmc/projects/{pmcProject}/reports', [\App\Http\Controllers\Api\PmcController::class, 'reports']);
     Route::get('pmc/projects/{pmcProject}/materials', [\App\Http\Controllers\Api\PmcController::class, 'materials']);
+    // Weekly Progress Reports (Monday to Sunday), filled from the week's approved DPRs
+    Route::get('pmc/projects/{pmcProject}/weekly', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'index']);
+    Route::get('pmc/projects/{pmcProject}/week-dprs', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'weekDprs']);
+    Route::post('pmc/weekly', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'store']);
+    Route::get('pmc/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'show']);
+    Route::put('pmc/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'update']);
+    Route::delete('pmc/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'destroy']);
+    Route::post('pmc/weekly/{pmcWeeklyReport}/submit', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'submit']);
+    Route::post('pmc/weekly/{pmcWeeklyReport}/approve', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'approve']);
+    Route::post('pmc/weekly/{pmcWeeklyReport}/send-back', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'sendBack']);
     Route::post('pmc/files', [\App\Http\Controllers\Api\PmcController::class, 'upload'])->middleware('throttle:60,1');
     Route::get('pmc/files/{name}', [\App\Http\Controllers\Api\PmcController::class, 'file']);
     Route::post('pmc/reports/{pmcReport}/submit', [\App\Http\Controllers\Api\PmcController::class, 'submit']);
@@ -555,6 +565,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     // Client portal (job role Client): their PMC projects' approved DPRs
     Route::get('client/home', [\App\Http\Controllers\Api\ClientPortalController::class, 'home']);
     Route::get('client/reports/{pmcReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'show']);
+    Route::get('client/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'weekly']);
     Route::post('client/reports/{pmcReport}/comments', [\App\Http\Controllers\Api\ClientPortalController::class, 'comment'])->middleware('throttle:30,1');
     Route::get('client/reports/{pmcReport}/files/{name}', [\App\Http\Controllers\Api\ClientPortalController::class, 'file']);
     Route::apiResource('pmc/reports', \App\Http\Controllers\Api\PmcController::class)->except(['index'])->parameters(['reports' => 'pmcReport'])->names('pmc.reports');

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { Copy, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react'
 import { emptyProposal, formatFee, longDate, nextRefNo, proposalApi, type ProposalInput, type ProposalSummary } from '../lib/proposals'
@@ -82,7 +83,7 @@ export function ProposalsPage() {
     // Open the window first so the browser does not block it as a pop-up.
     const w = window.open('', '_blank')
     if (!w) { window.alert('Allow pop-ups for this site to print the proposal.'); return }
-    w.document.write('<p style="font:14px system-ui;padding:24px">Loading proposal…</p>')
+    w.document.write(waitingHtml('Loading proposal…'))
     try {
       openProposalPrint(await load(id), w)
     } catch (e) {

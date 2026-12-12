@@ -9,6 +9,7 @@ use App\Models\MailOutbox;
 use App\Models\PerformaInvoice;
 use App\Models\Quotation;
 use App\Models\Report;
+use App\Models\VettingLetter;
 use App\Models\User;
 use App\Services\MailAddresses;
 use App\Services\MailComposer;
@@ -272,7 +273,10 @@ class MailController extends Controller
         }
 
         if ($payload['doc_type'] && ! $this->documentApproved($payload['doc_type'], (int) $payload['doc_id'])) {
-            return response()->json(['message' => 'This document is not approved, so it cannot be mailed.'], 422);
+            return response()->json(['message' => $payload['doc_type'] === 'dispatch_letter' ? 'This letter was deleted.' : 'This document is not approved, so it cannot be mailed.'], 422);
+        }
+        if ($payload['doc_type'] === 'dispatch_letter' && strcasecmp(trim($account->email), MailOutbox::DISPATCH_FROM) !== 0) {
+            return response()->json(['message' => 'Dispatch letters are sent from '.MailOutbox::DISPATCH_FROM.'. Choose that mailbox.'], 422);
         }
 
         if (! MailAddresses::parse($payload['to'])) {
@@ -396,6 +400,8 @@ class MailController extends Controller
             'bill' => Bill::query()->whereKey($id)->where('approval', 'approved')->exists(),
             'credit_note' => Bill::query()->whereKey($id)->whereNotNull('credit_note_no')->where('cn_approval', 'approved')->exists(),
             'performa' => PerformaInvoice::query()->whereKey($id)->where('approval', 'approved')->exists(),
+            // A dispatch letter has no approval: it only has to be there
+            'dispatch_letter' => VettingLetter::query()->whereKey($id)->exists(),
             default => false,
         };
     }
@@ -421,7 +427,7 @@ class MailController extends Controller
             'reply_folder' => 'nullable|string|max:255',
             'draft_uid' => 'nullable|integer',
             'quotation_id' => 'nullable|integer',
-            'doc_type' => ['nullable', 'in:report,bill,credit_note,performa'],
+            'doc_type' => ['nullable', 'in:report,bill,credit_note,performa,dispatch_letter'],
             'doc_id' => 'required_with:doc_type|integer',
             'attachments' => 'nullable|array|max:20',
             'attachments.*' => 'file|max:20480',

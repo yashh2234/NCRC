@@ -33,3 +33,23 @@ export function addPrintBackBar(w: Window | null): void {
   bar.querySelector<HTMLButtonElement>('.print')!.onclick = () => w.print()
   doc.body.insertBefore(bar, doc.body.firstChild)
 }
+
+/**
+ * What a print / file tab shows while it is being made: the logo in a blue ring drawing itself round (as the app's
+ * loading screen), with the text under it
+ */
+export function waitingHtml(text: string): string {
+  const safe = text.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe}</title><style>
+html,body{margin:0;height:100%;background:#f8fafc}
+body{display:grid;place-items:center;font:500 15px system-ui,-apple-system,"Segoe UI",sans-serif;color:#64748b}
+.l{display:flex;flex-direction:column;align-items:center;gap:14px}
+.r{position:relative;width:120px;height:120px;display:grid;place-items:center}
+.r svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.r circle{fill:none;stroke-width:5}
+.t{stroke:#dbeafe}.f{stroke:#2563eb;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;animation:f 1.6s ease-in-out infinite}
+.r img{width:72px;height:auto}
+@keyframes f{0%{stroke-dashoffset:100;opacity:1}75%{stroke-dashoffset:0;opacity:1}90%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+</style></head><body><div class="l" role="status"><div class="r"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="t" cx="60" cy="60" r="54"/><circle class="f" cx="60" cy="60" r="54" pathLength="100"/></svg>
+<img src="${window.location.origin}/namotech-logo.png" alt=""></div><p style="margin:0">${safe}</p></div></body></html>`
+}

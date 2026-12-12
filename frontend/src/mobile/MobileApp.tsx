@@ -113,6 +113,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
     if (type === 'task' && Number(data?.task_id)) sessionStorage.setItem('open_task', String(data?.task_id))
     if (type === 'meeting' && Number(data?.meeting_id)) sessionStorage.setItem('open_meeting', String(data?.meeting_id))
     if (type === 'pmc_dpr' && Number(data?.report_id)) sessionStorage.setItem('open_pmc_report', String(data?.report_id))
+    if (type === 'pmc_wpr' && Number(data?.weekly_id)) sessionStorage.setItem('open_pmc_wpr', String(data?.weekly_id))
     if (!target || (target === 'mail' ? !canMail : !canUserAccess(user, target))) return false
     setActiveModule(target)
     return true

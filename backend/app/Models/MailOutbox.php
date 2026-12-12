@@ -14,7 +14,10 @@ class MailOutbox extends Model
     protected $casts = ['in_sent' => 'boolean', 'in_drafts' => 'boolean', 'attempts' => 'integer', 'user_id' => 'integer', 'doc_id' => 'integer', 'sent_at' => 'datetime'];
 
     /** The records a mail can be sent from */
-    public const DOC_TYPES = ['report', 'bill', 'credit_note', 'performa', 'quotation'];
+    public const DOC_TYPES = ['report', 'bill', 'credit_note', 'performa', 'quotation', 'dispatch_letter'];
+
+    /** Dispatch letters always go out from this mailbox */
+    public const DISPATCH_FROM = 'info@namotech.in';
 
     /** Folder with payload.json and the attached files */
     public function dir(): string

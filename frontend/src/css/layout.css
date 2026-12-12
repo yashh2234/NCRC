@@ -582,6 +582,17 @@
   font-weight: 500;
 }
 
+.loading-screen--inline {
+  min-height: 260px;
+  background: transparent;
+}
+.loading-screen--inline .loader-ring {
+  width: 92px;
+  height: 92px;
+}
+.loading-screen--inline .loader-ring img {
+  width: 54px;
+}
 .loading-screen .loader {
   display: flex;
   flex-direction: column;

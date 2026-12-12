@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { LoadingScreen } from '../components/LoadingScreen'
 import { ArrowLeft, Bell, BellOff, BellRing, Building2, CalendarDays, ChevronRight, FileDown, Images, LogOut, MessageSquare, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api, type ApiNotification } from '../lib/api'
@@ -12,6 +13,8 @@ import { clearDeepLink, enablePush, onServiceWorkerMessage, pushApi, readDeepLin
 import { PmcComments } from '../components/PmcComments'
 import { ScaledPreview } from '../components/ScaledPreview'
 import { dateTimeOf } from '../lib/time'
+import { clientWprApi, normalizeWpr, type ClientWpr } from '../lib/pmcWeekly'
+import { openWprPrint, wprHtml, wprPhotos, wprPrintInput } from '../lib/pmcWeeklyPrint'
 
 // Photos of the DPRs come from the client's own address
 setClientPhotoSource()
@@ -88,6 +91,7 @@ export function ClientPortal() {
   const [error, setError] = useState('')
   const [projectId, setProjectId] = useState(0)
   const [report, setReport] = useState<ClientReport | null>(null)
+  const [weekly, setWeekly] = useState<ClientWpr | null>(null)
   const [opening, setOpening] = useState(false)
   const [notifs, setNotifs] = useState<ApiNotification[]>([])
   const [showNotifs, setShowNotifs] = useState(false)
@@ -131,13 +135,27 @@ export function ClientPortal() {
       setOpening(false)
     }
   }, [])
+  const openWeekly = useCallback(async (id: number) => {
+    setOpening(true)
+    try {
+      const r = await clientWprApi.get(id)
+      setWeekly(r)
+      setProjectId(r.project_id)
+      window.history.pushState({ clientReport: id }, '')
+      window.scrollTo(0, 0)
+    } catch (e) {
+      window.alert((e as Error).message || 'This report is not available.')
+    } finally {
+      setOpening(false)
+    }
+  }, [])
   // Back (the phone's key or the browser's) closes the report
   useEffect(() => {
-    const onPop = () => setReport(null)
+    const onPop = () => { setReport(null); setWeekly(null) }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  const closeReport = () => { if (window.history.state?.clientReport) window.history.back(); else setReport(null) }
+  const closeReport = () => { if (window.history.state?.clientReport) window.history.back(); else { setReport(null); setWeekly(null) } }
 
   const openNotice = useCallback(async (n: ApiNotification) => {
     setShowNotifs(false)
@@ -146,8 +164,10 @@ export function ClientPortal() {
       void api.markNotificationRead(n.id).catch(() => undefined)
     }
     const id = Number(n.data?.report_id)
-    if (id) await openReport(id)
-  }, [openReport])
+    const week = Number(n.data?.weekly_id)
+    if (week) await openWeekly(week)
+    else if (id) await openReport(id)
+  }, [openReport, openWeekly])
 
   // Opened from a phone notice (?nid=…), or a notice tapped while the portal is open
   useEffect(() => {
@@ -197,8 +217,8 @@ export function ClientPortal() {
       </div>
 
       <main className="cp-main" onClick={() => showNotifs && setShowNotifs(false)}>
-        {report ? <ReportView report={report} onBack={closeReport} onChange={setReport} /> : !home ? (
-          <div className="cp-card">{error ? <p style={{ color: '#b91c1c', margin: 0 }}>{error} <button type="button" className="cp-btn" onClick={() => void load(true)}>Retry</button></p> : <p className="cp-muted" style={{ margin: 0 }}>Loading…</p>}</div>
+        {weekly ? <WeeklyView report={weekly} onBack={closeReport} /> : report ? <ReportView report={report} onBack={closeReport} onChange={setReport} /> : !home ? (
+          <div className="cp-card">{error ? <p style={{ color: '#b91c1c', margin: 0 }}>{error} <button type="button" className="cp-btn" onClick={() => void load(true)}>Retry</button></p> : <LoadingScreen inline />}</div>
         ) : home.projects.length === 0 ? (
           <div className="cp-card">
             <h2>No projects yet</h2>
@@ -227,6 +247,21 @@ export function ClientPortal() {
                 <p className="cp-muted" style={{ margin: 0 }}>
                   {project.start_date ? <>Started {dmy(project.start_date)}</> : null}{project.project_manager ? <> · Project Manager: {project.project_manager}</> : null}
                 </p>
+                {project.weekly?.length ? (
+                  <>
+                    <h3 style={{ margin: '16px 0 0', fontSize: '0.95rem', color: '#0b2a63' }}>Weekly Progress Reports ({project.weekly.length})</h3>
+                    <div className="cp-list">
+                      {project.weekly.map((w) => (
+                        <button key={w.id} type="button" className="cp-row" disabled={opening} onClick={() => void openWeekly(w.id)}>
+                          <span className="no">{w.report_no || 'WPR'}</span>
+                          <span className="date" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CalendarDays size={15} color="#64748b" /> {dmy(w.week_start).slice(0, 5)} – {dmy(w.week_end)}</span>
+                          <span />
+                          <ChevronRight className="arrow" size={18} color="#94a3b8" />
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
                 <h3 style={{ margin: '16px 0 0', fontSize: '0.95rem', color: '#0b2a63' }}>Daily Progress Reports ({project.reports.length})</h3>
                 {project.reports.length === 0 ? <p className="cp-muted">No approved reports yet. You will get a notice when one is approved.</p> : (
                   <div className="cp-list">
@@ -246,6 +281,33 @@ export function ClientPortal() {
         )}
       </main>
     </div>
+  )
+}
+
+/** One approved Weekly Progress Report: the sheet as printed and Download PDF */
+function WeeklyView({ report, onBack }: { report: ClientWpr; onBack: () => void }) {
+  const input = useMemo(() => wprPrintInput(report.project, report, normalizeWpr(report.data, report.project)), [report])
+  const [html, setHtml] = useState('')
+  useEffect(() => {
+    let live = true
+    void wprPhotos(input.data).then((pics) => {
+      if (live) setHtml(wprHtml(input, pics).replace('</style>', '.toolbar{display:none!important}</style>'))
+    })
+    return () => { live = false }
+  }, [input])
+  return (
+    <>
+      <button type="button" className="cp-btn" style={{ marginBottom: 12 }} onClick={onBack}><ArrowLeft size={16} /> All reports</button>
+      <div className="cp-card">
+        <p className="cp-muted" style={{ margin: 0 }}>{report.project.short_name}</p>
+        <h2>{report.report_no} · {dmy(report.week_start).slice(0, 5)} – {dmy(report.week_end)}{report.week_no ? <span className="cp-muted" style={{ fontWeight: 400 }}> · Week {report.week_no}</span> : null}</h2>
+        <p className="cp-muted" style={{ margin: '0 0 12px' }}>Approved{report.approved_by_name ? ` by ${report.approved_by_name}` : ''}{report.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}</p>
+        <div className="cp-acts"><button type="button" className="cp-btn primary" onClick={() => void openWprPrint(input, window.open('', '_blank'))}><FileDown size={16} /> Download PDF</button></div>
+      </div>
+      <div className="cp-card">
+        {html ? <ScaledPreview title={`${report.report_no} ${dmy(report.week_start)}`} html={html} height={640} /> : <LoadingScreen inline text="Preparing the report…" />}
+      </div>
+    </>
   )
 }
 
@@ -286,7 +348,7 @@ function ReportView({ report, onBack, onChange }: { report: ClientReport; onBack
       </div>
 
       <div className="cp-card">
-        {html ? <ScaledPreview title={`${report.report_no} ${dmy(report.report_date)}`} html={html} height={640} /> : <p className="cp-muted" style={{ margin: 0 }}>Preparing the report…</p>}
+        {html ? <ScaledPreview title={`${report.report_no} ${dmy(report.report_date)}`} html={html} height={640} /> : <LoadingScreen inline text="Preparing the report…" />}
       </div>
 
       {photos.length ? (

@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Eye, EyeOff, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, Mail, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
+import { useAuth } from '../lib/auth'
+import { canUserAccess } from '../lib/roleConfig'
+import { SentMailsButton } from '../components/SentMails'
+import { useMailCounts } from '../lib/mailCounts'
+import { documentMailUrl, openMailWindow } from '../lib/mailTab'
 import {
   LETTER_KINDS, MULTI_ENCLOSURES, OPTIONAL_FIELDS, SIGNATORIES, SINGLE_ENCLOSURES, autoSubject, dmy, shown, type OptionalField, emptyLetter, emptyProject, emptyStandardLetter, filledProjects, letterSubject, vettingApi,
   type LetterKind, type VettingLetter, type VettingLetterInput, type VettingProject,
@@ -47,6 +52,10 @@ const fieldLabel = (key: OptionalField, many: boolean) =>
 /** Business → Dispatch Letter: letters asking a college to vet structural designs and drawings */
 export function VettingLettersPage() {
   const [list, setList] = useState<VettingLetter[]>([])
+  const { user } = useAuth()
+  // Mailed as PDF from info@ (the Mail tab opens with it attached); the mails and their replies are listed on the letter
+  const canMail = canUserAccess(user, 'mail')
+  const mailCounts = useMailCounts('dispatch_letter', list.map((l) => l.id))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -151,6 +160,8 @@ export function VettingLettersPage() {
                     <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: '#64748b' }}>{fmtUpdated(l.updated_at)}{l.updated_by ? <span style={{ display: 'block' }}>{l.updated_by}</span> : null}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="icon-button" type="button" title="Print / PDF" onClick={() => openVettingLetterPrint(formOf(l))}><Printer size={16} /></button>
+                      {canMail ? <button className="icon-button" type="button" title="Mail the letter as PDF (from info@namotech.in)" onClick={() => openMailWindow(documentMailUrl('dispatch_letter', l.id))}><Mail size={16} /></button> : null}
+                      <SentMailsButton type="dispatch_letter" id={l.id} count={mailCounts[l.id]} title={`Letter ${l.ref_no || ''}`} />
                       <button className="icon-button" type="button" title="Edit" onClick={() => setEditing({ id: l.id, form: formOf(l), key: ++editorKey })}><Pencil size={16} /></button>
                       <button className="icon-button" type="button" title="Delete" onClick={() => void remove(l)}><Trash2 size={16} /></button>
                     </td>
@@ -235,6 +246,8 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
 
   const preview = useMemo(() => vettingLetterHtml(form, { toolbar: false }), [form])
   const many = form.projects.length > 1
+  const { user } = useAuth()
+  const canMail = canUserAccess(user, 'mail')
 
   return (
     <div style={{ maxWidth: 1600, margin: '0 auto' }}>
@@ -244,6 +257,8 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
         </button>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-outline" onClick={() => openVettingLetterPrint(form)} title="Open the letter on the letterhead in a new tab to print or save as PDF"><Eye size={16} /> Print / PDF</button>
+          {id && canMail ? <button type="button" className="btn btn-outline" title="Mail the saved letter as PDF (from info@namotech.in)"
+            onClick={() => { if (dirty) { window.alert('Save the letter first: the saved letter is mailed.'); return } openMailWindow(documentMailUrl('dispatch_letter', id)) }}><Mail size={16} /> Mail</button> : null}
           <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>

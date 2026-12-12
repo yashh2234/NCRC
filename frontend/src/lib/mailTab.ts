@@ -10,9 +10,11 @@ const mailParams = () => new URLSearchParams(window.location.hash.startsWith('#m
 export const MAIL_HOME = '/mail'
 
 export interface ComposeQuotation { quotationId: number; sign: boolean }
-export type DocumentType = 'report' | 'bill' | 'credit_note' | 'performa'
+export type DocumentType = 'report' | 'bill' | 'credit_note' | 'performa' | 'dispatch_letter'
 export interface ComposeDocument { type: DocumentType; id: number; sign: boolean; /** Report type of a lab report (cc_cube…) */ reportType: string }
-const DOCUMENT_TYPES: DocumentType[] = ['report', 'bill', 'credit_note', 'performa']
+const DOCUMENT_TYPES: DocumentType[] = ['report', 'bill', 'credit_note', 'performa', 'dispatch_letter']
+/** Dispatch letters always go out from this mailbox */
+export const DISPATCH_FROM = 'info@namotech.in'
 
 /** /mail?quotation=12&sign=1, /mail?doc=bill&id=3&sign=1: write a mail with this document attached */
 export const MAIL_COMPOSE: ComposeQuotation | ComposeDocument | null = (() => {

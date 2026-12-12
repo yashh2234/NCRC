@@ -6,14 +6,14 @@ import {
   manColLabel, SENIOR_PM, workHours, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
-import { addPrintBackBar } from './printBack'
+import { addPrintBackBar, waitingHtml } from './printBack'
 import { COMPANIES, SERVICES } from './bills'
 import { FONT_URL } from './quotationPrint'
 
-const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
+export const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
 /** A tick box with its label */
 const cb = (on: boolean, label: string) => `<span class="cb${on ? ' on' : ''}">${on ? '✓' : ''}</span>${esc(label)}`
-const cbs = (list: Array<[boolean, string]>) => `<span class="cbs">${list.map(([on, l]) => `<span>${cb(on, l)}</span>`).join('')}</span>`
+export const cbs = (list: Array<[boolean, string]>) => `<span class="cbs">${list.map(([on, l]) => `<span>${cb(on, l)}</span>`).join('')}</span>`
 /** Unit and the spec typed after it, in one box: "m³ · M25" */
 const unitOf = (unit: string, spec: string) => esc([unit, spec].map((v) => (v ?? '').trim()).filter(Boolean).join(' · '))
 /** "12°C / 26°C"; a side not written stays blank */
@@ -30,7 +30,7 @@ export interface PmcPrintInput {
   data: PmcData
 }
 
-const CSS = `
+export const PMC_PRINT_CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -108,15 +108,17 @@ tr.tot td{background:var(--tint);font-weight:700;color:var(--brand)}
 
 /** NCS LLP's header, as on its quotations (no GSTIN / PAN on a site report) */
 const CO = COMPANIES.ncs
-function header(p: PmcProject, img: (n: string) => string): string {
+export function header(p: PmcProject, img: (n: string) => string, title = 'DAILY PROGRESS REPORT'): string {
   return `<div class="header"><div class="company"><img class="logo" src="${img(CO.logo)}" alt="" onerror="this.remove()"><div>
 <div class="company-name">${esc(CO.name)}</div><div class="company-line">${esc(CO.address)}</div>
 <div class="company-line">Ph: ${esc(CO.phones.join(' / '))} &nbsp;|&nbsp; ${esc(CO.email)} &nbsp;|&nbsp; ${esc(CO.website)}</div></div></div>
-<div class="doc-title"><h1>DAILY PROGRESS REPORT</h1><div class="sub">Project Management Consultancy${p.short_name ? `<br><b>${esc(p.short_name)}</b>` : ''}</div></div></div><hr class="rule">`
+<div class="doc-title"><h1>${esc(title)}</h1><div class="sub">Project Management Consultancy${p.short_name ? `<br><b>${esc(p.short_name)}</b>` : ''}</div></div></div><hr class="rule">`
 }
 let footerNo = ''
-const footer = (page: number) => `<div class="ft"><div class="services">${SERVICES.map(esc).join('<i>•</i>')}</div><div class="meta"><span>${esc(footerNo)}</span><span>Daily Progress Report</span><span>Page ${page} of 2</span></div></div>`
-const bar = (no: number, title: string, hint = '') => `<div class="bar"><span class="no">${String(no).padStart(2, '0')}</span><span>${esc(title)}</span>${hint ? `<em>${esc(hint)}</em>` : ''}</div>`
+/** The footer of a PMC print page: services, report number, name and page number */
+export const pmcFooter = (no: string, name: string, page: number, pages: number) => `<div class="ft"><div class="services">${SERVICES.map(esc).join('<i>•</i>')}</div><div class="meta"><span>${esc(no)}</span><span>${esc(name)}</span><span>Page ${page} of ${pages}</span></div></div>`
+const footer = (page: number) => pmcFooter(footerNo, 'Daily Progress Report', page, 2)
+export const bar = (no: number, title: string, hint = '') => `<div class="bar"><span class="no">${String(no).padStart(2, '0')}</span><span>${esc(title)}</span>${hint ? `<em>${esc(hint)}</em>` : ''}</div>`
 
 function pageOne(r: PmcPrintInput): string {
   const { project: p, data: d } = r
@@ -174,7 +176,7 @@ ${footer(1)}`
 let imgOf = (n: string) => n
 
 /** A page with more text than the format has room for is made a little smaller, so the DPR stays on 2 sheets */
-const FIT = `(function(){function fit(){document.querySelectorAll('.sheet .body').forEach(function(box){var el=box.querySelector('.in');if(!el)return;el.style.transform='';el.style.width='';
+export const PMC_FIT = `(function(){function fit(){document.querySelectorAll('.sheet .body').forEach(function(box){var el=box.querySelector('.in');if(!el)return;el.style.transform='';el.style.width='';
 var room=box.clientHeight,h=el.scrollHeight;if(h>room){var s=Math.max(.55,room/h);el.style.width=(100/s)+'%';el.style.transform='scale('+s+')';var h2=el.scrollHeight*s;if(h2>room){s=s*room/h2;el.style.width=(100/s)+'%';el.style.transform='scale('+s+')'}}})}
 fit();window.addEventListener('load',fit);window.addEventListener('beforeprint',fit);window.addEventListener('afterprint',fit);if(window.matchMedia)window.matchMedia('print').addListener(fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);document.querySelectorAll('img').forEach(function(i){i.addEventListener('load',fit)})})()`
 
@@ -209,11 +211,11 @@ export function pmcReportHtml(r: PmcPrintInput, photos: Map<string, string>): st
   footerNo = r.report_no
   const draft = `<div class="brandbar"></div><img class="wm" src="${imgOf('ncs-mark.png')}" alt="">${r.status !== 'approved' ? '<div class="draft">DRAFT</div>' : ''}`
   const title = ['DPR', r.report_no.replace(/^DPR\/?/, ''), dmy(r.report_date)].filter(Boolean).join(' ')
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${FONT_URL}" rel="stylesheet"><style>${CSS}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${FONT_URL}" rel="stylesheet"><style>${PMC_PRINT_CSS}</style></head><body>
 <div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Choose “Save as PDF” as the printer to get a PDF. Paper: A4, margins: none, background graphics on.</span></div>
 <div class="sheet">${draft}${pageOne(r)}</div>
 <div class="sheet">${draft}${pageTwo(r, photos)}</div>
-<script>${FIT}</script>
+<script>${PMC_FIT}</script>
 </body></html>`
 }
 
@@ -222,7 +224,7 @@ export async function openPmcPrint(r: PmcPrintInput, reportId: number | null, ta
   const w = target ?? window.open('', '_blank')
   if (!w) { window.alert('Allow pop-ups for this site to print the report.'); return }
   w.document.open()
-  w.document.write('<p style="font:16px system-ui;padding:24px">Preparing the report…</p>')
+  w.document.write(waitingHtml('Preparing the report…'))
   w.document.close()
   const photos = await pmcPhotos(r.data, reportId)
   w.document.open()

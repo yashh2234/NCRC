@@ -9,6 +9,8 @@ import type { ComposeDocument } from './mailTab'
 import { READY, pagesPdf } from './pagesPdf'
 import { performaApi, performaToInput } from './performa'
 import { reportPdf } from './reportPdf'
+import { vettingLetterHtml } from './vettingLetterPrint'
+import { dmy as letterDate, letterSubject, vettingApi } from './vettingLetters'
 
 const line = (html: string) => `<div>${html}</div>`
 const gap = '<div><br></div>'
@@ -83,8 +85,23 @@ async function performaDraft(id: number, sign: boolean): Promise<Partial<MailDra
   }
 }
 
+/** A dispatch letter as PDF; the address is typed in the mail each time */
+async function letterDraft(id: number): Promise<Partial<MailDraft>> {
+  const l = await vettingApi.get(id)
+  const subject = oneLine(l.kind === 'standard' ? l.subject : letterSubject(l))
+  const name = ['Letter', l.ref_no].filter(Boolean).join(' ')
+  const pdf = await pagesPdf(vettingLetterHtml(l, { toolbar: false, ready: READY }), name, { selector: '.lh-page' })
+  return {
+    to: '',
+    subject: [subject || 'Letter', l.ref_no ? `(Ref. ${oneLine(l.ref_no)})` : ''].filter(Boolean).join(' '),
+    html: letter(`Please find attached our letter${l.ref_no ? ` <b>${esc(l.ref_no)}</b>` : ''}${l.letter_date ? ` dated ${esc(letterDate(l.letter_date))}` : ''}${subject ? ` regarding <b>${esc(subject)}</b>` : ''}.`),
+    files: [fileOf(pdf, name)],
+  }
+}
+
 export async function documentDraft(doc: ComposeDocument): Promise<MailDraft> {
   const draft = doc.type === 'report' ? await reportDraft(doc.id, doc.reportType)
+    : doc.type === 'dispatch_letter' ? await letterDraft(doc.id)
     : doc.type === 'performa' ? await performaDraft(doc.id, doc.sign)
       : await billDraft(doc.id, doc.sign, doc.type === 'credit_note')
   return { title: 'Write', to: '', cc: '', bcc: '', subject: '', html: '', kept: [], ...draft, doc: { type: doc.type, id: doc.id } }

@@ -1,4 +1,5 @@
 import { api, BASE_URL, getToken, request } from './api'
+import { waitingHtml } from './printBack'
 import { hhmmText } from './time'
 
 export interface Tender {
@@ -235,7 +236,7 @@ export interface SavedTenderSummary {
 /** Opens one analysed tender PDF in a new tab (fetched with the login, so the link can't be shared) */
 export async function openTenderDocument(tenderId: number, n: number): Promise<void> {
   const w = window.open('', '_blank')
-  if (w) w.document.write('<p style="font:16px system-ui;padding:24px">Opening the document…</p>')
+  if (w) w.document.write(waitingHtml('Opening the document…'))
   try {
     const token = getToken()
     const r = await fetch(`${BASE_URL}/tenders/${tenderId}/documents/${n}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })

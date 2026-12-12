@@ -125,7 +125,8 @@ ${paragraphs(l.body)}
 </div>`
 }
 
-export function vettingLetterHtml(l: VettingLetterInput, opts: { toolbar?: boolean } = {}): string {
+/** `ready`: a script run once the letter is fitted (made into a PDF for a mail) */
+export function vettingLetterHtml(l: VettingLetterInput, opts: { toolbar?: boolean; ready?: string } = {}): string {
   const origin = window.location.origin
   const img = (name: string) => `${origin}/letterhead/${name}`
   const encl = l.enclosures.filter((e) => e.on && e.text.trim())
@@ -158,7 +159,7 @@ ${l.show_mobile !== false && l.signatory_mobile.trim() ? `<p>Mob.: ${esc(l.signa
 ${encl.length ? `<div class="encl"><p><b>Encl.:</b></p>${encl.map((e, i) => `<p class="item">${i + 1}. ${esc(e.text)}</p>`).join('')}</div>` : ''}`}
 </div></td></tr></tbody></table>
 <div class="lh-ftr"><img src="${img('footer.jpg')}" alt=""></div></div>
-<script>${FIT_SCRIPT}</script>
+<script>${FIT_SCRIPT}</script>${opts.ready ? `<script>${opts.ready}</script>` : ''}
 </body></html>`
 }
 

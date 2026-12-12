@@ -467,6 +467,8 @@ export interface ClientProject {
   id: number; short_name: string; project: string; client_name: string; start_date: string; project_manager: string; is_active: boolean
   /** Approved DPRs, newest first */
   reports: ClientReportRow[]
+  /** Approved Weekly Progress Reports, newest week first */
+  weekly?: Array<{ id: number; report_no: string; week_start: string; week_end: string; approved_at: string | null }>
 }
 export interface ClientHome { name: string; projects: ClientProject[] }
 /** An approved DPR as the client sees it, with its project's header */

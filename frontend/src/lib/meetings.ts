@@ -1,4 +1,5 @@
 /** The office calendar: meetings and visits */
+import { waitingHtml } from './printBack'
 import { BASE_URL, getToken, request } from './api'
 
 export type MeetingKind = 'online' | 'office' | 'visit'
@@ -53,7 +54,7 @@ const OPENS_IN_TAB = /\.(pdf|jpe?g|png|gif|webp|txt)$/i
 export async function openMeetingFile(meetingId: number, f: MeetingFile): Promise<void> {
   const inTab = OPENS_IN_TAB.test(f.file)
   const w = inTab ? window.open('', '_blank') : null
-  if (w) w.document.write('<p style="font:16px system-ui;padding:24px">Opening the file…</p>')
+  if (w) w.document.write(waitingHtml('Opening the file…'))
   try {
     const token = getToken()
     const r = await fetch(`${BASE_URL}/meetings/${meetingId}/attachments/${encodeURIComponent(f.file)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })

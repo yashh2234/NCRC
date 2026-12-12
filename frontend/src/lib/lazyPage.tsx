@@ -1,4 +1,5 @@
 import { lazy, type ComponentType } from 'react'
+import { LoadingScreen } from '../components/LoadingScreen'
 
 const RELOADED = 'lazy_page_reloaded'
 
@@ -22,5 +23,5 @@ export function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ def
 }
 
 export function PageLoading() {
-  return <p className="hr-muted" style={{ padding: 24 }}>Loading…</p>
+  return <LoadingScreen inline />
 }

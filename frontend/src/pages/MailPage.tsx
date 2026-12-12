@@ -11,7 +11,7 @@ import {
   mailApi, defaultBcc, formatAddress, formatMailDate, formatSize, setOpenMailAccount,
   type MailAccount, type MailAddress, type MailFilter, type MailFolder, type MailMessage, type MailSummary, type OutboxMail,
 } from '../lib/mail'
-import { MAIL_COMPOSE, MAIL_HOME, MAIL_OPEN, MAIL_SEARCH } from '../lib/mailTab'
+import { DISPATCH_FROM, MAIL_COMPOSE, MAIL_HOME, MAIL_OPEN, MAIL_SEARCH } from '../lib/mailTab'
 import { draftHtml, forwardHtml, newMailHtml, replyHtml } from '../lib/mailCompose'
 import { dateTimeOf } from '../lib/time'
 
@@ -766,6 +766,14 @@ export function MailPage({ onBack }: { onBack: () => void }) {
     .catch((e: Error) => setLoadError(e.message)), [])
   useEffect(() => { void loadAccounts() }, [loadAccounts])
 
+  // A dispatch letter is always mailed from info@: that mailbox is opened for it (not remembered as the user's choice)
+  const dispatchMail = Boolean(MAIL_COMPOSE && 'type' in MAIL_COMPOSE && MAIL_COMPOSE.type === 'dispatch_letter')
+  const dispatchAccount = dispatchMail ? accounts?.find((a) => a.email.trim().toLowerCase() === DISPATCH_FROM) ?? null : null
+  const [dispatchPicked, setDispatchPicked] = useState(false)
+  if (dispatchAccount && !dispatchPicked) {
+    setDispatchPicked(true)
+    setCurrentId(dispatchAccount.id)
+  }
   const current = accounts?.find((a) => a.id === currentId) ?? accounts?.[0] ?? null
   // Before the mailbox below loads anything: every request goes to this account
   setOpenMailAccount(current?.id ?? null)
@@ -856,8 +864,13 @@ export function MailPage({ onBack }: { onBack: () => void }) {
         </div>
       )}
 
-      {sends.length || preparing || prepareError ? (
+      {sends.length || preparing || prepareError || (dispatchMail && accounts && !dispatchAccount) ? (
         <div className="tb-sends" role="status">
+          {dispatchMail && accounts && !dispatchAccount ? (
+            <div className="tb-send tb-send--failed">
+              <AlertTriangle size={16} /><span><strong>Dispatch letters are sent from {DISPATCH_FROM}.</strong><small>You cannot use that mailbox in Mail. Ask an admin to give you access.</small></span>
+            </div>
+          ) : null}
           {preparing ? <div className="tb-send"><Loader2 size={16} className="tb-spin" /><span><strong>Preparing the PDF…</strong></span></div> : null}
           {prepareError ? (
             <div className="tb-send tb-send--failed">

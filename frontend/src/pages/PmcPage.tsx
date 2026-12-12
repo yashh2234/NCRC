@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { LoadingScreen } from '../components/LoadingScreen'
+import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowLeft, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
-  DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manColLabel, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, STATUS_LABEL, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
+  DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manColLabel, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
   NEW_PMC_KEY, coordsIn, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total, workHours, SAFETY_OPTIONS, INCIDENT_OPTIONS,
   type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow, type TeamRow,
 } from '../lib/pmc'
@@ -22,27 +24,13 @@ import { dateTimeOf } from '../lib/time'
 import { locate } from '../lib/hr'
 import { showSaved } from '../lib/toast'
 import { useMobileLayout } from '../mobile/useMobile'
+import { Pick, StatusChip } from '../components/PmcUi'
+import { addLine, canCheck, card, cell, checkersOf, grid, head, hint, label, note, page, tone, useFormBack } from '../lib/pmcUi'
+import { WeeklyEditor, WeeklyList } from './PmcWeekly'
+import { OPEN_WPR_KEY, wprApi, type Wpr } from '../lib/pmcWeekly'
 
 const PROJECT_KEY = 'pmc_project'
 
-const page: React.CSSProperties = { width: '100%', margin: '0 auto', padding: '0 24px', boxSizing: 'border-box' }
-const card: React.CSSProperties = { background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 8, padding: 18, marginBottom: 16 }
-const head: React.CSSProperties = { margin: '0 0 14px', fontSize: '0.98rem', color: '#0b2a63' }
-const hint: React.CSSProperties = { fontWeight: 400, fontSize: '0.8rem', color: '#64748b', marginLeft: 6 }
-const cell: React.CSSProperties = { width: '100%', minWidth: 0, padding: '5px 7px', fontSize: '0.88rem' }
-const grid = (min: number): React.CSSProperties => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, gap: 8 })
-/** "+ Another …" under a list: centred */
-const addLine: React.CSSProperties = { display: 'flex', width: 'fit-content', margin: '12px auto 0', border: '1px dashed #cbd5e1', borderRadius: 8, padding: '7px 16px', background: '#f8fafc' }
-/** Coloured boxes for the DPR's buttons */
-const box = (color: string, background: string, border: string): React.CSSProperties => ({ color, background, border: `1px solid ${border}`, borderRadius: 8, fontWeight: 600 })
-const tone = {
-  print: box('#3730a3', '#eef2ff', '#c7d2fe'),
-  send: box('#c2410c', '#fff7ed', '#fdba74'),
-  back: box('#b91c1c', '#fef2f2', '#fecaca'),
-}
-const label: React.CSSProperties = { display: 'block', fontSize: '0.78rem', color: '#475569', marginBottom: 3 }
-/** A short explanation under the boxes of a form section */
-const note: React.CSSProperties = { margin: 0, fontSize: '0.76rem', color: '#64748b' }
 
 /** One part of the project form: a heading and its boxes, in a light panel */
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -54,50 +42,7 @@ function FormSection({ title, children }: { title: string; children: React.React
   )
 }
 
-/**
- * Phone: Back (the bar's arrow, the phone's own key or swipe) closes the open form and shows the list, instead of leaving PMC.
- * Returns the function for the form's own Back button. `leave` says no when the user wants to stay.
- */
-function useFormBack(leave: () => boolean, close: () => void): () => void {
-  const [phone] = useMobileLayout()
-  const latest = useRef({ leave, close })
-  useEffect(() => { latest.current = { leave, close } })
-  useEffect(() => {
-    if (!phone) return
-    const push = () => window.history.pushState({ mobileScreen: 'pmc_form' }, '')
-    if (window.history.state?.mobileScreen !== 'pmc_form') push()
-    const onPop = () => {
-      if (latest.current.leave()) latest.current.close()
-      else push()
-    }
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [phone])
-  return () => {
-    if (window.history.state?.mobileScreen === 'pmc_form') window.history.back()
-    else if (leave()) close()
-  }
-}
 
-/** Joined buttons that work like tick boxes; one or several can be on */
-function Pick<T extends string>({ options, value, onChange, multi }: {
-  options: Array<{ v: T; l: string }>; value: T | T[]; onChange: (v: T | T[]) => void; multi?: boolean
-}) {
-  const on = (v: T) => (Array.isArray(value) ? value.includes(v) : value === v)
-  return (
-    <div className={`pmc-seg${multi ? ' pmc-seg--many' : ''}`} role="group">
-      {options.map((o) => (
-        <button key={o.v} type="button" aria-pressed={on(o.v)}
-          onClick={() => {
-            if (multi && Array.isArray(value)) onChange(on(o.v) ? value.filter((x) => x !== o.v) : [...value, o.v])
-            else onChange((on(o.v) ? '' : o.v) as T)
-          }}>
-          {o.l}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 /** The form's own look: joined buttons, compact tables and rows that fold on a phone */
 const PMC_CSS = `
@@ -123,7 +68,12 @@ const PMC_CSS = `
 .pmc-tbl th{text-align:center;font-weight:600;color:#64748b;font-size:.76rem;padding:9px 10px;background:#f8fafc;border-bottom:1px solid #e2e8f0;white-space:nowrap}
 .pmc-tbl td{padding:8px 10px;border-bottom:1px solid #f1f5f9;vertical-align:middle}
 .pmc-tbl tr:last-child td{border-bottom:0}
-.pmc-top{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.pmc-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+/* The top bar's buttons: smaller, on one line */
+.pmc-top>.pmc-acts{flex-wrap:nowrap!important}
+.pmc-top>.pmc-acts .btn{min-height:34px;height:34px;padding:0 12px;font-size:.84rem;gap:6px;white-space:nowrap}
+.pmc-top>.pmc-acts .btn svg{width:15px;height:15px}
+.pmc-top>.pmc-title>b{overflow:hidden;text-overflow:ellipsis}
 .pmc-tbl{table-layout:fixed}
 .pmc-tbl th:first-child{text-align:left}
 .pmc-tbl .n{width:84px;text-align:center;padding-left:4px;padding-right:4px}
@@ -246,19 +196,12 @@ const PMC_CSS = `
 }
 `
 
-function StatusChip({ status }: { status: PmcReportRow['status'] }) {
-  const s = STATUS_LABEL[status] ?? STATUS_LABEL.draft
-  return <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: '0.78rem', fontWeight: 600, color: s.color, background: s.background, whiteSpace: 'nowrap' }}>{s.label}</span>
-}
 
 const printInput = (project: PmcProject, r: Pick<PmcReport, 'report_no' | 'report_date' | 'status' | 'submitted_by_name' | 'created_by_name' | 'submitted_at' | 'approved_by_name' | 'approved_at' | 'data'>) => ({
   project, report_no: r.report_no, report_date: r.report_date, status: r.status, data: r.data,
   prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at,
 })
 
-const canCheck = (me: PmcIndex['me'], project: PmcProject) => me.is_admin || (project.checker_ids ?? []).includes(me.id)
-/** Who checks the DPRs, for the screen */
-const checkersOf = (project: PmcProject) => (project.checkers?.length ? project.checkers : [project.project_manager].filter(Boolean)).join(', ')
 
 /** PMC (below Tenders): projects and their Daily Progress Reports (format NCS/PMC/F-01), checked by the Project Manager */
 export function PmcPage() {
@@ -273,6 +216,10 @@ export function PmcPage() {
   const [busy, setBusy] = useState(false)
   const [materialsOpen, setMaterialsOpen] = useState(false)
   const keyRef = useRef(0)
+  // Daily Progress Reports or Weekly Progress Reports of the project
+  const [kind, setKind] = useState<'daily' | 'weekly'>(() => (sessionStorage.getItem(OPEN_WPR_KEY) || localStorage.getItem('pmc_kind') === 'weekly' ? 'weekly' : 'daily'))
+  const [weekly, setWeekly] = useState<{ report: Wpr | null; week: string; key: number } | null>(null)
+  const showKind = (k: 'daily' | 'weekly') => { setKind(k); localStorage.setItem('pmc_kind', k) }
 
   const loadIndex = () => pmcApi.index().then((data) => { setIndex(data); setError('') }).catch((e: Error) => setError(e.message || 'Could not load PMC'))
   useEffect(() => { void loadIndex() }, [])
@@ -298,6 +245,12 @@ export function PmcPage() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setProjectId(newFor)
       setEditing({ report: null, date: todayIso(), key: ++keyRef.current })
+    }
+    const wpr = Number(sessionStorage.getItem(OPEN_WPR_KEY))
+    sessionStorage.removeItem(OPEN_WPR_KEY)
+    if (wpr) {
+      wprApi.get(wpr).then((r) => { setProjectId(r.project_id); setWeekly({ report: r, week: r.week_start, key: ++keyRef.current }) })
+        .catch(() => window.alert('This weekly report is no longer there.'))
     }
     if (!id) return
     pmcApi.get(id).then((r) => { setProjectId(r.project_id); setEditing({ report: r, date: r.report_date, key: ++keyRef.current }) })
@@ -349,7 +302,15 @@ export function PmcPage() {
   }
 
   if (!index) {
-    return <div style={{ padding: 20 }}>{error ? <p style={{ color: '#b91c1c' }}>{error} <button type="button" className="ghost-button" onClick={() => void loadIndex()}>Retry</button></p> : 'Loading…'}</div>
+    return <div style={{ padding: 20 }}>{error ? <p style={{ color: '#b91c1c' }}>{error} <button type="button" className="ghost-button" onClick={() => void loadIndex()}>Retry</button></p> : <LoadingScreen inline />}</div>
+  }
+
+  if (weekly && project) {
+    return (
+      <div><style>{PMC_CSS}</style>
+        <WeeklyEditor key={weekly.key} project={project} me={index.me} initial={weekly.report} weekStart={weekly.week} onClose={() => setWeekly(null)} onSaved={() => undefined} />
+      </div>
+    )
   }
 
   if (editing && project) {
@@ -422,6 +383,22 @@ export function PmcPage() {
       </section>
 
       {project ? (
+        <div className="pmc-seg" role="tablist" style={{ marginBottom: 10 }}>
+          <button type="button" role="tab" aria-pressed={kind === 'daily'} aria-selected={kind === 'daily'} onClick={() => showKind('daily')}>Daily reports (DPR)</button>
+          <button type="button" role="tab" aria-pressed={kind === 'weekly'} aria-selected={kind === 'weekly'} onClick={() => showKind('weekly')}>Weekly reports (WPR)</button>
+        </div>
+      ) : null}
+      {project && kind === 'weekly' ? (
+        <section className="surface">
+          <WeeklyList key={project.id} project={project} me={index.me} busy={busy}
+            onOpen={(r) => { setBusy(true); wprApi.get(r.id).then((full) => setWeekly({ report: full, week: full.week_start, key: ++keyRef.current })).catch((e: Error) => window.alert(e.message || 'Could not open the report')).finally(() => setBusy(false)) }}
+            onNew={(week, taken) => {
+              const same = taken.find((r) => r.week_start === week)
+              if (same && !window.confirm(`There is already a weekly report for last week (${same.report_no}). Open it from the list.\n\nOK: start one for another week (change the week in the form).`)) return
+              setWeekly({ report: null, week, key: ++keyRef.current })
+            }} />
+        </section>
+      ) : project ? (
         <section className="surface">
           <div className="surface-heading" style={{ flexWrap: 'wrap', gap: 10 }}>
             <div>
@@ -616,7 +593,7 @@ function MaterialsPanel({ project, onClose }: { project: PmcProject; onClose: ()
   const run = async () => {
     if (!from || !to || from > to) { window.alert('Choose the From and To dates (From first).'); return }
     const target = window.open('', '_blank')
-    target?.document.write('<p style="font:16px system-ui;padding:24px">Preparing the report…</p>')
+    target?.document.write(waitingHtml('Preparing the report…'))
     setBusy(true)
     try {
       openMaterialsPrint(target, materialsHtml(project, from, to, f, await pmcApi.materials(project.id, from, to)))
