@@ -193,14 +193,7 @@ class PmcWeeklyController extends Controller
     /** WPR/001, WPR/002 … numbered within the project */
     private function nextNo(int $projectId): string
     {
-        $max = 0;
-        PmcWeeklyReport::query()->where('project_id', $projectId)->pluck('report_no')->each(function ($no) use (&$max): void {
-            if (preg_match('/(\d+)\s*$/', (string) $no, $m) && (int) $m[1] > $max) {
-                $max = (int) $m[1];
-            }
-        });
-
-        return 'WPR/'.str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
+        return PmcProject::nextReportNo($projectId, 'WPR');
     }
 
     private function validated(Request $request, ?PmcWeeklyReport $report): array

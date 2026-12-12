@@ -510,7 +510,7 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
   project: PmcProject | null; staff: PmcIndex['staff']; clients: PmcIndex['clients']; isAdmin: boolean; onClose: (saved: PmcProject | null) => void
 }) {
   const [f, setF] = useState<PmcProjectInput>(() => project ? { ...project, checker_ids: project.checker_ids ?? (project.project_manager_id ? [project.project_manager_id] : []) } : {
-    short_name: '', project: '', client_name: '', contractor_name: '', pmc_name: 'Namotech Consultancy & Research Centre Pvt. Ltd.', start_date: '',
+    short_name: '', code: '', project: '', client_name: '', contractor_name: '', pmc_name: 'Namotech Consultancy & Research Centre Pvt. Ltd.', start_date: '',
     site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, checker_ids: [], assigned_ids: [], senior_se_id: null,
     client_rep: '', work_packages: [], is_active: true, site_lat: null, site_lng: null, site_radius: 200, site_link: '', man_columns: [...DEFAULT_MAN_COLUMNS],
     client_user_ids: [], client_mobiles: '',
@@ -521,6 +521,8 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
 
   const save = async () => {
     if (!f.short_name.trim() || !f.project.trim()) { window.alert('Write the short name and the project.'); return }
+    if (!/^[A-Za-z0-9]{2,8}$/.test(f.code.trim())) { window.alert('Write the project code: 2 to 8 letters or digits, e.g. KLR. Report numbers read PMC/KLR/DPR/001.'); return }
+    if (project && project.code !== f.code.trim().toUpperCase() && !window.confirm(`Report numbers of this project change to PMC/${f.code.trim().toUpperCase()}/DPR/…, /WPR/… and /SCH/… (the running numbers stay). Go on?`)) return
     if ((f.site_lat === null) !== (f.site_lng === null)) { window.alert('Write both the latitude and the longitude of the site, or clear them.'); return }
     if (f.site_radius < 20 || f.site_radius > 10000) { window.alert('The site radius must be between 20 and 10000 metres.'); return }
     setSaving(true)
@@ -558,8 +560,10 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
         {/* The sections two side by side on a wide screen */}
         <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(560px, 100%), 1fr))', alignItems: 'start' }}>
           <FormSection title="Project">
-            <div className="pmc-form-row" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
+            <div className="pmc-form-row" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 0.7fr) minmax(0, 1fr)' }}>
               {text('short_name', 'Short name (top of the DPR) *', 'Kalyani Resources LLP, Sojat')}
+              <label><span style={label}>Project code *</span><input className="input" value={f.code} placeholder="KLR" maxLength={8} title="Report numbers read PMC/KLR/DPR/001"
+                onChange={(e) => set('code', e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())} /></label>
               <label><span style={label}>Start date (Day 1)</span><DateInput value={f.start_date} ariaLabel="Start date" onChange={(v) => set('start_date', v)} /></label>
             </div>
             <label><span style={label}>Project (name and site address) *</span>

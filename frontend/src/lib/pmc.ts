@@ -9,6 +9,8 @@ export type ReportStatus = 'draft' | 'submitted' | 'approved' | 'returned'
 export interface PmcProject {
   id: number
   short_name: string
+  /** KLR: report numbers PMC/KLR/DPR/001, PMC/KLR/WPR/001, PMC/KLR/SCH/001 */
+  code: string
   project: string
   client_name: string
   /** The contractor; new DPRs start with it */

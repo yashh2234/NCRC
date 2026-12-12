@@ -112,6 +112,7 @@ class PmcController extends Controller
         }
         $values = $request->validate([
             'short_name' => ['required', 'string', 'max:200'],
+            'code' => ['required', 'string', 'regex:/^[A-Za-z0-9]{2,8}$/', \Illuminate\Validation\Rule::unique('pmc_projects', 'code')->ignore($pmcProject?->id)],
             'project' => ['required', 'string', 'max:2000'],
             'client_name' => ['nullable', 'string', 'max:300'],
             'contractor_name' => ['nullable', 'string', 'max:300'],
@@ -150,6 +151,8 @@ class PmcController extends Controller
         }
         $values['work_packages'] = array_values(array_filter(array_map(fn ($x) => trim((string) $x), $values['work_packages'] ?? []), fn ($x) => $x !== ''));
         $values['is_active'] = $values['is_active'] ?? true;
+        $values['code'] = strtoupper($values['code']);
+        $codeChanged = $pmcProject?->code !== $values['code'];
         // Anyone can be assigned (any job role); those who check the DPRs (one or more) are among them, the first is
         // the Project Manager. An older screen sends only project_manager_id.
         $assigned = array_map('intval', array_values($values['assigned_ids'] ?? []));
@@ -187,6 +190,9 @@ class PmcController extends Controller
         }
         if ($clients !== null) {
             $pmcProject->clients()->sync($clients);
+        }
+        if ($codeChanged) {
+            $pmcProject->renumber();
         }
         $pmcProject->load('clients:id');
 
@@ -461,14 +467,7 @@ class PmcController extends Controller
     /** DPR/001, DPR/002 … numbered within the project */
     private function nextNo(int $projectId): string
     {
-        $max = 0;
-        PmcReport::query()->where('project_id', $projectId)->pluck('report_no')->each(function ($no) use (&$max): void {
-            if (preg_match('/(\d+)\s*$/', (string) $no, $m) && (int) $m[1] > $max) {
-                $max = (int) $m[1];
-            }
-        });
-
-        return 'DPR/'.str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
+        return PmcProject::nextReportNo($projectId, 'DPR');
     }
 
     private function validated(Request $request, ?PmcReport $report): array

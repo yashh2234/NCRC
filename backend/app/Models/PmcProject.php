@@ -16,7 +16,7 @@ class PmcProject extends Model
     public const MAN_COLUMNS = ['Civil', 'Others'];
 
     protected $fillable = [
-        'short_name', 'project', 'client_name', 'contractor_name', 'pmc_name', 'start_date', 'site_hours', 'agreement_ref',
+        'short_name', 'code', 'project', 'client_name', 'contractor_name', 'pmc_name', 'start_date', 'site_hours', 'agreement_ref',
         'project_manager_id', 'checker_ids', 'site_engineer_ids', 'senior_pm_id', 'senior_se_id', 'client_rep', 'work_packages', 'is_active', 'created_by',
         'site_lat', 'site_lng', 'site_radius', 'site_link', 'man_columns', 'client_mobiles',
     ];
@@ -143,6 +143,47 @@ class PmcProject extends Model
             ->get()->filter(fn (User $u) => $u->isClient())->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
     }
 
+    /** Report kinds and their tables, for the numbers PMC/<code>/<kind>/001 */
+    public const NUMBERED = ['DPR' => 'pmc_reports', 'WPR' => 'pmc_weekly_reports', 'SCH' => 'pmc_schedule_updates'];
+
+    /**
+     * The next number of a report kind in a project: PMC/KLR/DPR/001 (DPR/001 while the project has no code).
+     * The running number goes on from the highest one so far, whatever its old form.
+     */
+    public static function nextReportNo(int $projectId, string $kind): string
+    {
+        $max = 0;
+        \Illuminate\Support\Facades\DB::table(self::NUMBERED[$kind])->where('project_id', $projectId)->pluck('report_no')->each(function ($no) use (&$max): void {
+            if (preg_match('/(\d+)\s*$/', (string) $no, $m) && (int) $m[1] > $max) {
+                $max = (int) $m[1];
+            }
+        });
+
+        return self::reportNo(self::query()->whereKey($projectId)->value('code'), $kind, $max + 1);
+    }
+
+    public static function reportNo(?string $code, string $kind, int $n): string
+    {
+        $code = trim((string) $code);
+
+        return ($code !== '' ? "PMC/{$code}/" : '').$kind.'/'.str_pad((string) $n, 3, '0', STR_PAD_LEFT);
+    }
+
+    /** After the code is set or changed: every report of the project gets the new form, keeping its running number */
+    public function renumber(): void
+    {
+        foreach (self::NUMBERED as $kind => $table) {
+            \Illuminate\Support\Facades\DB::table($table)->where('project_id', $this->id)->get(['id', 'report_no'])->each(function ($r) use ($kind, $table): void {
+                if (preg_match('/(\d+)\s*$/', (string) $r->report_no, $m)) {
+                    $no = self::reportNo($this->code, $kind, (int) $m[1]);
+                    if ($no !== $r->report_no) {
+                        \Illuminate\Support\Facades\DB::table($table)->where('id', $r->id)->update(['report_no' => $no]);
+                    }
+                }
+            });
+        }
+    }
+
     /** @param array<int, string> $names user id => name */
     public function toApi(array $names = []): array
     {
@@ -151,6 +192,7 @@ class PmcProject extends Model
         return [
             'id' => $this->id,
             'short_name' => $this->short_name ?? '',
+            'code' => $this->code ?? '',
             'project' => $this->project ?? '',
             'client_name' => $this->client_name ?? '',
             'contractor_name' => $this->contractor_name ?? '',

@@ -333,17 +333,10 @@ class PmcScheduleController extends Controller
         return $report->toApi($this->names([$report->submitted_by, $report->approved_by, $report->created_by]));
     }
 
-    /** SU/001, SU/002 … numbered within the project */
+    /** PMC/KLR/SCH/001 … numbered within the project */
     private function nextNo(int $projectId): string
     {
-        $max = 0;
-        PmcScheduleUpdate::query()->where('project_id', $projectId)->pluck('report_no')->each(function ($no) use (&$max): void {
-            if (preg_match('/(\d+)\s*$/', (string) $no, $m) && (int) $m[1] > $max) {
-                $max = (int) $m[1];
-            }
-        });
-
-        return 'SU/'.str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
+        return PmcProject::nextReportNo($projectId, 'SCH');
     }
 
     private function validated(Request $request, ?PmcScheduleUpdate $report): array
