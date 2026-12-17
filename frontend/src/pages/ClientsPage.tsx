@@ -1,4 +1,5 @@
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { Building2, Plus, Phone, Mail, MapPin, User, MessageSquare, ChevronRight, Trash2, Edit3, Users, FileText } from 'lucide-react'
 import { request } from '../lib/api'
 import { DataTable } from '../components/DataTable'
@@ -54,6 +55,8 @@ export function ClientsPage() {
   const [showForm, setShowForm] = useState(false)
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null)
   const [formData, setFormData] = useState(emptyClient)
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(showForm && `client:${editingClient?.id ?? 'new'}`, formData, setFormData)
 
   // Contacts
   const [showContactForm, setShowContactForm] = useState(false)
@@ -97,6 +100,7 @@ export function ClientsPage() {
       } else {
         await request('/clients', { method: 'POST', body: JSON.stringify(formData) })
       }
+      draft.clear()
       setShowForm(false)
       setEditingClient(null)
       setFormData(emptyClient)
@@ -310,6 +314,7 @@ export function ClientsPage() {
       {/* Client form modal */}
       {showForm ? (
         <Modal title={editingClient ? 'Edit Client' : 'New Client'} onClose={() => setShowForm(false)} size={560} onSubmit={handleSubmit} saveLabel={editingClient ? 'Update' : 'Create'}>
+            {draft.banner}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <label><span>Company Name<Req /></span><input value={formData.company_name} onChange={(e) => setFormData({ ...formData, company_name: e.target.value })} required /></label>
               <label>Contact Person<input value={formData.contact_person} onChange={(e) => setFormData({ ...formData, contact_person: e.target.value })} /></label>

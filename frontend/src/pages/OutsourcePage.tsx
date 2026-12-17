@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useFormDraft } from '../components/FormDraft'
 import { Pencil, Trash2, Search } from 'lucide-react';
 import { ComboInput } from '../components/ComboInput'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
@@ -222,12 +223,16 @@ export default function OutsourcePage() {
     setShowModal(true);
   };
 
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(showModal && `outsource:${editing?.id ?? 'new'}`, form, setForm);
+
   const handleSave = async () => {
     if (!form.vendor_id) { alert('Select an approved vendor.'); return; }
     try {
       const method = editing ? 'PUT' : 'POST';
       const url = editing ? `/outsource/${editing.id}` : '/outsource';
       await request(url, { method, body: JSON.stringify(form) });
+      draft.clear();
       setShowModal(false);
       fetchAssignments();
       showSaved();
@@ -436,6 +441,7 @@ export default function OutsourcePage() {
 
       {showModal && (
         <Modal title={editing ? 'Edit Assignment' : 'New Outsource Assignment'} onClose={() => setShowModal(false)} onSave={handleSave} saveLabel={editing ? 'Update' : 'Create'}>
+            {draft.banner}
             <div className="form-grid">
               <div className="form-group">
                 <label><span>Work Order<Req /></span></label>

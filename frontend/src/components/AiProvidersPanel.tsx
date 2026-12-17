@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PasswordInput } from './PasswordInput'
 import { ArrowDown, ArrowUp, Bot } from 'lucide-react'
 import { KEY_PAGES, aiProvidersApi, type AiProvider } from '../lib/aiProviders'
 import { formatDateTime } from '../lib/inquiries'
@@ -106,7 +107,7 @@ export function AiProvidersPanel() {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, alignItems: 'start' }}>
                 <label style={{ fontSize: '0.8rem', fontWeight: 600 }}><span>API key (<a href={KEY_PAGES[row.provider]} target="_blank" rel="noreferrer">get a free key</a>)</span>
-                  <input className="input" type="password" autoComplete="new-password" value={row.api_key} placeholder={row.remove_key ? 'Will be removed' : row.has_key ? `Saved (…${row.key_end}). Leave empty to keep it` : 'Paste the key'} onChange={(e) => patch(i, { api_key: e.target.value, remove_key: false })} />
+                  <PasswordInput className="input" autoComplete="new-password" value={row.api_key} placeholder={row.remove_key ? 'Will be removed' : row.has_key ? `Saved (…${row.key_end}). Leave empty to keep it` : 'Paste the key'} onChange={(e) => patch(i, { api_key: e.target.value, remove_key: false })} />
                 </label>
                 <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>Model (empty = chosen automatically)
                   <input className="input" value={row.model} placeholder="Automatic" onChange={(e) => patch(i, { model: e.target.value })} />

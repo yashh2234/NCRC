@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { LoadingScreen } from '../components/LoadingScreen'
 import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
@@ -79,6 +80,7 @@ const PMC_CSS = `
 .pmc-tbl{table-layout:fixed}
 .pmc-tbl th:first-child{text-align:left}
 .pmc-tbl .n{width:84px;text-align:center;padding-left:4px;padding-right:4px}
+.pmc-tbl th.n{white-space:normal;line-height:1.25;overflow-wrap:anywhere;vertical-align:bottom}
 .pmc-tbl .n .input{text-align:center;padding:6px 4px}
 .pmc-tbl tr.tot td{background:#f8fafc;font-weight:700;border-top:1px solid #e2e8f0}
 .pmc-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
@@ -518,6 +520,8 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
   const [packages, setPackages] = useState(() => (project?.work_packages ?? WORK_PACKAGES).join('\n'))
   const [saving, setSaving] = useState(false)
   const set = <K extends keyof PmcProjectInput>(k: K, v: PmcProjectInput[K]) => setF((x) => ({ ...x, [k]: v }))
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`pmc-project:${project?.id ?? 'new'}`, { f, packages }, (v) => { setF(v.f); setPackages(v.packages) })
 
   const save = async () => {
     if (!f.short_name.trim() || !f.project.trim()) { window.alert('Write the short name and the project.'); return }
@@ -528,6 +532,7 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
     setSaving(true)
     try {
       const saved = await pmcApi.saveProject({ ...f, work_packages: packages.split('\n').map((x) => x.trim()).filter(Boolean) }, project?.id)
+      draft.clear()
       showSaved('Project saved')
       onClose(saved)
     } catch (e) {
@@ -557,6 +562,7 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
       <button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button>
       <div style={{ ...card, marginTop: 10 }}>
         <h3 style={head}>{project ? 'Edit project' : 'New PMC project'}</h3>
+        {draft.banner}
         {/* The sections two side by side on a wide screen */}
         <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(560px, 100%), 1fr))', alignItems: 'start' }}>
           <FormSection title="Project">
@@ -813,6 +819,9 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   }
 
   const up = (fn: (x: PmcData) => PmcData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  // (only once something is typed: the weather filled in on opening is not a draft)
+  const draft = useFormDraft(`pmc-dpr:${initial?.id ?? `new-${project.id}`}`, { d, reportDate }, (v) => { setD(v.d); setReportDate(v.reportDate); setDirty(true) }, { dirty })
   // Min / Max temperature: only from the site's location (the weather boxes are ticked by hand) (the device GPS when the project has none)
   const [wx, setWx] = useState<{ busy: boolean; note: string; error: boolean }>({ busy: false, note: '', error: false })
   const wxFor = useRef('')
@@ -847,6 +856,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
       const saved = id ? await pmcApi.update(id, body) : await pmcApi.create(body)
       setReport(saved)
       setDirty(false)
+      draft.clear()
       onSaved()
       if (!quiet) showSaved('DPR saved')
       return saved
@@ -938,6 +948,26 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     const line = name ? { ...(x.team.find((t) => t.position === SITE_ENGINEER && t.name === name) ?? teamRow(SENIOR_SE, name)), position: SENIOR_SE } : null
     return { ...x, team: order([...rest, ...(line ? [line] : []), ...(was && was.name !== name ? [{ ...was, position: SITE_ENGINEER }] : [])]) }
   })
+  // A new DPR starts with the engineers who checked in that day (the Senior Site Engineer and the Project Manager
+  // stay); their first check in is written as "In". Others can still be added from the list. Not for a saved DPR.
+  useEffect(() => {
+    if (id) return
+    let live = true
+    pmcApi.present(project.id, reportDate).then((list) => {
+      if (!live) return
+      const inAt = new Map(list.map((p) => [staff.find((s) => s.id === p.user_id)?.name ?? '', p.in]))
+      inAt.delete('')
+      const mark = (t: TeamRow): TeamRow => (t.name && inAt.has(t.name) && t.position !== SENIOR_PM ? { ...t, status: t.status || 'present', in: t.in || (inAt.get(t.name) ?? '') } : t)
+      setD((x) => {
+        const fixed = x.team.filter((t) => t.position !== SITE_ENGINEER)
+        const engineers = engineerUsers.filter((s) => inAt.has(s.name) && !fixed.some((t) => t.name === s.name))
+          .map((s) => x.team.find((t) => t.position === SITE_ENGINEER && t.name === s.name) ?? teamRow(SITE_ENGINEER, s.name))
+        return { ...x, team: order([...fixed, ...engineers]).map(mark) }
+      })
+    }).catch(() => { /* not known: the team stays as it is */ })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, reportDate, project.id])
   // Machinery box: hidden until "Machinery on site" is ticked; unticking clears what was written
   const toggleMachinery = (on: boolean) => {
     if (!on && d.machinery.some((m) => m.nos.trim() || m.hours.trim()) && !window.confirm('Clear the machinery written in this DPR?')) return
@@ -956,6 +986,22 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     setCols(orderCols(on ? [...d.man_cols, c] : d.man_cols.filter((m) => m !== c)))
   }
   const removeCol = (c: string) => { if (dropOk(c)) setCols(d.man_cols.filter((m) => m !== c)) }
+  // "+ Add row": a trade or a machine not in the list, named in this DPR (Copy from the last DPR brings it along)
+  const addManRow = () => up((x) => ({ ...x, manpower: [...x.manpower, { cat: '', n: x.man_cols.map(() => ''), extra: true }] }))
+  const addMachineRow = () => up((x) => ({ ...x, machinery: [...x.machinery, { name: '', nos: '', hours: '', extra: true }] }))
+  const dropRow = (k: 'manpower' | 'machinery', i: number) => {
+    const row = d[k][i]
+    const label = 'cat' in row ? row.cat : row.name
+    const filled = 'n' in row ? row.n.some((v) => v.trim()) : row.nos.trim() || row.hours.trim()
+    if (filled && !window.confirm(`Delete the row ${label || '(no name)'}?`)) return
+    up((x) => ({ ...x, [k]: (x[k] as unknown[]).filter((_, j) => j !== i) }))
+  }
+  const rowName = (value: string, placeholder: string, onChange: (v: string) => void, onDrop: () => void) => (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      <input className="input" maxLength={60} placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} style={{ minWidth: 0 }} />
+      <button type="button" className="ghost-button" title="Delete the row" aria-label="Delete the row" onClick={onDrop}><X size={14} /></button>
+    </span>
+  )
   const addCol = () => {
     const name = newCol.trim().slice(0, 40)
     if (!name) return
@@ -995,6 +1041,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
         </div>
         <div className="pmc-acts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{actions}</div>
       </div>
+      {draft.banner}
       {status === 'returned' && report?.return_reason ? <p style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}><b>Sent back:</b> {report.return_reason}</p> : null}
       {status === 'submitted' && !checker ? <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>Waiting for {checkersOf(project) || 'an admin'} to check it.</p> : null}
       {status === 'approved' ? <p style={{ ...card, background: '#ecfdf5', borderColor: '#a7f3d0' }}>Approved by {report?.approved_by_name}{report?.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}. {checker ? 'A change you save puts it back to draft.' : 'Only those who check the DPRs can change it now.'}</p> : null}
@@ -1128,7 +1175,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
                   <th className="n">Total</th></tr></thead>
                 <tbody>
                   {d.manpower.map((m, i) => (
-                    <tr key={m.cat}><td>{m.cat}</td>
+                    <tr key={m.extra ? `extra-${i}` : m.cat}><td>{m.extra ? rowName(m.cat, 'Other trade, e.g. Painter', (v) => setRow('manpower', i, { cat: v }), () => dropRow('manpower', i)) : m.cat}</td>
                       {d.man_cols.map((c, k) => <td key={k} className="n"><input className="input" inputMode="numeric" aria-label={`${m.cat} ${c}`} value={m.n[k] ?? ''}
                         onChange={(e) => setRow('manpower', i, { n: d.man_cols.map((_, j) => (j === k ? e.target.value : m.n[j] ?? '')) })} /></td>)}
                       <td className="n"><b>{total(m.n)}</b></td></tr>
@@ -1136,6 +1183,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
                   <tr className="tot"><td>TOTAL</td>{d.man_cols.map((_, k) => <td key={k} className="n">{total(d.manpower.map((m) => m.n[k] ?? ''))}</td>)}<td className="n">{total(d.manpower.flatMap((m) => m.n))}</td></tr>
                 </tbody>
               </table>
+              <button type="button" className="ghost-button" style={{ marginTop: 8 }} onClick={addManRow}><Plus size={14} /> Add row</button>
             </div>
             <div className="pmc-box" style={{ alignSelf: 'start' }}>
               <label className="pmc-mac pmc-mac--head">
@@ -1146,13 +1194,14 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
                 <thead><tr><th>Machinery</th><th className="n">Nos.</th><th className="n">Hours</th></tr></thead>
                 <tbody>
                   {d.machinery.map((m, i) => (
-                    <tr key={m.name}><td>{m.name}</td>
+                    <tr key={m.extra ? `extra-${i}` : m.name}><td>{m.extra ? rowName(m.name, 'Other machine, e.g. Boom placer', (v) => setRow('machinery', i, { name: v }), () => dropRow('machinery', i)) : m.name}</td>
                       <td className="n"><input className="input" inputMode="numeric" aria-label={`${m.name} nos`} value={m.nos} onChange={(e) => setRow('machinery', i, { nos: e.target.value })} /></td>
                       <td className="n"><input className="input" inputMode="decimal" aria-label={`${m.name} hours`} value={m.hours} onChange={(e) => setRow('machinery', i, { hours: e.target.value })} /></td></tr>
                   ))}
                   <tr className="tot"><td>TOTAL</td><td className="n">{total(d.machinery.map((m) => m.nos))}</td><td className="n">{total(d.machinery.map((m) => m.hours))}</td></tr>
                 </tbody>
               </table> : null}
+              {d.machinery_on ? <button type="button" className="ghost-button" style={{ marginTop: 8 }} onClick={addMachineRow}><Plus size={14} /> Add row</button> : null}
             </div>
           </div>
         </div>

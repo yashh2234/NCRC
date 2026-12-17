@@ -36,6 +36,35 @@ use Webklex\PHPIMAP\Message;
  */
 class MailController extends Controller
 {
+
+    /**
+     * Addresses to suggest while typing To / Cc / Bcc or meeting guests: the team, clients and their
+     * contacts, vendors, enquiries and whom this user mailed before. One light request; the page filters it.
+     */
+    public function addressBook(Request $request): JsonResponse
+    {
+        $out = [];
+        $add = function (?string $email, ?string $name, string $kind) use (&$out): void {
+            $email = strtolower(trim((string) $email));
+            if ($email === '' || isset($out[$email]) || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                return;
+            }
+            $out[$email] = ['email' => $email, 'name' => trim((string) $name), 'kind' => $kind];
+        };
+        foreach (MailOutbox::query()->where('user_id', $request->user()->id)->whereNotNull('recipients')->latest('id')->limit(300)->pluck('recipients') as $list) {
+            foreach (MailAddresses::parse($list) as $a) {
+                $add($a->getAddress(), $a->getName(), 'Mailed before');
+            }
+        }
+        User::query()->where('is_active', true)->get(['firstname', 'lastname', 'email'])
+            ->each(fn ($u) => $add($u->email, trim($u->firstname.' '.$u->lastname), 'Team'));
+        \DB::table('client_contacts')->whereNotNull('email')->limit(1500)->get(['name', 'email'])->each(fn ($r) => $add($r->email, $r->name, 'Client contact'));
+        \DB::table('clients')->whereNotNull('email')->limit(1500)->get(['company_name', 'email'])->each(fn ($r) => $add($r->email, $r->company_name, 'Client'));
+        \DB::table('vendor_contacts')->whereNotNull('email')->limit(800)->get(['name', 'email'])->each(fn ($r) => $add($r->email, $r->name, 'Vendor'));
+        \DB::table('inquiries')->whereNotNull('email')->latest('id')->limit(800)->get(['client_name', 'email'])->each(fn ($r) => $add($r->email, $r->client_name, 'Enquiry'));
+
+        return response()->json(['data' => array_values(array_slice($out, 0, 4000))]);
+    }
     private const PER_PAGE = 25;
 
     // ---------------------------------------------------------------- reading

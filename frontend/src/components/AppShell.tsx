@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { loadNotificationFeed, loadNotificationFeedIfChanged } from '../lib/notificationFeed'
 import { PunchButton } from './PunchButton'
+import { openCheckIn } from '../lib/attendanceStatus'
 import { CheckInBanner } from './CheckInGate'
 import { InstallButton } from './InstallButton'
 import type { ModuleKey } from '../lib/types'
@@ -194,7 +195,7 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
 
 
   const openNotif = (n: NotificationItem) => {
-    if (!n.read) void handleMarkRead(n.id); if (n.type === 'task' && Number(n.data?.task_id)) sessionStorage.setItem('open_task', String(n.data?.task_id)); if (n.type === 'meeting' && Number(n.data?.meeting_id)) sessionStorage.setItem('open_meeting', String(n.data?.meeting_id)); if (n.type === 'pmc_dpr' && Number(n.data?.report_id)) sessionStorage.setItem('open_pmc_report', String(n.data?.report_id)); if (n.type === 'pmc_wpr' && Number(n.data?.weekly_id)) sessionStorage.setItem('open_pmc_wpr', String(n.data?.weekly_id)); if (n.type === 'pmc_schedule' && Number(n.data?.schedule_id)) sessionStorage.setItem('open_pmc_schedule', String(n.data?.schedule_id)); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries', tender_responsible: 'tenders', pmc_dpr: 'pmc', pmc_wpr: 'pmc', pmc_schedule: 'pmc', task: 'tasks', meeting: 'meetings', salary: 'salary', salary_ctc: 'salary_ctc' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) }
+    if (!n.read) void handleMarkRead(n.id); if (n.type === 'task' && Number(n.data?.task_id)) sessionStorage.setItem('open_task', String(n.data?.task_id)); if (n.type === 'meeting' && Number(n.data?.meeting_id)) sessionStorage.setItem('open_meeting', String(n.data?.meeting_id)); if (n.type === 'staff_request' && Number(n.data?.request_id)) sessionStorage.setItem('open_request', String(n.data?.request_id)); if (n.type === 'pmc_dpr' && Number(n.data?.report_id)) sessionStorage.setItem('open_pmc_report', String(n.data?.report_id)); if (n.type === 'pmc_wpr' && Number(n.data?.weekly_id)) sessionStorage.setItem('open_pmc_wpr', String(n.data?.weekly_id)); if (n.type === 'pmc_schedule' && Number(n.data?.schedule_id)) sessionStorage.setItem('open_pmc_schedule', String(n.data?.schedule_id)); if (n.type === 'new_mail' && onOpenMail) { setShowNotifs(false); openMail() } if (n.type === 'tender_analysis' && onOpenAnalysis && Number(n.data?.analysis_id)) { setShowNotifs(false); onOpenAnalysis(Number(n.data?.analysis_id)) } const target = ({ quotation_approval: 'quotations', bill_approval: 'billing', credit_note_approval: 'credit_notes', performa_approval: 'performa', approval_needed: 'reports', leave: 'leave', attendance: user?.is_admin ? 'team' : 'my_attendance', company_knowledge: 'admin', inquiry_handover: 'inquiries', tender_responsible: 'tenders', pmc_dpr: 'pmc', pmc_wpr: 'pmc', pmc_schedule: 'pmc', task: 'tasks', meeting: 'meetings', staff_request: 'requests', salary: 'salary', salary_ctc: 'salary_ctc' } as const)[n.type as 'quotation_approval'] ?? (/^(team_|activity_|remind_)/.test(n.type) ? moduleForNotification(n.type, Boolean(user?.is_admin)) as ModuleKey | null ?? undefined : undefined); if (target) { setShowNotifs(false); navigate(target) }
   }
 
   // Desktop alerts: the same push as the phone, in Chrome / Edge on the computer
@@ -222,6 +223,8 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
       if (link.notificationId) void api.markNotificationRead(link.notificationId).then(() => loadNotifs(true)).catch(() => undefined)
       const target = link.tab ?? (link.type ? moduleForNotification(link.type, Boolean(user?.is_admin)) : null)
       if (target) navigate(target as ModuleKey)
+      // "Check out reminder": open the check out
+      if (link.punch) window.setTimeout(openCheckIn, 300)
       clearDeepLink()
     }
     open(window.location.href)
@@ -503,6 +506,7 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
               </button>
               {showNotifs ? (
                 <div className="notif-panel">
+                  <div className="notif-panel__top">
                   <div className="notif-panel__head">
                     <strong>Notifications</strong>
                     <span style={{ flex: 1 }} />
@@ -516,6 +520,7 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
                         {t.label}{notifCounts[t.key] ? <span className="notif-tabs__n">{notifCounts[t.key]}</span> : null}
                       </button>
                     ))}
+                  </div>
                   </div>
                   {notifTab === 'spam' ? <p className="notif-hint">Promotional mail and what you mark as spam. It does not ring the bell or the phone.</p> : null}
                   {shownNotifs.length === 0 ? (

@@ -13,6 +13,9 @@ use App\Services\WorkCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Illuminate\Validation\Rule;
 
 /**
@@ -127,6 +130,7 @@ class InquiryController extends Controller
     {
         InquiryActivity::where('inquiry_id', $inquiry->id)->delete();
         $inquiry->delete();
+        File::deleteDirectory($this->filesDir($inquiry->id));
 
         return response()->json(['message' => 'Enquiry deleted']);
     }
@@ -242,10 +246,78 @@ class InquiryController extends Controller
         }
     }
 
+    private const MAX_FILES = 20;
+
+    private const OPEN_INLINE = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'txt' => 'text/plain'];
+
+    /** Adds one file to the enquiry (the page sends several one after another) */
+    public function addFile(Request $request, Inquiry $inquiry): JsonResponse
+    {
+        $request->validate(['file' => ['required', 'file', 'max:20480']], [
+            'file.max' => 'The file is larger than 20 MB.',
+            'file.uploaded' => 'The file could not be uploaded. It may be larger than the server allows.',
+        ]);
+        $upload = $request->file('file');
+        $ext = strtolower((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $upload->getClientOriginalExtension()));
+        $ext = $ext !== '' && strlen($ext) <= 10 ? $ext : 'bin';
+        abort_if(in_array($ext, ['php', 'phtml', 'phar', 'exe', 'bat', 'cmd', 'sh', 'js', 'html', 'htm', 'svg'], true), 422, 'This kind of file cannot be attached.');
+        $name = mb_substr(trim(str_replace(['/', '\\', "\r", "\n", '"'], ' ', (string) $upload->getClientOriginalName())) ?: 'file.'.$ext, 0, 200);
+        $file = Str::random(32).'.'.$ext;
+
+        $inquiry = DB::transaction(function () use ($inquiry, $upload, $file, $name): Inquiry {
+            $row = Inquiry::query()->lockForUpdate()->findOrFail($inquiry->id);
+            $list = $row->attachments ?? [];
+            abort_if(count($list) >= self::MAX_FILES, 422, 'An enquiry can have at most '.self::MAX_FILES.' files.');
+            $size = (int) $upload->getSize();
+            $upload->move($this->filesDir($row->id), $file);
+            $row->update(['attachments' => [...$list, ['file' => $file, 'name' => $name, 'size' => $size, 'by' => auth()->id(), 'at' => now()->toIso8601String()]]]);
+
+            return $row;
+        });
+
+        return response()->json(['data' => $this->present($inquiry->load(['assignedUser', 'createdByUser']))], 201);
+    }
+
+    /** One file: PDFs, pictures and text open in the browser, everything else downloads */
+    public function file(Inquiry $inquiry, string $file): BinaryFileResponse
+    {
+        $item = collect($inquiry->attachments ?? [])->firstWhere('file', $file);
+        $path = $item ? $this->filesDir($inquiry->id).'/'.basename($file) : null;
+        abort_unless($path !== null && is_file($path), 404, 'The file is not on the server.');
+        $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+        $type = self::OPEN_INLINE[$ext] ?? null;
+
+        return response()->file($path, [
+            'Content-Type' => $type ?? 'application/octet-stream',
+            'Content-Disposition' => ($type ? 'inline' : 'attachment').'; filename="'.(Str::ascii($item['name']) ?: 'file.'.$ext).'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
+    public function removeFile(Inquiry $inquiry, string $file): JsonResponse
+    {
+        $inquiry = DB::transaction(function () use ($inquiry, $file): Inquiry {
+            $row = Inquiry::query()->lockForUpdate()->findOrFail($inquiry->id);
+            $row->update(['attachments' => array_values(array_filter($row->attachments ?? [], fn ($a) => $a['file'] !== $file))]);
+
+            return $row;
+        });
+        File::delete($this->filesDir($inquiry->id).'/'.basename($file));
+
+        return response()->json(['data' => $this->present($inquiry->load(['assignedUser', 'createdByUser']))]);
+    }
+
+    private function filesDir(int $id): string
+    {
+        return storage_path('app/private/inquiries/'.$id);
+    }
+
     private function present(Inquiry $inquiry, bool $withActivities = false): array
     {
         $data = [
             'id' => $inquiry->id,
+            'attachments' => array_values(array_map(fn ($a) => ['file' => $a['file'], 'name' => $a['name'], 'size' => (int) ($a['size'] ?? 0)], $inquiry->attachments ?? [])),
             'inquiry_no' => $inquiry->inquiry_no,
             'client_name' => $inquiry->client_name,
             'mobile_no' => $inquiry->mobile_no ?? '',

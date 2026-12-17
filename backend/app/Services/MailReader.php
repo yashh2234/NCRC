@@ -21,6 +21,9 @@ class MailReader
 
     private const MAX_INLINE_TOTAL = 10 * 1024 * 1024;
 
+    /** Pictures with a Content-ID up to this size are taken as part of the text, never listed as attachments */
+    private const SIGNATURE_PICTURE = 100 * 1024;
+
     /** @var resource */
     private $stream;
 
@@ -102,7 +105,10 @@ class MailReader
 
         $attachments = [];
         foreach ($parts as $p) {
-            if ($p['attachment'] && ! isset($used[$p['part']])) {
+            // Small pictures with a Content-ID belong inside the text (signature logos and icons, also the ones
+            // quoted back in a reply whose text now points elsewhere): not attachments to download
+            $signaturePicture = $html !== null && $p['cid'] !== '' && str_starts_with($p['type'], 'image/') && $p['bytes'] <= self::SIGNATURE_PICTURE;
+            if ($p['attachment'] && ! isset($used[$p['part']]) && ! $signaturePicture) {
                 $attachments[] = ['part' => $p['part'], 'name' => $p['name'], 'size' => $p['bytes'], 'type' => $p['type']];
             }
         }

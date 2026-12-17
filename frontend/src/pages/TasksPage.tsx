@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { UserMultiSelect } from '../components/UserMultiSelect'
 import { useAvailability } from '../lib/availability'
@@ -78,8 +79,9 @@ export function TasksPage() {
 
   // Open tasks by urgency; done / cancelled in their own card below, newest finished first (like Past tenders)
   const doneAt = (t: Task) => new Date(t.done_at ?? t.updated_at).getTime()
-  const openSorted = useMemo(() => tasks.filter(isOpenTask).sort(byUrgency), [tasks])
-  const closedSorted = useMemo(() => tasks.filter((t) => !isOpenTask(t)).sort((a, b) => doneAt(b) - doneAt(a)), [tasks])
+  // Waiting for the check is still on the open list
+  const openSorted = useMemo(() => tasks.filter((t) => isOpenTask(t) || t.status === 'checking').sort(byUrgency), [tasks])
+  const closedSorted = useMemo(() => tasks.filter((t) => !isOpenTask(t) && t.status !== 'checking').sort((a, b) => doneAt(b) - doneAt(a)), [tasks])
   const sorted = useMemo(() => [...openSorted, ...closedSorted], [openSorted, closedSorted])
   const open = openSorted
   const counts = {
@@ -238,12 +240,15 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
   const [monthDay, setMonthDay] = useState(1)
   const [dueTime, setDueTime] = useState('18:00')
   const [form, setForm] = useState<TaskInput>(() => task
-    ? { title: task.title, details: task.details, priority: task.priority, due_at: toLocalInput(task.due_at), assigned_to: task.assignees ?? [task.assigned_to] }
-    : { title: '', details: '', priority: 'normal', due_at: '', assigned_to: [] })
+    ? { title: task.title, details: task.details, priority: task.priority, due_at: toLocalInput(task.due_at), assigned_to: task.assignees ?? [task.assigned_to], checker_id: task.checker_id ?? null }
+    : { title: '', details: '', priority: 'normal', due_at: '', assigned_to: [], checker_id: null })
   const [files, setFiles] = useState<File[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const set = (patch: Partial<TaskInput>) => setForm((f) => ({ ...f, ...patch }))
+  // What is typed is kept on this device until it is sent (closing the app or Back keeps it)
+  const draft = useFormDraft(task ? `task:${task.id}` : 'task:new', { form, repeat, weekdays, monthDay, dueTime },
+    (d) => { setForm(d.form); setRepeat(d.repeat); setWeekdays(d.weekdays); setMonthDay(d.monthDay); setDueTime(d.dueTime) }, { files: !task })
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -258,6 +263,7 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
           title: form.title, details: form.details, priority: form.priority, assigned_to: form.assigned_to,
           frequency: repeat, weekdays, month_day: repeat === 'monthly' ? monthDay : null, due_time: dueTime || null,
         })
+        draft.clear()
         onRepeatSaved?.(data, Boolean(made_today))
       } catch (err) {
         setError((err as Error).message)
@@ -268,6 +274,7 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
     try {
       const input = { ...form, due_at: fromLocalInput(form.due_at) }
       const { data } = task ? await tasksApi.update(task.id, input) : await tasksApi.create(input, files)
+      draft.clear()
       onSaved(data)
     } catch (err) {
       setError((err as Error).message)
@@ -278,6 +285,7 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
   return (
     <Modal title={task ? 'Change task' : 'New task'} size="md" onClose={onClose} onSubmit={save} saving={saving} saveLabel={task ? 'Save' : repeat ? 'Start repeating' : 'Send task'}>
       <div className="task-form">
+        {draft.banner}
         {error ? <p className="hr-error">{error}</p> : null}
         <label><span>Title<Req /></span><input className="input" autoFocus value={form.title} maxLength={255} placeholder="e.g. Send the soil report to the client" onChange={(e) => set({ title: e.target.value })} /></label>
         <label><span>Remark</span><textarea className="input" rows={4} value={form.details} placeholder="What to do, anything they should know" onChange={(e) => set({ details: e.target.value })} /></label>
@@ -347,6 +355,14 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
             </div>
           </div>
         </div>
+        {!repeat ? (
+          <label><span>Checked by <small className="hr-muted">(optional: when it is marked done, this person checks it before it counts as done)</small></span>
+            <Select className="input" value={String(form.checker_id ?? '')} onChange={(e) => set({ checker_id: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">No check</option>
+              {users.map((u) => <option key={u.id} value={u.id}>{u.id === myId ? `${u.name} (me)` : u.name}</option>)}
+            </Select>
+          </label>
+        ) : null}
         {!task && !repeat ? <FilePicker files={files} onChange={setFiles} /> : null}
       </div>
     </Modal>
@@ -418,7 +434,7 @@ function eventText(e: TaskEvent): React.ReactNode {
     case 'handover': if (d.added_names || d.removed_names) return <>{d.added_names ? <>added <strong>{d.added_names}</strong></> : null}{d.added_names && d.removed_names ? ' and ' : null}{d.removed_names ? <>removed <strong>{d.removed_names}</strong></> : null}{d.status ? <> and set it to <strong>{TASK_STATUS[d.status].label}</strong></> : null}</>
       return <>handed it over from <strong>{d.from_name}</strong> to <strong>{d.to_name}</strong>{d.status ? <> and set it to <strong>{TASK_STATUS[d.status].label}</strong></> : null}</>
     case 'status': return <>set it to <strong>{d.status ? TASK_STATUS[d.status].label : ''}</strong></>
-    case 'edited': return <>changed the {(d.changed ?? []).map((c) => ({ title: 'title', details: 'remark', priority: 'priority', due_at: 'date' } as Record<string, string>)[c] ?? c).join(', ')}</>
+    case 'edited': return <>changed the {(d.changed ?? []).map((c) => ({ title: 'title', details: 'remark', priority: 'priority', due_at: 'date', checker: 'checker' } as Record<string, string>)[c] ?? c).join(', ')}</>
     default: return 'wrote an update'
   }
 }
@@ -519,6 +535,24 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
             ) : null}
           </div>
 
+          {task.checker_id ? (
+            <div className="task-people">
+              <span className="task-people__label"><CheckCircle2 size={15} /> Checked by</span>
+              <strong>{task.checker_name ?? '—'}</strong>
+              {task.status === 'checking' ? <small className="hr-muted">· waiting for the check</small> : task.checked_at ? <small className="hr-muted">· checked {stamp(task.checked_at)}</small> : null}
+            </div>
+          ) : null}
+          {task.can_check ? (
+            <div className="task-check">
+              <strong>This task waits for your check.</strong>
+              <span>Accept it as done, or write below what is to be corrected and send it back.</span>
+              <div className="task-check__btns">
+                <button type="button" className="btn btn-outline" disabled={busy} onClick={() => { if (!body.trim()) { setError('Write what is to be corrected, then press Send back.'); return } void send('open') }}><RotateCcw size={15} /> Send back</button>
+                <button type="button" className="btn btn-success" disabled={busy} onClick={() => void send('done')}><CheckCircle2 size={15} /> Accept · Done</button>
+              </div>
+            </div>
+          ) : null}
+
           <ol className="task-timeline">
             {(task.events ?? []).map((e) => (
               <li key={e.id} className={`task-ev task-ev--${e.type}`}>
@@ -545,8 +579,9 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
               {task.can_manage && isOpenTask(task) ? <button type="button" className="ghost-button" style={{ color: '#b91c1c' }} disabled={busy} onClick={() => { if (window.confirm('Cancel this task?')) void send('cancelled') }}>Cancel task</button> : null}
               <span className="hr-bar__grow" />
               {task.can_run && task.status === 'open' ? <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void send('in_progress')}>Start working</button> : null}
-              {task.can_run && isOpenTask(task) ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void send('done')}><CheckCircle2 size={15} /> Mark done</button> : null}
-              {task.can_run && !isOpenTask(task) ? <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void send('open')}><RotateCcw size={15} /> Open again</button> : null}
+              {task.can_run && isOpenTask(task) ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void send('done')}><CheckCircle2 size={15} /> {task.checker_id && task.checker_id !== user?.id ? `Mark done · send to ${task.checker_name ?? 'checker'}` : 'Mark done'}</button> : null}
+              {task.can_run && task.status === 'checking' && !task.can_check ? <span className="hr-muted">Waiting for {task.checker_name ?? 'the checker'} to check it</span> : null}
+              {task.can_run && !isOpenTask(task) && task.status !== 'checking' ? <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void send('open')}><RotateCcw size={15} /> Open again</button> : null}
             </div>
           ) : null}
         </div>

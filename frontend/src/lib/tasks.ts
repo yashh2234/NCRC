@@ -3,7 +3,8 @@ import { BASE_URL, getToken, request } from './api'
 import { timeOf } from './time'
 
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent'
-export type TaskStatus = 'open' | 'in_progress' | 'done' | 'cancelled'
+/** checking: marked done, waiting for the checker */
+export type TaskStatus = 'open' | 'in_progress' | 'checking' | 'done' | 'cancelled'
 
 export interface TaskFile { id: number; name: string; size: number; mime: string | null }
 
@@ -36,6 +37,12 @@ export interface Task {
   created_at: string
   updated_at: string
   done_at: string | null
+  /** Who checks it when it is marked done (optional) */
+  checker_id?: number | null
+  checker_name?: string | null
+  checked_at?: string | null
+  /** I am the checker and it waits for my check */
+  can_check?: boolean
   /** Gave it, or an admin: changes the title, remark, priority and date; cancels; deletes */
   can_manage: boolean
   /** Doing it, gave it, or an admin: changes the status and hands it over */
@@ -98,7 +105,7 @@ export function hmText(hm: string | null) {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`
 }
 
-export interface TaskInput { title: string; details: string; priority: TaskPriority; due_at: string; /** One or more people, who do it together */ assigned_to: number[] }
+export interface TaskInput { title: string; details: string; priority: TaskPriority; due_at: string; /** One or more people, who do it together */ assigned_to: number[]; /** Checks it before it counts as done */ checker_id?: number | null }
 
 export const PRIORITIES: Record<TaskPriority, { label: string; color: string; background: string; rank: number }> = {
   urgent: { label: 'Urgent', color: '#b91c1c', background: '#fee2e2', rank: 0 },
@@ -110,6 +117,7 @@ export const PRIORITIES: Record<TaskPriority, { label: string; color: string; ba
 export const TASK_STATUS: Record<TaskStatus, { label: string; color: string; background: string }> = {
   open: { label: 'Open', color: '#1d4ed8', background: '#dbeafe' },
   in_progress: { label: 'In progress', color: '#a16207', background: '#fef3c7' },
+  checking: { label: 'Waiting check', color: '#7c3aed', background: '#ede9fe' },
   done: { label: 'Done', color: '#15803d', background: '#dcfce7' },
   cancelled: { label: 'Cancelled', color: '#64748b', background: '#f1f5f9' },
 }
@@ -173,11 +181,12 @@ export const tasksApi = {
     form.append('priority', input.priority)
     if (input.due_at) form.append('due_at', input.due_at)
     for (const to of input.assigned_to) form.append('assigned_to[]', String(to))
+    if (input.checker_id) form.append('checker_id', String(input.checker_id))
     files.forEach((f) => form.append('files[]', f))
     return postForm<{ data: Task }>('/tasks', form)
   },
   update: (id: number, input: Omit<TaskInput, 'assigned_to'>) =>
-    request<{ data: Task }>(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify({ ...input, due_at: input.due_at || null }) }),
+    request<{ data: Task }>(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify({ ...input, due_at: input.due_at || null, checker_id: input.checker_id ?? null }) }),
   act(id: number, change: { body?: string; status?: TaskStatus; handover_to?: number[] }, files: File[]) {
     const form = new FormData()
     if (change.body) form.append('body', change.body)

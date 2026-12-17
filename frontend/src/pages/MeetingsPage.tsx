@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { mayPick, useAvailability } from '../lib/availability'
-import { Building2, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, Link2, MapPin, Paperclip, Pencil, Plus, Users, Video, X } from 'lucide-react'
+import { Building2, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, Link2, Mail, MapPin, Paperclip, Pencil, Plus, Users, Video, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Modal } from '../components/Modal'
+import { EmailChips } from '../components/EmailChips'
 import { Req } from '../components/ui'
 import { DateInput } from '../components/DateInput'
 import { TimeWheel } from '../components/TimeWheel'
 import { showSaved, showToast } from '../lib/toast'
 import {
   KIND_COLORS, MEETING_KINDS, MEETING_MAX_FILES, MEETING_MAX_MB, OPEN_MEETING_KEY, fileSize, openMeetingFile, addDays, addMonths, fromYmd, meetingsApi, minutes, monthStart, onDay, time12, todayYmd, weekStart,
-  type LinkOption, type Meeting, type MeetingInput, type MeetingKind,
+  type LinkOption, type Meeting, type MeetingInput, type MeetingKind, type MeetingMail,
 } from '../lib/meetings'
 
 type View = 'month' | 'week' | 'list'
@@ -308,6 +310,32 @@ function ListView({ from, meetings, onPick, loading }: { from: string; meetings:
 
 const REPLY_LABEL = { waiting: 'Waiting', accepted: 'Accepted', declined: 'Declined' } as const
 
+/** The invite and update mails sent for a meeting, and whether they went */
+function MeetingMails({ meetingId }: { meetingId: number }) {
+  const [mails, setMails] = useState<MeetingMail[] | null>(null)
+  useEffect(() => {
+    let live = true
+    meetingsApi.mails(meetingId).then((list) => { if (live) setMails(list) }).catch(() => { if (live) setMails([]) })
+    return () => { live = false }
+  }, [meetingId])
+  if (!mails?.length) return null
+  const label = (st: string) => (st === 'sent' ? 'Sent' : st === 'failed' ? 'Failed' : 'Sending…')
+  return (
+    <div className="mt-mails"><Mail size={16} />
+      <div>
+        {mails.map((x) => (
+          <div key={x.id} className="mt-mails__row">
+            <span className={`mt-mails__st is-${x.status === 'sent' ? 'sent' : x.status === 'failed' ? 'failed' : 'wait'}`}>{label(x.status)}</span>
+            <span className="mt-mails__sub">{x.subject}</span>
+            <small>{x.to}{x.at ? ` · ${new Date(x.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}</small>
+            {x.error ? <small className="mt-mails__err">{x.error}</small> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function MeetingDetails({ meeting: m, onClose, onEdit, onCancel, onResponded }: {
   meeting: Meeting; onClose: () => void; onEdit: () => void; onCancel: () => void; onResponded: (m: Meeting) => void
 }) {
@@ -379,6 +407,7 @@ function MeetingDetails({ meeting: m, onClose, onEdit, onCancel, onResponded }: 
             </div>
           </div>
         ) : null}
+        <MeetingMails meetingId={m.id} />
         {m.myResponse === 'waiting' && upcoming && !declining ? <p className="mt-ask">Please accept or decline this visit.</p> : null}
         {declining ? (
           <label className="mf-field"><span>Why can't you go?</span>
@@ -446,6 +475,7 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
         try { saved = await meetingsApi.upload(saved.id, f) } catch (err) { failed.push(`${f.name}: ${(err as Error).message}`) }
       }
       if (failed.length) window.alert(`The meeting is saved, but some files had a problem:\n${failed.join('\n')}`)
+      draft.clear()
       onSaved(saved, r.note)
     } catch (err) {
       window.alert((err as Error).message || 'Could not save the meeting')
@@ -454,8 +484,12 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
     }
   }
 
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`meeting:${meeting?.id ?? 'new'}`, form, setForm, { files: true })
+
   return (
     <Modal title={meeting ? 'Edit meeting' : 'New meeting'} subtitle="Meetings" size="md" onClose={onClose} onSubmit={submit} saving={saving} saveLabel={meeting ? 'Save changes' : form.kind === 'online' ? 'Save and invite' : 'Save'}>
+      {draft.banner}
       <div className="mf">
         <label className="mf-field"><span>Title<Req /></span>
           <input className="input" autoFocus value={form.title} onChange={(e) => set('title', e.target.value)} placeholder={form.kind === 'visit' ? 'e.g. Delhi visit – site inspection' : 'e.g. Review with client'} maxLength={250} />
@@ -515,7 +549,7 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
           </div>
         </div>
         <label className="mf-field"><span>Outside guests' emails (optional)</span>
-          <input className="input" value={form.guests} onChange={(e) => set('guests', e.target.value)} placeholder="client@example.com, other@example.com" />
+          <EmailChips value={form.guests} onChange={(v) => set('guests', v)} placeholder="Type an email and press Enter" ariaLabel="Outside guests' emails" />
         </label>
 
         <LinkPicker value={form.linkType && form.linkId ? { type: form.linkType, id: form.linkId, label: linkLabel } : null}
@@ -540,7 +574,7 @@ function MeetingForm({ meeting, date, time, users, onClose, onSaved }: {
             </label>
           ) : null}
         </div>
-        {form.kind === 'online' ? <label className="mt-check"><input type="checkbox" checked={form.email} onChange={(e) => set('email', e.target.checked)} /> Email the calendar invite (adds it to their Google Calendar)</label> : null}
+        <label className="mt-check"><input type="checkbox" checked={form.email} onChange={(e) => set('email', e.target.checked)} /> {meeting ? 'Email the update to everyone (their calendar changes too)' : 'Email the calendar invite (adds it to their Google Calendar)'}</label>
       </div>
     </Modal>
   )

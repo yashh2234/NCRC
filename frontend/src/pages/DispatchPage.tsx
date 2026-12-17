@@ -1,4 +1,5 @@
 import { useMemo, useEffect, useState } from 'react';
+import { useFormDraft } from '../components/FormDraft'
 import { softTone } from '../lib/utils'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
@@ -43,6 +44,9 @@ export default function DispatchPage() {
     report_id: null as number | null,
   });
 
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(showModal && `dispatch:${editing?.id ?? 'new'}`, form, setForm);
+
   const fetchDispatches = async () => {
     setLoading(true);
     const params = new URLSearchParams();
@@ -86,6 +90,7 @@ export default function DispatchPage() {
       method, headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(form),
     });
+    draft.clear();
     setShowModal(false);
     showSaved('Saved dispatch');
     fetchDispatches();
@@ -189,6 +194,7 @@ export default function DispatchPage() {
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h2>{editing ? 'Edit Dispatch' : 'New Dispatch'}</h2>
+            {draft.banner}
             <div className="form-grid">
               <div className="form-group">
                 <label>Dispatch Date *</label>

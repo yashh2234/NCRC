@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { EmailChips } from './EmailChips'
 import { Loader2, Maximize2, Minimize2, Minus, Paperclip, Save, Send, Trash2, X } from 'lucide-react'
 import { formatSize, mailApi, type MailAttachment, type OutboxMail } from '../lib/mail'
 import { MailEditor, type MailEditorHandle } from './MailEditor'
@@ -169,10 +170,10 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
 
   const [mode, setMode] = useState<'normal' | 'min' | 'max'>('normal')
   const title = form.subject.trim() || draft.title
-  const field = (id: 'to' | 'cc' | 'bcc', label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, after?: React.ReactNode) => (
+  const field = (id: 'to' | 'cc' | 'bcc', label: string, props: { placeholder?: string; autoFocus?: boolean; required?: boolean } = {}, after?: React.ReactNode) => (
     <div className="gm-compose__field">
       <label htmlFor={`gm-${id}`}>{label}</label>
-      <input id={`gm-${id}`} value={form[id]} onChange={(e) => set(id, e.target.value)} autoComplete="off" {...props} />
+      <EmailChips id={`gm-${id}`} className="gm-compose__chips" value={form[id]} onChange={(v) => set(id, v)} {...props} />
       {after}
     </div>
   )

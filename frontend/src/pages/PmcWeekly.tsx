@@ -2,8 +2,9 @@
  * PMC Weekly Progress Reports: the list of a project's weekly reports and the form of one (format Rev 1). Most of it is
  * filled from the week's approved DPRs ("Fill from DPRs"), the rest is typed; every list starts with 2 lines, more with "+".
  */
+import { useFormDraft } from '../components/FormDraft'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Download, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, Check, Download, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import { MACHINES, MAN_CATEGORIES, WORK_PACKAGES, dmy, manColLabel, todayIso, total, type PmcIndex, type PmcProject } from '../lib/pmc'
 import {
   DAY_NAMES, IMPACTS, OVERALL, addDays, daysPresent, dprPhotos, emptyBill, emptyIssue, emptyLook, emptyMaterial, emptyMilestone, emptyPhoto,
@@ -91,6 +92,7 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
                 {r.status === 'returned' && r.return_reason ? <small className="why">Sent back: {r.return_reason}</small> : null}
               </button>
               <div className="pmc-card__acts">
+                <button type="button" data-m-icon="no" disabled={busy} onClick={() => onOpen(r)}><Pencil size={16} /> Edit</button>
                 <button type="button" data-m-icon="no" disabled={printing === r.id} onClick={() => void print(r)}><Printer size={16} /> Print / PDF</button>
                 {r.status !== 'approved' || me.is_admin ? <button type="button" data-m-icon="no" className="del" onClick={() => void remove(r)}><Trash2 size={16} /> Delete</button> : null}
               </div>
@@ -112,6 +114,7 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
                 <td>{r.submitted_by_name || r.created_by_name || '-'}</td>
                 <td>{r.status === 'approved' ? `${r.approved_by_name}${r.approved_at ? `, ${dateTimeOf(new Date(r.approved_at))}` : ''}` : '-'}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>
+                  <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => onOpen(r)}><Pencil size={16} /></button>
                   <button className="icon-button" type="button" title="Print / PDF" disabled={printing === r.id} onClick={() => void print(r)}><Printer size={16} /></button>
                   {r.status !== 'approved' || me.is_admin ? <button className="icon-button" type="button" title="Delete" onClick={() => void remove(r)}><Trash2 size={16} /></button> : null}
                 </td>
@@ -213,6 +216,8 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
   const locked = status === 'approved' && !checker
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   const up = (fn: (x: WprData) => WprData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`pmc-wpr:${initial?.id ?? `new-${project.id}`}`, { d, week }, (v) => { setD(v.d); setWeek(v.week); setDirty(true) }, { dirty })
   const set = <K extends keyof WprData>(k: K, v: WprData[K]) => up((x) => ({ ...x, [k]: v }))
   const packages = project.work_packages?.length ? project.work_packages : WORK_PACKAGES
 
@@ -257,6 +262,7 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
       const saved = id ? await wprApi.update(id, body) : await wprApi.create(body)
       setReport(saved)
       setDirty(false)
+      draft.clear()
       onSaved()
       if (!quiet) showSaved('Weekly report saved')
       return saved
@@ -333,6 +339,7 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
         </div>
         <div className="pmc-acts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{actions}</div>
       </div>
+      {draft.banner}
       {status === 'returned' && report?.return_reason ? <p style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}><b>Sent back:</b> {report.return_reason}</p> : null}
       {status === 'submitted' && !checker ? <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>Waiting for {checkersOf(project) || 'an admin'} to check it.</p> : null}
       {status === 'approved' ? <p style={{ ...card, background: '#ecfdf5', borderColor: '#a7f3d0' }}>Approved by {report?.approved_by_name}{report?.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}. The client sees it in the client portal. {checker ? 'A change you save puts it back to draft.' : 'Only those who check the reports can change it now.'}</p> : null}

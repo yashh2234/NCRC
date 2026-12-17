@@ -100,6 +100,10 @@ History: the process limit was hit 6 times between 1 Dec and 7 Dec 2026, and pro
 | `components/WfhBits.tsx` | waiting for WFH approval | 20 s | yes (only while waiting) |
 | `components/TenderAnalyses.tsx` | tender PDF progress | 10 s while reading, 20 s while queued | yes |
 | `pages/MailPage.tsx` | mail list | 2 min | yes (only while Mail is open) |
+| `components/JoinNowCard.tsx` | today's meetings for the Join card on Home (the clock in between runs on the device) | 15 min | yes |
+
+Loaded once, not polled: `components/EmailChips.tsx` fetches the address book (`/address-book`) once per page load and
+filters it on the device while typing (no request per key press).
 
 Removed on 9 Dec 2026 (do not bring back as timers): the dashboard's 2-minute reload (the server keeps it 2 minutes;
 Refresh builds it again), My Tasks' 1-minute reload (loads when the dashboard opens), the Mail button's unread count, the 5-minute attendance
@@ -116,6 +120,7 @@ opened and has a Refresh button).
 | `jobs:check-sla`, `mail:check`, `tasks:due`, `meetings:remind` | every 5 min | |
 | `quotations:remind` | every 10 min | quotations waiting 2 office hours (10:00–19:00, working days): approvers reminded, then every 2 office hours; does nothing outside office hours |
 | `jobs:auto-transition` | every 15 min | |
+| `attendance:remind-out` | every 15 min | from the office end time: people still checked in get one check out reminder a day; one small query before that time |
 | `jobs:send-reminders`, `attendance:close` | hourly | |
 | `tasks:repeat`, `attendance:summary`, `attendance:not-in`, `notify:reminders` | daily | Indian time |
 | `knowledge:refresh` | weekly | |

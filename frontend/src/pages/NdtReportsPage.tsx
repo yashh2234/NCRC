@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, Eye, FileDown, ImagePlus, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
 import {
@@ -170,6 +171,8 @@ function ReportEditor({ id, initial, onClose }: { id: number | null; initial: Nd
   const [saving, setSaving] = useState(false)
   const [making, setMaking] = useState(false)
   const dirty = JSON.stringify(form) !== savedJson
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`ndt:${id ?? 'new'}`, form, setForm)
   const audit = form.kind === 'audit'
   const d = form.data
   const set = <K extends keyof NdtReportInput>(key: K, value: NdtReportInput[K]) => setForm((f) => ({ ...f, [key]: value }))
@@ -188,6 +191,7 @@ function ReportEditor({ id, initial, onClose }: { id: number | null; initial: Nd
     try {
       if (id) await ndtApi.update(id, form)
       else await ndtApi.create(form)
+      draft.clear()
       showSaved('Saved report')
       onClose()
     } catch (e) {
@@ -211,6 +215,7 @@ function ReportEditor({ id, initial, onClose }: { id: number | null; initial: Nd
 
   return (
     <div style={{ maxWidth: 1400, margin: '0 auto' }}>
+      {draft.banner}
       <div style={{ position: 'sticky', top: 'var(--topbar-height, 72px)', zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 0 14px', background: 'var(--color-bg, #f4f5f7)' }}>
         <button type="button" onClick={close} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'none', padding: 0, color: '#475569', fontWeight: 600, cursor: 'pointer' }}>
           <ArrowLeft size={16} /> Back <span style={{ fontWeight: 400, color: '#64748b' }}>· {audit ? 'Structural audit' : 'Short NDT report'}</span> {dirty ? <span style={{ fontSize: '0.75rem', color: '#b45309' }}>● Unsaved</span> : null}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { ArrowLeft, ClipboardCheck, Eye, Mail, Pencil, Plus, Printer, Save, Search, Stamp, Trash2, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
@@ -218,6 +219,8 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
   const [saving, setSaving] = useState(false)
   const [changed, setChanged] = useState(false)
   const [dirty, setDirty] = useState(false)
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`performa:${id ?? `new-${initial.company}`}`, form, (v) => { setForm(v); setDirty(true) })
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [uidBusy, setUidBusy] = useState(false)
@@ -303,6 +306,7 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
       setForm(saved)
       setChanged(true)
       setDirty(false)
+      draft.clear()
       const waits = data.approval !== 'approved'
       showSaved(`Saved performa invoice ${data.invoice_no ?? ''}${waits ? ' · sent for approval' : ''}`)
       onClose(true)
@@ -356,6 +360,7 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
         <span />
       </div>
       {notice ? <p style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, background: '#f0fdf4', color: '#166534', fontSize: '0.85rem' }}>{notice}</p> : null}
+      {draft.banner}
       {error ? <p role="alert" style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#b91c1c', fontSize: '0.85rem' }}>{error}</p> : null}
 
       <div style={card}>

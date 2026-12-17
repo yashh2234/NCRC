@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { Plus, Pencil, Search, Trash2, ArrowDownCircle, ArrowUpCircle, Scale } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { request } from '../lib/api'
@@ -40,6 +41,9 @@ export function ExpensesPage() {
   const [personName, setPersonName] = useState('')
   const [localError, setLocalError] = useState('')
   const [formError, setFormError] = useState('')
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(showForm && `cash-book:${editingId ?? 'new'}`, { entryType, date, category, amount, paymentMode, remark, personName },
+    (v) => { setEntryType(v.entryType); setDate(v.date); setCategory(v.category); setAmount(v.amount); setPaymentMode(v.paymentMode); setRemark(v.remark); setPersonName(v.personName) })
   const [[startDate, endDate], setRange] = useState<string[]>(['', ''])
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
@@ -91,7 +95,7 @@ export function ExpensesPage() {
       }
       if (editingId) await request(`/expenses/${editingId}`, { method: 'PUT', body: JSON.stringify(payload) })
       else await request('/expenses', { method: 'POST', body: JSON.stringify(payload) })
-      setShowForm(false); resetForm(); showSaved(editingId ? 'Entry updated' : 'Entry saved'); await load()
+      draft.clear(); setShowForm(false); resetForm(); showSaved(editingId ? 'Entry updated' : 'Entry saved'); await load()
     } catch (e) { setFormError(e instanceof Error ? e.message : 'Could not save') }
     finally { setSaving(false) }
   }
@@ -169,6 +173,7 @@ export function ExpensesPage() {
 
       {showForm && (
         <Modal title={editingId ? 'Edit entry' : 'New cash book entry'} subtitle={editingId ? 'Update' : 'Record'} onClose={() => { setShowForm(false); resetForm() }} onSubmit={handleSubmit} saveLabel={saving ? 'Saving…' : editingId ? 'Update' : 'Save'}>
+          {draft.banner}
           <div className="task-tabs" role="tablist" style={{ marginBottom: 14 }}>
             {(['expense', 'income'] as const).map((t) => (
               <button key={t} type="button" role="tab" aria-selected={entryType === t} className={entryType === t ? 'on' : ''}

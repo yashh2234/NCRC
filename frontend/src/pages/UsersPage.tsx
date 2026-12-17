@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { UserPlus, UserCog, Trash2 } from 'lucide-react'
+import { PasswordInput } from '../components/PasswordInput'
+import { UserPlus, UserCog, Trash2, MonitorSmartphone } from 'lucide-react'
+import { DevicesList } from '../components/DevicesList'
 import { useAuth } from '../lib/auth'
 import { DataTable } from '../components/DataTable'
 import type { UserFormData, UserRecord } from '../lib/types'
@@ -83,6 +85,8 @@ export function UsersPage() {
   const editingSuper = Boolean(userRecords.find((u) => u.id === editingId)?.is_super_admin)
   const [localError, setLocalError] = useState('')
   const [showForm, setShowForm] = useState(false)
+  // Users → Devices: where the user is signed in, with Sign out (full admins)
+  const [devicesOf, setDevicesOf] = useState<UserRecord | null>(null)
 
   const displayError = error || localError
   const beginCreate = () => {
@@ -185,11 +189,18 @@ export function UsersPage() {
             actions: <div className="row-actions-inline">
               {/* Only a super admin changes a super admin */}
               {record.is_admin && !fullAdmin ? null : <button className="icon-btn" onClick={() => beginEdit(record)} type="button" title="Edit"><UserCog size={15} /></button>}
+              {fullAdmin ? <button className="icon-btn" onClick={() => setDevicesOf(record)} type="button" title="Signed-in devices"><MonitorSmartphone size={15} /></button> : null}
               {record.is_super_admin || (record.is_admin && !fullAdmin) ? null : <button className="icon-btn" onClick={() => void handleDelete(record)} type="button" title="Delete"><Trash2 size={15} /></button>}
             </div>,
           }))}
         />
       </div>
+
+      {devicesOf ? (
+        <Modal title={`Devices · ${devicesOf.name}`} subtitle="Where this user is signed in now" size="md" onClose={() => setDevicesOf(null)} footer={null}>
+          <DevicesList userId={devicesOf.id} name={devicesOf.name} />
+        </Modal>
+      ) : null}
 
       {showForm && (
         <Modal title={editingId ? 'Edit user' : 'New user'} subtitle={editingId ? 'Update' : 'Create'} onClose={() => setShowForm(false)} onSubmit={handleSubmit} saveLabel={editingId ? 'Update User' : 'Create User'}>
@@ -277,10 +288,10 @@ export function UsersPage() {
               </label>
               <div className="form-grid-2" style={{ marginTop: 12 }}>
                 <label className="form-field"><span>Password{editingId ? null : <Req />}</span>
-                  <input type="password" value={form.password} onChange={(e) => setForm((c) => ({ ...c, password: e.target.value }))} placeholder={editingId ? 'Leave blank to keep' : 'Enter password'} />
+                  <PasswordInput value={form.password} onChange={(e) => setForm((c) => ({ ...c, password: e.target.value }))} placeholder={editingId ? 'Leave blank to keep' : 'Enter password'} />
                 </label>
                 <label className="form-field"><span>Confirm password{editingId ? null : <Req />}</span>
-                  <input type="password" value={form.password_confirmation} onChange={(e) => setForm((c) => ({ ...c, password_confirmation: e.target.value }))} />
+                  <PasswordInput value={form.password_confirmation} onChange={(e) => setForm((c) => ({ ...c, password_confirmation: e.target.value }))} />
                 </label>
               </div>
               {displayError && <div className="error-banner" style={{ marginTop: 12 }}>{displayError}</div>}

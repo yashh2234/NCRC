@@ -40,7 +40,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   }, [findPlace])
 
   const canSave = gpsOnly
-    ? !saving && !looking && place !== null && (!missed || leftAt !== '') && (!away || pmcAway)
+    ? !saving && !looking && (out || (place !== null && (!missed || leftAt !== '') && (!away || pmcAway)))
     : !saving && !looking && (!away || (visit && note.trim() !== '')) && (out || place !== null || visit) && (!missed || leftAt !== '')
 
   // Checking out before the office end time: confirm, with a reason (the admins see it)
@@ -114,7 +114,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
           <p className={`m-note ${place && !away ? 'm-note--ok' : placeProblem || away ? 'm-note--warn' : ''}`}>
             <MapPin size={16} />
-            <span>{looking ? 'Finding your location…' : place ? (away ? `Outside the office${status.sites?.length ? ' and your sites' : ''} (location within about ${place.accuracy} m).` : `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m).`) : placeProblem}</span>
+            <span>{looking ? 'Finding your location…' : place ? (away ? `Outside the office${status.sites?.length ? ' and your sites' : ''} (location within about ${place.accuracy} m).` : `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m).`) : out ? `${placeProblem} You can still check out.` : placeProblem}</span>
             {!looking && (!place || away) ? <button type="button" className="m-link" onClick={findPlace}>Try again</button> : null}
           </p>
 

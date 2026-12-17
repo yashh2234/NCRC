@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ChevronLeft, ChevronRight, Check } from 'lucide-react'
 import {
   type Tender, type TenderInput, DATE_FIELDS, URGENCY_STYLES,
@@ -205,6 +206,8 @@ export function TenderPage() {
   })
   /** The analysed PDF the form is filled from */
   const [review, setReview] = useState<TenderAnalysisResult | null>(null)
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(showForm && `tender:${editingId ?? (review ? `analysed-${review.id}` : 'new')}`, form, setForm)
   const [showReviewSummary, setShowReviewSummary] = useState(false)
 
   const reload = () => fetchTenders()
@@ -333,6 +336,7 @@ export function TenderPage() {
         setTenders((list) => [...list, data])
         if (review) void refreshAnalyses()
       }
+      draft.clear()
       setForm(emptyTender)
       setEditingId(null)
       setReview(null)
@@ -735,6 +739,7 @@ export function TenderPage() {
               {step < FORM_STEPS.length - 1 ? <button type="button" className="btn btn-outline" onClick={() => setStep((n) => n + 1)}>Next <ChevronRight size={16} /></button> : null}
             </div>
           )}>
+          {draft.banner}
           {review ? (
             <div className="ta-review">
               <div className="ta-review__row">

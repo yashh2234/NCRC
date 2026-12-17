@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { ArrowLeft, Search } from 'lucide-react'
 import { api } from '../lib/api'
 import { DateInput } from '../components/DateInput'
@@ -83,6 +84,11 @@ export function ReportCreatePage({ types, defaultType, onBack, onCreated }: {
 
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft('lab-report:new', { format, uid, loadedUid, linkedUlrs, form, labData }, (d) => {
+    pickedRef.current = d.uid
+    setFormat(d.format); setUid(d.uid); setLoadedUid(d.loadedUid); setLinkedUlrs(d.linkedUlrs); setForm(d.form); setLabData(d.labData)
+  })
 
   const update = (field: keyof typeof form, value: string) => setForm((f) => ({ ...f, [field]: value }))
   const templateKey = format
@@ -190,6 +196,7 @@ export function ReportCreatePage({ types, defaultType, onBack, onCreated }: {
       }
       if (isCube) await api.createCubeReport(payload)
       else await api.createLabReport(reportType, payload)
+      draft.clear()
       showSaved('Report created')
       onCreated()
     } catch (err) {
@@ -218,6 +225,7 @@ export function ReportCreatePage({ types, defaultType, onBack, onCreated }: {
         <button type="button" className="btn btn-outline btn-sm" onClick={onBack}><ArrowLeft size={14} /> Back</button>
       </div>
 
+      {draft.banner}
       {message ? (
         <div className={message.type === 'error' ? 'error-banner' : 'success-banner'} style={{ marginBottom: 14 }}>{message.text}</div>
       ) : null}

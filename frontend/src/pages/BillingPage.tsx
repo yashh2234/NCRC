@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowLeft, ClipboardCheck, Eye, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
@@ -658,6 +659,9 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
   const [changed, setChanged] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`${cn ? 'credit-note' : 'bill'}:${id ?? `new-${initial.company}`}`, { form, cnNo, cnDate, reason, againstNo, againstDate },
+    (d) => { setForm(d.form); setCnNo(d.cnNo); setCnDate(d.cnDate); setReason(d.reason); setAgainstNo(d.againstNo); setAgainstDate(d.againstDate); setDirty(true) })
   const [uidBusy, setUidBusy] = useState(false)
   /** Invoice no. typed by hand: stop replacing it with the suggestion */
   const manualNo = useRef(Boolean(id))
@@ -726,6 +730,7 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
         setForm(creditNoteInput(saved.data))
         setChanged(true)
         setDirty(false)
+        draft.clear()
         showSaved(`Saved credit note ${saved.data.credit_note_no ?? ''}${saved.data.cn_approval !== 'approved' ? SENT : ''}`)
         onClose(true)
         return saved.data
@@ -736,6 +741,7 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
       setForm(billToInput(res.data))
       setChanged(true)
       setDirty(false)
+      draft.clear()
       showSaved(`Saved invoice ${res.data.invoice_no ?? ''}${res.data.approval !== 'approved' ? SENT : ''}`)
       onClose(true)
       return res.data
@@ -788,6 +794,7 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
         </h2>
         <span />
       </div>
+      {draft.banner}
       {error ? <p style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#b91c1c', fontSize: '0.85rem' }}>{error}</p> : null}
 
       {/* Company + references */}

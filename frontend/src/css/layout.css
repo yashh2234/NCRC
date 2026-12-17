@@ -457,9 +457,8 @@
   animation: popIn 0.14s var(--ease-apple);
 }
 
+.notif-panel__top { position: sticky; top: 0; z-index: 2; background: var(--color-surface); }
 .notif-panel__head {
-  position: sticky;
-  top: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -491,9 +490,6 @@
 .notif-item p { margin: 3px 0 0; font-size: 0.8rem; color: var(--gray-500); }
 
 .notif-tabs {
-  position: sticky;
-  top: 45px;
-  z-index: 1;
   display: flex;
   gap: 4px;
   padding: 8px 10px;
@@ -959,15 +955,16 @@
 .hd-hbar__top span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Per person */
-.hd-people { display: grid; gap: 7px; }
-.hd-person { display: grid; grid-template-columns: minmax(80px, 160px) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 0.85rem; }
-.hd-person__name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hd-person__bar { display: flex; gap: 2px; height: 14px; min-width: 4px; }
-.hd-person__bar span { display: block; border-radius: 3px; }
-.hd-person__nums { display: grid; grid-template-columns: repeat(4, 26px); text-align: right; font-variant-numeric: tabular-nums; color: #334155; }
-.hd-person__nums .hd-zero { color: #cbd5e1; }
-.hd--phone .hd-person { grid-template-columns: 74px minmax(0, 1fr) auto; gap: 6px; }
-.hd--phone .hd-person__nums { grid-template-columns: repeat(4, 20px); font-size: 0.78rem; }
+.hd-people { display: grid; gap: 10px; }
+.hd-person { display: grid; gap: 5px; font-size: 0.86rem; }
+.hd-person__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.hd-person__name { font-weight: 600; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-person__nums { display: inline-flex; flex: none; gap: 4px; font-variant-numeric: tabular-nums; }
+.hd-person__nums > span { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; color: #fff; font-size: 0.74rem; font-weight: 700; line-height: 20px; text-align: center; }
+.hd-person__nums .hd-zero { color: #94a3b8; font-size: 0.76rem; font-style: normal; }
+.hd-person__track { display: block; height: 8px; border-radius: 4px; background: #f1f5f9; overflow: hidden; }
+.hd-person__bar { display: flex; gap: 2px; height: 100%; min-width: 0; }
+.hd-person__bar span { display: block; border-radius: 4px; }
 .hd--phone .hd-donut svg { width: 104px; height: 104px; }
 
 /* Period picker */
@@ -1019,3 +1016,18 @@
 .alerts-ask--blocked { border-color: #fde68a; background: #fffbeb; }
 .alerts-ask--blocked > svg { color: #b45309; }
 @media (max-width: 640px) { .alerts-ask { flex-wrap: wrap; } .alerts-ask > div { flex-basis: calc(100% - 40px); } }
+
+/* Join card on Home while a meeting is about to start or on (components/JoinNowCard.tsx) */
+.join-now { display: grid; gap: 10px; margin-bottom: 14px; }
+.join-now__card { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; padding: 14px 18px; border-radius: 14px; background: linear-gradient(135deg, #eef2ff, #f5f3ff); border: 1px solid #c7d2fe; }
+.join-now__badge { grid-column: 1; justify-self: start; padding: 2px 10px; border-radius: 999px; background: #fef3c7; color: #b45309; font-size: 0.72rem; font-weight: 700; }
+.join-now__badge.is-live { background: #fee2e2; color: #b91c1c; }
+.join-now__title { grid-column: 1; justify-self: start; padding: 0; border: 0; background: none; font: inherit; font-size: 1.05rem; font-weight: 700; color: var(--gray-900, #0f172a); text-align: left; cursor: pointer; }
+.join-now__card p { grid-column: 1; display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.84rem; color: #475569; min-width: 0; }
+.join-now__actions { grid-column: 2; grid-row: 1 / span 5; }
+.join-now__join { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; font-size: 1rem; font-weight: 700; border-radius: 12px; text-decoration: none; }
+@media (max-width: 620px) {
+  .join-now__card { grid-template-columns: 1fr; }
+  .join-now__actions { grid-column: 1; grid-row: auto; margin-top: 8px; }
+  .join-now__join { width: 100%; justify-content: center; }
+}

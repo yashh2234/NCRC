@@ -30,7 +30,8 @@ body{font-size:7.2pt}
 .kpi small{display:block;color:var(--muted);font-size:6.2pt;text-transform:uppercase;letter-spacing:.3px}
 .kpi b{font-size:9.5pt;color:var(--brand)}
 .kpi .late b{color:#b91c1c}
-.sch th{font-size:6pt;letter-spacing:.2px;padding:.8mm .4mm;vertical-align:middle}
+.sch th{font-size:6pt;letter-spacing:.2px;padding:.8mm .4mm;vertical-align:middle;word-break:normal;overflow-wrap:normal;hyphens:none}
+.sch td.c{white-space:nowrap}
 .sch td{padding:.5mm .8mm;font-size:6.8pt}
 .sch thead{display:table-header-group}
 .sch tr{break-inside:avoid;page-break-inside:avoid}
@@ -71,7 +72,7 @@ export function scheduleHtml(r: SchedPrintInput): string {
     return `<tr><td class="c">${v(a.id)}</td><td>${v(a.name)}</td><td>${v(a.responsible)}</td><td class="c">${v(a.pred)}</td><td class="c">${c.days ?? ''}</td><td class="c">${d(a.b_start)}</td><td class="c">${d(a.b_finish)}</td><td class="c">${d(a.a_start)}</td><td class="c">${d(a.a_finish)}</td><td class="c">${pct(c.actual)}</td><td class="c">${pct(c.planned)}</td><td class="c">${delayText(c.startDelay)}</td><td class="c">${delayText(c.finishDelay)}</td><td class="st-${st.split(' ')[0]}">${v(st)}</td><td class="c${a.critical ? ' crit' : ''}">${a.critical ? 'Y' : 'N'}</td><td>${v(a.remarks)}</td></tr>`
   }).join('')
   const notes = data.notes.filter((n) => n.trim())
-  const widths = [3.2, 17, 8.5, 5.2, 3.6, 5.6, 5.6, 5.6, 5.6, 4.4, 4.8, 4.2, 4.2, 6.2, 3.6, 12.7]
+  const widths = [3, 16, 7, 5.4, 3.6, 6.2, 6.2, 6.2, 6.2, 4.6, 4.8, 4.2, 4.2, 6, 3.8, 12.6]
 
   const body = `<section class="pg">${header(p, img, 'PROJECT SCHEDULE')}
 <div class="sub2"><b>BASELINE &amp; PROGRESS SCHEDULE</b><em>PMC Agreement Cl. 6.1 – updated weekly</em></div>

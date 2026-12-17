@@ -6,6 +6,7 @@ import { INTER_FAMILY, INTER_LINK } from './fonts'
 /** HR letters (experience, internship, resignation, relieving) and salary slips, printed on the letterhead */
 
 export type LetterType = 'experience' | 'internship_offer' | 'internship_certificate' | 'resignation' | 'relieving'
+  | 'offer' | 'appointment' | 'salary_certificate' | 'increment' | 'warning' | 'termination' | 'settlement'
 
 export interface HrLetter {
   id: number
@@ -64,6 +65,13 @@ export const LETTER_TYPES: Record<LetterType, { label: string; short: string; he
   internship_certificate: { label: 'Internship Certificate', short: 'Internship certificate', help: 'Given when the internship is completed.' },
   resignation: { label: 'Resignation (record & acceptance letter)', short: 'Resignation', help: 'Record an employee’s resignation and print the acceptance letter.' },
   relieving: { label: 'Relieving Letter', short: 'Relieving', help: 'Given on the last working day, after the resignation is accepted.' },
+  offer: { label: 'Offer Letter', short: 'Offer', help: 'Role, CTC breakdown, joining date, probation, notice, place of posting; the candidate signs to accept.' },
+  appointment: { label: 'Appointment Letter', short: 'Appointment', help: 'Issued on joining: terms of employment, confidentiality and conduct.' },
+  salary_certificate: { label: 'Salary / Income Certificate', short: 'Salary certificate', help: 'For a loan, visa or rented house: designation, joining date and salary.' },
+  increment: { label: 'Increment / Promotion Letter', short: 'Increment / promotion', help: 'New salary and / or designation from a date.' },
+  warning: { label: 'Warning / Show-cause Letter', short: 'Warning / show-cause', help: 'What happened and when; for a show-cause, the days to reply in writing.' },
+  termination: { label: 'Termination Letter', short: 'Termination', help: 'Ends the employment from a date, with the reason and notice.' },
+  settlement: { label: 'Full & Final Settlement', short: 'Full & final', help: 'The final dues on exit: what is paid and what is recovered.' },
 }
 
 export const hrApi = {
@@ -140,7 +148,101 @@ export function letterText(type: LetterType, name: string, f: Record<string, str
         `You worked with us as ${blank(f.designation)}${f.department ? ` in the ${f.department} department` : ''} from ${longDate(f.joining_date)} to ${longDate(f.last_working_day)}. You have handed over your charge and there are no dues pending against you${f.settlement?.trim() ? `; ${f.settlement.trim()}` : ''}.`,
         `We thank you for your services and wish you all the best in your future endeavours.`,
       ].filter(Boolean).join('\n\n')
+    case 'offer': {
+      const ctc = annualCtc(f)
+      return [
+        `Dear ${blank(name)},`,
+        `With reference to your application and the interview you had with us, we are pleased to offer you the position of ${blank(f.designation)}${f.department ? ` in the ${f.department} department` : ''} with ${company}.`,
+        `Your place of posting will be ${blank(f.location)}${f.reporting_to ? `, and you will report to ${f.reporting_to}` : ''}. You are expected to join on or before ${longDate(f.joining_date)}.`,
+        `Your total cost to company (CTC) will be ₹${ctc ? money2(ctc) : '__________'} per annum${ctc ? ` (${amountWords(ctc)})` : ''}. The break-up is given below.`,
+        `You will be on probation for ${blank(f.probation, 'six months')} from the date of joining. After confirmation, either side may end the employment with ${blank(f.notice_period, 'one month')}'s notice in writing, or salary in lieu of notice.`,
+        `This offer is subject to the verification of your documents and references. Please sign and return a copy of this letter as your acceptance${f.accept_by ? ` by ${longDate(f.accept_by)}` : ''}. A detailed appointment letter will be given on joining.`,
+        `We look forward to having you with us.`,
+      ].join('\n\n')
+    }
+    case 'appointment': {
+      const ctc = annualCtc(f)
+      return [
+        `Dear ${blank(name)},`,
+        `We are pleased to appoint you as ${blank(f.designation)}${f.department ? ` in the ${f.department} department` : ''} of ${company} with effect from ${longDate(f.joining_date)}, on the following terms and conditions.`,
+        `1. Place of posting: ${blank(f.location)}. You may be transferred to any office, laboratory or project site of the company as needed.`,
+        `2. Salary: your total cost to company (CTC) will be ₹${ctc ? money2(ctc) : '__________'} per annum, paid monthly after the deductions required by law.`,
+        `3. Probation: you will be on probation for ${blank(f.probation, 'six months')}, which may be extended. Your confirmation will be given in writing.`,
+        `4. Working hours: ${blank(f.working_hours, '10:00 am to 6:00 pm, Monday to Saturday')}, and as the work at a site may need.`,
+        `5. Notice: after confirmation either side may end this employment with ${blank(f.notice_period, 'one month')}'s notice in writing, or salary in lieu of notice. During probation the notice is ${blank(f.probation_notice, 'fifteen days')}.`,
+        `6. Confidentiality: you will keep all information about the company, its clients, test results, reports, prices and methods confidential, during and after your employment, and will not share them with anyone without written permission.`,
+        `7. Conduct: you will follow the rules and policies of the company, work honestly and with care, take care of company property and equipment, and not take up any other work or business while employed with us.`,
+        `8. Company property: on leaving you will return all company property, documents, data and equipment with you.`,
+        `Please sign the duplicate copy of this letter as your acceptance of these terms. We welcome you to ${company}.`,
+      ].join('\n\n')
+    }
+    case 'salary_certificate': {
+      const gross = Number(String(f.monthly_gross ?? '').replace(/[^0-9.]/g, '')) || 0
+      const ctc = annualCtc(f) || gross * 12
+      return [
+        `This is to certify that ${who} ${p.he === 'they' ? 'are' : 'is'} working with ${company} as ${blank(f.designation)}${f.department ? ` in the ${f.department} department` : ''} since ${longDate(f.joining_date)}.`,
+        `${p.His} present gross salary is ₹${gross ? money2(gross) : '__________'} per month${ctc ? `, and ${p.his} total cost to company (CTC) is ₹${money2(ctc)} per annum (${amountWords(ctc)})` : ''}.`,
+        `This certificate is issued at ${p.his} request${f.purpose?.trim() ? ` for ${f.purpose.trim()}` : ''}, and does not create any liability on the company.`,
+      ].join('\n\n')
+    }
+    case 'increment': {
+      const kind = (f.change ?? '').toLowerCase()
+      const promo = kind.includes('promotion')
+      const raise = !kind || kind.includes('increment')
+      const newCtc = Number(String(f.new_ctc ?? '').replace(/[^0-9.]/g, '')) || 0
+      return [
+        `Dear ${blank(name)},`,
+        `We are happy to inform you that, in recognition of your performance and contribution, the management has decided ${promo && raise ? 'to promote you and revise your salary' : promo ? 'to promote you' : 'to revise your salary'} with effect from ${longDate(f.effective_date)}.`,
+        promo ? `You are promoted from ${blank(f.old_designation)} to ${blank(f.new_designation)}.` : '',
+        raise ? `Your total cost to company (CTC) is revised${f.old_ctc ? ` from ₹${money2(Number(String(f.old_ctc).replace(/[^0-9.]/g, '')) || 0)}` : ''} to ₹${newCtc ? money2(newCtc) : '__________'} per annum${newCtc ? ` (${amountWords(newCtc)})` : ''}.` : '',
+        f.remarks?.trim() ? f.remarks.trim() : '',
+        `All other terms of your employment remain the same. We congratulate you and look forward to your continued dedication.`,
+      ].filter(Boolean).join('\n\n')
+    }
+    case 'warning': {
+      const showCause = (f.letter_kind ?? '').toLowerCase().includes('show')
+      return [
+        `Dear ${blank(name)},`,
+        `It has been brought to the notice of the management that${f.incident_date ? ` on ${longDate(f.incident_date)}` : ''} ${blank(f.issue, 'you did not follow the rules of the company')}.`,
+        `Such conduct is not acceptable and is against the rules and discipline expected of every employee of ${company}.`,
+        showCause
+          ? `You are hereby asked to show cause in writing, within ${blank(f.reply_within, 'three days')} of receiving this letter, why disciplinary action should not be taken against you. If no reply is received in this time, the management will take a suitable decision without further notice.`
+          : `You are hereby warned to be careful and not to repeat this in future. Any repetition will lead to strict disciplinary action, which may include termination of your services.`,
+        `Please acknowledge the receipt of this letter by signing its copy.`,
+      ].join('\n\n')
+    }
+    case 'termination':
+      return [
+        `Dear ${blank(name)},`,
+        `This is to inform you that your services as ${blank(f.designation)} with ${company} are terminated with effect from ${longDate(f.termination_date)}${f.reason?.trim() ? `, for the following reason: ${f.reason.trim()}` : ''}.`,
+        f.notice?.trim() ? `${f.notice.trim()}.` : `You will be paid salary in lieu of the notice period, as per the terms of your appointment.`,
+        `Please hand over all company property, documents, data and pending work to your reporting manager immediately. Your full and final settlement will be made after the handover${f.dues_note?.trim() ? `; ${f.dues_note.trim()}` : ''}.`,
+      ].filter(Boolean).join('\n\n')
+    case 'settlement': {
+      const pay = settlementLines(f.earnings)
+      const cut = settlementLines(f.deductions)
+      const net = pay.reduce((t, l) => t + l.amount, 0) - cut.reduce((t, l) => t + l.amount, 0)
+      return [
+        `This is the full and final settlement of ${who}, ${blank(f.designation)}${f.department ? `, ${f.department} department` : ''}, who worked with ${company} from ${longDate(f.joining_date)} to ${longDate(f.last_working_day)}.`,
+        `The amounts paid and recovered are shown in the statement below. The net amount ${net >= 0 ? 'payable to the employee' : 'recoverable from the employee'} is ₹${money2(Math.abs(net))} (${amountWords(Math.abs(net))})${f.paid_by?.trim() ? `, ${f.paid_by.trim()}` : ''}.`,
+        `With this payment, all dues between the employee and the company are settled and nothing more is payable by either side.`,
+      ].join('\n\n')
+    }
   }
+}
+
+/** Annual CTC: typed, or the monthly break-up × 12 */
+export function annualCtc(f: Record<string, string | null | undefined>): number {
+  const n = (v: string | null | undefined) => Number(String(v ?? '').replace(/[^0-9.]/g, '')) || 0
+  return n(f.ctc) || (n(f.basic) + n(f.hra) + n(f.allowances)) * 12
+}
+
+/** "Salary for December: 15000" lines → items with amounts */
+export function settlementLines(text: string | null | undefined): Array<{ label: string; amount: number }> {
+  return String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = /^(.*?)[\s:=–-]+₹?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*$/.exec(l)
+    return m ? { label: m[1].trim(), amount: Number(m[2].replace(/,/g, '')) || 0 } : { label: l, amount: 0 }
+  })
 }
 
 /** Heading printed above the text */
@@ -150,10 +252,17 @@ export const LETTER_HEADINGS: Record<LetterType, string> = {
   internship_certificate: 'INTERNSHIP CERTIFICATE',
   resignation: 'RESIGNATION ACCEPTANCE LETTER',
   relieving: 'RELIEVING LETTER',
+  offer: 'OFFER LETTER',
+  appointment: 'APPOINTMENT LETTER',
+  salary_certificate: 'SALARY CERTIFICATE',
+  increment: 'SALARY REVISION / PROMOTION LETTER',
+  warning: 'WARNING LETTER',
+  termination: 'TERMINATION LETTER',
+  settlement: 'FULL & FINAL SETTLEMENT STATEMENT',
 }
 
 /** Certificates are "To whomsoever"; letters are addressed to the person */
-const ADDRESSED: Record<LetterType, boolean> = { experience: false, internship_offer: true, internship_certificate: false, resignation: true, relieving: true }
+const ADDRESSED: Record<LetterType, boolean> = { experience: false, internship_offer: true, internship_certificate: false, resignation: true, relieving: true, offer: true, appointment: true, salary_certificate: false, increment: true, warning: true, termination: true, settlement: false }
 
 // ─── Printing on the letterhead ──────────────────────────────────────
 
@@ -214,6 +323,31 @@ function openPrint(title: string, pages: string[], stamp: boolean) {
 const paras = (text: string) => text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean).map((t) => `<p>${esc(t).replace(/\n/g, '<br>')}</p>`).join('')
 const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 
+/** Offer letter: monthly and yearly CTC break-up */
+function ctcTable(f: Record<string, string | null | undefined>): string {
+  const n = (v: string | null | undefined) => Number(String(v ?? '').replace(/[^0-9.]/g, '')) || 0
+  const rows: Array<[string, number]> = [['Basic', n(f.basic)], ['HRA', n(f.hra)], ['Other allowances', n(f.allowances)]].filter(([, v]) => v) as Array<[string, number]>
+  if (!rows.length) return ''
+  const month = rows.reduce((t, [, v]) => t + v, 0)
+  return `<table class="slip" style="margin:0 0 14px"><tr><th>Component</th><th class="r">Per month (₹)</th><th class="r">Per year (₹)</th></tr>
+    ${rows.map(([k, v]) => `<tr><td>${k}</td><td class="r">${money2(v)}</td><td class="r">${money2(v * 12)}</td></tr>`).join('')}
+    <tr><th>Total (CTC)</th><th class="r">${money2(month)}</th><th class="r">${money2(month * 12)}</th></tr></table>`
+}
+
+/** Full & final: what is paid and what is recovered */
+function settlementTable(f: Record<string, string | null | undefined>): string {
+  const pay = settlementLines(f.earnings)
+  const cut = settlementLines(f.deductions)
+  const tp = pay.reduce((t, l) => t + l.amount, 0)
+  const tc = cut.reduce((t, l) => t + l.amount, 0)
+  const rows = Math.max(pay.length, cut.length, 1)
+  const cell = (l?: { label: string; amount: number }) => (l ? `<td>${esc(l.label)}</td><td class="r">${money2(l.amount)}</td>` : '<td></td><td></td>')
+  return `<table class="slip" style="margin:0 0 10px"><tr><th>Paid to the employee</th><th class="r">₹</th><th>Recovered</th><th class="r">₹</th></tr>
+    ${Array.from({ length: rows }, (_, i) => `<tr>${cell(pay[i])}${cell(cut[i])}</tr>`).join('')}
+    <tr><th>Total</th><th class="r">${money2(tp)}</th><th>Total</th><th class="r">${money2(tc)}</th></tr></table>
+    <div class="net" style="margin:0 0 14px"><b>Net ${tp - tc >= 0 ? 'payable' : 'recoverable'}: ₹${money2(Math.abs(tp - tc))}</b></div>`
+}
+
 export function printLetters(letters: HrLetter[], company: string, stamp: boolean) {
   const pages = letters.map((l) => {
     const f = l.fields ?? {}
@@ -222,12 +356,24 @@ export function printLetters(letters: HrLetter[], company: string, stamp: boolea
     const to = addressed
       ? `<div class="to">To,<br><b>${esc(`${f.title ? `${f.title} ` : ''}${l.person_name}`)}</b>${f.address?.trim() ? `<br>${esc(f.address).replace(/\n/g, '<br>')}` : ''}</div>`
       : `<div class="title" style="text-decoration:none;font-size:14.5px;margin-bottom:10px">TO WHOMSOEVER IT MAY CONCERN</div>`
-    const accept = l.type === 'internship_offer'
-      ? `<div class="accept">I accept the internship on the terms above.<br><br>Signature: ____________________ &nbsp;&nbsp; Date: ______________</div>` : ''
+    const acceptText: Partial<Record<LetterType, string>> = {
+      internship_offer: 'I accept the internship on the terms above.',
+      offer: 'I accept this offer on the terms above and will join on the date given.',
+      appointment: 'I have read and understood the terms of this appointment and accept them.',
+      warning: 'I have received this letter.',
+      settlement: 'I have received the amount above in full and final settlement, and have no further claim on the company.',
+    }
+    const accept = acceptText[l.type]
+      ? `<div class="accept">${esc(acceptText[l.type])}<br><br>Name: ${esc(l.person_name)} &nbsp;&nbsp; Signature: ____________________ &nbsp;&nbsp; Date: ______________</div>` : ''
+    const heading = l.type === 'warning' && (f.letter_kind ?? '').toLowerCase().includes('show') ? 'SHOW-CAUSE NOTICE'
+      : l.type === 'increment' ? ((f.change ?? '').toLowerCase().includes('promotion') ? ((f.change ?? '').toLowerCase().includes('increment') ? 'PROMOTION & SALARY REVISION LETTER' : 'PROMOTION LETTER') : 'SALARY INCREMENT LETTER')
+      : LETTER_HEADINGS[l.type]
     return `<div class="meta"><span>Ref. No.: <b>${esc(l.ref_no ?? '')}</b></span><span>Date: <b>${esc(dmy(l.issued_on))}</b></span></div>
-      <div class="title">${LETTER_HEADINGS[l.type]}</div>
+      <div class="title">${heading}</div>
       ${to}
       ${paras(body)}
+      ${l.type === 'offer' ? ctcTable(f) : ''}
+      ${l.type === 'settlement' ? settlementTable(f) : ''}
       <div class="sign"><div class="for">For ${esc(company)}</div><div class="gap"></div>
         <div><b>${esc(f.signatory_name?.trim() || 'Authorised Signatory')}</b>${f.signatory_designation?.trim() ? `<br>${esc(f.signatory_designation)}` : ''}</div></div>
       ${accept}`

@@ -51,7 +51,8 @@ class MeetingInvites
      */
     public static function email(Meeting $meeting, User $by, array $userIds, bool $cancel = false): ?string
     {
-        $account = MailAccount::forUser($by);
+        // Someone without a mailbox of their own sends from the shared office mailbox
+        $account = MailAccount::forUser($by) ?? MailAccount::query()->whereNull('owner_id')->orderBy('id')->first();
         if (! $account) {
             return 'No mail account is set up, so the calendar invite was not emailed.';
         }
@@ -64,7 +65,8 @@ class MeetingInvites
             return null;
         }
 
-        $row = MailOutbox::create(['user_id' => $by->id, 'mail_account_id' => $account->id, 'subject' => mb_substr(($cancel ? 'Cancelled: ' : 'Invitation: ').$meeting->title, 0, 490), 'status' => 'preparing']);
+        $row = MailOutbox::create(['user_id' => $by->id, 'mail_account_id' => $account->id, 'subject' => mb_substr(($cancel ? 'Cancelled: ' : 'Invitation: ').$meeting->title, 0, 490), 'status' => 'preparing',
+            'doc_type' => 'meeting', 'doc_id' => $meeting->id, 'recipients' => mb_substr(implode(', ', $to), 0, 1000)]);
         try {
             File::ensureDirectoryExists($row->dir(), 0700);
             $ics = $row->dir().'/0.bin';

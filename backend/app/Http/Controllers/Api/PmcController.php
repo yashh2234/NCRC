@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Attendance;
 use App\Models\Notification;
 use App\Models\PmcProject;
 use App\Models\PmcReport;
@@ -268,6 +269,26 @@ class PmcController extends Controller
             ->selectRaw('report_id, count(*) as n')->pluck('n', 'report_id');
 
         return response()->json(['data' => $list->map(fn (PmcReport $r) => $r->toApi($names, false) + ['comments_count' => (int) ($comments[$r->id] ?? 0)])->values()]);
+    }
+
+    /**
+     * Who checked in on a day (a new DPR starts with these engineers, with their first check in as "In"). Only the
+     * project's people; a check in turned down by the approver does not count. One small query.
+     */
+    public function present(Request $request, PmcProject $pmcProject): JsonResponse
+    {
+        $this->allowed($request);
+        $date = $request->validate(['date' => ['required', 'date_format:Y-m-d']])['date'];
+        $ids = array_values(array_unique(array_map('intval', [
+            ...(array) ($pmcProject->site_engineer_ids ?? []), ...(array) ($pmcProject->checker_ids ?? []), (int) $pmcProject->senior_se_id,
+        ])));
+        $rows = Attendance::query()->where('date', $date)->whereIn('user_id', $ids)
+            ->where(fn ($q) => $q->whereNull('approval')->orWhere('approval', '!=', 'rejected'))
+            ->orderBy('check_in_at')->get(['user_id', 'check_in_at']);
+
+        return response()->json(['data' => $rows->unique('user_id')->map(fn (Attendance $a): array => [
+            'user_id' => (int) $a->user_id, 'in' => $a->check_in_at?->setTimezone(WorkCalendar::ZONE)->format('H:i') ?? '',
+        ])->values()]);
     }
 
     /**

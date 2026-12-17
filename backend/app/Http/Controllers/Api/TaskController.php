@@ -25,7 +25,7 @@ class TaskController extends Controller
 {
     private const FILE_RULES = ['file', 'max:20480', 'mimes:pdf,jpg,jpeg,png,webp,gif,heic,doc,docx,xls,xlsx,csv,ppt,pptx,txt,zip,dwg'];
 
-    private const STATUS_NAMES = ['open' => 'Open', 'in_progress' => 'In progress', 'done' => 'Done', 'cancelled' => 'Cancelled'];
+    private const STATUS_NAMES = ['open' => 'Open', 'in_progress' => 'In progress', 'checking' => 'Waiting check', 'done' => 'Done', 'cancelled' => 'Cancelled'];
 
     /** scope: mine (given to me) · sent (given by me) · all (everything I see; admins: every task) */
     public function index(Request $request): JsonResponse
@@ -35,11 +35,11 @@ class TaskController extends Controller
         $scope = $v['scope'] ?? 'mine';
         $status = $v['status'] ?? 'open';
 
-        $tasks = Task::query()->with(['creator', 'assignee'])->withCount('files')
-            ->when($scope === 'mine', fn ($q) => $q->doneBy((int) $user->id))
+        $tasks = Task::query()->with(['creator', 'assignee', 'checker'])->withCount('files')
+            ->when($scope === 'mine', fn ($q) => $q->where(fn ($w) => $w->doneBy((int) $user->id)->orWhere('checker_id', $user->id)))
             ->when($scope === 'sent', fn ($q) => $q->where('created_by', $user->id))
             ->when($scope === 'all' && ! $user->isFullAdmin(), fn ($q) => $q->whereJsonContains('involved', $user->id))
-            ->when($status === 'open', fn ($q) => $q->whereIn('status', ['open', 'in_progress']))
+            ->when($status === 'open', fn ($q) => $q->whereIn('status', ['open', 'in_progress', 'checking']))
             ->when($status === 'closed', fn ($q) => $q->whereIn('status', ['done', 'cancelled']))
             ->orderByDesc('updated_at')->limit(500)->get();
 
@@ -60,6 +60,7 @@ class TaskController extends Controller
             'due_at' => ['nullable', 'date'],
             'assigned_to' => ['required', 'array', 'max:30'],
             'assigned_to.*' => ['integer', 'exists:users,id'],
+            'checker_id' => ['nullable', 'integer', 'exists:users,id'],
             'files' => ['nullable', 'array', 'max:10'],
             'files.*' => self::FILE_RULES,
         ], ['title.required' => 'Write what the task is.', 'assigned_to.required' => 'Choose who the task is for.', 'files.*.max' => 'A file can be up to 20 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
@@ -75,7 +76,8 @@ class TaskController extends Controller
             $task = Task::create([
                 'title' => trim($v['title']), 'details' => $this->text($v['details'] ?? null), 'priority' => $v['priority'],
                 'due_at' => $v['due_at'] ?? null, 'status' => 'open', 'created_by' => $user->id, 'assigned_to' => $ids[0],
-                'assignees' => count($ids) > 1 ? $ids : null, 'involved' => array_values(array_unique([(int) $user->id, ...$ids])),
+                'assignees' => count($ids) > 1 ? $ids : null, 'checker_id' => $v['checker_id'] ?? null,
+                'involved' => array_values(array_unique(array_filter([(int) $user->id, ...$ids, (int) ($v['checker_id'] ?? 0)]))),
             ]);
             $event = $this->event($task, $user, 'created', null, ['to' => $ids[0], 'to_ids' => $ids, 'to_name' => $people->pluck('name')->implode(', ')]);
             $this->attach($task, $event, $user, $request->file('files', []));
@@ -110,7 +112,21 @@ class TaskController extends Controller
             'details' => ['nullable', 'string', 'max:5000'],
             'priority' => ['required', Rule::in(Task::PRIORITIES)],
             'due_at' => ['nullable', 'date'],
+            'checker_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);
+        $oldChecker = $task->checker_id;
+        if ($request->has('checker_id')) {
+            $checker = $v['checker_id'] ?? null;
+            $task->checker_id = $checker;
+            if ($checker) {
+                $task->involved = array_values(array_unique([...array_map('intval', $task->involved ?? []), (int) $checker]));
+            }
+            // Nobody to check any more: what was waiting for the check is done
+            if (! $checker && $task->status === 'checking') {
+                $task->status = 'done';
+                $task->done_at ??= now();
+            }
+        }
         $before = ['title' => $task->title, 'priority' => $task->priority, 'due_at' => $task->due_at?->toIso8601String(), 'details' => $task->details];
         $task->update(['title' => trim($v['title']), 'details' => $this->text($v['details'] ?? null), 'priority' => $v['priority'], 'due_at' => $v['due_at'] ?? null]);
         if ($task->wasChanged('due_at')) {
@@ -118,6 +134,12 @@ class TaskController extends Controller
         }
         $after = ['title' => $task->title, 'priority' => $task->priority, 'due_at' => $task->due_at?->toIso8601String(), 'details' => $task->details];
         $changed = array_keys(array_diff_assoc(array_map('strval', $after), array_map('strval', $before)));
+        if ((int) $oldChecker !== (int) $task->checker_id) {
+            $changed[] = 'checker';
+            if ($task->checker_id && (int) $task->checker_id !== (int) $user->id) {
+                $this->notify([(int) $task->checker_id], $task, $task->status === 'checking' ? 'Task waiting for your check' : 'You will check a task from '.$user->name, $task->title, $user->id);
+            }
+        }
         if ($changed) {
             $this->event($task, $user, 'edited', null, ['changed' => $changed, 'priority' => $task->priority, 'due_at' => $after['due_at']]);
             $this->notify($task->doerIds(), $task, 'Task changed by '.$user->name, $task->title, $user->id);
@@ -156,7 +178,17 @@ class TaskController extends Controller
         $status = $status === $task->status ? null : $status;
         abort_if($body === null && ! $files && ! $status && ! $handover, 422, 'Write an update, attach a file, change the status or hand it over.');
         $mayRun = $user->isFullAdmin() || $task->isDoer($user) || $user->id === $task->created_by;
-        abort_if(($status || $handover) && ! $mayRun, 403, 'Only the one doing it, the one who gave it or an admin can change this.');
+        // The checker accepts what waits for the check, or sends it back
+        $checking = $task->status === 'checking' && $task->isChecker($user) && in_array($status, ['done', 'open', 'in_progress'], true) && ! $handover;
+        abort_if(($status || $handover) && ! $mayRun && ! $checking, 403, 'Only the one doing it, the one who gave it or an admin can change this.');
+        abort_if($status === 'open' && $task->status === 'checking' && $body === null, 422, 'Write what is to be corrected when sending it back.');
+        $sentBack = $task->status === 'checking' && in_array($status, ['open', 'in_progress'], true);
+        $accepted = $task->status === 'checking' && $status === 'done';
+        abort_if($accepted && ! $task->isChecker($user) && ! $user->isFullAdmin(), 403, 'Only '.($task->checker?->name ?? 'the checker').' can accept this task as done.');
+        // Marked done by someone who is not the checker: it waits for the check first
+        if ($status === 'done' && $task->checker_id && ! $task->isChecker($user) && $task->status !== 'checking') {
+            $status = 'checking';
+        }
         if ($handover) {
             // Nobody new who is on leave or not checked in yet (a Super admin may)
             $new = array_diff($handover->pluck('id')->map(fn ($id) => (int) $id)->all(), $task->doerIds(), [(int) $user->id]);
@@ -175,7 +207,8 @@ class TaskController extends Controller
             if ($status) {
                 $data += ['from' => $task->status, 'status' => $status];
                 $task->status = $status;
-                $task->done_at = $status === 'done' ? now() : null;
+                $task->done_at = $status === 'done' ? now() : ($status === 'checking' ? $task->done_at : null);
+                $task->checked_at = $status === 'done' && $task->checker_id ? now() : null;
             }
             if ($handover) {
                 $ids = $newIds;
@@ -204,12 +237,19 @@ class TaskController extends Controller
             $stays && $added => $user->name.' added '.$this->names($added).' to a task',
             $stays => $user->name.' removed '.$this->names($removed).' from a task',
             $handover !== null => $user->name.' handed over a task to '.$handover->map(fn (User $u) => $u->id === $user->id ? 'themselves' : $u->name)->implode(', '),
+            $accepted => 'Task checked and done · '.$user->name,
+            $sentBack => 'Task sent back by '.$user->name,
+            $status === 'checking' => 'Task done, waiting for check · '.$user->name,
             $status === 'done' => 'Task done by '.$user->name,
             $status !== null => 'Task '.strtolower(self::STATUS_NAMES[$status]).' · '.$user->name,
             default => 'Update on task from '.$user->name,
         };
         $text = $task->title.($body ? ' · '.$body : '').($files ? ' · '.count($files).' file(s)' : '');
-        $others = array_diff([$task->created_by, ...$previous], $added, $removed);
+        $others = array_diff([$task->created_by, ...$previous, ...($task->checker_id && ($status === 'checking' || $sentBack || $accepted) ? [(int) $task->checker_id] : [])], $added, $removed);
+        if ($status === 'checking' && $task->checker_id && (int) $task->checker_id !== (int) $user->id) {
+            $others = array_diff($others, [(int) $task->checker_id]);
+            $this->notify([(int) $task->checker_id], $task, 'Task waiting for your check · '.$user->name, $text, $user->id);
+        }
         if ($removed) {
             $this->notify($removed, $task, 'You were taken off a task by '.$user->name, $text, $user->id);
         }
@@ -266,6 +306,10 @@ class TaskController extends Controller
             'created_at' => $t->created_at?->toIso8601String(),
             'updated_at' => $t->updated_at?->toIso8601String(),
             'done_at' => $t->done_at?->toIso8601String(),
+            'checker_id' => $t->checker_id,
+            'checker_name' => $t->checker?->name,
+            'checked_at' => $t->checked_at?->toIso8601String(),
+            'can_check' => $t->status === 'checking' && $t->isChecker($user),
             'can_manage' => $t->canManage($user),
             'can_run' => $user->isFullAdmin() || $t->isDoer($user) || $user->id === $t->created_by,
         ];
@@ -273,7 +317,7 @@ class TaskController extends Controller
 
     private function full(Task $task, User $user): array
     {
-        $task->load(['creator', 'assignee', 'events.user', 'files']);
+        $task->load(['creator', 'assignee', 'checker', 'events.user', 'files']);
         $files = $task->files->groupBy('event_id');
 
         return $this->present($task, $user) + [

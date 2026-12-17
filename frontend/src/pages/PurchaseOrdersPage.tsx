@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { Plus, Printer, Pencil, Trash2, X } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { api, request } from '../lib/api'
@@ -90,6 +91,8 @@ export function PurchaseOrdersPage() {
   const [saving, setSaving] = useState(false)
   const [localError, setLocalError] = useState('')
   const [formError, setFormError] = useState('')
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(showForm && `purchase-order:${editingId ?? 'new'}`, form, setForm)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
 
@@ -201,6 +204,7 @@ export function PurchaseOrdersPage() {
       }
       if (editingId) await api.updatePurchaseOrder(editingId, payload)
       else await api.createPurchaseOrder(payload)
+      draft.clear()
       closeForm()
       showSaved(editingId ? 'Purchase order updated' : 'Purchase order created')
       await load()
@@ -288,6 +292,7 @@ export function PurchaseOrdersPage() {
 
       {showForm && (
         <Modal title={editingId ? 'Edit Purchase Order' : 'New Purchase Order'} subtitle={editingId ? 'Update' : 'Create'} onClose={closeForm} size="lg" onSubmit={handleSubmit} saveLabel={saving ? 'Saving…' : editingId ? 'Update PO' : 'Create PO'}>
+          {draft.banner}
           <div className="form-grid-2">
             <label className="form-field"><span>Date<Req /></span><input type="date" value={form.date} onChange={(e) => setField('date', e.target.value)} required /></label>
             <label className="form-field"><span>PO No</span><input value={form.purchase_order} onChange={(e) => setField('purchase_order', e.target.value)} placeholder="Given on save" /></label>

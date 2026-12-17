@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { Plus, Printer, Pencil, Trash2, Search, RotateCcw, FileBadge, Wallet, Eye } from 'lucide-react'
 import { DocPreview } from '../components/DocPreview'
 import { Modal } from '../components/Modal'
@@ -48,6 +49,52 @@ const FIELDS: Record<LetterType, FieldDef[]> = {
     { key: 'joining_date', label: 'Joining date', type: 'date' }, { key: 'resignation_date', label: 'Resignation dated', type: 'date' },
     { key: 'last_working_day', label: 'Last working day', type: 'date' }, { key: 'settlement', label: 'Settlement note (optional)', placeholder: 'e.g. full and final settlement done on 30.11.2026' },
   ],
+  offer: [
+    { key: 'designation', label: 'Role / designation' }, { key: 'department', label: 'Department' },
+    { key: 'location', label: 'Place of posting', placeholder: 'e.g. Jaipur laboratory / Sojat site' }, { key: 'reporting_to', label: 'Reports to (optional)' },
+    { key: 'joining_date', label: 'Joining date', type: 'date' }, { key: 'accept_by', label: 'Accept by (optional)', type: 'date' },
+    { key: 'basic', label: 'Basic per month (₹)' }, { key: 'hra', label: 'HRA per month (₹)' },
+    { key: 'allowances', label: 'Other allowances per month (₹)' }, { key: 'ctc', label: 'CTC per year (₹)', placeholder: 'Empty = the monthly parts × 12' },
+    { key: 'probation', label: 'Probation', placeholder: 'e.g. six months' }, { key: 'notice_period', label: 'Notice period', placeholder: 'e.g. one month' },
+    { key: 'address', label: 'Address of the candidate (optional)', type: 'area', wide: true },
+  ],
+  appointment: [
+    { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' },
+    { key: 'location', label: 'Place of posting' }, { key: 'joining_date', label: 'Joining date', type: 'date' },
+    { key: 'ctc', label: 'CTC per year (₹)' }, { key: 'working_hours', label: 'Working hours', placeholder: 'e.g. 10:00 am to 6:00 pm, Monday to Saturday' },
+    { key: 'probation', label: 'Probation', placeholder: 'e.g. six months' }, { key: 'probation_notice', label: 'Notice during probation', placeholder: 'e.g. fifteen days' },
+    { key: 'notice_period', label: 'Notice after confirmation', placeholder: 'e.g. one month' },
+    { key: 'address', label: 'Address of the employee (optional)', type: 'area', wide: true },
+  ],
+  salary_certificate: [
+    { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' },
+    { key: 'joining_date', label: 'Working since', type: 'date' }, { key: 'monthly_gross', label: 'Gross salary per month (₹)' },
+    { key: 'ctc', label: 'CTC per year (₹)', placeholder: 'Empty = monthly × 12' }, { key: 'purpose', label: 'Purpose (optional)', placeholder: 'e.g. a home loan from SBI / visa application' },
+  ],
+  increment: [
+    { key: 'change', label: 'What changes', placeholder: 'Increment / Promotion / Increment & Promotion' }, { key: 'effective_date', label: 'With effect from', type: 'date' },
+    { key: 'old_designation', label: 'Present designation' }, { key: 'new_designation', label: 'New designation (promotion)' },
+    { key: 'old_ctc', label: 'Present CTC per year (₹)' }, { key: 'new_ctc', label: 'New CTC per year (₹)' },
+    { key: 'remarks', label: 'Anything more (optional)', type: 'area', wide: true },
+  ],
+  warning: [
+    { key: 'letter_kind', label: 'Kind', placeholder: 'Warning / Show-cause' }, { key: 'designation', label: 'Designation' },
+    { key: 'incident_date', label: 'Date of the incident', type: 'date' }, { key: 'reply_within', label: 'Reply within (show-cause)', placeholder: 'e.g. three days' },
+    { key: 'issue', label: 'What happened', type: 'area', wide: true, placeholder: 'e.g. you were absent from the site without informing your senior for three days' },
+  ],
+  termination: [
+    { key: 'designation', label: 'Designation' }, { key: 'termination_date', label: 'With effect from', type: 'date' },
+    { key: 'reason', label: 'Reason', type: 'area', wide: true, placeholder: 'e.g. repeated absence without leave despite the warning dated …' },
+    { key: 'notice', label: 'Notice (optional)', wide: true, placeholder: 'e.g. You will be paid one month’s salary in lieu of notice' },
+    { key: 'dues_note', label: 'Dues note (optional)', wide: true },
+  ],
+  settlement: [
+    { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' },
+    { key: 'joining_date', label: 'Joining date', type: 'date' }, { key: 'last_working_day', label: 'Last working day', type: 'date' },
+    { key: 'earnings', label: 'Paid to the employee (one per line: item: amount)', type: 'area', wide: true, placeholder: 'Salary 1–15 Dec: 15000\nLeave encashment (6 days): 6000\nBonus: 2500' },
+    { key: 'deductions', label: 'Recovered (one per line: item: amount)', type: 'area', wide: true, placeholder: 'Advance: 5000\nNotice period shortfall (10 days): 8000' },
+    { key: 'paid_by', label: 'How paid (optional)', wide: true, placeholder: 'e.g. paid by bank transfer on 31.12.2026' },
+  ],
 }
 
 const TITLES = ['Mr.', 'Ms.', 'Mrs.', '']
@@ -71,6 +118,8 @@ export function HrLettersPage() {
   const [saving, setSaving] = useState(false)
   /** The form was sent with “Save & print” */
   const printAfter = useRef(false)
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(form && `hr-letter:${form.id ?? `new-${form.data.type}`}`, form, setForm)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -129,6 +178,7 @@ export function HrLettersPage() {
       else delete fields.body
       const data = { ...form.data, person_name: form.data.person_name.trim(), fields }
       const res = form.id ? await hrApi.update(form.id, data) : await hrApi.create(data)
+      draft.clear()
       setForm(null)
       showSaved(form.id ? 'Letter updated' : `Saved as ${res.data.ref_no}`)
       if (thenPrint) printLetters([res.data], company, stamp)
@@ -225,6 +275,7 @@ export function HrLettersPage() {
         <Modal title={`${form.id ? 'Edit' : 'New'} ${LETTER_TYPES[form.data.type].label}`} subtitle={form.id ? 'The Ref. No. stays the same' : 'Gets the next Ref. No. when saved'} size="lg"
           onClose={() => setForm(null)} onSubmit={(e) => { const print = printAfter.current; printAfter.current = false; void save(e, print) }} saving={saving} saveLabel="Save"
           footerLeft={<button type="submit" className="btn btn-outline" disabled={saving} onClick={() => { printAfter.current = true }}><Printer size={15} /> Save & print</button>}>
+          {draft.banner}
           <div className="form-grid-2">
             <div className="form-field"><span>Employee</span><Dropdown value={form.data.user_id ? String(form.data.user_id) : ''} options={personOptions} onChange={pickPerson} searchable /></div>
             <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 8 }}>

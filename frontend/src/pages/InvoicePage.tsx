@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { Plus, Pencil, Trash2, Printer, ArrowLeft } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { api } from '../lib/api'
@@ -55,6 +56,8 @@ export function InvoicePage() {
   const [endDate, setEndDate] = useState('')
   const [printData, setPrintData] = useState<{ invoice: Invoice; company: Record<string, string> | null; amount_in_words: string } | null>(null)
   const [error, setError] = useState('')
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(view === 'form' && `old-invoice:${editingId ?? 'new'}`, form, setForm)
 
   const loadInvoices = useCallback(async () => {
     setLoading(true)
@@ -121,6 +124,7 @@ export function InvoicePage() {
       const payload = { ...form, items: form.items.filter((it) => it.description.trim()) }
       if (editingId) { await api.updateInvoice(editingId, payload) }
       else { await api.createInvoice(payload) }
+      draft.clear()
       setView('list'); void loadInvoices()
       showSaved('Saved invoice')
     } catch { setError('Failed to save invoice') }
@@ -249,6 +253,7 @@ export function InvoicePage() {
           <h2>{editingId ? 'Edit Invoice' : 'Create Invoice'}</h2>
           <button className="ghost-button" onClick={() => setView('list')}><ArrowLeft size={16} /> Back</button>
         </div>
+        {draft.banner}
         {error ? <p style={{ color: '#c44a5a', marginBottom: 12 }}>{error}</p> : null}
         <div className="form-grid-2">
           <label className="form-field"><span>Date *</span><input type="date" value={form.date} onChange={(e) => updateField('date', e.target.value)} /></label>

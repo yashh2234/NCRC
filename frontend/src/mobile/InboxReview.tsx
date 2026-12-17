@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { BillReview } from '../components/BillReview'
 import { QuotationReview } from '../components/QuotationReview'
 import { Modal } from '../components/Modal'
+import { ReportPreview } from '../components/ReportPreview'
+import { api } from '../lib/api'
 import { billPreview } from '../lib/billPrint'
 import { billToInput, billsApi, creditNoteApproval, creditNoteInput, type Bill } from '../lib/bills'
 import { performaApi, performaToInput, type Performa } from '../lib/performa'
@@ -24,8 +26,10 @@ export function InboxReview({ item, onClose, onDecided, onEdit }: {
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState('')
+  const [approving, setApproving] = useState(false)
 
   useEffect(() => {
+    if (item.kind === 'report') return
     const load = async (): Promise<Loaded> => {
       if (item.kind === 'quotation') return { kind: 'quotation', doc: (await quotationsApi.get(item.id)).data }
       if (item.kind === 'performa') return { kind: 'performa', doc: (await performaApi.get(item.id)).data }
@@ -33,6 +37,29 @@ export function InboxReview({ item, onClose, onDecided, onEdit }: {
     }
     load().then(setLoaded).catch((e: Error) => setError(e.message))
   }, [item])
+
+  // A lab report: its preview, and Approve (Edit opens the Reports page to correct it)
+  if (item.kind === 'report') {
+    const approve = async () => {
+      if (approving) return
+      setApproving(true)
+      setError('')
+      try {
+        await api.approveReport(item.id)
+        onDecided()
+      } catch (e) {
+        setError(e instanceof Error && e.message ? e.message : 'Could not approve the report')
+        setApproving(false)
+      }
+    }
+    return (
+      <>
+        <ReportPreview type={item.type ?? ''} reportId={item.id} uid={item.uid ?? item.title} onClose={onClose}
+          onApprove={() => void approve()} onEdit={onEdit} busy={approving} />
+        {error ? <Modal title="Could not approve" size="sm" onClose={() => setError('')}><p className="m-error">{error}</p></Modal> : null}
+      </>
+    )
+  }
 
   if (error) {
     return <Modal title="Could not open" size="sm" onClose={onClose}><p className="m-error">{error}</p></Modal>

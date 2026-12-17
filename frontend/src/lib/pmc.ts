@@ -57,8 +57,9 @@ export interface WorkRow { package: string; activity: string; location: string; 
   /** The schedule activity this line is for (its ID) and its % complete after today's work: the schedule's "Fill from DPRs" */
   act?: string; act_pct?: string }
 /** One number per manpower column of the DPR (`man_cols`), in the same order */
-export interface ManRow { cat: string; n: string[] }
-export interface MachineRow { name: string; nos: string; hours: string }
+/** `extra`: a row added in the DPR with its own name ("+ Add row"), after the standard ones */
+export interface ManRow { cat: string; n: string[]; extra?: boolean }
+export interface MachineRow { name: string; nos: string; hours: string; extra?: boolean }
 /** `spec`: size / grade / area written after the unit (e.g. 12 mm, M25, 40 m²) */
 export interface MaterialRow { material: string; challan: string; qty: string; unit: string; spec: string; by: '' | 'client' | 'contractor'; cond: '' | 'ok' | 'rejected'; remarks: string }
 export interface PmcPhoto { file: string; location: string; activity: string }
@@ -248,11 +249,18 @@ type LegacyMan = { civil?: string; peb?: string; others?: string }
 /** The manpower of one DPR moved onto other columns (by column name), e.g. "Copy from the last DPR" */
 export function manpowerFor(from: Pick<PmcData, 'man_cols' | 'manpower'>, cols: string[]): ManRow[] {
   const key = (c: string) => c.trim().toLowerCase()
-  return MAN_CATEGORIES.map((cat) => {
-    const row = from.manpower.find((m) => m.cat === cat)
-    return { cat, n: cols.map((c) => { const i = from.man_cols.findIndex((x) => key(x) === key(c)); return i >= 0 ? row?.n[i] ?? '' : '' }) }
-  })
+  const moved = (row: ManRow | undefined) => cols.map((c) => { const i = from.man_cols.findIndex((x) => key(x) === key(c)); return i >= 0 ? row?.n[i] ?? '' : '' })
+  return [
+    ...MAN_CATEGORIES.map((cat) => ({ cat, n: moved(from.manpower.find((m) => m.cat === cat)) })),
+    // Rows added in the DPR ("+ Add row") come along
+    ...from.manpower.filter(isExtraMan).map((m) => ({ cat: m.cat, n: moved(m), extra: true })),
+  ]
 }
+
+/** A manpower row added in the DPR ("+ Add row"), not one of MAN_CATEGORIES */
+export const isExtraMan = (m: ManRow) => Boolean(m.extra) || !MAN_CATEGORIES.includes(m.cat)
+/** A machine added in the DPR ("+ Add row"), not one of MACHINES */
+export const isExtraMachine = (m: MachineRow) => Boolean(m.extra) || !MACHINES.includes(m.name)
 
 export function normalizeData(raw: Partial<PmcData> | null | undefined, project: PmcProject): PmcData {
   const base = emptyData(project)
@@ -262,6 +270,11 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
     const m = arr<Partial<MachineRow>>(d.machinery).find((x) => x.name === b.name)
     return { name: b.name, nos: String(m?.nos ?? ''), hours: String(m?.hours ?? '') }
   })
+  // Machines added in the DPR ("+ Add row"): kept after the standard ones
+  machinery.push(...arr<Partial<MachineRow>>(d.machinery)
+    .filter((x) => x && typeof x === 'object' && (x.extra || !MACHINES.includes(String(x.name ?? ''))))
+    .map((x) => ({ name: String(x.name ?? ''), nos: String(x.nos ?? ''), hours: String(x.hours ?? ''), extra: true }))
+    .filter((x) => x.name.trim() || x.nos.trim() || x.hours.trim()))
   const savedCols = arr<string>(d.man_cols).map(String).filter(Boolean)
   const legacy = !savedCols.length && arr<LegacyMan>(d.manpower).some((m) => m && typeof m === 'object' && 'civil' in m)
   const picked = savedCols.length ? savedCols : legacy ? MAN_COLUMNS : base.man_cols
@@ -288,13 +301,19 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
     team: team.length ? [one(PROJECT_MANAGER), ...team.filter((t) => t.position === SENIOR_SE && filled(t)).slice(0, 1), ...team.filter((t) => t.position === SITE_ENGINEER && filled(t)), one(SENIOR_PM)] : base.team,
     work: work.length ? work : base.work,
     man_cols: cols,
-    manpower: MAN_CATEGORIES.map((cat) => {
-      const m = arr<ManRow & LegacyMan>(d.manpower).find((x) => x.cat === cat)
-      // Before 11 Dec 2026 the three columns were fixed: civil, peb, others
-      const n = Array.isArray(m?.n) ? m.n.map(String) : legacy ? [m?.civil ?? '', m?.peb ?? '', m?.others ?? ''] : []
-      // Numbers are kept in the order of the columns they were saved with: matched by name
-      return { cat, n: cols.map((c) => n[picked.findIndex((x) => x.trim().toLowerCase() === c.toLowerCase())] ?? '') }
-    }),
+    manpower: [
+      ...MAN_CATEGORIES.map((cat) => {
+        const m = arr<ManRow & LegacyMan>(d.manpower).find((x) => x.cat === cat && !x.extra)
+        // Before 11 Dec 2026 the three columns were fixed: civil, peb, others
+        const n = Array.isArray(m?.n) ? m.n.map(String) : legacy ? [m?.civil ?? '', m?.peb ?? '', m?.others ?? ''] : []
+        // Numbers are kept in the order of the columns they were saved with: matched by name
+        return { cat, n: cols.map((c) => n[picked.findIndex((x) => x.trim().toLowerCase() === c.toLowerCase())] ?? '') }
+      }),
+      // Rows added in the DPR ("+ Add row")
+      ...arr<ManRow>(d.manpower).filter((x) => x && typeof x === 'object' && Array.isArray(x.n) && (x.extra || !MAN_CATEGORIES.includes(String(x.cat ?? ''))))
+        .map((x) => ({ cat: String(x.cat ?? ''), n: cols.map((c) => String(x.n[picked.findIndex((p) => p.trim().toLowerCase() === c.toLowerCase())] ?? '')), extra: true }))
+        .filter((x) => x.cat.trim() || x.n.some((v) => v.trim())),
+    ],
     // A DPR with any machine written in shows the box ticked
     machinery_on: d.machinery_on === true || machinery.some((m) => m.nos.trim() || m.hours.trim()),
     machinery,
@@ -435,6 +454,9 @@ export const pmcApi = {
   index: () => request<{ data: PmcIndex }>('/pmc').then((r) => r.data),
   saveProject: (p: PmcProjectInput, id?: number) =>
     request<{ data: PmcProject }>(id ? `/pmc/projects/${id}` : '/pmc/projects', { method: id ? 'PUT' : 'POST', body: JSON.stringify(p) }).then((r) => r.data),
+  /** The project's people who checked in on a day, with their first check in (HH:MM) */
+  present: (projectId: number, date: string) =>
+    request<{ data: Array<{ user_id: number; in: string }> }>(`/pmc/projects/${projectId}/present?date=${date}`).then((r) => r.data),
   /** Materials received, day by day, from the approved DPRs between two dates */
   materials: (projectId: number, from: string, to: string) =>
     request<{ data: MaterialDay[] }>(`/pmc/projects/${projectId}/materials?from=${from}&to=${to}`).then((r) => r.data),
@@ -480,12 +502,15 @@ export interface ClientProject {
   schedules?: Array<{ id: number; report_no: string; data_date: string; planned_pct: number | null; actual_pct: number | null; approved_at: string | null }>
 }
 export interface ClientHome { name: string; projects: ClientProject[] }
+export interface ClientPhoto { report_id: number; report_no: string; report_date: string; file: string; location: string; activity: string }
 /** An approved DPR as the client sees it, with its project's header */
 export interface ClientReport extends PmcReport { project: PmcProject }
 
 export const clientApi = {
   home: () => request<{ data: ClientHome }>('/client/home').then((r) => r.data),
   get: (id: number) => request<{ data: ClientReport }>(`/client/reports/${id}`).then((r) => r.data),
+  /** Photos tab: the site photos of the project's latest approved DPRs */
+  photos: (projectId: number) => request<{ data: ClientPhoto[] }>(`/client/projects/${projectId}/photos`).then((r) => r.data),
   comment: (id: number, body: string) =>
     request<{ data: ClientReport }>(`/client/reports/${id}/comments`, { method: 'POST', body: JSON.stringify({ body }) }).then((r) => r.data),
 }

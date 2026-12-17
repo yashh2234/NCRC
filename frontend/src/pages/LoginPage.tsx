@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { PasswordInput } from '../components/PasswordInput'
 import { ArrowRight } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { InstallButton } from "../components/InstallButton";
@@ -50,8 +51,7 @@ export function LoginPage() {
               Forgot password?
             </button>
           </span>
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

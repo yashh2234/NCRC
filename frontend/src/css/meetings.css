@@ -135,3 +135,14 @@
 .mt-reply.is-accepted { background: #dcfce7; color: #166534; }
 .mt-reply.is-declined { background: #fee2e2; color: #b91c1c; }
 .mt-ask { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: #fef3c7; color: #92400e; font-weight: 600; }
+.mt-mails { display: flex; gap: 10px; align-items: flex-start; }
+.mt-mails > svg { flex: none; margin-top: 3px; color: #64748b; }
+.mt-mails > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mt-mails__row { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; }
+.mt-mails__row small { grid-column: 2; color: #64748b; font-size: 0.76rem; overflow-wrap: anywhere; }
+.mt-mails__sub { font-size: 0.86rem; overflow-wrap: anywhere; }
+.mt-mails__st { padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; }
+.mt-mails__st.is-sent { background: #dcfce7; color: #15803d; }
+.mt-mails__st.is-failed { background: #fee2e2; color: #b91c1c; }
+.mt-mails__st.is-wait { background: #fef3c7; color: #b45309; }
+.mt-mails__row .mt-mails__err { color: #b91c1c; }

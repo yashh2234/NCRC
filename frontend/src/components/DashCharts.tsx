@@ -160,13 +160,22 @@ export function People({ keys, rows }: { keys: Array<{ key: string; label: strin
         const sum = keys.reduce((s, k) => s + Number(r[k.key] || 0), 0)
         return (
           <div key={String(r.name)} className="hd-person">
-            <span className="hd-person__name" title={String(r.name)}>{r.name}</span>
-            <span className="hd-person__bar" style={{ width: `${(sum / max) * 100}%` }}>
-              {keys.filter((k) => Number(r[k.key]) > 0).map((k) => (
-                <span key={k.key} style={{ flexGrow: Number(r[k.key]), background: COLORS[k.color] }} title={`${k.label}: ${r[k.key]}`} />
-              ))}
+            <div className="hd-person__top">
+              <span className="hd-person__name" title={String(r.name)}>{r.name}</span>
+              {/* Only the counts there are, in their colour (the legend says which is which) */}
+              <span className="hd-person__nums">
+                {sum ? keys.filter((k) => Number(r[k.key]) > 0).map((k) => (
+                  <span key={k.key} style={{ background: COLORS[k.color] }} title={`${k.label}: ${r[k.key]} day(s)`} aria-label={`${k.label} ${r[k.key]}`}>{r[k.key]}</span>
+                )) : <em className="hd-zero">No days yet</em>}
+              </span>
+            </div>
+            <span className="hd-person__track">
+              <span className="hd-person__bar" style={{ width: `${(sum / max) * 100}%` }}>
+                {keys.filter((k) => Number(r[k.key]) > 0).map((k) => (
+                  <span key={k.key} style={{ flexGrow: Number(r[k.key]), background: COLORS[k.color] }} title={`${k.label}: ${r[k.key]}`} />
+                ))}
+              </span>
             </span>
-            <span className="hd-person__nums">{keys.map((k) => <span key={k.key} className={Number(r[k.key]) ? undefined : 'hd-zero'} title={k.label}>{r[k.key]}</span>)}</span>
           </div>
         )
       })}

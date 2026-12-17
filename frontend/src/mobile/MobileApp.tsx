@@ -1,8 +1,8 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  ArrowLeft, Bell, BellRing, Briefcase, ChevronRight, ClipboardCheck, Download, FlaskConical, Home,
-  Inbox, LayoutGrid, LogIn, LogOut, Mail, Monitor, PanelBottom, WifiOff, type LucideIcon,
+  ArrowLeft, Bell, BellOff, BellRing, Briefcase, ChevronRight, ClipboardCheck, Download, FlaskConical, Home,
+  Inbox, LayoutGrid, LogIn, LogOut, Mail, Monitor, PanelBottom, WifiOff, X, type LucideIcon,
 } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
 import { useAuth } from '../lib/auth'
@@ -211,11 +211,20 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
       ) : (
         <>
           {BUILTIN_TABS.some((b) => b.key === tab) || tab === 'home' || tab === 'more' ? (
-            <header className="m-topbar m-topbar--brand">
-              <span className="m-topbar__side" aria-hidden="true" />
-              <img src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech" className="m-topbar__logo" />
-              <BellButton unread={unread} onClick={() => setActiveModule('m_notifications')} />
-            </header>
+            staff && tab === 'home' ? (
+              // Job role Staff: their Home is My attendance (no check in card), so Check In / Out sits in the top bar
+              <header className="m-topbar m-topbar--brand m-topbar--punch">
+                <img src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech" className="m-topbar__logo" />
+                <TopPunch onPunch={() => setPunchOpen(true)} />
+                <BellButton unread={unread} onClick={() => setActiveModule('m_notifications')} />
+              </header>
+            ) : (
+              <header className="m-topbar m-topbar--brand">
+                <span className="m-topbar__side" aria-hidden="true" />
+                <img src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech" className="m-topbar__logo" />
+                <BellButton unread={unread} onClick={() => setActiveModule('m_notifications')} />
+              </header>
+            )
           ) : (
             <header className="m-topbar m-topbar--tab">
               <span className="m-topbar__side" aria-hidden="true" />
@@ -332,6 +341,20 @@ function useAttendance() {
   return { status, seconds }
 }
 
+/** Staff's Home top bar: "Check In", or "Check Out · 6h 10m" while checked in; opens the check in / out sheet */
+function TopPunch({ onPunch }: { onPunch: () => void }) {
+  const { status, seconds } = useAttendance()
+  if (!status?.kept) return <span />
+  const waiting = status.checked_in && status.approval === 'pending'
+  return (
+    <button type="button" className={`m-top-punch${status.checked_in ? ' is-in' : ''}`} onClick={onPunch}
+      aria-label={status.checked_in ? 'Check out' : 'Check in'}>
+      {status.checked_in ? <LogOut size={16} /> : <LogIn size={16} />}
+      <span>{waiting ? 'Waiting approval' : status.checked_in ? `Check Out · ${duration(seconds)}` : status.spells.length ? 'Check In again' : 'Check In'}</span>
+    </button>
+  )
+}
+
 /** A working day and not checked in yet: the check in shows over everything and cannot be closed */
 function DailyCheckIn() {
   const { status, seconds } = useAttendance()
@@ -421,10 +444,11 @@ function HomeTab({ onCountApprovals, allModules, canMail, onOpen, onTab, onPunch
       ) : null}
 
       {pushKey && push === 'blocked' && !blockedHidden ? (
-        <section className="m-card m-banner">
-          <BellRing size={22} />
-          <div><strong>Alerts are blocked on this phone</strong><span className="m-muted m-small">Open the browser's site settings (the lock icon, or ⋮ → Site settings) → Notifications → Allow, then reopen the app.</span></div>
-          <button type="button" className="m-btn m-btn--ghost m-btn--sm" onClick={() => { sessionStorage.setItem('hide_push_blocked', '1'); setBlockedHidden(true) }}>Hide</button>
+        <section className="m-card m-banner m-banner--slim">
+          <BellOff size={17} />
+          <div title="Open the browser's site settings (the lock icon, or ⋮ → Site settings) → Notifications → Allow, then reopen the app.">
+            <strong>Alerts are off</strong><span className="m-muted m-small">Site settings → Notifications → Allow</span></div>
+          <button type="button" className="m-icon-btn" aria-label="Hide" onClick={() => { sessionStorage.setItem('hide_push_blocked', '1'); setBlockedHidden(true) }}><X size={17} /></button>
         </section>
       ) : null}
 

@@ -71,7 +71,9 @@ class MobileController extends Controller
             foreach (Report::query()->where('status', 'Report Generated')->orderBy('report_generated_at')->limit(self::LIMIT)->get() as $r) {
                 $items[] = $this->item('report', (int) $r->iReportId, 'reports', 'Report '.$r->uid_no,
                     trim(($r->report_type ? $r->report_type.' · ' : '').mb_strimwidth((string) ($r->agency_name ?: strtok((string) $r->customer_details, "\n")), 0, 80, '…'), ' ·'),
-                    $r->report_generated_at ? Carbon::parse($r->report_generated_at) : null);
+                    $r->report_generated_at ? Carbon::parse($r->report_generated_at) : null)
+                    // The report's type: the app opens its preview to approve it there
+                    + ['type' => (string) $r->report_type, 'uid' => (string) $r->uid_no];
             }
         }
 

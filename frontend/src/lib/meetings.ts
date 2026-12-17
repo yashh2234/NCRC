@@ -124,7 +124,10 @@ export const KIND_COLORS: Record<MeetingKind, { bg: string; fg: string; dot: str
 /** A meeting to open when the Meetings page shows (from a notification or the dashboard) */
 export const OPEN_MEETING_KEY = 'open_meeting'
 
+export interface MeetingMail { id: number; subject: string; to: string; status: string; error: string | null; at: string | null }
+
 export const meetingsApi = {
+  mails: (id: number) => request<{ data: MeetingMail[] }>(`/meetings/${id}/mails`).then((r) => r.data),
   list: (from: string, to: string) => request<{ data: Meeting[] }>(`/meetings?from=${from}&to=${to}`).then((r) => r.data),
   get: (id: number) => request<{ data: Meeting }>(`/meetings/${id}`).then((r) => r.data),
   create: (data: MeetingInput) => request<{ data: Meeting; note: string | null }>('/meetings', { method: 'POST', body: JSON.stringify(data) }),

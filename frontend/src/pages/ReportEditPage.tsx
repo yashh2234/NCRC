@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { ArrowLeft, CheckCircle2, Eye, FileText, Mail, Play, Printer, RotateCcw, Save, XCircle } from 'lucide-react'
 import { ReportPreview } from '../components/ReportPreview'
 import { api } from '../lib/api'
@@ -81,6 +82,12 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
       .finally(() => setLoading(false))
   }, [type, reportId])
 
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it); only once
+  // something is typed here (the sheet may fill values in by itself)
+  const [touched, setTouched] = useState(false)
+  const draft = useFormDraft(!loading && report && `lab-report:${type}:${reportId}`, { coreFields, details, labData },
+    (v) => { setCoreFields(v.coreFields); setDetails(v.details); setLabData(v.labData); setTouched(true) }, { dirty: touched })
+
   const updateCore = (field: string, value: string) => setCoreFields((p: any) => ({ ...p, [field]: value }))
   
   const updateDetail = (index: number, field: string, value: string) => {
@@ -106,6 +113,8 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
       const wasApproved = report?.status === 'Complete'
       const now: any = await api.reportDetail(type, reportId)
       setReport(now.report)
+      draft.clear()
+      setTouched(false)
       const text = wasApproved && now.report.status !== 'Complete' ? 'Report saved · it needs approval again (now under Lab Reports)' : 'Report saved'
       setMessage(text)
       return text
@@ -174,7 +183,8 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 24 }}>
-      <div className="surface report-edit-surface" style={{ padding: '28px 36px' }}>
+      <div className="surface report-edit-surface" style={{ padding: '28px 36px' }} onChangeCapture={() => setTouched(true)} onInputCapture={() => setTouched(true)}>
+      {draft.banner}
       {error && <div className="error-banner">{error}</div>}
       {message && <div className="success-banner">{message}</div>}
 

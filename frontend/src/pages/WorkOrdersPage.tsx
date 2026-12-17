@@ -1,4 +1,5 @@
 import { useMemo, useEffect, useState } from 'react';
+import { useFormDraft } from '../components/FormDraft'
 import { Pencil, Trash2, Search } from 'lucide-react';
 import { request } from '../lib/api';
 import { softTone } from '../lib/utils'
@@ -134,11 +135,15 @@ export default function WorkOrdersPage() {
     setShowModal(true);
   };
 
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(showModal && `work-order:${editing?.id ?? 'new'}`, form, setForm);
+
   const handleSave = async () => {
     try {
       const method = editing ? 'PUT' : 'POST';
       const url = editing ? `/work-orders/${editing.id}` : '/work-orders';
       await request(url, { method, body: JSON.stringify(form) });
+      draft.clear();
       setShowModal(false);
       fetchWorkOrders();
       showSaved('Saved work order');
@@ -267,6 +272,7 @@ export default function WorkOrdersPage() {
 
       {showModal && (
         <Modal title={editing ? 'Edit Work Order' : 'New Work Order'} onClose={() => setShowModal(false)} onSave={handleSave} saveLabel={editing ? 'Update' : 'Create'}>
+            {draft.banner}
             <div className="form-grid">
               <div className="form-group" style={{ gridColumn: '1 / -1', position: 'relative' }}>
                 <label>Link to UID (optional)</label>

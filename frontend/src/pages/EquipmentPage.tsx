@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { Plus, Pencil, Trash2, Search, ClipboardList, Wrench, Printer, Gauge, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
 import { Modal } from '../components/Modal'
 import { Dropdown } from '../components/Dropdown'
@@ -47,6 +48,8 @@ export function EquipmentPage() {
   const [form, setForm] = useState<{ id: number | null; data: EquipmentInput } | null>(null)
   const [saving, setSaving] = useState(false)
   const [sheet, setSheet] = useState<Equipment | null>(null)
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(form && `equipment:${form.id ?? 'new'}`, form, setForm)
   const [cal, setCal] = useState<Equipment | null>(null)
 
   const load = useCallback(async () => {
@@ -87,6 +90,7 @@ export function EquipmentPage() {
       const data = clean({ ...form.data, calibration_frequency_months: form.data.calibration_frequency_months ? Number(form.data.calibration_frequency_months) : null })
       if (form.id) await equipmentApi.update(form.id, data)
       else await equipmentApi.create(data)
+      draft.clear()
       setForm(null)
       showSaved(form.id ? 'Equipment updated' : 'Equipment added')
       await load()
@@ -205,6 +209,7 @@ export function EquipmentPage() {
 
       {form ? (
         <Modal title={form.id ? 'Edit equipment' : 'Add equipment'} subtitle="Equipment register" size="lg" onClose={() => setForm(null)} onSubmit={save} saving={saving} saveLabel={form.id ? 'Update' : 'Add'}>
+          {draft.banner}
           <div className="form-grid-2">
             {field('name', <>Equipment name<Req /></>, { required: true, maxLength: 200, autoFocus: true, placeholder: 'e.g. Compression Testing Machine' })}
             {field('code', 'ID No.', { maxLength: 60, placeholder: 'e.g. NCS/EQ/001' })}

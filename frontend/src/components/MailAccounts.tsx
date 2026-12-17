@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PasswordInput } from './PasswordInput'
 import { Check, Settings, UserPlus } from 'lucide-react'
 import { mailApi, mailServers, type MailAccount, type MailSettings } from '../lib/mail'
 import { Modal } from './Modal'
@@ -160,7 +161,7 @@ export function MailAccountDialog({ id, canShare, first, defaultBcc, onClose, on
       {microsoft ? <p className="tb-error" style={{ margin: '0 0 12px' }}>Outlook / Hotmail accounts usually cannot be added: Microsoft does not allow a password login any more.</p> : null}
       <div className="tb-settings-grid">
         <label><span>Email address<Req /></span><input className="input" type="email" required autoComplete="off" value={form.email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <label><span>Password{id === null ? <Req /> : null}</span><input className="input" type="password" autoComplete="new-password" required={id === null} value={form.password ?? ''} onChange={(e) => set('password', e.target.value)} placeholder={id === null ? '' : 'Leave blank to keep the saved password'} /></label>
+        <label><span>Password{id === null ? <Req /> : null}</span><PasswordInput className="input" autoComplete="new-password" required={id === null} value={form.password ?? ''} onChange={(e) => set('password', e.target.value)} placeholder={id === null ? '' : 'Leave blank to keep the saved password'} /></label>
         <label><span>Sender name</span><input className="input" value={form.from_name} onChange={(e) => set('from_name', e.target.value)} placeholder="Namotech" /></label>
         <label><span>Always Bcc</span><input className="input" value={form.default_bcc} onChange={(e) => set('default_bcc', e.target.value)} placeholder="name@example.com, another@example.com" /><small className="tb-muted">Filled into every new mail; can be removed in a single mail.</small></label>
       </div>

@@ -143,8 +143,13 @@ class AuthController extends Controller
             ->where('user_id', $user?->id)
             ->orderByDesc('logged_in_at')
             ->limit(10)
-            ->get()
-            ->map(fn (LoginSession $session): array => $this->presentSession($session) + ['current' => (int) $session->personal_access_token_id === (int) $user?->currentAccessToken()?->id]);
+            ->get();
+        // Still signed in: the login is open and its token is there
+        $tokens = PersonalAccessToken::query()->whereIn('id', $sessions->pluck('personal_access_token_id')->filter())->pluck('id')->flip();
+        $sessions = $sessions->map(fn (LoginSession $session): array => $this->presentSession($session) + [
+            'current' => (int) $session->personal_access_token_id === (int) $user?->currentAccessToken()?->id,
+            'signed_in' => $session->active && isset($tokens[$session->personal_access_token_id]),
+        ]);
 
         return response()->json([
             'data' => $sessions,
@@ -237,6 +242,19 @@ class AuthController extends Controller
         return response()->json(['message' => 'Your new password is set. Sign in with it; you were signed out everywhere else.']);
     }
 
+    /** My profile → Your devices: sign out every other device of mine (this one stays) */
+    public function revokeOtherSessions(Request $request, LoginSecurity $security): JsonResponse
+    {
+        $user = $request->user();
+        $current = $user->currentAccessToken()?->id;
+        LoginSession::query()->where('user_id', $user->id)->where('active', true)->get()
+            ->reject(fn (LoginSession $s) => $current !== null && (int) $s->personal_access_token_id === (int) $current)
+            ->each(fn (LoginSession $s) => $security->signOut($s));
+        $user->tokens()->when($current, fn ($q) => $q->where('id', '!=', $current))->delete();
+
+        return response()->json(['message' => 'Signed out of the other devices']);
+    }
+
     public function revokeSession(Request $request, LoginSession $session): JsonResponse
     {
         $user = $request->user();
@@ -324,9 +342,11 @@ class AuthController extends Controller
             'user_id' => $session->user_id,
             'ip_address' => $session->ip_address,
             'user_agent' => $session->user_agent,
-            'logged_in_at' => optional($session->logged_in_at)->toDateTimeString(),
-            'logged_out_at' => optional($session->logged_out_at)->toDateTimeString(),
-            'last_seen_at' => optional($session->last_seen_at)->toDateTimeString(),
+            // "Chrome on Windows", "Safari on iPhone"
+            'device' => LoginSecurity::device($session->user_agent),
+            'logged_in_at' => optional($session->logged_in_at)->toIso8601String(),
+            'logged_out_at' => optional($session->logged_out_at)->toIso8601String(),
+            'last_seen_at' => optional($session->last_seen_at)->toIso8601String(),
             'active' => (bool) $session->active,
         ];
     }

@@ -964,3 +964,18 @@ body:has(:is(.ui-modal-overlay, .modal-overlay, .history-overlay, .m-sheet-backd
 /* Notifications: Spam / Not spam under each one */
 .m-list li:has(.m-notif__spam) .m-notif { padding-bottom: 34px; }
 .m-notif__spam { position: absolute; right: 12px; bottom: 8px; min-height: 26px; padding: 0 10px; border: 1px solid var(--m-line); border-radius: 999px; background: var(--m-card); font: inherit; font-size: 0.74rem; font-weight: 600; color: var(--m-muted, #64748b); cursor: pointer; }
+
+/* Staff's Home: logo left, Check In / Check Out pill, bell (MobileApp TopPunch) */
+.m-topbar.m-topbar--punch { grid-template-columns: auto minmax(0, 1fr) 48px; gap: 8px; padding-left: max(14px, env(safe-area-inset-left)) !important; }
+.m-topbar--punch .m-topbar__logo { justify-self: start; }
+.m-top-punch { justify-self: end; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 40px; padding: 0 14px; border: 1px solid #16a34a; border-radius: 999px; background: #16a34a; color: #fff; font: inherit; font-size: 0.86rem; font-weight: 700; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.m-top-punch span { overflow: hidden; text-overflow: ellipsis; }
+.m-top-punch.is-in { background: #fff; color: #b91c1c; border-color: #fca5a5; }
+
+/* A one-line notice (e.g. "Alerts are off"): small, closes with × */
+.m-banner.m-banner--slim { gap: 10px; padding: 8px 6px 8px 12px; }
+.m-banner--slim > svg { color: #b45309; }
+.m-banner--slim > div { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.m-banner--slim strong { font-size: 0.86rem; }
+.m-banner--slim .m-small { font-size: 0.76rem; }
+.m-banner--slim .m-icon-btn { width: 36px; height: 36px; flex: none; }

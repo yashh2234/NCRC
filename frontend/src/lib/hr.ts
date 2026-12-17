@@ -225,6 +225,7 @@ export interface UserDetail {
   actions: Array<{ id: number; action: string; module: string | null; details: string | null; created_at: string | null }>
 }
 export interface LoginRow { id: number; user_id: number; name: string; device: string; ip: string | null; logged_in_at: string | null; last_seen_at: string | null; logged_out_at: string | null; signed_in: boolean; this_one: boolean }
+export interface DeviceRow { id: number; device: string; ip: string | null; logged_in_at: string | null; last_seen_at: string | null; this_one: boolean }
 export interface FailedLoginRow { id: number; email: string; name: string | null; device: string; ip: string | null; created_at: string }
 /** The salary's paid leaves of this month (2 a month; unused ones are lost) */
 export interface PaidLeave { month: string; per_month: number; used: number; left: number }
@@ -278,6 +279,8 @@ export const hrApi = {
   logins: (from: string, to: string) => data(request<{ data: { sessions: LoginRow[]; failed: FailedLoginRow[] } }>(`/team/logins?from=${from}&to=${to}`)),
   signOutSession: (id: number) => request<{ message: string }>(`/team/sessions/${id}/sign-out`, json('POST')),
   signOutUser: (id: number) => request<{ message: string }>(`/team/users/${id}/sign-out`, json('POST')),
+  /** Where a user is signed in now (Users → Devices) */
+  devices: (userId: number) => data(request<{ data: DeviceRow[] }>(`/team/users/${userId}/devices`)),
   corrections: () => data(request<{ data: Correction[] }>('/team/corrections')),
   askWfh: (body: { reason: string; lat?: number; lng?: number; accuracy?: number }) => data(request<{ data: WfhRequest }>('/attendance/wfh', json('POST', body))),
   cancelWfh: (id: number) => data(request<{ data: WfhRequest }>(`/attendance/wfh/${id}`, { method: 'DELETE' })),
@@ -372,7 +375,7 @@ const MODULE_NAMES: Record<string, string> = {
   dashboard: 'Dashboard', inquiries: 'Enquiries', proposals: 'Proposals', ndt_reports: 'NDT Report', dispatch_letter: 'Dispatch Letter', tenders: 'Tenders', pmc: 'PMC', registrations: 'Client Registrations', quotations: 'Quotations',
   work_orders: 'Work Orders', outsource: 'Outsource', ulr_add: 'Add ULR', ulr_register: 'ULR Register', reports: 'Lab Reports', final_reports: 'Final Reports',
   billing: 'Invoice', performa: 'Performa Invoice', credit_notes: 'Credit Note', due_reports: 'UID w/o Report', expenses: 'Daily Expenses', purchase_orders: 'Purchase Order',
-  admin: 'Administration', mail: 'Mail', tasks: 'Work Desk', meetings: 'Work Desk', my_attendance: 'My Attendance', leave: 'Leave', holidays: 'Holiday Calendar', team: 'Team Attendance',
+  admin: 'Administration', mail: 'Mail', tasks: 'Work Desk', meetings: 'Work Desk', my_attendance: 'My Attendance', leave: 'Leave', holidays: 'Holiday Calendar', team: 'Team Attendance', requests: 'Requests',
 }
 export const moduleName = (key: string) => MODULE_NAMES[key] ?? key.replace(/_/g, ' ')
 

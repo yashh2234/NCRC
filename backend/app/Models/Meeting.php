@@ -74,9 +74,10 @@ class Meeting extends Model
     }
 
     /** Online meetings get the calendar invite by email; office meetings and visits are only saved (and notified) */
+    /** Every kind of meeting can email the calendar invite (the tick box on the form decides) */
     public function emailsInvite(): bool
     {
-        return $this->kind === 'online';
+        return true;
     }
 
     /** The people of the meeting: the attendees and the one who made it */

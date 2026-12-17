@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ClipboardPaste, Eye, FileText, IndianRupee, Plus, Save, Search, Sparkles, Trash2 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { request } from '../lib/api'
@@ -38,6 +39,8 @@ export function ProposalEditor({ id, initial, onClose, onSaved }: { id: number |
   const [savedJson, setSavedJson] = useState(() => (id ? JSON.stringify(initial) : ''))
   const [step, setStep] = useState<Step>(id || initial.sections.length ? 3 : 1)
   const [saving, setSaving] = useState(false)
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`proposal:${id ?? 'new'}`, form, (v) => { setForm(v); setStep(3) })
   const dirty = JSON.stringify(form) !== savedJson
   const set = <K extends keyof ProposalInput>(key: K, value: ProposalInput[K]) => setForm((f) => ({ ...f, [key]: value }))
 
@@ -56,6 +59,7 @@ export function ProposalEditor({ id, initial, onClose, onSaved }: { id: number |
       const { data: saved } = id ? await proposalApi.update(id, data) : await proposalApi.create(data)
       setForm(data)
       setSavedJson(JSON.stringify(data))
+      draft.clear()
       if (!id) onSaved(saved.id)
       showSaved('Saved proposal')
       onClose()
@@ -73,6 +77,7 @@ export function ProposalEditor({ id, initial, onClose, onSaved }: { id: number |
 
   return (
     <div style={{ maxWidth: step === 3 ? 1600 : 1000, margin: '0 auto' }}>
+      {draft.banner}
       <div className="proposal-editor-head" style={{ position: 'sticky', top: 'var(--topbar-height, 72px)', zIndex: 5, display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 10, padding: '10px 0 14px', background: 'var(--color-bg, #f4f5f7)' }}>
         <button type="button" onClick={close} style={{ justifySelf: 'start', display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'none', padding: 0, color: '#475569', fontWeight: 600, cursor: 'pointer' }}>
           <ArrowLeft size={16} /> Back {dirty ? <span style={{ fontSize: '0.75rem', color: '#b45309' }}>● Unsaved</span> : null}

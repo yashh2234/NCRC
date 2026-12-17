@@ -157,6 +157,22 @@ class TeamController extends Controller
         ]]);
     }
 
+    /** Users → Devices: where a user is signed in now (device, IP, since, last seen) */
+    public function devices(Request $request, User $user): JsonResponse
+    {
+        $this->admin($request);
+        $current = $request->user()->currentAccessToken()?->id;
+        $sessions = LoginSession::query()->where('user_id', $user->id)->where('active', true)->orderByDesc('last_seen_at')->limit(50)->get();
+        $tokens = DB::table('personal_access_tokens')->whereIn('id', $sessions->pluck('personal_access_token_id')->filter())->pluck('id')->flip();
+
+        return response()->json(['data' => $sessions->filter(fn (LoginSession $s) => isset($tokens[$s->personal_access_token_id]))
+            ->map(fn (LoginSession $s): array => [
+                'id' => $s->id, 'device' => LoginSecurity::device($s->user_agent), 'ip' => $s->ip_address,
+                'logged_in_at' => $s->logged_in_at?->toIso8601String(), 'last_seen_at' => $s->last_seen_at?->toIso8601String(),
+                'this_one' => $current !== null && (int) $s->personal_access_token_id === (int) $current,
+            ])->values()]);
+    }
+
     public function signOut(Request $request, LoginSession $session, LoginSecurity $security): JsonResponse
     {
         $this->admin($request);

@@ -25,6 +25,8 @@ Schedule::command('mail:check')->everyFiveMinutes()->withoutOverlapping();
 
 // Attendance: check outs that were forgotten; the admins' summary and "not in" at 10:00 (Indian time)
 Schedule::command('attendance:close')->hourly()->withoutOverlapping();
+// Still checked in at the office end time: one reminder to check out (each person once a day)
+Schedule::command('attendance:remind-out')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('attendance:summary')->dailyAt('10:00')->timezone('Asia/Kolkata');
 Schedule::command('attendance:not-in')->dailyAt('10:00')->timezone('Asia/Kolkata');
 

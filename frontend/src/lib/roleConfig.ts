@@ -268,7 +268,7 @@ export type BoxFeature = (typeof BOX_FEATURES)[number]['key']
 const FEATURE_KEYS = new Set(FEATURES.map((f) => f.key))
 
 /** Always available to every signed-in user. */
-const ALWAYS_ALLOWED = ['dashboard', 'profile', 'help_guide', 'tasks', 'meetings', 'attendance', 'my_attendance', 'leave', 'holidays']
+const ALWAYS_ALLOWED = ['dashboard', 'profile', 'help_guide', 'tasks', 'meetings', 'requests', 'attendance', 'my_attendance', 'leave', 'holidays']
 
 /** Job role Admin: every page and approval except Administration and Salary (the server adds them; see User::effectiveModules) */
 export const OFFICE_ADMIN_ROLE = 'office_admin'

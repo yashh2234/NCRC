@@ -55,6 +55,7 @@ const MyAttendancePage = lazyPage(() => import('./pages/MyAttendancePage').then(
 const WorkDeskPage = lazyPage(() => import('./pages/WorkDeskPage').then((m) => ({ default: m.WorkDeskPage })))
 const LeavePage = lazyPage(() => import('./pages/LeavePage').then((m) => ({ default: m.LeavePage })))
 const ProfilePage = lazyPage(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
+const RequestsPage = lazyPage(() => import('./pages/RequestsPage').then((m) => ({ default: m.RequestsPage })))
 const HolidaysPage = lazyPage(() => import('./pages/HolidaysPage').then((m) => ({ default: m.HolidaysPage })))
 const TeamPage = lazyPage(() => import('./pages/TeamPage').then((m) => ({ default: m.TeamPage })))
 const SalaryPage = lazyPage(() => import('./pages/SalaryPage').then((m) => ({ default: m.SalaryPage })))
@@ -151,6 +152,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       label: 'Office',
       icon: Briefcase,
       items: [
+        { key: 'requests', label: 'Requests' },
         { key: 'expenses', label: 'Daily Expenses' },
         { key: 'purchase_orders', label: 'Purchase Order' },
         { key: 'documents', label: 'Documents' },
@@ -285,6 +287,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'my_attendance': return <MyAttendancePage />
       case 'leave': return <LeavePage />
       case 'holidays': return <HolidaysPage />
+      case 'requests': return <RequestsPage />
       case 'profile': return <ProfilePage />
       case 'team': return <TeamPage />
       case 'attendance_edit': return <AttendanceEditPage />

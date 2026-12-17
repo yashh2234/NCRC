@@ -1,5 +1,7 @@
 import { RATE_LIST } from '../data/rateList'
 import { dateTimeOf } from './time'
+import { BASE_URL, getToken, request } from './api'
+import { waitingHtml } from './printBack'
 
 /** Call pipeline, in order. Keep in sync with Inquiry::STATUSES in the backend. */
 export const INQUIRY_STATUSES = [
@@ -63,6 +65,7 @@ export interface Inquiry {
   gst: InquiryGst
   work_categories: string[]
   notes: string
+  attachments?: InquiryFile[]
   status: InquiryStatus
   next_follow_up: string | null
   received_date: string | null
@@ -142,4 +145,50 @@ export function formatDateTime(value: string | null | undefined): string {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return value
   return dateTimeOf(d)
+}
+
+
+// ─── Files on an enquiry ───
+
+export interface InquiryFile { file: string; name: string; size: number }
+export const INQUIRY_MAX_FILES = 20
+
+const auth = (): Record<string, string> => { const t = getToken(); return t ? { Authorization: `Bearer ${t}` } : {} }
+
+/** Sends one file; the enquiry comes back with its file list */
+export async function uploadInquiryFile(id: number, file: File): Promise<Inquiry> {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  const r = await fetch(`${BASE_URL}/inquiries/${id}/files`, { method: 'POST', headers: { Accept: 'application/json', ...auth() }, body })
+  const payload = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(payload.message ?? (r.status === 413 ? 'The file is too large for the server.' : 'Upload failed'))
+  return payload.data as Inquiry
+}
+
+export const removeInquiryFile = (id: number, file: string) =>
+  request<{ data: Inquiry }>(`/inquiries/${id}/files/${encodeURIComponent(file)}`, { method: 'DELETE' }).then((r) => r.data)
+
+/** PDFs and pictures open in a new tab; other files download with their name */
+export async function openInquiryFile(id: number, f: InquiryFile): Promise<void> {
+  const inTab = /\.(pdf|jpe?g|png|gif|webp|txt)$/i.test(f.file)
+  const w = inTab ? window.open('', '_blank') : null
+  if (w) w.document.write(waitingHtml('Opening the file…'))
+  try {
+    const r = await fetch(`${BASE_URL}/inquiries/${id}/files/${encodeURIComponent(f.file)}`, { headers: auth() })
+    if (!r.ok) throw new Error(r.status === 404 ? 'The file is not on the server.' : 'The file could not be opened.')
+    const url = URL.createObjectURL(await r.blob())
+    if (w) w.location.href = url
+    else {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = f.name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000)
+  } catch (e) {
+    w?.close()
+    window.alert((e as Error).message)
+  }
 }

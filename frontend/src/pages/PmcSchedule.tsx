@@ -4,8 +4,9 @@
  * actual start / finish and % complete are updated (typed, or "Fill from DPRs"). Plan days, Planned %, delays and Status
  * are worked out as in the Excel.
  */
+import { useFormDraft } from '../components/FormDraft'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Download, FileSpreadsheet, Lock, Plus, Printer, Save, Send, Trash2, Undo2, Unlock, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Download, FileSpreadsheet, Lock, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, Unlock, Upload, X } from 'lucide-react'
 import { dmy, todayIso, type PmcIndex, type PmcProject } from '../lib/pmc'
 import {
   EXCEL_HEADERS, applyActuals, blankSchedule, calcSchedule, delayText, emptyActivity, normalizeSchedule, overallOf, pct, scheduleApi,
@@ -83,6 +84,7 @@ export function ScheduleList({ project, me, busy, onOpen, onNew }: {
                 {r.status === 'returned' && r.return_reason ? <small className="why">Sent back: {r.return_reason}</small> : null}
               </button>
               <div className="pmc-card__acts">
+                <button type="button" data-m-icon="no" disabled={busy} onClick={() => onOpen(r)}><Pencil size={16} /> Edit</button>
                 <button type="button" data-m-icon="no" disabled={printing === r.id} onClick={() => void print(r)}><Printer size={16} /> Print / PDF</button>
                 {r.status !== 'approved' || me.is_admin ? <button type="button" data-m-icon="no" className="del" onClick={() => void remove(r)}><Trash2 size={16} /> Delete</button> : null}
               </div>
@@ -104,6 +106,7 @@ export function ScheduleList({ project, me, busy, onOpen, onNew }: {
                 <td>{r.submitted_by_name || r.created_by_name || '-'}</td>
                 <td>{r.status === 'approved' ? `${r.approved_by_name}${r.approved_at ? `, ${dateTimeOf(new Date(r.approved_at))}` : ''}` : '-'}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>
+                  <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => onOpen(r)}><Pencil size={16} /></button>
                   <button className="icon-button" type="button" title="Print / PDF" disabled={printing === r.id} onClick={() => void print(r)}><Printer size={16} /></button>
                   {r.status !== 'approved' || me.is_admin ? <button className="icon-button" type="button" title="Delete" onClick={() => void remove(r)}><Trash2 size={16} /></button> : null}
                 </td>
@@ -143,6 +146,8 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
   const locked = status === 'approved' && !checker
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   const up = (fn: (x: SchedData) => SchedData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`pmc-schedule:${initial?.id ?? `new-${project.id}`}`, { d, date }, (v) => { setD(v.d); setDate(v.date); setDirty(true) }, { dirty })
   const setAct = (i: number, patch: Partial<SchedActivity>) => up((x) => { x.activities[i] = { ...x.activities[i], ...patch }; return x })
 
   const calc = useMemo(() => calcSchedule(d.activities, date), [d.activities, date])
@@ -201,6 +206,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
       const saved = id ? await scheduleApi.update(id, body) : await scheduleApi.create(body)
       setReport(saved)
       setDirty(false)
+      draft.clear()
       onSaved()
       if (!quiet) showSaved('Schedule saved')
       return saved
@@ -289,6 +295,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
         </div>
         <div className="pmc-acts" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{actions}</div>
       </div>
+      {draft.banner}
       {status === 'returned' && report?.return_reason ? <p style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}><b>Sent back:</b> {report.return_reason}</p> : null}
       {status === 'submitted' && !checker ? <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>Waiting for {checkersOf(project) || 'an admin'} to check it.</p> : null}
       {status === 'approved' ? <p style={{ ...card, background: '#ecfdf5', borderColor: '#a7f3d0' }}>Approved by {report?.approved_by_name}{report?.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}. The client sees it in the client portal. {checker ? 'A change you save puts it back to draft.' : 'Only those who check it can change it now.'}</p> : null}
@@ -334,7 +341,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
           <div style={{ overflowX: 'auto' }}>
             <table className="pmc-stbl">
               <thead><tr>
-                <th style={{ width: 58 }}>ID</th><th style={{ minWidth: 220 }}>Activity</th><th style={{ width: 140 }}>Responsible</th><th style={{ width: 80 }}>Predecessor</th>
+                <th style={{ width: 44 }}>ID</th><th style={{ minWidth: 320 }}>Activity</th><th style={{ minWidth: 180 }}>Responsible</th><th style={{ minWidth: 100 }}>Predecessor</th>
                 <th style={{ width: 48 }}>Plan days</th><th style={{ width: 128 }}>Baseline start</th><th style={{ width: 128 }}>Baseline finish</th>
                 <th style={{ width: 128 }}>Actual start</th><th style={{ width: 128 }}>Actual finish</th><th style={{ width: 66 }}>% Complete</th><th style={{ width: 58 }}>Planned %</th>
                 <th style={{ width: 52 }}>Start delay</th><th style={{ width: 52 }}>Finish delay</th><th style={{ width: 92 }}>Status</th><th style={{ width: 50 }}>Critical</th><th style={{ minWidth: 180 }}>Remarks / Hold point</th><th style={{ width: 96 }} />
@@ -353,7 +360,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
                   if (a.group) {
                     return (
                       <tr key={i} className="grp">
-                        <td data-label="Group"><input className="input" value={a.id} aria-label="Group ID" onChange={(e) => setAct(i, { id: e.target.value })} /></td>
+                        <td data-label="Group" className="c" style={{ fontWeight: 700 }}>{a.id}</td>
                         <td colSpan={3} className="wide" data-label="Group"><input className="input" value={a.name} aria-label="Group name" onChange={(e) => setAct(i, { name: e.target.value })} /></td>
                         <td className="c" data-label="Plan days">{c.days ?? ''}</td>
                         <td className="c" data-label="Start">{dmy(c.start)}</td><td className="c" data-label="Finish">{dmy(c.finish)}</td>
@@ -366,7 +373,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
                   }
                   return (
                     <tr key={i}>
-                      <td data-label="ID"><input className="input" value={a.id} aria-label={`ID ${i + 1}`} onChange={(e) => setAct(i, { id: e.target.value })} /></td>
+                      <td data-label="ID" className="c" style={{ fontWeight: 600, color: '#475569', whiteSpace: 'nowrap' }}>{a.id}</td>
                       <td className="wide" data-label="Activity"><input className="input" value={a.name} aria-label={`Activity ${a.id}`} onChange={(e) => setAct(i, { name: e.target.value })} /></td>
                       <td data-label="Responsible"><input className="input" value={a.responsible} aria-label={`Responsible ${a.id}`} onChange={(e) => setAct(i, { responsible: e.target.value })} /></td>
                       <td data-label="Predecessor"><input className="input" value={a.pred} aria-label={`Predecessor ${a.id}`} onChange={(e) => setAct(i, { pred: e.target.value })} /></td>

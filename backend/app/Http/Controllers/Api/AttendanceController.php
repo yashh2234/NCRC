@@ -92,7 +92,8 @@ class AttendanceController extends Controller
                 unset($values['note']);
             }
             unset($values['selfie'], $values['mode']);
-            abort_unless(isset($values['lat'], $values['lng']), 422, 'Turn on the location and try again.');
+            // Checking out works without location (GPS off or not found): only the check in must be at the office
+            abort_unless($values['action'] === 'out' || isset($values['lat'], $values['lng']), 422, 'Turn on the location and try again.');
             abort_if($values['action'] === 'in' && $this->book->atOffice((float) $values['lat'], (float) $values['lng'], isset($values['accuracy']) ? (int) round((float) $values['accuracy']) : null) === false,
                 422, 'You are not at the office. Check in when you reach the office.');
         }
@@ -100,7 +101,7 @@ class AttendanceController extends Controller
         // has a location) the check in waits for approval
         if ($user->isPmc()) {
             unset($values['selfie'], $values['mode'], $values['note']);
-            abort_unless(isset($values['lat'], $values['lng']), 422, 'Turn on the location and try again.');
+            abort_unless($values['action'] === 'out' || isset($values['lat'], $values['lng']), 422, 'Turn on the location and try again.');
         }
         $typed = $values['action'] === 'in' && ! $user->isPmc() ? $this->typeMissedOut($user, $values['missed_out'] ?? null) : null;
         // Check in / out is by location only: a photo sent by an older app is not kept

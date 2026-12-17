@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import { DateInput } from '../components/DateInput'
 import { Pill, RequestPill } from '../components/HrBits'
@@ -129,6 +130,8 @@ function ApplyModal({ balances, paid, onClose, onSaved }: { balances: LeaveBalan
     return next
   })
   const { from_date: from, to_date: to, half } = form
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft('leave:new', form, setForm)
 
   useEffect(() => {
     let current = true
@@ -143,11 +146,12 @@ function ApplyModal({ balances, paid, onClose, onSaved }: { balances: LeaveBalan
     e.preventDefault()
     setSaving(true)
     setError('')
-    try { await hrApi.applyLeave(form); showSaved('Leave application sent'); onSaved() } catch (err) { setError((err as Error).message); setSaving(false) }
+    try { await hrApi.applyLeave(form); draft.clear(); showSaved('Leave application sent'); onSaved() } catch (err) { setError((err as Error).message); setSaving(false) }
   }
 
   return (
     <Modal title="Apply for leave" size={560} onClose={onClose} onSubmit={save} saving={saving} saveLabel="Send application" saveDisabled={!from || !to || days === 0}>
+      {draft.banner}
       {paid ? <p className="hr-note" style={{ margin: '0 0 12px' }}>This month: <strong>{num(paid.left)} of {paid.per_month}</strong> paid leaves left. Leave beyond that is unpaid.</p> : null}
       <div className="hr-form">
         <label className="wide"><span>Leave type<Req /></span>

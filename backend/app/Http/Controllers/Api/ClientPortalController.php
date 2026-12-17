@@ -83,6 +83,27 @@ class ClientPortalController extends Controller
         return response()->json(['data' => $this->full($pmcReport)]);
     }
 
+    /**
+     * Photos tab: the site photos of the project's latest approved DPRs (30 reports, newest first, 120 photos at
+     * most). Each photo is loaded on its own (client/reports/{id}/files/…) when shown.
+     */
+    public function photos(Request $request, PmcProject $pmcProject): JsonResponse
+    {
+        $user = $this->client($request);
+        abort_unless(PmcProject::forClient($user)->whereKey($pmcProject->id)->exists(), 404, 'This project is not available.');
+        $photos = PmcReport::query()->where('project_id', $pmcProject->id)->where('status', 'approved')
+            ->orderByDesc('report_date')->limit(30)->get(['id', 'report_no', 'report_date', 'data'])
+            ->flatMap(fn (PmcReport $r) => collect((array) ($r->data['photos'] ?? []))
+                ->filter(fn ($p) => is_array($p) && trim((string) ($p['file'] ?? '')) !== '')
+                ->map(fn (array $p): array => [
+                    'report_id' => $r->id, 'report_no' => $r->report_no ?? '', 'report_date' => $r->report_date?->format('Y-m-d') ?? '',
+                    'file' => (string) $p['file'], 'location' => (string) ($p['location'] ?? ''), 'activity' => (string) ($p['activity'] ?? ''),
+                ]))
+            ->take(120)->values();
+
+        return response()->json(['data' => $photos]);
+    }
+
     /** One approved Weekly Progress Report with its project header */
     public function weekly(Request $request, PmcWeeklyReport $pmcWeeklyReport): JsonResponse
     {

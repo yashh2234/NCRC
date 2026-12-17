@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { PasswordInput } from '../components/PasswordInput'
 import { ArrowLeft } from 'lucide-react'
 import { api } from '../lib/api'
 
@@ -67,8 +68,8 @@ export function ForgotPasswordPage({ onBack }: ForgotPasswordPageProps) {
           <div><h2>Set a new password</h2><p className="auth-panel__sub">{email}</p></div>
           {message ? <div className="success-banner">{message}</div> : null}
           <label>Code from the mail<input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" title="6 digits" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required /></label>
-          <label>New password (at least 8 characters)<input type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-          <label>New password again<input type="password" autoComplete="new-password" minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} required /></label>
+          <label>New password (at least 8 characters)<PasswordInput autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+          <label>New password again<PasswordInput autoComplete="new-password" minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} required /></label>
           {error ? <div className="error-banner" role="alert">{error}</div> : null}
           <button type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Set password'}</button>
           <button type="button" className="ghost-button" disabled={busy} onClick={() => void send()}>Send a new code</button>

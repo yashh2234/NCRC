@@ -15,6 +15,13 @@ class HrLetter extends Model
         'internship_certificate' => 'INC',
         'resignation' => 'RES',
         'relieving' => 'REL',
+        'offer' => 'OFR',
+        'appointment' => 'APT',
+        'salary_certificate' => 'SAL',
+        'increment' => 'INR',
+        'warning' => 'WRN',
+        'termination' => 'TER',
+        'settlement' => 'FNF',
     ];
 
     protected $fillable = ['type', 'ref_no', 'user_id', 'person_name', 'issued_on', 'fields', 'status', 'created_by'];

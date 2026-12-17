@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { PasswordInput } from '../components/PasswordInput'
 import { Save, Lock } from 'lucide-react'
 import { api, request } from '../lib/api'
 import { showSaved } from '../lib/toast'
@@ -149,15 +150,15 @@ export function SettingsPage() {
         <div className="settings-section">
           <div className="setting-row">
             <span className="setting-label">Current password</span>
-            <input type="password" value={pwForm.current_password} onChange={(e) => setPwForm((c) => ({ ...c, current_password: e.target.value }))} />
+            <PasswordInput value={pwForm.current_password} onChange={(e) => setPwForm((c) => ({ ...c, current_password: e.target.value }))} />
           </div>
           <div className="setting-row">
             <span className="setting-label">New password</span>
-            <input type="password" value={pwForm.new_password} onChange={(e) => setPwForm((c) => ({ ...c, new_password: e.target.value }))} />
+            <PasswordInput value={pwForm.new_password} onChange={(e) => setPwForm((c) => ({ ...c, new_password: e.target.value }))} />
           </div>
           <div className="setting-row">
             <span className="setting-label">Confirm new password</span>
-            <input type="password" value={pwForm.new_password_confirmation} onChange={(e) => setPwForm((c) => ({ ...c, new_password_confirmation: e.target.value }))} />
+            <PasswordInput value={pwForm.new_password_confirmation} onChange={(e) => setPwForm((c) => ({ ...c, new_password_confirmation: e.target.value }))} />
           </div>
         </div>
       </form>

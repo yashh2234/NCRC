@@ -168,3 +168,7 @@
 /* Phone: the project on its own line, the status and button below it */
 .hd--phone .pmc-home__list .pmc-home__main { flex: 1 0 calc(100% - 40px); }
 .hd--phone .pmc-home__list button > :last-child { margin-left: auto; }
+.task-check { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid #ddd6fe; border-radius: 10px; background: #f5f3ff; font-size: 0.88rem; }
+.task-check strong { color: #5b21b6; }
+.task-check span { color: #475569; }
+.task-check__btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 6px; }

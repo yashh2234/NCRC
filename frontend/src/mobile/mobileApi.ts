@@ -11,6 +11,9 @@ export interface ApprovalItem {
   since: string | null
   since_human: string | null
   quick: boolean
+  /** Lab reports: the report type and UID (the preview is opened to approve it) */
+  type?: string
+  uid?: string
 }
 
 export const approvalsApi = {

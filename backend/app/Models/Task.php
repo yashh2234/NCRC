@@ -11,11 +11,22 @@ class Task extends Model
 {
     public const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 
-    public const STATUSES = ['open', 'in_progress', 'done', 'cancelled'];
+    /** checking: marked done, waiting for the checker to accept it or send it back */
+    public const STATUSES = ['open', 'in_progress', 'checking', 'done', 'cancelled'];
 
-    protected $fillable = ['title', 'details', 'priority', 'due_at', 'due_warned_at', 'overdue_sent_at', 'status', 'created_by', 'assigned_to', 'repeat_id', 'inquiry_id', 'involved', 'assignees', 'done_at'];
+    protected $fillable = ['title', 'details', 'priority', 'due_at', 'due_warned_at', 'overdue_sent_at', 'status', 'created_by', 'assigned_to', 'repeat_id', 'inquiry_id', 'involved', 'assignees', 'done_at', 'checker_id', 'checked_at'];
 
-    protected $casts = ['due_at' => 'datetime', 'done_at' => 'datetime', 'involved' => 'array', 'assignees' => 'array', 'created_by' => 'integer', 'assigned_to' => 'integer'];
+    protected $casts = ['due_at' => 'datetime', 'done_at' => 'datetime', 'checked_at' => 'datetime', 'checker_id' => 'integer', 'involved' => 'array', 'assignees' => 'array', 'created_by' => 'integer', 'assigned_to' => 'integer'];
+
+    public function checker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'checker_id');
+    }
+
+    public function isChecker(User $user): bool
+    {
+        return $this->checker_id !== null && (int) $this->checker_id === (int) $user->id;
+    }
 
     public function creator(): BelongsTo
     {
@@ -69,6 +80,6 @@ class Task extends Model
 
     public function isOpen(): bool
     {
-        return in_array($this->status, ['open', 'in_progress'], true);
+        return in_array($this->status, ['open', 'in_progress', 'checking'], true);
     }
 }

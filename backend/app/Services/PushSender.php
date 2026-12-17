@@ -78,7 +78,7 @@ class PushSender
     public static function category(string $type): string
     {
         return match (true) {
-            in_array($type, ['quotation_approval', 'bill_approval', 'credit_note_approval', 'performa_approval', 'approval_needed', 'leave', 'attendance', 'vendor_pending'], true),
+            in_array($type, ['quotation_approval', 'bill_approval', 'credit_note_approval', 'performa_approval', 'approval_needed', 'leave', 'attendance', 'vendor_pending', 'staff_request'], true),
             str_starts_with($type, 'vendor_') => 'approvals',
             in_array($type, ['job', 'job_assigned', 'stage_transition', 'auto_transition', 'due_date_overdue', 'report', 'registration', 'task'], true),
             str_starts_with($type, 'sla_') => 'assignments',
@@ -176,7 +176,7 @@ class PushSender
                 'title' => (string) $n->title,
                 'body' => (string) ($n->message ?? ''),
                 'tag' => $n->type.'-'.($n->data['id'] ?? $n->data['report_id'] ?? $n->id),
-                'url' => '/?nid='.$n->id.'&ntype='.rawurlencode((string) $n->type),
+                'url' => '/?nid='.$n->id.'&ntype='.rawurlencode((string) $n->type).(! empty($n->data['punch']) ? '&punch=1' : ''),
                 'id' => $n->id,
                 'type' => $n->type,
                 'badge_count' => (int) ($unread[$n->user_id] ?? 0),

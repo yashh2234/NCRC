@@ -95,7 +95,8 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
 
   const asking = away && mode === 'wfh'
   // Staff: location only; away from the office they cannot check in (and may close the daily popup)
-  const blocked = gpsOnly ? looking || !place || Boolean(missed && !leftAt) || (away && !pmcAway) : null
+  // Checking out never waits for the location (GPS off or not found): only the check in must be at the office
+  const blocked = gpsOnly ? (out ? looking : looking || !place || Boolean(missed && !leftAt) || (away && !pmcAway)) : null
   return (
     <Modal title={locked ? 'Good morning! Check in for today' : out ? 'Check out' : 'Check in'} subtitle={dmy(status.date)} size="sm" onClose={onClose} onSave={() => void save()} saving={saving}
       footer={asking ? null : undefined}
@@ -111,7 +112,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
       {status.spells.length && !status.no_timing ? <p style={{ margin: '0 0 12px', fontSize: '0.88rem' }}>Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')} · <strong>{duration(seconds)}</strong></p> : null}
       <p className={`hr-note ${place ? 'hr-note--ok' : problem ? 'hr-note--warn' : ''}`}>
         <MapPin size={15} />
-        <span>{looking ? 'Finding your location…' : place ? `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : problem}</span>
+        <span>{looking ? 'Finding your location…' : place ? `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : out ? `${problem} You can still check out.` : problem}</span>
         {!looking && !place ? <button type="button" className="ghost-button" onClick={find}>Try again</button> : null}
       </p>
       {pmcAway ? <p className="hr-note hr-note--warn"><MapPin size={15} /> <span>You are not at the office or at the site of your projects. You can check in, but it waits for approval by an admin.</span></p>

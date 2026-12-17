@@ -95,6 +95,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('/auth/profile', [AuthController::class, 'profile']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::get('/sessions', [AuthController::class, 'sessions']);
+    Route::post('/sessions/sign-out-others', [AuthController::class, 'revokeOtherSessions']);
     Route::delete('/sessions/{session}', [AuthController::class, 'revokeSession']);
     // Home dashboard: the user's own cards
     Route::get('/home-dashboard', [\App\Http\Controllers\Api\HomeDashboardController::class, 'show']);
@@ -261,6 +262,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::get('logins', [TeamController::class, 'logins']);
         Route::post('sessions/{session}/sign-out', [TeamController::class, 'signOut']);
         Route::post('users/{user}/sign-out', [TeamController::class, 'signOutUser']);
+        Route::get('users/{user}/devices', [TeamController::class, 'devices']);
         Route::get('users/{user}', [TeamController::class, 'user']);
         Route::get('corrections', [TeamController::class, 'corrections']);
         Route::post('corrections/{correction}', [TeamController::class, 'decideCorrection']);
@@ -284,6 +286,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
 
     Route::apiResource('stores', StoreController::class)->only(['index', 'store', 'update', 'destroy']);
 
+    Route::get('address-book', [MailController::class, 'addressBook'])->middleware('throttle:30,1');
     Route::prefix('mail')->group(function (): void {
         Route::get('unread', [MailController::class, 'unread']);
         Route::get('access', [MailController::class, 'access']);
@@ -525,6 +528,9 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::put('{inquiry}', [InquiryController::class, 'update']);
         Route::delete('{inquiry}', [InquiryController::class, 'destroy']);
         Route::post('{inquiry}/activities', [InquiryController::class, 'logActivity']);
+        Route::post('{inquiry}/files', [InquiryController::class, 'addFile'])->middleware('throttle:60,1');
+        Route::get('{inquiry}/files/{file}', [InquiryController::class, 'file']);
+        Route::delete('{inquiry}/files/{file}', [InquiryController::class, 'removeFile']);
     });
 
     Route::post('proposals/questions', [ProposalController::class, 'questions'])->middleware('throttle:20,1');
@@ -546,6 +552,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::delete('pmc/projects/{pmcProject}', [\App\Http\Controllers\Api\PmcController::class, 'destroyProject']);
     Route::get('pmc/projects/{pmcProject}/reports', [\App\Http\Controllers\Api\PmcController::class, 'reports']);
     Route::get('pmc/projects/{pmcProject}/materials', [\App\Http\Controllers\Api\PmcController::class, 'materials']);
+    Route::get('pmc/projects/{pmcProject}/present', [\App\Http\Controllers\Api\PmcController::class, 'present']);
     // Weekly Progress Reports (Monday to Sunday), filled from the week's approved DPRs
     Route::get('pmc/projects/{pmcProject}/weekly', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'index']);
     Route::get('pmc/projects/{pmcProject}/week-dprs', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'weekDprs']);
@@ -576,6 +583,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     // Client portal (job role Client): their PMC projects' approved DPRs
     Route::get('client/home', [\App\Http\Controllers\Api\ClientPortalController::class, 'home']);
     Route::get('client/reports/{pmcReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'show']);
+    Route::get('client/projects/{pmcProject}/photos', [\App\Http\Controllers\Api\ClientPortalController::class, 'photos']);
     Route::get('client/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'weekly']);
     Route::get('client/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\ClientPortalController::class, 'schedule']);
     Route::post('client/reports/{pmcReport}/comments', [\App\Http\Controllers\Api\ClientPortalController::class, 'comment'])->middleware('throttle:30,1');
@@ -626,10 +634,19 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::get('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'show']);
         Route::put('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'update']);
         Route::delete('{meeting}', [\App\Http\Controllers\Api\MeetingController::class, 'destroy']);
+        Route::get('{meeting}/mails', [\App\Http\Controllers\Api\MeetingController::class, 'mails']);
         Route::post('{meeting}/respond', [\App\Http\Controllers\Api\MeetingController::class, 'respond']);
         Route::post('{meeting}/attachments', [\App\Http\Controllers\Api\MeetingController::class, 'addAttachment'])->middleware('throttle:30,1');
         Route::get('{meeting}/attachments/{file}', [\App\Http\Controllers\Api\MeetingController::class, 'attachment']);
         Route::delete('{meeting}/attachments/{file}', [\App\Http\Controllers\Api\MeetingController::class, 'removeAttachment']);
+    });
+
+    Route::prefix('requests')->group(function (): void {
+        Route::get('/', [\App\Http\Controllers\Api\StaffRequestController::class, 'index']);
+        Route::post('/', [\App\Http\Controllers\Api\StaffRequestController::class, 'store'])->middleware('throttle:30,1');
+        Route::post('{staffRequest}/decide', [\App\Http\Controllers\Api\StaffRequestController::class, 'decide']);
+        Route::post('{staffRequest}/files', [\App\Http\Controllers\Api\StaffRequestController::class, 'addFile'])->middleware('throttle:30,1');
+        Route::get('{staffRequest}/files/{file}', [\App\Http\Controllers\Api\StaffRequestController::class, 'file']);
     });
 
     Route::prefix('tasks')->group(function (): void {

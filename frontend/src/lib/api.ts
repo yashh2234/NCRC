@@ -138,6 +138,11 @@ export const api = {
     return request('/sessions')
   },
 
+  /** My profile → Your devices: sign out every other device (this one stays) */
+  signOutOtherSessions(): Promise<{ message: string }> {
+    return request('/sessions/sign-out-others', { method: 'POST' })
+  },
+
   revokeSession(sessionId: number): Promise<{ message: string }> {
     return request(`/sessions/${sessionId}`, { method: 'DELETE' })
   },

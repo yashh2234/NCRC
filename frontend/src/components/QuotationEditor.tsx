@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Mail, MessageSquare, MessageSquarePlus, Plus, Printer, Save, Stamp, Trash2, X } from 'lucide-react'
+import { useFormDraft } from './FormDraft'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Mail, MessageSquare, Paperclip, MessageSquarePlus, Plus, Printer, Save, Stamp, Trash2, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { COMPANIES, money2 } from '../lib/bills'
@@ -12,6 +13,7 @@ import {
 import { canUserAccess } from '../lib/roleConfig'
 import { showSaved } from '../lib/toast'
 import { Req } from './ui'
+import { openInquiryFile, type InquiryFile } from '../lib/inquiries'
 import { Select } from './Select'
 import { ComboInput } from './ComboInput'
 
@@ -98,6 +100,8 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
   const [changed, setChanged] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [notice, setNotice] = useState('')
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`quotation:${id ?? `new-${initial.company}`}`, form, (v) => { setForm(v); setDirty(true) })
   const [error, setError] = useState('')
   const savedText = useRef('Saved')
   /** Typed by hand: stop replacing with the suggestion */
@@ -192,6 +196,7 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
       setForm(saved)
       setChanged(true)
       setDirty(false)
+      draft.clear()
       setGstChanged(false)
       savedText.current = data.approval === 'pending' ? `Saved ${data.quotation_no}. Sent for approval.` : `Saved ${data.quotation_no}`
       return saved
@@ -278,6 +283,8 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
           The admin left remarks below, in yellow. Correct what they say, press <strong>Done</strong> on each, and save.
         </p>
       ) : null}
+      {draft.banner}
+      {form.inquiry_id ? <EnquiryFilesStrip inquiryId={form.inquiry_id} /> : null}
       {notice ? <p style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, background: '#f0fdf4', color: '#166534', fontSize: '0.85rem' }}>{notice}</p> : null}
       {error ? <p role="alert" style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#b91c1c', fontSize: '0.85rem' }}>{error}</p> : null}
 
@@ -476,6 +483,25 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
           </div>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+/** The files on the enquiry this quotation was made from: drawings, the client's letter, photos */
+function EnquiryFilesStrip({ inquiryId }: { inquiryId: number }) {
+  const [files, setFiles] = useState<InquiryFile[]>([])
+  useEffect(() => {
+    let live = true
+    api.inquiry(inquiryId).then(({ data }) => { if (live) setFiles(data.attachments ?? []) }).catch(() => undefined)
+    return () => { live = false }
+  }, [inquiryId])
+  if (!files.length) return null
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, margin: '0 0 12px', padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: 10, background: '#f8fafc', fontSize: '0.82rem' }}>
+      <strong style={{ color: '#475569' }}>Enquiry files:</strong>
+      {files.map((f) => (
+        <button key={f.file} type="button" className="btn btn-outline btn-xs" title="Open the file" onClick={() => void openInquiryFile(inquiryId, f)}><Paperclip size={12} /> {f.name}</button>
+      ))}
     </div>
   )
 }

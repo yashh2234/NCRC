@@ -5,7 +5,7 @@ import { InboxReview } from './InboxReview'
 import { hrApi } from '../lib/hr'
 import { salaryApi } from '../lib/salary'
 
-const IN_PLACE: ApprovalItem['kind'][] = ['quotation', 'bill', 'credit_note', 'performa']
+const IN_PLACE: ApprovalItem['kind'][] = ['quotation', 'bill', 'credit_note', 'performa', 'report']
 
 const KIND_LABEL: Record<ApprovalItem['kind'], string> = {
   leave: 'Leave', attendance: 'Attendance', quotation: 'Quotations', bill: 'Invoices', credit_note: 'Credit notes', performa: 'Performa', report: 'Reports', salary: 'Salary', ctc: 'CTC',
@@ -47,7 +47,7 @@ export function ApprovalsTab({ onOpen, onCount }: { onOpen: (module: string) => 
     onCount(next.length)
     return next
   })
-  /** Invoices, credit notes, performa and quotations open their review here; reports open the reports page */
+  /** Invoices, credit notes, performa, quotations and lab reports open their review here */
   const review = (item: ApprovalItem) => (IN_PLACE.includes(item.kind) ? setReviewing(item) : onOpen(item.module))
 
   const decide = async (item: ApprovalItem, approve: boolean, remark = '') => {

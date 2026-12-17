@@ -37,6 +37,19 @@ class MeetingController extends Controller
         return response()->json(['data' => $rows->map(fn (Meeting $m) => $m->toApi($user))->values()]);
     }
 
+    /** The invite / update / cancel mails sent for this meeting, with how sending went */
+    public function mails(Request $request, Meeting $meeting): JsonResponse
+    {
+        abort_unless($meeting->canSee($this->user($request)), 404);
+        $rows = \App\Models\MailOutbox::query()->where('doc_type', 'meeting')->where('doc_id', $meeting->id)->latest('id')->limit(30)->get();
+
+        return response()->json(['data' => $rows->map(fn ($r) => [
+            'id' => $r->id, 'subject' => $r->subject ?? '', 'to' => $r->recipients ?? '',
+            'status' => $r->status, 'error' => $r->status === 'failed' ? ($r->error ?: 'Could not be sent') : null,
+            'at' => ($r->sent_at ?? $r->updated_at)?->toIso8601String(),
+        ])->values()]);
+    }
+
     public function show(Request $request, Meeting $meeting): JsonResponse
     {
         $user = $this->user($request);

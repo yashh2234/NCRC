@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useFormDraft } from '../components/FormDraft'
 import { ArrowLeft, Eye, EyeOff, Mail, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { canUserAccess } from '../lib/roleConfig'
@@ -184,6 +185,8 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
   const [savedJson] = useState(() => (id ? JSON.stringify(initial) : ''))
   const [saving, setSaving] = useState(false)
   const dirty = JSON.stringify(form) !== savedJson
+  // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
+  const draft = useFormDraft(`vetting-letter:${id ?? 'new'}`, form, setForm)
   const set = <K extends keyof VettingLetterInput>(key: K, value: VettingLetterInput[K]) => setForm((f) => ({ ...f, [key]: value }))
 
   useEffect(() => {
@@ -230,6 +233,7 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
     try {
       if (id) await vettingApi.update(id, form)
       else await vettingApi.create(form)
+      draft.clear()
       showSaved('Saved letter')
       onClose()
     } catch (e) {
@@ -251,6 +255,7 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
 
   return (
     <div style={{ maxWidth: 1600, margin: '0 auto' }}>
+      {draft.banner}
       <div style={{ position: 'sticky', top: 'var(--topbar-height, 72px)', zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 0 14px', background: 'var(--color-bg, #f4f5f7)' }}>
         <button type="button" onClick={close} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: 0, background: 'none', padding: 0, color: '#475569', fontWeight: 600, cursor: 'pointer' }}>
           <ArrowLeft size={16} /> Back {dirty ? <span style={{ fontSize: '0.75rem', color: '#b45309' }}>● Unsaved</span> : null}

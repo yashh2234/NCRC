@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { PasswordInput } from '../components/PasswordInput'
+import { DevicesList } from '../components/DevicesList'
 import { Save, Lock } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api, type MyProfile } from '../lib/api'
@@ -168,14 +170,25 @@ export function ProfilePage() {
         <div className="settings-section">
           <div className="setting-row">
             <span className="setting-label">New password (8 or more characters)</span>
-            <input type="password" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw((c) => ({ ...c, new_password: e.target.value }))} />
+            <PasswordInput autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw((c) => ({ ...c, new_password: e.target.value }))} />
           </div>
           <div className="setting-row">
             <span className="setting-label">New password again</span>
-            <input type="password" autoComplete="new-password" value={pw.new_password_confirmation} onChange={(e) => setPw((c) => ({ ...c, new_password_confirmation: e.target.value }))} />
+            <PasswordInput autoComplete="new-password" value={pw.new_password_confirmation} onChange={(e) => setPw((c) => ({ ...c, new_password_confirmation: e.target.value }))} />
           </div>
         </div>
       </form>
+
+      <section className="surface">
+        <div className="surface-heading">
+          <div>
+            <p className="section-label">Security</p>
+            <h2>Your devices</h2>
+          </div>
+        </div>
+        <p className="profile-card__note" style={{ marginTop: 0 }}>Where you are signed in now. Sign out a lost phone or a computer you no longer use.</p>
+        <DevicesList />
+      </section>
     </div>
   )
 }
