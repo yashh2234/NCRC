@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal'
 import { Req } from '../components/ui'
 import { Select } from '../components/Select'
 import { useFormDraft } from '../components/FormDraft'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 import { showSaved } from '../lib/toast'
 import { money2 } from '../lib/bills'
 import {
@@ -32,7 +33,7 @@ function StatusPill({ status }: { status: RequestStatus }) {
 export function RequestsPage() {
   const { user } = useAuth()
   const admin = Boolean(user?.is_admin)
-  const [scope, setScope] = useState<Scope>('mine')
+  const [scope, setScope] = useState<Scope>(() => (sessionStorage.getItem(OPEN_REQUEST_KEY) ? (admin ? 'all' : 'to_me') : 'mine'))
   const [list, setList] = useState<StaffRequest[]>([])
   const [waiting, setWaiting] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -45,6 +46,8 @@ export function RequestsPage() {
     return id || null
   })
   const [statusFilter, setStatusFilter] = useState<'open' | 'all'>('open')
+  // An open request has its own address (/requests/REQ-2026-0001): a link or a refresh opens it again
+  const showInAddress = useAddressedRecord('requests', 'request', (found) => { const want: Scope = admin ? 'all' : 'to_me'; if (scope !== want && !(scope === 'mine' && !admin && list.some((r) => r.id === found.id))) { setLoading(true); setScope(want) } setOpenId(found.id) }, () => setOpenId(null))
 
   const load = useCallback((which: Scope) => {
     requestsApi.list(which)
@@ -54,12 +57,11 @@ export function RequestsPage() {
   }, [])
   useEffect(() => { load(scope) }, [load, scope])
   useEffect(() => { api.assignableUsers().then(({ data }) => setUsers(data.map((u) => ({ id: u.id, name: u.name })))).catch(() => setUsers([])) }, [])
-  // Opened from a notification: show it in the list it belongs to
-  const [scopeFromOpen] = useState(() => openId !== null)
-  useEffect(() => {
-    if (!scopeFromOpen || !openId || list.length === 0 || list.some((r) => r.id === openId)) return
-    if (scope === 'mine') setScope('to_me')
-  }, [scopeFromOpen, openId, list, scope])
+  // Opened from a notification or a link: looked for in "Sent to me" (or All), then in "My requests"
+  if (openId && !loading && scope === 'to_me' && !list.some((r) => r.id === openId)) {
+    setLoading(true)
+    setScope('mine')
+  }
 
   const shown = useMemo(() => list.filter((r) => statusFilter === 'all' || r.status === 'pending' || r.status === 'approved'), [list, statusFilter])
   const opened = list.find((r) => r.id === openId) ?? null
@@ -97,7 +99,7 @@ export function RequestsPage() {
             {loading ? <tr><td colSpan={9} className="dt-empty">Loading…</td></tr>
               : shown.length === 0 ? <tr><td colSpan={9} className="dt-empty">{scope === 'to_me' ? 'No requests waiting for you.' : 'No requests yet. Press New request to ask for something.'}</td></tr>
               : shown.map((r) => (
-                <tr key={r.id} className="rq-row" onClick={() => setOpenId(r.id)}>
+                <tr key={r.id} className="rq-row" onClick={() => { setOpenId(r.id); showInAddress(r.request_no, true) }}>
                   <td style={{ whiteSpace: 'nowrap' }}><button type="button" className="link-button">{r.request_no}</button>{r.priority === 'urgent' ? <span className="rq-urgent">Urgent</span> : null}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dmy(r.created_at)}</td>
                   <td style={{ minWidth: 220 }}><strong>{r.title}</strong>{r.attachments.length ? <Paperclip size={12} style={{ marginLeft: 6, color: '#64748b' }} /> : null}</td>
@@ -117,7 +119,7 @@ export function RequestsPage() {
         <RequestForm users={users.filter((u) => u.id !== user?.id)} onClose={() => setAdding(false)}
           onSaved={(r) => { setAdding(false); showSaved(`Sent as ${r.request_no}`); if (scope === 'mine') setList((l) => [r, ...l]); else { setLoading(true); setScope('mine') } }} />
       ) : null}
-      {opened ? <RequestDetail request={opened} users={users} onClose={() => setOpenId(null)} onChanged={(r) => { replace(r); load(scope) }} /> : null}
+      {opened ? <RequestDetail request={opened} users={users} onClose={() => { setOpenId(null); showInAddress(null, true) }} onChanged={(r) => { replace(r); load(scope) }} /> : null}
 
       <style>{`
         .rq-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 4px 0 12px; }

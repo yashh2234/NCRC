@@ -18,11 +18,22 @@ if (typeof window !== 'undefined' && window.location.hash.startsWith(LEGACY)) {
   window.history.replaceState(null, '', `/${rest}`)
 }
 
+/** Pages whose address is spelt differently from their key (the key stays as it is in the code and the database) */
+const PATH_OF: Record<string, string> = { inquiries: 'enquiries' }
+const KEY_OF: Record<string, string> = Object.fromEntries(Object.entries(PATH_OF).map(([k, v]) => [v, k]))
+
+// An old address (/inquiries/…) is moved to the one the page is called by (/enquiries/…); old links keep working
+if (typeof window !== 'undefined') {
+  const [first, ...rest] = window.location.pathname.split('/').filter(Boolean)
+  if (first && PATH_OF[first]) window.history.replaceState(null, '', `/${[PATH_OF[first], ...rest].join('/')}${window.location.search}${window.location.hash}`)
+}
+
 const segments = () => window.location.pathname.split('/').filter(Boolean)
 
 /** The page key in the address, or null (no page named: the dashboard) */
 export function pageFromAddress(): string | null {
-  const key = decodeURIComponent(segments()[0] ?? '').trim()
+  const part = decodeURIComponent(segments()[0] ?? '').trim()
+  const key = KEY_OF[part] ?? part
   return /^[a-z0-9_]{1,40}$/.test(key) ? key : null
 }
 
@@ -34,7 +45,7 @@ export function recordFromAddress(page: string): string | null {
 }
 
 const addressOf = (key: string, record?: string | null) =>
-  key === 'dashboard' ? '/' : `/${key}${record ? `/${record.split('/').map(encodeURIComponent).join('/')}` : ''}`
+  key === 'dashboard' ? '/' : `/${PATH_OF[key] ?? key}${record ? `/${record.split('/').map(encodeURIComponent).join('/')}` : ''}`
 
 /** Opens a page of the app in a new browser tab. Call it straight from the click (pop-up blockers). */
 export function openPageInNewTab(key: string): void {

@@ -18,6 +18,7 @@ import {
   type InquiryFile, INQUIRY_MAX_FILES, uploadInquiryFile, removeInquiryFile, openInquiryFile,
 } from '../lib/inquiries'
 import { HistoryButton } from '../components/History'
+import { useAddressedRecord } from '../lib/useRecordAddress'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
@@ -245,11 +246,22 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
 
   const updateForm = <K extends keyof InquiryInput>(key: K, value: InquiryInput[K]) => setForm((prev) => ({ ...prev, [key]: value }))
 
-  const closeForm = () => setShowForm(false)
-  const closeDetail = () => setDetail(null)
+  // Opened from the address (a link, a refresh, Forward): the enquiry with its calls
+  const showInAddress = useAddressedRecord('inquiries', 'inquiry',
+    (found) => {
+      api.inquiry(found.id).then(({ data }) => {
+        setDetail(data)
+        setCall({ status: data.status === 'new' ? 'no_answer' : data.status, remark: '', next_follow_up: null, assigned_ids: data.assigned_ids ?? [] })
+      }).catch(() => undefined)
+    },
+    () => { setDetail(null); setShowForm(false) })
+  // An open enquiry has its own address (/inquiries/ENQ-2026-00013), so a link or a refresh opens it again
+  const closeForm = () => { setShowForm(false); showInAddress(null, true) }
+  const closeDetail = () => { setDetail(null); showInAddress(null, true) }
 
   const openAdd = () => { setEditingId(null); setForm(emptyInquiry); setKeptFiles([]); setNewFiles([]); setShowForm(true) }
   const openEdit = (inq: Inquiry) => {
+    showInAddress(inq.inquiry_no, true)
     setEditingId(inq.id)
     setKeptFiles(inq.attachments ?? [])
     setNewFiles([])
@@ -288,14 +300,14 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
         const data = await sendFiles(saved)
         replaceInList(data)
         draft.clear()
-        if (toQuotation && onMoveToQuotation) { setShowForm(false); onMoveToQuotation(data); return }
+        if (toQuotation && onMoveToQuotation) { closeForm(); onMoveToQuotation(data); return }
       } else {
         const { data: saved } = await api.createInquiry(payload)
         const data = await sendFiles(saved)
         setInquiries((list) => [data, ...list])
         draft.clear()
       }
-      setShowForm(false)
+      closeForm()
       showSaved('Saved enquiry')
     } catch (e) {
       window.alert((e as Error).message || 'Could not save enquiry')
@@ -309,13 +321,14 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
     try {
       await api.deleteInquiry(inq.id)
       setInquiries((list) => list.filter((i) => i.id !== inq.id))
-      if (detail?.id === inq.id) setDetail(null)
+      if (detail?.id === inq.id) closeDetail()
     } catch (e) {
       window.alert((e as Error).message || 'Could not delete enquiry')
     }
   }
 
   const openCall = (inq: Inquiry) => {
+    showInAddress(inq.inquiry_no, true)
     setDetail(inq)
     setCall({ status: inq.status === 'new' ? 'no_answer' : inq.status, remark: '', next_follow_up: null, assigned_ids: inq.assigned_ids ?? [] })
     api.inquiry(inq.id).then(({ data }) => setDetail((cur) => cur?.id === data.id ? data : cur)).catch(() => undefined)

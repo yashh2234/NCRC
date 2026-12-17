@@ -31,6 +31,8 @@ class RecordLocateController extends Controller
             'proposal' => $this->bySlug('proposals', 'ref_no', $slug),
             'bill' => $this->bill($slug),
             'dpr' => $this->dpr($slug),
+            'inquiry' => $this->bySlug('inquiries', 'inquiry_no', $slug),
+            'request' => $this->bySlug('staff_requests', 'request_no', $slug),
             'task' => ctype_digit($slug) ? DB::table('tasks')->where('id', (int) $slug)->first(['id']) : null,
             default => null,
         };
