@@ -209,7 +209,7 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
           emptyText={userRecords.length ? 'No user matches the search or filters.' : 'No users yet.'}
           onRowClick={(row) => { const u = userRecords.find((x) => String(x.id) === String(row.id)); if (u && canEdit(u)) beginEdit(u) }}
           columns={[
-            { key: 'name', label: 'Name', align: 'center' }, { key: 'contact', label: 'Phone / email', align: 'center' },
+            { key: 'name', label: 'Name', align: 'left', headAlign: 'center' }, { key: 'contact', label: 'Phone / email', align: 'center' },
             { key: 'group', label: 'Job role', align: 'center' }, { key: 'access', label: 'Access', align: 'center' }, { key: 'is_active', label: 'Status', align: 'center' },
             { key: 'actions', label: '', sortable: false, align: 'center' },
           ]}
