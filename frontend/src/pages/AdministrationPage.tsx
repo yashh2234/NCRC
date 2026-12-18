@@ -33,13 +33,6 @@ export function AdministrationPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <p className="section-label">Administration</p>
-          <h2>Administration</h2>
-          <p className="text-muted">People who use NCRC, what each one can open, and the AI settings.</p>
-        </div>
-      </div>
       <div className="task-tabs adm-tabs" role="tablist" aria-label="Administration">
         {tabs.map(({ key, label, icon: Icon }) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'on' : ''} onClick={() => open(key)}>

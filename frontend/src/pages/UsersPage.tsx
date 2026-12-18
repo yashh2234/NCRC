@@ -213,6 +213,7 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
         <DataTable
           searchable={false}
           exportable={false}
+          showCount={false}
           resetPageKey={`${q}|${roleFilter}|${statusFilter}`}
           emptyText={userRecords.length ? 'No user matches the search or filters.' : 'No users yet.'}
           toolbarStart={(

@@ -116,6 +116,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'quotations', label: 'Quotations' },
         { key: 'proposals', label: 'Proposals' },
         { key: 'dispatch_letter', label: 'Dispatch Letter' },
+        { key: 'documents', label: 'Documents' },
       ],
     },
     {
@@ -155,7 +156,6 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'requests', label: 'Requests' },
         { key: 'expenses', label: 'Daily Expenses' },
         { key: 'purchase_orders', label: 'Purchase Order' },
-        { key: 'documents', label: 'Documents' },
         { key: 'equipment', label: 'Equipment Log' },
       ],
     },
