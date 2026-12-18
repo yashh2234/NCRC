@@ -94,7 +94,7 @@ function lastSeen(at: string | null | undefined): string {
 export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'super'>('active')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'super'>('all')
   const { user: me, users: userRecords, refresh, setStatus, error, clearError } = useAuth()
   const fullAdmin = Boolean(me?.is_admin)
   const [salary, setSalary] = useState<SalaryForm>(emptySalary)
@@ -180,17 +180,7 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
     if (!q) return true
     return `${u.name} ${u.username} ${u.email ?? ''}`.toLowerCase().includes(q) || (digits.length >= 3 && (u.phone ?? '').replace(/\D/g, '').includes(digits))
   })
-  const counts = {
-    active: userRecords.filter((u) => u.is_active !== false).length,
-    inactive: userRecords.filter((u) => u.is_active === false).length,
-    super: userRecords.filter((u) => u.is_admin).length,
-  }
   const canEdit = (u: UserRecord) => !(u.is_admin && !fullAdmin)
-  const chip = (key: typeof statusFilter, label: string, n: number) => (
-    <button type="button" className={`ud-chip${statusFilter === key ? ' on' : ''}`} onClick={() => setStatusFilter(statusFilter === key ? 'all' : key)} aria-pressed={statusFilter === key}>
-      <b>{n}</b> {label}
-    </button>
-  )
 
   return (
     <>
@@ -203,21 +193,8 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
         </div>
       )}
 
-      <div className="ud-summary">
-        {chip('active', 'active', counts.active)}
-        {chip('inactive', 'inactive', counts.inactive)}
-        {chip('super', counts.super === 1 ? 'super admin' : 'super admins', counts.super)}
-      </div>
-
-      <div className="table-card">
-        <DataTable
-          searchable={false}
-          exportable={false}
-          showCount={false}
-          resetPageKey={`${q}|${roleFilter}|${statusFilter}`}
-          emptyText={userRecords.length ? 'No user matches the search or filters.' : 'No users yet.'}
-          toolbarStart={(
-            <>
+      {/* Search, filters and Add user on the page, above the table box */}
+      <div className="ud-bar">
               <div className="search-field dt-search">
                 <Search size={15} />
                 <input type="search" placeholder="Search name, phone, email…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search users" />
@@ -233,14 +210,21 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
                 <option value="inactive">Inactive</option>
                 <option value="super">Super admins</option>
               </Select>
-            </>
-          )}
-          toolbarEnd={<button className="btn btn-primary" data-m-fab onClick={beginCreate} type="button"><UserPlus size={16} /> Add user</button>}
+              <button className="btn btn-primary ud-bar__add" data-m-fab onClick={beginCreate} type="button"><UserPlus size={16} /> Add user</button>
+      </div>
+
+      <div className="table-card ud-table">
+        <DataTable
+          searchable={false}
+          exportable={false}
+          showHeader={false}
+          resetPageKey={`${q}|${roleFilter}|${statusFilter}`}
+          emptyText={userRecords.length ? 'No user matches the search or filters.' : 'No users yet.'}
           onRowClick={(row) => { const u = userRecords.find((x) => String(x.id) === String(row.id)); if (u && canEdit(u)) beginEdit(u) }}
           columns={[
-            { key: 'name', label: 'Name' }, { key: 'contact', label: 'Phone / email' },
-            { key: 'group', label: 'Job role' }, { key: 'access', label: 'Access' }, { key: 'last', label: 'Last sign-in' }, { key: 'is_active', label: 'Status' },
-            { key: 'actions', label: '', sortable: false },
+            { key: 'name', label: 'Name', align: 'center' }, { key: 'contact', label: 'Phone / email', align: 'center' },
+            { key: 'group', label: 'Job role', align: 'center' }, { key: 'access', label: 'Access', align: 'center' }, { key: 'last', label: 'Last sign-in', align: 'center' }, { key: 'is_active', label: 'Status', align: 'center' },
+            { key: 'actions', label: '', sortable: false, align: 'center' },
           ]}
           rows={shown.map((record) => ({
             id: record.id,
@@ -252,8 +236,9 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
             ),
             contact: (
               <span className="ud-contact">
-                <span>{record.phone || '-'}</span>
-                {record.email ? <small>{record.email}</small> : null}
+                {record.phone ? <span>{record.phone}</span> : null}
+                {record.email ? (record.phone ? <small>{record.email}</small> : <span>{record.email}</span>) : null}
+                {record.phone || record.email ? null : <span>-</span>}
               </span>
             ),
             group: (() => {

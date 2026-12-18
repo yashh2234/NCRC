@@ -107,6 +107,7 @@ class User extends Authenticatable
             'push_prefs' => 'array',
             'app_prefs' => 'array',
             'date_of_birth' => 'date:Y-m-d',
+            'last_login_at' => 'datetime',
         ];
     }
 

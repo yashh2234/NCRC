@@ -1330,13 +1330,12 @@
 .adm-tabs { margin: 0 0 16px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .adm-tabs::-webkit-scrollbar { display: none; }
 .adm-tabs button { white-space: nowrap; }
-.ud-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-.ud-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 12px; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; color: #475569; font: inherit; font-size: 0.82rem; cursor: pointer; }
-.ud-chip b { color: #0f172a; font-size: 0.9rem; }
-.ud-chip:hover { border-color: #cbd5e1; }
-.ud-chip.on { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
-.ud-chip.on b { color: #1d4ed8; }
-.ud-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.ud-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+.ud-bar .dt-search { flex: 1 1 280px; max-width: 520px; }
+.ud-bar__add { margin-left: auto; }
+.ud-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }
+.ud-contact { align-items: center; }
+.ud-table td .row-actions-inline { justify-content: center; }
 .ud-person > span:last-child, .ud-contact { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .ud-person b { font-weight: 600; color: #0f172a; }
 .ud-person small, .ud-contact small { color: #64748b; font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; }
