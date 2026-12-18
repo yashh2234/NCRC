@@ -171,12 +171,16 @@ class UserController extends Controller
             abort_if(array_key_exists('is_active', $validated) && ! $validated['is_active'], 422, 'The super admin cannot be made inactive.');
         }
 
+        // Nobody switches off their own account (they would be signed out at once)
+        abort_if(array_key_exists('is_active', $validated) && ! $validated['is_active'] && $request->user()?->id === $user->id, 422, 'You cannot make your own account inactive.');
+
         // Don't let someone remove their own full-admin access and lock themselves out.
         if (array_key_exists('is_admin', $validated) && ! $validated['is_admin']
             && $request->user()?->id === $user->id && $user->isFullAdmin()) {
             abort(422, 'You cannot remove your own full admin access.');
         }
 
+        $wasActive = (bool) ($user->is_active ?? true);
         $updatedUser = DB::transaction(function () use ($validated, $user): User {
             $payload = [
                 'username' => $validated['username'],
@@ -228,6 +232,11 @@ class UserController extends Controller
 
             return $user->fresh('groups');
         });
+
+        // Made inactive: signed out on every device at once (their next action goes to the sign-in page)
+        if ($wasActive && ! $updatedUser->is_active) {
+            $this->signOutEverywhere($updatedUser);
+        }
 
         return response()->json([
             'message' => 'User updated successfully',
@@ -333,6 +342,14 @@ class UserController extends Controller
     private function guardSuperAdmin(Request $request, User $user): void
     {
         abort_if($user->isSuperAdmin() && ! $request->user()?->isFullAdmin(), 404);
+    }
+
+    /** Ends every sign-in of the user: the device list shows them signed out, and their tokens stop working */
+    private function signOutEverywhere(User $user): void
+    {
+        \App\Models\LoginSession::query()->where('user_id', $user->id)->where('active', true)
+            ->update(['logged_out_at' => now(), 'active' => false]);
+        $user->tokens()->delete();
     }
 
     private function presentUser(User $user): array
