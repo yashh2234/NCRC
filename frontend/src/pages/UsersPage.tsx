@@ -76,19 +76,6 @@ function accessSummary(record: UserRecord): string {
   return `${n} feature${n === 1 ? '' : 's'}`
 }
 
-/** "Today", "Yesterday", "5 days ago", or the date; "Never" */
-function lastSeen(at: string | null | undefined): string {
-  if (!at) return 'Never'
-  const d = new Date(at)
-  if (Number.isNaN(d.getTime())) return '-'
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-  const n = Math.round((day(new Date()) - day(d)) / 86400000)
-  if (n <= 0) return 'Today'
-  if (n === 1) return 'Yesterday'
-  if (n < 7) return `${n} days ago`
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-
 /** User Directory: search by name / phone / email, filter by job role and status; a row opens the user.
  * In Administration it is the Users tab (embedded: no page heading of its own). */
 export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
@@ -223,7 +210,7 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
           onRowClick={(row) => { const u = userRecords.find((x) => String(x.id) === String(row.id)); if (u && canEdit(u)) beginEdit(u) }}
           columns={[
             { key: 'name', label: 'Name', align: 'center' }, { key: 'contact', label: 'Phone / email', align: 'center' },
-            { key: 'group', label: 'Job role', align: 'center' }, { key: 'access', label: 'Access', align: 'center' }, { key: 'last', label: 'Last sign-in', align: 'center' }, { key: 'is_active', label: 'Status', align: 'center' },
+            { key: 'group', label: 'Job role', align: 'center' }, { key: 'access', label: 'Access', align: 'center' }, { key: 'is_active', label: 'Status', align: 'center' },
             { key: 'actions', label: '', sortable: false, align: 'center' },
           ]}
           rows={shown.map((record) => ({
@@ -248,7 +235,6 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
             access: record.is_admin
               ? <span className="badge ud-super">Super admin</span>
               : <span className="ud-access">{accessSummary(record)}</span>,
-            last: <span className="ud-last" title={record.last_login_at ? new Date(record.last_login_at).toLocaleString('en-IN') : 'Never signed in'}>{lastSeen(record.last_login_at)}</span>,
             is_active: record.is_active !== false ? <span className="badge badge-success">Active</span> : <span className="badge badge-danger">Inactive</span>,
             actions: <div className="row-actions-inline" onClick={(e) => e.stopPropagation()}>
               {/* Only a super admin changes a super admin */}
