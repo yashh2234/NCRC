@@ -43,7 +43,7 @@ export interface Meeting {
 export interface MeetingFile { file: string; name: string; size: number }
 
 export const MEETING_MAX_FILES = 10
-export const MEETING_MAX_MB = 20
+export const MEETING_MAX_MB = 50
 
 /** "1.2 MB", "350 KB" */
 export const fileSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)

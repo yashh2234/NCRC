@@ -124,7 +124,7 @@ class OutsourceAssignmentController extends Controller
     public function uploadVendorReport(Request $request, OutsourceAssignment $outsourceAssignment)
     {
         $validated = $request->validate([
-            'vendor_report' => 'required|file|mimes:pdf,doc,docx,xlsx,xls,jpg,jpeg,png|max:20480',
+            'vendor_report' => 'required|file|mimes:pdf,doc,docx,xlsx,xls,jpg,jpeg,png|max:51200',
         ]);
 
         $path = $request->file('vendor_report')->store('vendor-reports', 'public');

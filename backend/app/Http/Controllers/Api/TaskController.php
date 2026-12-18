@@ -23,7 +23,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class TaskController extends Controller
 {
-    private const FILE_RULES = ['file', 'max:20480', 'mimes:pdf,jpg,jpeg,png,webp,gif,heic,doc,docx,xls,xlsx,csv,ppt,pptx,txt,zip,dwg'];
+    private const FILE_RULES = ['file', 'max:51200', 'mimes:pdf,jpg,jpeg,png,webp,gif,heic,doc,docx,xls,xlsx,csv,ppt,pptx,txt,zip,dwg'];
 
     private const STATUS_NAMES = ['open' => 'Open', 'in_progress' => 'In progress', 'checking' => 'Waiting check', 'done' => 'Done', 'cancelled' => 'Cancelled'];
 
@@ -63,7 +63,7 @@ class TaskController extends Controller
             'checker_id' => ['nullable', 'integer', 'exists:users,id'],
             'files' => ['nullable', 'array', 'max:10'],
             'files.*' => self::FILE_RULES,
-        ], ['title.required' => 'Write what the task is.', 'assigned_to.required' => 'Choose who the task is for.', 'files.*.max' => 'A file can be up to 20 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
+        ], ['title.required' => 'Write what the task is.', 'assigned_to.required' => 'Choose who the task is for.', 'files.*.max' => 'A file can be up to 50 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
         $people = collect(array_values(array_unique(array_map('intval', $v['assigned_to']))))->map(fn (int $id) => $this->activeUser($id));
         $ids = $people->pluck('id')->map(fn ($id) => (int) $id)->all();
         // Not to someone on leave or not checked in yet (a Super admin may)
@@ -167,7 +167,7 @@ class TaskController extends Controller
             'handover_to.*' => ['integer', 'exists:users,id'],
             'files' => ['nullable', 'array', 'max:10'],
             'files.*' => self::FILE_RULES,
-        ], ['files.*.max' => 'A file can be up to 20 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
+        ], ['files.*.max' => 'A file can be up to 50 MB.', 'files.*.mimes' => 'This kind of file cannot be attached.']);
         $body = $this->text($v['body'] ?? null);
         $files = $request->file('files', []);
         $status = $v['status'] ?? null;

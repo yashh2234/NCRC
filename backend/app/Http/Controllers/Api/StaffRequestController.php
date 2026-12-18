@@ -57,8 +57,8 @@ class StaffRequestController extends Controller
             'priority' => ['nullable', Rule::in(['normal', 'urgent'])],
             'assigned_to' => ['required', 'integer', 'exists:users,id'],
             'files' => ['nullable', 'array', 'max:'.self::MAX_FILES],
-            'files.*' => ['file', 'max:20480'],
-        ], ['title.required' => 'Write what you need.', 'assigned_to.required' => 'Choose who the request goes to.', 'files.*.max' => 'A file can be up to 20 MB.']);
+            'files.*' => ['file', 'max:51200'],
+        ], ['title.required' => 'Write what you need.', 'assigned_to.required' => 'Choose who the request goes to.', 'files.*.max' => 'A file can be up to 50 MB.']);
         $to = User::query()->findOrFail($v['assigned_to']);
         abort_if($to->is_active === false, 422, 'This user is not active.');
         abort_if((int) $to->id === (int) $user->id, 422, 'Send the request to someone else.');
@@ -138,7 +138,7 @@ class StaffRequestController extends Controller
     {
         $user = $request->user();
         abort_unless($staffRequest->canSee($user), 404);
-        $request->validate(['file' => ['required', 'file', 'max:20480']], ['file.max' => 'The file is larger than 20 MB.']);
+        $request->validate(['file' => ['required', 'file', 'max:51200']], ['file.max' => 'The file is larger than 50 MB.']);
         $this->storeFiles($staffRequest, [$request->file('file')], $user);
 
         return response()->json(['data' => $this->present($staffRequest->fresh(['raiser', 'handler']), $user)], 201);

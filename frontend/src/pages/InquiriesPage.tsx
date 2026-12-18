@@ -53,9 +53,9 @@ function EnquiryFiles({ id, files, pending = [], onPending, onRemoved, live = fa
   const add = async (picked: File[]) => {
     const take = picked.slice(0, Math.max(0, room))
     if (picked.length > take.length) window.alert(`An enquiry can have at most ${INQUIRY_MAX_FILES} files.`)
-    const big = take.filter((f) => f.size > 20 * 1024 * 1024)
-    if (big.length) window.alert(`Larger than 20 MB, not added: ${big.map((f) => f.name).join(', ')}`)
-    const ok = take.filter((f) => f.size <= 20 * 1024 * 1024)
+    const big = take.filter((f) => f.size > 50 * 1024 * 1024)
+    if (big.length) window.alert(`Larger than 50 MB, not added: ${big.map((f) => f.name).join(', ')}`)
+    const ok = take.filter((f) => f.size <= 50 * 1024 * 1024)
     if (!live || id === null) { onPending?.([...pending, ...ok]); return }
     for (const f of ok) {
       setBusy(`Adding ${f.name}…`)
@@ -600,7 +600,7 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
               <label>Next Follow-up Date<input className="input" type="date" value={form.next_follow_up ?? ''} onChange={(e) => updateForm('next_follow_up', e.target.value || null)} /></label>
               <label style={{ gridColumn: '1 / -1' }}>Notes<textarea className="input" rows={3} value={form.notes} onChange={(e) => updateForm('notes', e.target.value)} style={{ resize: 'vertical' }} /></label>
               <div style={{ gridColumn: '1 / -1' }}>
-                <span className="inq-files__label">Files <small>(drawings, photos, the client's letter · up to {INQUIRY_MAX_FILES}, 20 MB each)</small></span>
+                <span className="inq-files__label">Files <small>(drawings, photos, the client's letter · up to {INQUIRY_MAX_FILES}, 50 MB each)</small></span>
                 <EnquiryFiles id={editingId} files={keptFiles} pending={newFiles}
                   onPending={setNewFiles}
                   onRemoved={(inq) => { setKeptFiles(inq.attachments ?? []); replaceInList(inq) }} />

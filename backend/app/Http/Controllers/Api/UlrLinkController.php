@@ -106,7 +106,7 @@ class UlrLinkController extends Controller
      */
     public function importPool(Request $request): JsonResponse
     {
-        $request->validate(['file' => 'required|file|max:20480']);
+        $request->validate(['file' => 'required|file|max:51200']);
 
         try {
             $rows = XlsxReader::firstSheetRows($request->file('file')->getRealPath());

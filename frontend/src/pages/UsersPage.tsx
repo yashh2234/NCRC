@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { PasswordInput } from '../components/PasswordInput'
-import { UserPlus, UserCog, Trash2, MonitorSmartphone } from 'lucide-react'
+import { UserPlus, UserCog, Trash2, MonitorSmartphone, Search } from 'lucide-react'
+import { Avatar } from '../components/Avatar'
 import { DevicesList } from '../components/DevicesList'
 import { useAuth } from '../lib/auth'
 import { DataTable } from '../components/DataTable'
@@ -75,7 +76,25 @@ function accessSummary(record: UserRecord): string {
   return `${n} feature${n === 1 ? '' : 's'}`
 }
 
-export function UsersPage() {
+/** "Today", "Yesterday", "5 days ago", or the date; "Never" */
+function lastSeen(at: string | null | undefined): string {
+  if (!at) return 'Never'
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return '-'
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const n = Math.round((day(new Date()) - day(d)) / 86400000)
+  if (n <= 0) return 'Today'
+  if (n === 1) return 'Yesterday'
+  if (n < 7) return `${n} days ago`
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+/** User Directory: search by name / phone / email, filter by job role and status; a row opens the user.
+ * In Administration it is the Users tab (embedded: no page heading of its own). */
+export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
+  const [query, setQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'super'>('active')
   const { user: me, users: userRecords, refresh, setStatus, error, clearError } = useAuth()
   const fullAdmin = Boolean(me?.is_admin)
   const [salary, setSalary] = useState<SalaryForm>(emptySalary)
@@ -150,45 +169,104 @@ export function UsersPage() {
     } catch (e) { setLocalError(e instanceof Error ? e.message : 'Unable to delete user'); setStatus('Needs attention') }
   }
 
+  const q = query.trim().toLowerCase()
+  const digits = q.replace(/\D/g, '')
+  const shown = userRecords.filter((u) => {
+    const active = u.is_active !== false
+    if (statusFilter === 'active' && !active) return false
+    if (statusFilter === 'inactive' && active) return false
+    if (statusFilter === 'super' && !u.is_admin) return false
+    if (roleFilter && (roleFilter === 'none' ? jobRoleOf(u) !== '' : jobRoleOf(u) !== roleFilter)) return false
+    if (!q) return true
+    return `${u.name} ${u.username} ${u.email ?? ''}`.toLowerCase().includes(q) || (digits.length >= 3 && (u.phone ?? '').replace(/\D/g, '').includes(digits))
+  })
+  const counts = {
+    active: userRecords.filter((u) => u.is_active !== false).length,
+    inactive: userRecords.filter((u) => u.is_active === false).length,
+    super: userRecords.filter((u) => u.is_admin).length,
+  }
+  const canEdit = (u: UserRecord) => !(u.is_admin && !fullAdmin)
+  const chip = (key: typeof statusFilter, label: string, n: number) => (
+    <button type="button" className={`ud-chip${statusFilter === key ? ' on' : ''}`} onClick={() => setStatusFilter(statusFilter === key ? 'all' : key)} aria-pressed={statusFilter === key}>
+      <b>{n}</b> {label}
+    </button>
+  )
+
   return (
     <>
-      <div className="page-header">
-        <div>
-          <p className="section-label">Administration</p>
-          <h2>User Directory</h2>
+      {embedded ? null : (
+        <div className="page-header">
+          <div>
+            <p className="section-label">Administration</p>
+            <h2>User Directory</h2>
+          </div>
         </div>
-        <div className="page-actions">
-          <button className="btn btn-primary" data-m-fab onClick={beginCreate} type="button"><UserPlus size={16} /> Add User</button>
-        </div>
+      )}
+
+      <div className="ud-summary">
+        {chip('active', 'active', counts.active)}
+        {chip('inactive', 'inactive', counts.inactive)}
+        {chip('super', counts.super === 1 ? 'super admin' : 'super admins', counts.super)}
       </div>
 
       <div className="table-card">
         <DataTable
           searchable={false}
           exportable={false}
-          showHeader={false}
+          resetPageKey={`${q}|${roleFilter}|${statusFilter}`}
+          emptyText={userRecords.length ? 'No user matches the search or filters.' : 'No users yet.'}
+          toolbarStart={(
+            <>
+              <div className="search-field dt-search">
+                <Search size={15} />
+                <input type="search" placeholder="Search name, phone, email…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search users" />
+              </div>
+              <Select className="input" aria-label="Job role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} style={{ width: 170 }}>
+                <option value="">All job roles</option>
+                {JOB_ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                <option value="none">No job role</option>
+              </Select>
+              <Select className="input" aria-label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} searchable={false} style={{ width: 140 }}>
+                <option value="all">Everyone</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="super">Super admins</option>
+              </Select>
+            </>
+          )}
+          toolbarEnd={<button className="btn btn-primary" data-m-fab onClick={beginCreate} type="button"><UserPlus size={16} /> Add user</button>}
+          onRowClick={(row) => { const u = userRecords.find((x) => String(x.id) === String(row.id)); if (u && canEdit(u)) beginEdit(u) }}
           columns={[
-            { key: 'name', label: 'Name' }, { key: 'username', label: 'Username' }, { key: 'email', label: 'Email' },
-            { key: 'group', label: 'Job Role' }, { key: 'access', label: 'Access' }, { key: 'is_active', label: 'Active' },
+            { key: 'name', label: 'Name' }, { key: 'contact', label: 'Phone / email' },
+            { key: 'group', label: 'Job role' }, { key: 'access', label: 'Access' }, { key: 'last', label: 'Last sign-in' }, { key: 'is_active', label: 'Status' },
             { key: 'actions', label: '', sortable: false },
           ]}
-          rows={userRecords.map((record) => ({
-            name: <span className="uid-cell">{record.name}</span>,
-            username: record.username, email: record.email,
-            group: (
-              <span className="badge" style={{ background: '#f1f5f9', color: '#0f172a', fontWeight: 600 }}>
-                {JOB_ROLES.find((r) => r.key === jobRoleOf(record))?.label ?? '—'}
+          rows={shown.map((record) => ({
+            id: record.id,
+            name: (
+              <span className="ud-person">
+                <Avatar className="ud-avatar" name={record.name} />
+                <span><b>{record.name}</b><small>{record.username}</small></span>
               </span>
             ),
-            access: record.is_super_admin
-              ? <span className="badge" style={{ background: '#fef3c7', color: '#92400e', fontWeight: 700 }}>Super admin</span>
-              : record.is_admin
-              ? <span className="badge" style={{ background: '#ede9fe', color: '#6d28d9', fontWeight: 700 }}>Super admin</span>
-              : <span style={{ fontSize: '0.8rem', color: '#475569' }}>{accessSummary(record)}</span>,
+            contact: (
+              <span className="ud-contact">
+                <span>{record.phone || '-'}</span>
+                {record.email ? <small>{record.email}</small> : null}
+              </span>
+            ),
+            group: (() => {
+              const label = JOB_ROLES.find((r) => r.key === jobRoleOf(record))?.label
+              return label ? <span className="badge ud-role">{label}</span> : '-'
+            })(),
+            access: record.is_admin
+              ? <span className="badge ud-super">Super admin</span>
+              : <span className="ud-access">{accessSummary(record)}</span>,
+            last: <span className="ud-last" title={record.last_login_at ? new Date(record.last_login_at).toLocaleString('en-IN') : 'Never signed in'}>{lastSeen(record.last_login_at)}</span>,
             is_active: record.is_active !== false ? <span className="badge badge-success">Active</span> : <span className="badge badge-danger">Inactive</span>,
-            actions: <div className="row-actions-inline">
+            actions: <div className="row-actions-inline" onClick={(e) => e.stopPropagation()}>
               {/* Only a super admin changes a super admin */}
-              {record.is_admin && !fullAdmin ? null : <button className="icon-btn" onClick={() => beginEdit(record)} type="button" title="Edit"><UserCog size={15} /></button>}
+              {canEdit(record) ? <button className="icon-btn" onClick={() => beginEdit(record)} type="button" title="Edit"><UserCog size={15} /></button> : null}
               {fullAdmin ? <button className="icon-btn" onClick={() => setDevicesOf(record)} type="button" title="Signed-in devices"><MonitorSmartphone size={15} /></button> : null}
               {record.is_super_admin || (record.is_admin && !fullAdmin) ? null : <button className="icon-btn" onClick={() => void handleDelete(record)} type="button" title="Delete"><Trash2 size={15} /></button>}
             </div>,

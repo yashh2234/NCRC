@@ -145,7 +145,7 @@ class MeetingController extends Controller
         return response()->json(['message' => 'Meeting cancelled']);
     }
 
-    /** Files of a meeting: any type, up to 20 MB each, at most MAX_FILES; the organiser (or an admin) adds and removes them */
+    /** Files of a meeting: any type, up to 50 MB each, at most MAX_FILES; the organiser (or an admin) adds and removes them */
     private const MAX_FILES = 10;
 
     private const OPEN_INLINE = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'txt' => 'text/plain'];
@@ -154,8 +154,8 @@ class MeetingController extends Controller
     {
         $user = $this->user($request);
         abort_unless($meeting->cancelled_at === null && $meeting->canEdit($user), 403, 'Only the one who made this meeting, or an admin, can attach files.');
-        $request->validate(['file' => ['required', 'file', 'max:20480']], [
-            'file.max' => 'The file is larger than 20 MB.',
+        $request->validate(['file' => ['required', 'file', 'max:51200']], [
+            'file.max' => 'The file is larger than 50 MB.',
             'file.uploaded' => 'The file could not be uploaded. It may be larger than the server allows.',
         ]);
         $upload = $request->file('file');

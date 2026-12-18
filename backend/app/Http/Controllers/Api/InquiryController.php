@@ -253,8 +253,8 @@ class InquiryController extends Controller
     /** Adds one file to the enquiry (the page sends several one after another) */
     public function addFile(Request $request, Inquiry $inquiry): JsonResponse
     {
-        $request->validate(['file' => ['required', 'file', 'max:20480']], [
-            'file.max' => 'The file is larger than 20 MB.',
+        $request->validate(['file' => ['required', 'file', 'max:51200']], [
+            'file.max' => 'The file is larger than 50 MB.',
             'file.uploaded' => 'The file could not be uploaded. It may be larger than the server allows.',
         ]);
         $upload = $request->file('file');
