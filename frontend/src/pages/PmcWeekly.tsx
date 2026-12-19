@@ -5,7 +5,7 @@
 import { useFormDraft } from '../components/FormDraft'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Check, Download, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
-import { MACHINES, MAN_CATEGORIES, WORK_PACKAGES, dmy, manColLabel, todayIso, total, type PmcIndex, type PmcProject } from '../lib/pmc'
+import { MACHINES, MAN_CATEGORIES, WORK_PACKAGES, dmy, todayIso, total, type PmcIndex, type PmcProject } from '../lib/pmc'
 import {
   DAY_NAMES, IMPACTS, OVERALL, addDays, daysPresent, dprPhotos, emptyBill, emptyIssue, emptyLook, emptyMaterial, emptyMilestone, emptyPhoto,
   emptyWork, emptyWpr, fillFromDprs, weekDays, weekStartOf, normalizeWpr, observations, variance, weekNo, wprApi,
@@ -13,11 +13,11 @@ import {
 } from '../lib/pmcWeekly'
 import { openWprPrint, wprPrintInput } from '../lib/pmcWeeklyPrint'
 import { photoBlob } from '../lib/pmc'
-import { ComboInput } from '../components/ComboInput'
 import { DateInput } from '../components/DateInput'
 import { NoLink } from '../components/NoLink'
 import { Pick, StatusChip } from '../components/PmcUi'
-import { addLine, canCheck, card, checkersOf, head, hint, label, page, tone, useFormBack } from '../lib/pmcUi'
+import { Lines, Points } from '../components/PmcLines'
+import { LINES_CSS, addLine, canCheck, card, checkersOf, head, hint, label, page, tone, useFormBack } from '../lib/pmcUi'
 import { dateTimeOf } from '../lib/time'
 import { useMobileLayout } from '../mobile/useMobile'
 import { ChevronRight } from 'lucide-react'
@@ -128,64 +128,6 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
 }
 
 // ---------------------------------------------------------------- form
-
-type Col<T> = { key: keyof T & string; label: string; width: number | string; kind?: 'text' | 'num' | 'date' | 'area' | 'package'; options?: ReadonlyArray<{ v: string; l: string }>; multi?: boolean; placeholder?: string }
-
-/** A list of lines as a table of boxes; "+" adds a line, × takes one off (2 stay) */
-function Lines<T extends object>({ rows, cols, onChange, make, addLabel, packages, numbered = true }: {
-  rows: T[]; cols: Array<Col<T>>; onChange: (rows: T[]) => void; make: () => T; addLabel: string; packages?: string[]; numbered?: boolean
-}) {
-  const set = (i: number, k: keyof T, value: unknown) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: value } : r)))
-  return (
-    <>
-      <div style={{ overflowX: 'auto' }}>
-        <table className="pmc-wtbl pmc-wtbl--cards">
-          <thead><tr>{numbered ? <th style={{ width: 30 }}>#</th> : null}{cols.map((c) => <th key={c.key} style={{ width: c.width }}>{c.label}</th>)}<th style={{ width: 34 }} /></tr></thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                {numbered ? <td className="n" data-no={i + 1}>{i + 1}</td> : null}
-                {cols.map((c, ci) => {
-                  const wide = ci === 0 || c.kind === 'area' || c.kind === 'package' || Boolean(c.options) ? 'wide' : undefined
-                  const value = (r as Record<string, unknown>)[c.key]
-                  const aria = `${c.label} ${i + 1}`
-                  if (c.options) {
-                    return <td key={c.key} className={wide} data-label={c.label}><Pick multi={c.multi} options={c.options as Array<{ v: string; l: string }>} value={(c.multi ? value : String(value ?? '')) as string | string[]} onChange={(x) => set(i, c.key, x)} /></td>
-                  }
-                  if (c.kind === 'date') return <td key={c.key} className={wide} data-label={c.label}><DateInput value={String(value ?? '')} ariaLabel={aria} onChange={(x) => set(i, c.key, x)} /></td>
-                  if (c.kind === 'package') {
-                    return <td key={c.key} className={wide} data-label={c.label}><ComboInput value={String(value ?? '')} options={packages ?? []} other="Other / Custom" otherPlaceholder="Type the work package" placeholder="Pick or type" ariaLabel={aria} onChange={(x) => set(i, c.key, x)} /></td>
-                  }
-                  if (c.kind === 'area') return <td key={c.key} className={wide} data-label={c.label}><textarea className="input" rows={2} aria-label={aria} placeholder={c.placeholder} value={String(value ?? '')} onChange={(e) => set(i, c.key, e.target.value)} /></td>
-                  return <td key={c.key} className={wide} data-label={c.label}><input className="input" aria-label={aria} placeholder={c.placeholder} inputMode={c.kind === 'num' ? 'decimal' : undefined} value={String(value ?? '')} onChange={(e) => set(i, c.key, e.target.value)} /></td>
-                })}
-                <td className="x">{rows.length > 2 ? <button type="button" className="icon-button" title="Remove line" onClick={() => onChange(rows.filter((_, j) => j !== i))}><X size={14} /></button> : null}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <button type="button" className="ghost-button" style={addLine} onClick={() => onChange([...rows, make()])}><Plus size={14} /> {addLabel}</button>
-    </>
-  )
-}
-
-/** Short points (executive summary): 2 to start, more with "+" */
-function Points({ title, list, onChange }: { title: string; list: string[]; onChange: (l: string[]) => void }) {
-  return (
-    <div>
-      <span style={label}>{title}</span>
-      {list.map((x, i) => (
-        <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-          <b style={{ width: 18, color: '#64748b' }}>{i + 1}.</b>
-          <input className="input" value={x} aria-label={`${title} ${i + 1}`} onChange={(e) => onChange(list.map((y, j) => (j === i ? e.target.value : y)))} />
-          {list.length > 2 ? <button type="button" className="icon-button" title="Remove" onClick={() => onChange(list.filter((_, j) => j !== i))}><X size={14} /></button> : null}
-        </div>
-      ))}
-      <button type="button" className="ghost-button" style={{ padding: '2px 8px', fontSize: '.8rem' }} onClick={() => onChange([...list, ''])}><Plus size={13} /> Another point</button>
-    </div>
-  )
-}
 
 function Thumb({ photo }: { photo: WPhoto }) {
   const [src, setSrc] = useState('')
@@ -330,7 +272,7 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
 
   return (
     <div style={page} className="pmc-ed">
-      <style>{WEEKLY_CSS}</style>
+      <style>{LINES_CSS}</style>
       <div className="pmc-top" style={{ position: 'sticky', top: 0, zIndex: 3, ...card, padding: '10px 14px', boxShadow: '0 2px 8px rgba(15,23,42,.06)' }}>
         <div className="pmc-back"><button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button></div>
         <div className="pmc-title" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
@@ -462,12 +404,12 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
           <h3 style={head}>06 · Manpower & machinery – day by day<span style={hint}>From the DPRs (TOTAL rows)</span></h3>
           <div style={{ overflowX: 'auto' }}>
             <table className="pmc-wtbl pmc-wtbl--cards pmc-wtbl--man">
-              <thead><tr><th style={{ width: 60 }}>Day</th>{d.man_cols.map((c) => <th key={c} style={{ width: 70 }}>{manColLabel(c)}</th>)}<th style={{ width: 60 }}>Men</th>{MACHINES.map((m) => <th key={m} style={{ width: 70 }}>{m}</th>)}<th style={{ width: 70 }}>Machine hours</th></tr></thead>
+              <thead><tr><th style={{ width: 60 }}>Day</th>{d.man_cols.map((c) => <th key={c} style={{ width: 70 }}>{c}</th>)}<th style={{ width: 60 }}>Men</th>{MACHINES.map((m) => <th key={m} style={{ width: 70 }}>{m}</th>)}<th style={{ width: 70 }}>Machine hours</th></tr></thead>
               <tbody>
                 {d.man.map((x, i) => (
                   <tr key={i}>
                     <td className="wide day"><b>{days7[i]}</b></td>
-                    {x.men.map((v, k) => <td key={k} data-label={manColLabel(d.man_cols[k])}><input className="input" inputMode="numeric" aria-label={`${days7[i]} ${d.man_cols[k]}`} value={v} onChange={(e) => up((y) => { y.man[i].men[k] = n(e.target.value); return y })} /></td>)}
+                    {x.men.map((v, k) => <td key={k} data-label={d.man_cols[k]}><input className="input" inputMode="numeric" aria-label={`${days7[i]} ${d.man_cols[k]}`} value={v} onChange={(e) => up((y) => { y.man[i].men[k] = n(e.target.value); return y })} /></td>)}
                     <td className="c" data-label="Men"><b>{total(x.men)}</b></td>
                     {x.machines.map((v, k) => <td key={k} data-label={MACHINES[k]}><input className="input" inputMode="numeric" aria-label={`${days7[i]} ${MACHINES[k]}`} value={v} onChange={(e) => up((y) => { y.man[i].machines[k] = n(e.target.value); return y })} /></td>)}
                     <td data-label="Machine hours"><input className="input" inputMode="decimal" aria-label={`${days7[i]} machine hours`} value={x.hours} onChange={(e) => up((y) => { y.man[i].hours = n(e.target.value); return y })} /></td>
@@ -582,59 +524,3 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
     </div>
   )
 }
-
-const WEEKLY_CSS = `
-.pmc-wtbl{width:100%;border-collapse:collapse;min-width:640px}
-.pmc-wtbl th{background:#f8fafc;color:#475569;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;padding:6px;border:1px solid #e2e8f0;text-align:center}
-.pmc-wtbl td{border:1px solid #e2e8f0;padding:4px;vertical-align:middle}
-.pmc-wtbl td.n,.pmc-wtbl td.c{text-align:center;color:#475569}
-.pmc-wtbl .input{width:100%;min-width:0;padding:5px 7px;font-size:.86rem}
-.pmc-wtbl textarea.input{resize:vertical;font-family:inherit}
-.pmc-wtbl .pmc-seg{display:flex;width:100%;min-width:max-content;height:38px;border-radius:6px}
-.pmc-wtbl .pmc-seg button{flex:1 1 auto;display:flex;align-items:center;justify-content:center;height:100%;padding:0 12px;font-size:.82rem}
-.pmc-wtbl .pmc-seg button:first-child{border-left:0}
-.pmc-wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.pmc-mark{width:34px;height:30px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-weight:700;cursor:pointer;color:#94a3b8}
-.pmc-mark--P{background:#dcfce7;border-color:#86efac;color:#166534}
-.pmc-mark--A{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
-.pmc-mark--L{background:#fef3c7;border-color:#fcd34d;color:#92400e}
-.pmc-mark--V{background:#e0e7ff;border-color:#a5b4fc;color:#3730a3}
-.pmc-qc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:8px 24px}
-.pmc-qc__row{display:grid;grid-template-columns:1fr 90px 90px;gap:8px;align-items:center;font-size:.88rem}
-.pmc-wtop{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
-.pmc-pct{display:flex;gap:6px}
-.pmc-pct .input{width:90px}
-/* Phones (iOS / Android): every line of a list is a card, its boxes labelled, two to a row */
-@media (max-width:768px){
-  .pmc-wtbl--cards{min-width:0;border:0}
-  .pmc-wtbl--cards thead{display:none}
-  .pmc-wtbl--cards,.pmc-wtbl--cards tbody{display:block;width:100%}
-  .pmc-wtbl--cards tr{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;margin-bottom:10px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}
-  .pmc-wtbl--cards td{display:block;border:0;padding:0;min-width:0;text-align:left!important}
-  .pmc-wtbl--cards td[data-label]::before{content:attr(data-label);display:block;margin-bottom:4px;font-size:.72rem;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.03em}
-  .pmc-wtbl--cards td.wide,.pmc-wtbl--cards td.n{grid-column:1/-1}
-  .pmc-wtbl--cards td.n{font-size:0;padding-right:40px}
-  .pmc-wtbl--cards td.n::after{content:"Line " attr(data-no);font-size:.86rem;font-weight:700;color:#0b2a63}
-  .pmc-wtbl--cards td.day{font-size:.95rem;color:#0b2a63;padding-right:40px}
-  .pmc-wtbl--cards td.x{position:absolute;top:6px;right:6px}
-  .pmc-wtbl--cards td.x:empty{display:none}
-  .pmc-wtbl--cards .pmc-seg{display:flex;width:100%;min-width:0;height:44px;border-radius:10px}
-  .pmc-wtbl--cards .pmc-seg button{flex:1;min-height:44px;padding:0 6px;font-size:.82rem}
-  .pmc-wtbl--cards textarea.input{min-height:72px}
-  .pmc-wtbl--team tr{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px 4px}
-  .pmc-wtbl--team td.c[data-label]::before{text-align:center}
-  .pmc-wtbl--team td.c{text-align:center!important}
-  .pmc-wtbl--team .pmc-mark{width:100%;height:40px}
-  .pmc-wtbl--team td.pres{display:flex;gap:8px;align-items:center}
-  .pmc-wtbl--team td.pres::before{margin:0}
-  .pmc-wtbl--man tr{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .pmc-wtbl .input,.pmc-ed .pmc-wtop .input,.pmc-ed .pmc-wgrid .input,.pmc-ed .pmc-qc .input{font-size:16px}
-  .pmc-wtop>label,.pmc-wtop>.btn{flex:1 1 140px;width:auto!important}
-  .pmc-wtop>.btn{min-height:44px}
-  .pmc-wtop>div{flex:1 1 100%}
-  .pmc-pct .input{flex:1;width:auto}
-  .pmc-wtop .pmc-seg{display:flex;width:100%}
-  .pmc-wtop .pmc-seg button{flex:1;min-height:44px}
-  .pmc-qc__row{grid-template-columns:1fr 74px 74px;padding:8px 0;border-bottom:1px solid #f1f5f9}
-}
-`

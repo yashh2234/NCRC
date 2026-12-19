@@ -41,7 +41,7 @@ class Timeline
         ]],
         'Quotation' => ['module' => 'quotations', 'name' => 'Quotation', 'no' => 'quotation_no', 'fields' => [
             'quotation_no' => 'Quotation No.', 'date' => 'Date', 'valid_until' => 'Valid till', 'client_name' => 'Client', 'subject' => 'Subject',
-            'discount' => 'Discount', 'transport' => 'Transport', 'net_amount' => 'Total', 'payment_terms' => 'Payment terms', 'status' => 'Status',
+            'discount' => 'Discount', 'transport' => 'Transport', 'group_totals' => 'Group totals', 'net_amount' => 'Total', 'payment_terms' => 'Payment terms', 'status' => 'Status',
             'sections' => 'Terms / sections', 'approval' => 'Approval', 'remarks' => 'Remarks',
         ]],
         'Tender' => ['module' => 'tenders', 'name' => 'Tender', 'no' => 'sr_no', 'fields' => [
@@ -55,7 +55,7 @@ class Timeline
         ]],
         'Bill' => ['module' => 'billing', 'name' => 'Invoice', 'no' => 'invoice_no', 'fields' => [
             'invoice_no' => 'Invoice No.', 'invoice_date' => 'Date', 'uid_no' => 'UID', 'client_name' => 'Client', 'client_gstin' => 'GSTIN',
-            'items' => 'Particulars', 'gst_type' => 'GST', 'transport' => 'Transport', 'advance' => 'Advance', 'net_amount' => 'Net due',
+            'items' => 'Particulars', 'group_totals' => 'Group totals', 'gst_type' => 'GST', 'transport' => 'Transport', 'advance' => 'Advance', 'net_amount' => 'Net due',
             'amount_received' => 'Amount received', 'received_date' => 'Received date', 'payment_mode' => 'Payment mode', 'remark' => 'Remark',
             'credit_note_no' => 'Credit note No.', 'credit_amount' => 'Credit amount',
         ]],

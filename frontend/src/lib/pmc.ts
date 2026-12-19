@@ -9,7 +9,7 @@ export type ReportStatus = 'draft' | 'submitted' | 'approved' | 'returned'
 export interface PmcProject {
   id: number
   short_name: string
-  /** KLR: report numbers PMC/KLR/DPR/001, PMC/KLR/WPR/001, PMC/KLR/SCH/001 */
+  /** KLR: report numbers PMC/KLR/DPR/001, PMC/KLR/WPR/001, PMC/KLR/SCH/001, PMC/KLR/SPM/001 */
   code: string
   project: string
   client_name: string
@@ -39,7 +39,7 @@ export interface PmcProject {
   site_lng: number | null
   site_radius: number
   site_link: string
-  /** Manpower columns of its DPRs (Civil, PEB, Others unless changed) */
+  /** Manpower columns of its DPRs (Civil, Road, Others unless changed) */
   man_columns: string[]
   /** Client portal: client logins ticked for the project (job role Client) */
   client_user_ids: number[]
@@ -126,26 +126,26 @@ export const MAN_CATEGORIES = [
   'Machine Operator / Driver', 'Helper / Labour',
 ]
 /** The columns that are always offered (ticked to show); more can be added by name */
-export const MAN_COLUMNS = ['Civil', 'PEB', 'Others']
+export const MAN_COLUMNS = ['Civil', 'Road', 'PEB', 'Others']
+/** DPRs made before Civil and Road were separate (19 Dec 2026) keep this one column */
+export const CIVIL_ROAD = 'Civil & Road'
 /** A new project's DPR: PEB not ticked */
-export const DEFAULT_MAN_COLUMNS = ['Civil', 'Others']
+export const DEFAULT_MAN_COLUMNS = ['Civil', 'Road', 'Others']
 export const MAX_MAN_COLUMNS = 6
 const colKey = (c: string) => c.trim().toLowerCase()
 export const isFixedCol = (c: string) => MAN_COLUMNS.some((m) => colKey(m) === colKey(c))
-/** Civil, PEB, Others (those shown) in that order, then the added ones as added; no repeats, at most 6 */
+/** Civil & Road (older DPRs), Civil, Road, PEB, Others (those shown) in that order, then the added ones as added; no repeats, at most 6 */
 export function orderCols(list: string[]): string[] {
-  const fixed = MAN_COLUMNS.filter((m) => list.some((x) => colKey(x) === colKey(m)))
+  const fixed = [CIVIL_ROAD, ...MAN_COLUMNS].filter((m) => list.some((x) => colKey(x) === colKey(m)))
   const added: string[] = []
   for (const c of list.map((x) => x.trim()).filter(Boolean)) {
-    if (!isFixedCol(c) && !added.some((a) => colKey(a) === colKey(c))) added.push(c)
+    if (!isFixedCol(c) && colKey(c) !== colKey(CIVIL_ROAD) && !added.some((a) => colKey(a) === colKey(c))) added.push(c)
   }
   return [...fixed, ...added].slice(0, MAX_MAN_COLUMNS)
 }
-/** How a column is headed on screen and in the print (the saved name stays Civil) */
-export const manColLabel = (c: string) => (colKey(c) === 'civil' ? 'Civil & Road' : c)
 /** The columns a project's new DPR shows: those its last DPR showed */
 export const manColumns = (project: Pick<PmcProject, 'man_columns'>) => {
-  const shown = orderCols(project.man_columns ?? [])
+  const shown = orderCols((project.man_columns ?? []).flatMap((c) => (colKey(c) === colKey(CIVIL_ROAD) ? ['Civil', 'Road'] : [c])))
   return shown.length ? shown : DEFAULT_MAN_COLUMNS
 }
 /** Safety observation of the day; the first is the default */
@@ -249,7 +249,10 @@ type LegacyMan = { civil?: string; peb?: string; others?: string }
 /** The manpower of one DPR moved onto other columns (by column name), e.g. "Copy from the last DPR" */
 export function manpowerFor(from: Pick<PmcData, 'man_cols' | 'manpower'>, cols: string[]): ManRow[] {
   const key = (c: string) => c.trim().toLowerCase()
-  const moved = (row: ManRow | undefined) => cols.map((c) => { const i = from.man_cols.findIndex((x) => key(x) === key(c)); return i >= 0 ? row?.n[i] ?? '' : '' })
+  const at = (c: string) => from.man_cols.findIndex((x) => key(x) === key(c))
+  // From a DPR with one Civil & Road column to separate ones: its numbers go under Civil
+  const whole = cols.some((c) => key(c) === key(CIVIL_ROAD)) ? -1 : at(CIVIL_ROAD)
+  const moved = (row: ManRow | undefined) => cols.map((c) => { const i = at(c) >= 0 ? at(c) : key(c) === 'civil' ? whole : -1; return i >= 0 ? row?.n[i] ?? '' : '' })
   return [
     ...MAN_CATEGORIES.map((cat) => ({ cat, n: moved(from.manpower.find((m) => m.cat === cat)) })),
     // Rows added in the DPR ("+ Add row") come along
@@ -277,8 +280,8 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
     .filter((x) => x.name.trim() || x.nos.trim() || x.hours.trim()))
   const savedCols = arr<string>(d.man_cols).map(String).filter(Boolean)
   const legacy = !savedCols.length && arr<LegacyMan>(d.manpower).some((m) => m && typeof m === 'object' && 'civil' in m)
-  const picked = savedCols.length ? savedCols : legacy ? MAN_COLUMNS : base.man_cols
-  // Civil, PEB and Others in that order (those shown), then the added ones
+  const picked = savedCols.length ? savedCols : legacy ? [CIVIL_ROAD, 'PEB', 'Others'] : base.man_cols
+  // The fixed ones in their order (those shown), then the added ones
   const ordered = orderCols(picked)
   const cols = ordered.length ? ordered : DEFAULT_MAN_COLUMNS
   const one = (position: string) => team.find((t) => t.position === position) ?? base.team.find((t) => t.position === position)!
@@ -423,6 +426,24 @@ export function photoBlob(file: string, reportId: number | null): Promise<Blob> 
   return p
 }
 
+/** A photo of a Senior PM Site Visit Report (`visitId` null: not saved yet), kept in memory like the DPRs' */
+export function visitPhotoBlob(file: string, visitId: number | null): Promise<Blob> {
+  const key = `visit-${visitId ?? 'new'}/${file}`
+  let p = blobCache.get(key)
+  if (!p) {
+    const token = getToken()
+    const name = encodeURIComponent(file)
+    const url = !visitId ? `${BASE_URL}/pmc/files/${name}` : `${BASE_URL}/${clientPhotos ? 'client' : 'pmc'}/visits/${visitId}/files/${name}`
+    p = fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then((r) => {
+      if (!r.ok) throw new Error('The photo could not be loaded')
+      return r.blob()
+    })
+    p.catch(() => blobCache.delete(key))
+    blobCache.set(key, p)
+  }
+  return p
+}
+
 export const blobToDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader()
   reader.onload = () => resolve(String(reader.result))
@@ -498,6 +519,8 @@ export interface ClientProject {
   reports: ClientReportRow[]
   /** Approved Weekly Progress Reports, newest week first */
   weekly?: Array<{ id: number; report_no: string; week_start: string; week_end: string; approved_at: string | null }>
+  /** Final Senior PM Site Visit Reports, newest first */
+  visits?: Array<{ id: number; report_no: string; visit_date: string; finalised_at: string | null }>
   /** Approved project schedule updates, newest first */
   schedules?: Array<{ id: number; report_no: string; data_date: string; planned_pct: number | null; actual_pct: number | null; approved_at: string | null }>
 }

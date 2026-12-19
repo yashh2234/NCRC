@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Bill;
+use App\Models\Quotation;
 use App\Models\Registration;
 use App\Services\BillApproval;
+use App\Services\BillItems;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -193,7 +195,7 @@ class BillController extends Controller
         $v = $this->validated($request, $bill);
         $doc = array_intersect_key($v, array_flip([
             'uid_no', 'uid_date', 'work_order_no', 'work_order_date', 'report_no', 'report_date', 'terms_of_delivery',
-            'client_name', 'client_address', 'client_gstin', 'items', 'gst_type', 'transport', 'subtotal', 'cgst', 'sgst', 'igst',
+            'client_name', 'client_address', 'client_gstin', 'items', 'group_totals', 'gst_type', 'transport', 'subtotal', 'cgst', 'sgst', 'igst',
         ]));
         $total = round($v['subtotal'] + $v['cgst'] + $v['sgst'] + $v['igst'] + $v['transport']);
         if ($bill->cn_only) {
@@ -295,6 +297,27 @@ class BillController extends Controller
         ]]);
     }
 
+    /** Approved quotations of a company, newest first, to fill a new invoice or performa invoice from */
+    public function quotations(Request $request): JsonResponse
+    {
+        $v = $request->validate(['company' => ['required', Rule::in(Bill::COMPANIES)], 'q' => ['nullable', 'string', 'max:100']]);
+        $like = '%' . addcslashes(trim((string) ($v['q'] ?? '')), '%_\\') . '%';
+        $rows = Quotation::query()->where('company', $v['company'])->where('approval', 'approved')->where('status', '!=', 'rejected')
+            ->when($like !== '%%', fn ($q) => $q->where(fn ($w) => $w->where('quotation_no', 'like', $like)->orWhere('client_name', 'like', $like)->orWhere('subject', 'like', $like)))
+            ->orderByDesc('date')->orderByDesc('id')->limit(20)
+            ->get(['id', 'quotation_no', 'date', 'client_name', 'subject', 'net_amount']);
+
+        return response()->json(['data' => $rows]);
+    }
+
+    /** One approved quotation as the rows of a bill */
+    public function fromQuotation(Quotation $quotation): JsonResponse
+    {
+        abort_if(($quotation->approval ?: 'approved') !== 'approved', 422, 'This quotation is not approved yet.');
+
+        return response()->json(['data' => BillItems::fromQuotation($quotation)]);
+    }
+
     private function suggestNumber(string $company, ?string $date): string
     {
         $fy = Bill::financialYear($date);
@@ -332,7 +355,8 @@ class BillController extends Controller
             'client_name' => ['nullable', 'string', 'max:500'],
             'client_address' => ['nullable', 'string', 'max:3000'],
             'client_gstin' => ['nullable', 'string', 'max:50'],
-            'items' => ['nullable', 'array', 'max:100'],
+            ...BillItems::rules(),
+            'items' => ['nullable', 'array', 'max:200'],
             'items.*.description' => ['nullable', 'string', 'max:3000'],
             'items.*.qty' => ['nullable', 'numeric', 'min:0'],
             'items.*.hsn' => ['nullable', 'string', 'max:20'],
@@ -361,25 +385,9 @@ class BillController extends Controller
         }
 
         // Line items: amount = qty × rate, less discount %
-        $items = [];
-        foreach ($v['items'] ?? [] as $it) {
-            $desc = trim((string) ($it['description'] ?? ''));
-            $qty = (float) ($it['qty'] ?? 0);
-            $rate = (float) ($it['rate'] ?? 0);
-            $disc = (float) ($it['discount'] ?? 0);
-            if ($desc === '' && $rate == 0.0) {
-                continue;
-            }
-            $items[] = [
-                'description' => $desc,
-                'qty' => $qty,
-                'hsn' => $v['company'] === 'ncs' ? '9983' : '',
-                'rate' => $rate,
-                'discount' => $disc,
-                'amount' => round($qty * $rate * (1 - $disc / 100), 2),
-            ];
-        }
+        $items = BillItems::clean($v['items'] ?? [], $v['company'] === 'ncs' ? '9983' : '');
         $v['items'] = $items;
+        $v['group_totals'] = (bool) ($v['group_totals'] ?? false);
 
         // NCRC Pvt Ltd bills carry no GST; NCS LLP: CGST+SGST 9% each within Rajasthan, else IGST 18%
         $v['gst_type'] = $v['company'] === 'ncs' ? ($v['gst_type'] ?? 'intra') : 'none';

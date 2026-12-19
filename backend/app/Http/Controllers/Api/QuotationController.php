@@ -192,6 +192,7 @@ class QuotationController extends Controller
             'discount' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'transport' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'transport_gst' => ['nullable', 'boolean'],
+            'group_totals' => ['nullable', 'boolean'],
             'payment_terms' => ['nullable', 'string', 'max:2000'],
             'sections' => ['nullable', 'array', 'max:30'],
             'sections.*.title' => ['nullable', 'string', 'max:200'],
@@ -233,6 +234,8 @@ class QuotationController extends Controller
         };
 
         // Items: amount = qty × rate; an "Included" item carries no amount, nor does a heading
+        // The validator puts rows that miss a field after the others: back in the order of the form
+        ksort($v['items']);
         $items = [];
         foreach ($v['items'] as $it) {
             $description = trim((string) ($it['description'] ?? ''));
@@ -352,6 +355,7 @@ class QuotationController extends Controller
             'tax_amount' => $tax,
             'transport' => $transport,
             'transport_gst' => $transportGst,
+            'group_totals' => (bool) ($v['group_totals'] ?? false),
             'net_amount' => $net,
             'sections' => $sections,
         ], $items];

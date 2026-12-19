@@ -5,7 +5,7 @@
  */
 import { request } from './api'
 import {
-  MACHINES, MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, normalizeData, num, orderCols, total, workHours,
+  MACHINES, MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, normalizeData, num, manColumns, orderCols, total, workHours,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
 
@@ -106,7 +106,7 @@ const teamLine = (position: string, name: string): WTeam => ({ position, name, d
 const two = <T>(make: () => T): T[] => [make(), make()]
 
 export function emptyWpr(project: PmcProject): WprData {
-  const cols = project.man_columns?.length ? project.man_columns : ['Civil', 'Others']
+  const cols = manColumns(project)
   return {
     week_no: '', contractor: project.contractor_name ?? '', dpr_from: '', dpr_to: '', days_worked: '', days_lost: '', lost_reason: '',
     overall: '', incidents: '', planned_pct: '', actual_pct: '', week_planned_pct: '', week_actual_pct: '',

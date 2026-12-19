@@ -3,7 +3,7 @@
  * each page, footer with the page number, N mark faint). A page with more lines than it has room for is made a little smaller.
  * Not yet approved → DRAFT across it.
  */
-import { MACHINES, MAN_CATEGORIES, blobToDataUrl, dmy, manColLabel, num, photoBlob, total, type PmcProject, type ReportStatus } from './pmc'
+import { MACHINES, MAN_CATEGORIES, blobToDataUrl, dmy, num, photoBlob, total, type PmcProject, type ReportStatus } from './pmc'
 import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter } from './pmcPrint'
 import { addPrintBackBar, waitingHtml } from './printBack'
 import { FONT_URL } from './quotationPrint'
@@ -120,7 +120,7 @@ function pageTwo(r: WprPrintInput, img: (n: string) => string): string {
 <div class="sec">${bar(5, 'Key Milestones', 'Baseline from contractor & supplier schedules')}
 <table class="t small">${cols([26, 10, 10, 7, 23, 24])}<tr><th>Milestone</th><th>Baseline</th><th>Forecast</th><th>Days late</th><th>Status</th><th>Reason / Recovery action</th></tr>${ms}</table></div>
 <div class="sec">${bar(6, 'Manpower & Machinery – Day by Day', 'From DPR 03 (TOTAL rows)')}
-<table class="t small">${cols([8, ...Array.from({ length: n - 1 }, () => w)])}<tr><th>Day</th>${mc.map((c) => `<th>${esc(manColLabel(c))}</th>`).join('')}<th>Total men</th>${machines.map(({ name }) => `<th>${esc(name)}</th>`).join('')}<th>Total machines</th><th>Machine hours</th></tr>
+<table class="t small">${cols([8, ...Array.from({ length: n - 1 }, () => w)])}<tr><th>Day</th>${mc.map((c) => `<th>${esc(c)}</th>`).join('')}<th>Total men</th>${machines.map(({ name }) => `<th>${esc(name)}</th>`).join('')}<th>Total machines</th><th>Machine hours</th></tr>
 ${manRows}${line('TOTAL', sum)}${line('AVG / DAY', avg)}</table>
 <div class="trades"><b>Manpower by trade (week total):</b> ${trades}</div></div></div></div>`
 }

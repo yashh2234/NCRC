@@ -9,6 +9,7 @@
  *  - dates dd-mm-yyyy; paise round-off on its own line
  * With / without sign is chosen before opening; the print dialog opens by itself ("Save as PDF" gives the PDF).
  */
+import { groupTotals, itemNumbers } from './itemRows'
 import { COMPANIES, DEFAULT_HSN, DEFAULT_SAC, SERVICES, amountWords, calcBill, dotDate, itemAmount, money2, type BillInput } from './bills'
 import { addPrintBackBar } from './printBack'
 import { qrSvg, upiLink } from './qrSvg'
@@ -91,6 +92,12 @@ table.items .num { text-align: right; white-space: nowrap; font-variant-numeric:
 table.items .ctr { text-align: center; }
 table.items .sr { width: 10mm; }
 table.items .desc-main { font-weight: 600; }
+table.items tr.head td { background: var(--tint); color: var(--brand); font-weight: 700; font-size: 10pt; border-right: 0; }
+table.items tr.subhead td { background: var(--tint-2); font-weight: 700; border-right: 0; }
+table.items tr.title td { background: #fff; color: inherit; }
+table.items tr.head td, table.items tr.subhead td { padding-top: 1.8mm; padding-bottom: 1.8mm; }
+table.items tr.head .desc-main, table.items tr.subhead .desc-main { font-weight: 700; white-space: pre-line; }
+table.items tr.subhead td.ctr { font-size: 8.8pt; padding-left: 0; padding-right: 0; white-space: nowrap; }
 table.items .desc-sub { color: #5B6878; font-size: 8.8pt; margin-top: .8mm; white-space: pre-line; }
 
 .summary { display: grid; grid-template-columns: 1fr 80mm; gap: 8mm; margin-top: 5mm; align-items: start; }
@@ -137,6 +144,22 @@ body.nosign .sign .seal img { visibility: hidden; }
   body { background: #fff; }
   .page { margin: 0; box-shadow: none; }
 }
+`
+
+/** Long bills: closer rows and boxes first, so the text shrinks less (or not at all) */
+const TIGHT_CSS = `
+body.tight .rule { margin: 2.5mm 0; }
+body.tight .party, body.tight .words, body.tight .bank { padding: 2.2mm 3.5mm; }
+body.tight .items-wrap, body.tight .summary { margin-top: 3mm; }
+body.tight table.items thead th { padding: 1.8mm 2.5mm; }
+body.tight table.items td { padding: 1.2mm 2.5mm; }
+body.tight table.items tr.head td, body.tight table.items tr.subhead td { padding-top: 1mm; padding-bottom: 1mm; }
+body.tight table.items .desc-main, body.tight table.items .desc-sub { line-height: 1.3; }
+body.tight table.items .desc-sub { margin-top: 0; }
+body.tight .totals tr:not(.grand) td { padding: 1mm 2.5mm; }
+body.tight .totals .grandbox { padding: 2mm 2.5mm; }
+body.tight .bottom, body.tight .footer { margin-top: 2.5mm; }
+body.tight .sign .seal, body.tight .sign .seal img { height: 18mm; max-height: 18mm; }
 `
 
 export function billFileName(b: BillInput, cn?: CreditNote): string {
@@ -214,15 +237,28 @@ function billHtml(b: BillInput, cn?: CreditNote, performa = false): string {
 
   // ── Items: first line of the particular in bold, the rest as a grey description ──
   const items = b.items.filter((it) => it.description.trim() || Number(it.rate))
-  const cols = withHsn ? 7 : 6
+  // Units only when one is filled in, so the bills without units print as before
+  const withUnit = items.some((it) => it.unit?.trim())
+  const cols = 6 + (withHsn ? 1 : 0) + (withUnit ? 1 : 0)
+  const numbers = itemNumbers(items)
+  const groups = b.group_totals ? groupTotals(items, itemAmount) : []
   const itemRows = items.map((it, i) => {
+    if (it.kind && it.kind !== 'item') {
+      const total = groups[i] ?? null
+      return `<tr class="item ${it.kind === 'title' ? 'head title' : it.kind === 'heading' ? 'head' : 'subhead'}">
+      <td class="ctr">${numbers[i]}</td>
+      <td colspan="${total === null ? cols - 1 : cols - 2}"><div class="desc-main">${esc(it.description.trim())}</div></td>
+      ${total === null ? '' : `<td class="num">${money2(total)}</td>`}
+    </tr>`
+    }
     const [main, ...rest] = it.description.trim().split('\n')
     const sub = rest.join('\n').trim()
     return `<tr class="item">
-      <td class="ctr">${i + 1}</td>
+      <td class="ctr">${numbers[i]}</td>
       <td><div class="desc-main">${esc(main)}</div>${sub ? `<div class="desc-sub">${esc(sub)}</div>` : ''}</td>
       ${withHsn ? `<td class="ctr">${DEFAULT_HSN}</td>` : ''}
       <td class="num">${esc(fmtQty(it.qty))}</td>
+      ${withUnit ? `<td class="ctr">${esc(it.unit ?? '')}</td>` : ''}
       <td class="num">${money2(Number(it.rate) || 0)}</td>
       <td class="num">${Number(it.discount) ? `${esc(fmtQty(it.discount))}%` : '—'}</td>
       <td class="num">${money2(itemAmount(it))}</td>
@@ -232,7 +268,7 @@ function billHtml(b: BillInput, cn?: CreditNote, performa = false): string {
     <div class="items-wrap"><table class="items">
       <thead><tr>
         <th class="sr ctr">#</th><th>Particulars</th>${withHsn ? '<th class="ctr">HSN</th>' : ''}
-        <th class="num">Qty</th><th class="num">Rate (₹)</th><th class="num">Disc.</th><th class="num">Amount (₹)</th>
+        <th class="num">Qty</th>${withUnit ? '<th class="ctr">Unit</th>' : ''}<th class="num">Rate (₹)</th><th class="num">Disc.</th><th class="num">Amount (₹)</th>
       </tr></thead>
       <tbody>${itemRows}<tr class="filler">${'<td></td>'.repeat(cols)}</tr></tbody>
     </table></div>`
@@ -320,6 +356,8 @@ export function fitPage(): void {
   // The item table fills the space left on the page and hides rows that do not fit, so it is checked too
   const wrap = page.querySelector('.items-wrap') as HTMLElement | null
   const over = (el: HTMLElement | null) => !!el && el.scrollHeight > el.clientHeight + 1
+  document.body.classList.remove('tight')
+  if (over(page) || over(wrap)) document.body.classList.add('tight')
   let fit = 1
   while ((over(page) || over(wrap)) && fit > 0.5) {
     fit = Math.round((fit - 0.03) * 100) / 100
@@ -336,7 +374,7 @@ export function billDocument(b: BillInput, withSign: boolean, then: string, cn?:
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="${FONT_URL_BILL}" rel="stylesheet">
-    <style>${BILL_CSS}.page > :not(.brandbar) { zoom: var(--bfit, 1); }</style></head>
+    <style>${BILL_CSS}${TIGHT_CSS}.page > :not(.brandbar) { zoom: var(--bfit, 1); }</style></head>
     <body class="theme-${COMPANIES[b.company].theme}${withSign ? '' : ' nosign'}">
       ${billHtml(b, cn, performa)}
       <script>

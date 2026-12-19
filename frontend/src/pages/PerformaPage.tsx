@@ -3,6 +3,7 @@ import { useFormDraft } from '../components/FormDraft'
 import { ArrowLeft, ClipboardCheck, Eye, Mail, Pencil, Plus, Printer, Save, Search, Stamp, Trash2, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
+import { BillItems } from '../components/BillItems'
 import { Modal } from '../components/Modal'
 import { DocPreview } from '../components/DocPreview'
 import { Req } from '../components/ui'
@@ -12,7 +13,7 @@ import { documentMailUrl, openMailWindow } from '../lib/mailTab'
 import { SentMailsButton } from '../components/SentMails'
 import { useMailCounts } from '../lib/mailCounts'
 import { canUserAccess } from '../lib/roleConfig'
-import { COMPANIES, billsApi, calcBill, dotDate, emptyItem, itemAmount, money2, type BillInput, type BillItem } from '../lib/bills'
+import { COMPANIES, billsApi, calcBill, dotDate, money2, type BillInput } from '../lib/bills'
 import { emptyPerforma, performaApi, performaToInput, type Performa } from '../lib/performa'
 import { UidSearch } from './BillingPage'
 import { Select } from '../components/Select'
@@ -235,10 +236,6 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
     setForm((f) => ({ ...f, [key]: value }))
     setDirty(true)
   }
-  const setItem = (i: number, patch: Partial<BillItem>) => {
-    setForm((f) => ({ ...f, items: f.items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)) }))
-    setDirty(true)
-  }
   const numVal = (v: string): number | '' => (v === '' ? '' : Number(v))
 
   // Suggest the next number of the year of the date
@@ -285,7 +282,7 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
   const check = (): string => {
     if (!form.invoice_date) return 'Enter the date.'
     if (!form.client_name.trim()) return 'Enter the client name.'
-    if (!form.items.some((it) => it.description.trim() || Number(it.rate))) return 'Enter at least one particular.'
+    if (!form.items.some((it) => (it.kind ?? 'item') === 'item' && (it.description.trim() || Number(it.rate)))) return 'Enter at least one particular.'
     return ''
   }
 
@@ -392,33 +389,7 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
         </label>
       </div>
 
-      <div style={card}>
-        <p className="section-label" style={{ marginTop: 0 }}>Particulars</p>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="data-table" style={{ minWidth: 820 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40 }}>Sr.</th><th>Particular<Req /></th><th style={{ width: 110 }}>Quantity (Unit)</th><th style={{ width: 130 }}>Rate (Per Unit)</th>
-                <th style={{ width: 90 }}>Dis. %</th><th style={{ width: 120, textAlign: 'right' }}>Amount</th><th style={{ width: 40 }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {form.items.map((it, i) => (
-                <tr key={i}>
-                  <td>{i + 1}</td>
-                  <td><textarea className="input" rows={2} value={it.description} aria-label={`Particular ${i + 1}`} onChange={(e) => setItem(i, { description: e.target.value })} style={{ ...area, width: '100%' }} /></td>
-                  <td><input className="input" type="number" min={0} step="any" value={it.qty} aria-label={`Quantity ${i + 1}`} onChange={(e) => setItem(i, { qty: numVal(e.target.value) })} /></td>
-                  <td><input className="input" type="number" min={0} step="any" value={it.rate} aria-label={`Rate ${i + 1}`} onChange={(e) => setItem(i, { rate: numVal(e.target.value) })} /></td>
-                  <td><input className="input" type="number" min={0} max={100} step="any" value={it.discount} aria-label={`Discount ${i + 1}`} onChange={(e) => setItem(i, { discount: numVal(e.target.value) })} /></td>
-                  <td style={{ textAlign: 'right', fontWeight: 600 }}>{money2(itemAmount(it))}</td>
-                  <td>{form.items.length > 1 ? <button className="icon-button" type="button" title="Remove row" onClick={() => { setForm((f) => ({ ...f, items: f.items.filter((_, idx) => idx !== i) })); setDirty(true) }}><Trash2 size={15} /></button> : null}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <button type="button" className="ghost-button" style={{ marginTop: 8 }} onClick={() => { setForm((f) => ({ ...f, items: [...f.items, emptyItem('ncs')] })); setDirty(true) }}><Plus size={14} /> Add row</button>
-      </div>
+      <BillItems form={form} required withQuotation onChange={(patch) => { setForm((f) => ({ ...f, ...patch })); setDirty(true) }} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
         <div style={card}>

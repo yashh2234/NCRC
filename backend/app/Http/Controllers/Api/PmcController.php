@@ -253,7 +253,7 @@ class PmcController extends Controller
     {
         $user = $this->allowed($request);
         abort_unless($user->isFullAdmin(), 403, 'Only an admin can delete a project.');
-        abort_if(PmcReport::query()->where('project_id', $pmcProject->id)->exists(), 422, 'This project has reports. Mark it as closed instead, or delete its reports first.');
+        abort_if(PmcReport::query()->where('project_id', $pmcProject->id)->exists() || \App\Models\PmcVisitReport::query()->where('project_id', $pmcProject->id)->exists(), 422, 'This project has reports. Mark it as closed instead, or delete its reports first.');
         $pmcProject->delete();
 
         return response()->json(['message' => 'Project deleted']);
@@ -559,7 +559,9 @@ class PmcController extends Controller
     /** Columns added or removed in the newest DPR (+ / −) become the project's: its next DPRs start with them */
     private function keepColumns(PmcReport $report): void
     {
-        $cols = self::columns((array) ($report->data['man_cols'] ?? []));
+        // "Civil & Road" of a DPR made before they were separate: the project's next DPRs have Civil and Road
+        $cols = self::columns(collect((array) ($report->data['man_cols'] ?? []))
+            ->flatMap(fn ($c) => mb_strtolower(trim((string) $c)) === 'civil & road' ? ['Civil', 'Road'] : [$c])->all());
         $project = PmcProject::query()->find($report->project_id);
         // Only the newest DPR: an older one changed later does not bring back the columns it had
         $newer = PmcReport::query()->where('project_id', $report->project_id)->whereKeyNot($report->id)->whereDate('report_date', '>', $report->report_date)->exists();

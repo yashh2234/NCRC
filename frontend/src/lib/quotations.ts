@@ -5,6 +5,7 @@
  */
 import { request } from './api'
 import { amountWords, today, type BillCompany } from './bills'
+import type { HeadKind, ItemKind } from './itemRows'
 
 /** The same two companies, with the same details, as on the invoices */
 export const QUOTATION_COMPANY_KEYS: BillCompany[] = ['ncs', 'ncrc']
@@ -13,9 +14,6 @@ export const QUOTATION_COMPANY_KEYS: BillCompany[] = ['ncs', 'ncrc']
 export type GstMode = 'add' | 'extra' | 'none'
 export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired'
 export type SectionStyle = 'text' | 'bullets' | 'numbers'
-
-/** heading / subheading: a full-width row over the items, without quantity, rate and amount */
-export type ItemKind = 'item' | 'heading' | 'subheading'
 
 /** A further heading with its text inside one item */
 export interface ItemPart { title: string; details: string }
@@ -68,6 +66,10 @@ export interface QuotationInput {
   transport: number | ''
   /** GST charged on transport: transport comes before GST */
   transport_gst: boolean
+  /** The total of each group prints on its heading row */
+  group_totals: boolean
+  /** Items number from 1 again under each heading; false on the older quotations with headings (set by the server) */
+  restart_numbers: boolean
   payment_terms: string
   sections: QuotationSection[]
   signatory_name: string
@@ -92,6 +94,7 @@ export interface QuotationContent extends Record<'company' | 'quotation_no' | 'd
   discount: number
   transport: number
   transport_gst: boolean
+  group_totals?: boolean
   net_amount: number
   sections: QuotationSection[]
   items: (Omit<QuotationItem, 'quantity' | 'rate'> & { quantity: number; rate: number; amount: number })[]
@@ -135,7 +138,7 @@ export const SECTION_TITLES = ['Scope of Work', 'Deliverables', 'Exclusions', 'T
 export const DEFAULT_PAYMENT_TERMS = '50% along with PO; remaining 50% after submission of report'
 
 export const emptyQuotationItem = (): QuotationItem => ({ kind: 'item', description: '', details: '', extra: [], quantity: 1, unit: 'Nos', rate: '', included: false })
-export const emptyHeading = (kind: 'heading' | 'subheading'): QuotationItem => ({ ...emptyQuotationItem(), kind, quantity: '', unit: '' })
+export const emptyHeading = (kind: HeadKind): QuotationItem => ({ ...emptyQuotationItem(), kind, quantity: '', unit: '' })
 export const emptySection = (): QuotationSection => ({ title: '', style: 'numbers', body: '', half: false })
 
 export function emptyQuotation(company: BillCompany): QuotationInput {
@@ -146,7 +149,7 @@ export function emptyQuotation(company: BillCompany): QuotationInput {
     client_name: '', client_address: '', client_gstin: '', contact_person: '', mobile_no: '', email: '',
     location: '', ref_no: '', ref_date: '', prepared_by: '', subject: '', intro: '',
     items: [emptyQuotationItem()],
-    discount: '', gst_mode: companyGst(company), transport: '', transport_gst: false,
+    discount: '', gst_mode: companyGst(company), transport: '', transport_gst: false, group_totals: false, restart_numbers: true,
     payment_terms: DEFAULT_PAYMENT_TERMS,
     sections: [],
     signatory_name: company === 'ncs' ? 'Omendra Gupta' : '', signatory_designation: company === 'ncs' ? 'Director' : '',
@@ -160,20 +163,6 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 /** Something is filled in, so it is saved and printed */
 export const itemUsed = (it: QuotationItem) => Boolean(it.description.trim())
   || (it.kind === 'item' && Boolean(it.details.trim() || Number(it.rate) || it.extra.some((p) => p.title.trim() || p.details.trim())))
-
-/** Numbers of the rows: headings A, B …, sub-headings A.1, A.2 …, items 1, 2, 3 … running on */
-export function itemNumbers(items: Pick<QuotationItem, 'kind'>[]): string[] {
-  let heading = 0
-  let sub = 0
-  let item = 0
-  const letters = (n: number): string => (n > 26 ? letters(Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + ((n - 1) % 26))
-  return items.map((it) => {
-    if (it.kind === 'heading') { heading += 1; sub = 0; return letters(heading) }
-    if (it.kind === 'subheading') { sub += 1; return heading ? `${letters(heading)}.${sub}` : '' }
-    item += 1
-    return String(item)
-  })
-}
 
 export const quotationItemAmount = (it: Pick<QuotationItem, 'kind' | 'quantity' | 'rate' | 'included'>) =>
   (it.included || it.kind !== 'item' ? 0 : r2(r2(num(it.quantity)) * r2(num(it.rate))))
@@ -223,6 +212,7 @@ export function quotationToInput(q: Quotation): QuotationInput {
       ? q.items.map((it) => ({ kind: it.kind ?? 'item', description: it.description, details: it.details, extra: (it.extra ?? []).map((p) => ({ ...p })), quantity: it.quantity, unit: it.unit, rate: it.included ? '' : it.rate, included: it.included, remark: it.remark ?? '' }))
       : [emptyQuotationItem()],
     discount: q.discount || '', gst_mode: q.gst_mode, transport: q.transport || '', transport_gst: Boolean(q.transport_gst),
+    group_totals: Boolean(q.group_totals), restart_numbers: q.restart_numbers !== false,
     payment_terms: s(q.payment_terms),
     sections: q.sections.map((sec) => ({ ...sec })),
     signatory_name: s(q.signatory_name), signatory_designation: s(q.signatory_designation),

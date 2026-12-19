@@ -4,6 +4,7 @@ import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowLeft, ClipboardCheck, Eye, FileMinus, Mail, Pencil, Plus, Printer, RotateCcw, Save, Search, Stamp, Trash2, X, CheckCircle2 } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
 import { ApprovalNote, BillReview } from '../components/BillReview'
+import { BillItems } from '../components/BillItems'
 import { Modal } from '../components/Modal'
 import { DocPreview } from '../components/DocPreview'
 import { request } from '../lib/api'
@@ -13,8 +14,8 @@ import { SentMailsButton } from '../components/SentMails'
 import { useMailCounts } from '../lib/mailCounts'
 import { canUserAccess } from '../lib/roleConfig'
 import {
-  COMPANIES, billToInput, billsApi, creditNoteApproval, creditNoteInput, calcBill, dotDate, emptyBill, emptyItem, itemAmount, money2, today,
-  type Bill, type BillCompany, type BillInput, type BillItem,
+  COMPANIES, billToInput, billsApi, creditNoteApproval, creditNoteInput, calcBill, dotDate, emptyBill, emptyItem, money2, today,
+  type Bill, type BillCompany, type BillInput,
 } from '../lib/bills'
 import { billPreview, openBillPrint, openPrintTab, type CreditNote } from '../lib/billPrint'
 import { Select } from '../components/Select'
@@ -673,10 +674,6 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
     setForm((f) => ({ ...f, [key]: value }))
     setDirty(true)
   }
-  const setItem = (i: number, patch: Partial<BillItem>) => {
-    setForm((f) => ({ ...f, items: f.items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)) }))
-    setDirty(true)
-  }
   const numVal = (v: string): number | '' => (v === '' ? '' : Number(v))
 
   // Suggest the next number in the company's series for the bill date's financial year
@@ -869,43 +866,7 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
         </label>
       </div>
 
-      {/* Items */}
-      <div style={card}>
-        <p className="section-label" style={{ marginTop: 0 }}>Particulars</p>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="data-table" style={{ minWidth: 820 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40 }}>Sr.</th>
-                <th>Particular</th>
-                <th style={{ width: 80 }}>{isNcs ? 'Qty (Unit)' : 'Qty'}</th>
-                <th style={{ width: 120 }}>Rate (Per Unit)</th>
-                <th style={{ width: 80 }}>Dis. %</th>
-                <th style={{ width: 120, textAlign: 'right' }}>Amount</th>
-                <th style={{ width: 40 }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {form.items.map((it, i) => (
-                <tr key={i}>
-                  <td>{i + 1}</td>
-                  <td><textarea className="input" rows={2} value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} style={{ width: '100%', resize: 'vertical', fontFamily: 'inherit' }} /></td>
-                  <td><input className="input" type="number" min={0} step="any" value={it.qty} onChange={(e) => setItem(i, { qty: numVal(e.target.value) })} /></td>
-                  <td><input className="input" type="number" min={0} step="any" value={it.rate} onChange={(e) => setItem(i, { rate: numVal(e.target.value) })} /></td>
-                  <td><input className="input" type="number" min={0} max={100} step="any" value={it.discount} onChange={(e) => setItem(i, { discount: numVal(e.target.value) })} /></td>
-                  <td style={{ textAlign: 'right', fontWeight: 600 }}>{money2(itemAmount(it))}</td>
-                  <td>
-                    {form.items.length > 1 ? (
-                      <button className="icon-button" type="button" title="Remove row" onClick={() => { setForm((f) => ({ ...f, items: f.items.filter((_, idx) => idx !== i) })); setDirty(true) }}><Trash2 size={15} /></button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <button type="button" className="ghost-button" style={{ marginTop: 8 }} onClick={() => { setForm((f) => ({ ...f, items: [...f.items, emptyItem(f.company)] })); setDirty(true) }}><Plus size={14} /> Add row</button>
-      </div>
+      <BillItems form={form} withQuotation={!cn} onChange={(patch) => { setForm((f) => ({ ...f, ...patch })); setDirty(true) }} />
 
       {/* Totals + payment */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>

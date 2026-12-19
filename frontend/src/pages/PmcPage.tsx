@@ -5,7 +5,7 @@ import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowLeft, CalendarRange, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
-  DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manColLabel, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
+  DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
   NEW_PMC_KEY, coordsIn, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total, workHours, SAFETY_OPTIONS, INCIDENT_OPTIONS,
   type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow, type TeamRow,
 } from '../lib/pmc'
@@ -30,6 +30,8 @@ import { addLine, canCheck, card, cell, checkersOf, grid, head, hint, label, not
 import { WeeklyEditor, WeeklyList } from './PmcWeekly'
 import { OPEN_WPR_KEY, wprApi, type Wpr } from '../lib/pmcWeekly'
 import { ScheduleEditor, ScheduleList } from './PmcSchedule'
+import { VisitEditor, VisitList } from './PmcVisit'
+import { OPEN_VISIT_KEY, visitApi, type Visit } from '../lib/pmcVisit'
 import { OPEN_SCHEDULE_KEY, newScheduleData, scheduleApi, type SchedData, type SchedUpdate } from '../lib/pmcSchedule'
 
 const PROJECT_KEY = 'pmc_project'
@@ -141,6 +143,8 @@ const PMC_CSS = `
   .m-content--module .pmc-top>.pmc-back{display:none}
   .pmc-date{width:100%!important}
   .pmc-seg{max-width:100%;border-radius:10px}
+  .pmc-kinds{display:flex}
+  .pmc-kinds button{flex:1 1 auto;min-height:42px;padding:0 6px}
   .pmc-grid .pmc-seg button{min-height:42px;font-size:.82rem}
   .pmc-wx{width:100%}
   .pmc-seg--many{display:flex;width:100%}
@@ -223,16 +227,18 @@ export function PmcPage() {
   const [busy, setBusy] = useState(false)
   const [materialsOpen, setMaterialsOpen] = useState(false)
   const keyRef = useRef(0)
-  // Daily Progress Reports or Weekly Progress Reports of the project
-  type Kind = 'daily' | 'weekly' | 'schedule'
+  // Which reports of the project are listed
+  type Kind = 'daily' | 'weekly' | 'visits' | 'schedule'
   const [kind, setKind] = useState<Kind>(() => {
     if (sessionStorage.getItem(OPEN_SCHEDULE_KEY)) return 'schedule'
     if (sessionStorage.getItem(OPEN_WPR_KEY)) return 'weekly'
+    if (sessionStorage.getItem(OPEN_VISIT_KEY)) return 'visits'
     const k = localStorage.getItem('pmc_kind')
-    return k === 'weekly' || k === 'schedule' ? k : 'daily'
+    return k === 'weekly' || k === 'visits' || k === 'schedule' ? k : 'daily'
   })
   const [weekly, setWeekly] = useState<{ report: Wpr | null; week: string; key: number } | null>(null)
   const [sched, setSched] = useState<{ report: SchedUpdate | null; start: SchedData | null; baseline: boolean; key: number } | null>(null)
+  const [visit, setVisit] = useState<{ report: Visit | null; key: number } | null>(null)
   const showKind = (k: Kind) => { setKind(k); localStorage.setItem('pmc_kind', k) }
 
   const loadIndex = () => pmcApi.index().then((data) => { setIndex(data); setError('') }).catch((e: Error) => setError(e.message || 'Could not load PMC'))
@@ -265,6 +271,16 @@ export function PmcPage() {
     if (wpr) {
       wprApi.get(wpr).then((r) => { setProjectId(r.project_id); setWeekly({ report: r, week: r.week_start, key: ++keyRef.current }) })
         .catch(() => window.alert('This weekly report is no longer there.'))
+    }
+    const sv = Number(sessionStorage.getItem(OPEN_VISIT_KEY))
+    sessionStorage.removeItem(OPEN_VISIT_KEY)
+    if (sv) {
+      visitApi.get(sv).then((r) => {
+        setProjectId(r.project_id)
+        // The team reads it from the list (Print / PDF); those who make them get the form
+        const p = index.projects.find((x) => x.id === r.project_id)
+        if (p && canCheck(index.me, p)) setVisit({ report: r, key: ++keyRef.current })
+      }).catch(() => window.alert('This site visit report is no longer there.'))
     }
     const su = Number(sessionStorage.getItem(OPEN_SCHEDULE_KEY))
     sessionStorage.removeItem(OPEN_SCHEDULE_KEY)
@@ -329,6 +345,14 @@ export function PmcPage() {
     return (
       <div><style>{PMC_CSS}</style>
         <WeeklyEditor key={weekly.key} project={project} me={index.me} initial={weekly.report} weekStart={weekly.week} onClose={() => setWeekly(null)} onSaved={() => undefined} />
+      </div>
+    )
+  }
+
+  if (visit && project) {
+    return (
+      <div><style>{PMC_CSS}</style>
+        <VisitEditor key={visit.key} project={project} initial={visit.report} onClose={() => setVisit(null)} />
       </div>
     )
   }
@@ -411,10 +435,11 @@ export function PmcPage() {
       </section>
 
       {project ? (
-        <div className="pmc-seg" role="tablist" style={{ marginBottom: 10 }}>
-          <button type="button" role="tab" aria-pressed={kind === 'daily'} aria-selected={kind === 'daily'} onClick={() => showKind('daily')}>Daily reports (DPR)</button>
-          <button type="button" role="tab" aria-pressed={kind === 'weekly'} aria-selected={kind === 'weekly'} onClick={() => showKind('weekly')}>Weekly reports (WPR)</button>
-          <button type="button" role="tab" aria-pressed={kind === 'schedule'} aria-selected={kind === 'schedule'} onClick={() => showKind('schedule')}>Project schedule</button>
+        <div className="pmc-seg pmc-kinds" role="tablist" style={{ marginBottom: 10 }}>
+          <button type="button" role="tab" aria-pressed={kind === 'daily'} aria-selected={kind === 'daily'} onClick={() => showKind('daily')}>{phone ? 'Daily' : 'Daily reports (DPR)'}</button>
+          <button type="button" role="tab" aria-pressed={kind === 'weekly'} aria-selected={kind === 'weekly'} onClick={() => showKind('weekly')}>{phone ? 'Weekly' : 'Weekly reports (WPR)'}</button>
+          <button type="button" role="tab" aria-pressed={kind === 'visits'} aria-selected={kind === 'visits'} onClick={() => showKind('visits')}>{phone ? 'Site visits' : 'Site visit reports (SPM)'}</button>
+          <button type="button" role="tab" aria-pressed={kind === 'schedule'} aria-selected={kind === 'schedule'} onClick={() => showKind('schedule')}>{phone ? 'Schedule' : 'Project schedule'}</button>
         </div>
       ) : null}
       {project && kind === 'schedule' ? (
@@ -431,6 +456,16 @@ export function PmcPage() {
               setBusy(true)
               newScheduleData(list).then(({ data, baselineApproved }) => setSched({ report: null, start: data, baseline: baselineApproved, key: ++keyRef.current }))
                 .catch((e: Error) => window.alert(e.message || 'Could not start the update')).finally(() => setBusy(false))
+            }} />
+        </section>
+      ) : project && kind === 'visits' ? (
+        <section className="surface">
+          <VisitList key={project.id} project={project} me={index.me} busy={busy}
+            onOpen={(r) => { setBusy(true); visitApi.get(r.id).then((full) => setVisit({ report: full, key: ++keyRef.current })).catch((e: Error) => window.alert(e.message || 'Could not open the report')).finally(() => setBusy(false)) }}
+            onNew={(taken) => {
+              const same = taken.find((r) => r.visit_date === todayIso())
+              if (same && !window.confirm(`There is already a visit report for today (${same.report_no}). Open it from the list.\n\nOK: start one for another day (change the date in the form).`)) return
+              setVisit({ report: null, key: ++keyRef.current })
             }} />
         </section>
       ) : project && kind === 'weekly' ? (
@@ -526,7 +561,7 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
   const save = async () => {
     if (!f.short_name.trim() || !f.project.trim()) { window.alert('Write the short name and the project.'); return }
     if (!/^[A-Za-z0-9]{2,8}$/.test(f.code.trim())) { window.alert('Write the project code: 2 to 8 letters or digits, e.g. KLR. Report numbers read PMC/KLR/DPR/001.'); return }
-    if (project && project.code !== f.code.trim().toUpperCase() && !window.confirm(`Report numbers of this project change to PMC/${f.code.trim().toUpperCase()}/DPR/…, /WPR/… and /SCH/… (the running numbers stay). Go on?`)) return
+    if (project && project.code !== f.code.trim().toUpperCase() && !window.confirm(`Report numbers of this project change to PMC/${f.code.trim().toUpperCase()}/DPR/…, /WPR/…, /SCH/… and /SPM/… (the running numbers stay). Go on?`)) return
     if ((f.site_lat === null) !== (f.site_lng === null)) { window.alert('Write both the latitude and the longitude of the site, or clear them.'); return }
     if (f.site_radius < 20 || f.site_radius > 10000) { window.alert('The site radius must be between 20 and 10000 metres.'); return }
     setSaving(true)
@@ -979,7 +1014,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   const setCols = (cols: string[]) => up((x) => ({ ...x, man_cols: cols, manpower: manpowerFor(x, cols) }))
   const dropOk = (c: string) => {
     const k = d.man_cols.indexOf(c)
-    return !(k >= 0 && d.manpower.some((m) => (m.n[k] ?? '').trim())) || window.confirm(`Take off ${manColLabel(c)} and clear its numbers?`)
+    return !(k >= 0 && d.manpower.some((m) => (m.n[k] ?? '').trim())) || window.confirm(`Take off ${c} and clear its numbers?`)
   }
   const toggleCol = (c: string, on: boolean) => {
     if (!on && !dropOk(c)) return
@@ -1005,7 +1040,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   const addCol = () => {
     const name = newCol.trim().slice(0, 40)
     if (!name) return
-    if (d.man_cols.some((m) => m.trim().toLowerCase() === name.toLowerCase() || manColLabel(m).toLowerCase() === name.toLowerCase())) { window.alert(`${name} is already a column.`); return }
+    if (d.man_cols.some((m) => m.trim().toLowerCase() === name.toLowerCase())) { window.alert(`${name} is already a column.`); return }
     if (d.man_cols.length >= MAX_MAN_COLUMNS) { window.alert(`At most ${MAX_MAN_COLUMNS} columns.`); return }
     setCols(orderCols([...d.man_cols, name]))
     setNewCol('')
@@ -1155,7 +1190,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
               <div className="pmc-mac pmc-mac--head pmc-cols">
                 <span>Columns</span>
                 {MAN_COLUMNS.map((c) => (
-                  <label key={c}><input type="checkbox" checked={d.man_cols.includes(c)} disabled={d.man_cols.length <= 1 && d.man_cols.includes(c)} onChange={(e) => toggleCol(c, e.target.checked)} />{manColLabel(c)}</label>
+                  <label key={c}><input type="checkbox" checked={d.man_cols.includes(c)} disabled={d.man_cols.length <= 1 && d.man_cols.includes(c)} onChange={(e) => toggleCol(c, e.target.checked)} />{c}</label>
                 ))}
                 {d.man_cols.filter((c) => !isFixedCol(c)).map((c) => (
                   <span key={c} className="pmc-col-added">{c}
@@ -1171,7 +1206,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
               </div>
               <table className="pmc-tbl" data-m-keep="">
                 <thead><tr><th>Category</th>
-                  {d.man_cols.map((c, k) => <th key={k} className="n">{manColLabel(c)}</th>)}
+                  {d.man_cols.map((c, k) => <th key={k} className="n">{c}</th>)}
                   <th className="n">Total</th></tr></thead>
                 <tbody>
                   {d.manpower.map((m, i) => (

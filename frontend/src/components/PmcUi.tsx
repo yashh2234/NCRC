@@ -21,8 +21,8 @@ export function Pick<T extends string>({ options, value, onChange, multi }: {
   )
 }
 
-export function StatusChip({ status }: { status: ReportStatus }) {
+export function StatusChip({ status, text }: { status: ReportStatus; /** Another word than the usual one */ text?: string }) {
   const s = STATUS_LABEL[status] ?? STATUS_LABEL.draft
-  return <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: '0.78rem', fontWeight: 600, color: s.color, background: s.background, whiteSpace: 'nowrap' }}>{s.label}</span>
+  return <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: '0.78rem', fontWeight: 600, color: s.color, background: s.background, whiteSpace: 'nowrap' }}>{text ?? s.label}</span>
 }
 

@@ -13,8 +13,8 @@ class QuotationItem extends Model
         'quotation_id', 'kind', 'description', 'details', 'extra', 'quantity', 'unit', 'rate', 'amount', 'included', 'sort_order', 'remark',
     ];
 
-    /** heading / subheading: a row over the items, without quantity and rate */
-    public const KINDS = ['item', 'heading', 'subheading'];
+    /** title (name of the whole work) / heading / subheading: a row over the items, without quantity and rate */
+    public const KINDS = ['item', 'title', 'heading', 'subheading'];
 
     protected $casts = [
         'extra' => 'array',

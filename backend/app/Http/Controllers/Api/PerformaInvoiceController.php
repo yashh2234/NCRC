@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\PerformaInvoice;
 use App\Services\BillApproval;
+use App\Services\BillItems;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -97,7 +98,8 @@ class PerformaInvoiceController extends Controller
             'client_name' => ['required', 'string', 'max:500'],
             'client_address' => ['nullable', 'string', 'max:3000'],
             'client_gstin' => ['nullable', 'string', 'max:50'],
-            'items' => ['required', 'array', 'min:1', 'max:100'],
+            ...BillItems::rules(),
+            'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.description' => ['nullable', 'string', 'max:3000'],
             'items.*.qty' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'items.*.rate' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
@@ -123,24 +125,14 @@ class PerformaInvoiceController extends Controller
         $data['invoice_no'] = $no !== '' ? $no : ($performa?->invoice_no ?? PerformaInvoice::nextNumber($data['invoice_date']));
 
         // Amount = qty × rate, less discount %
-        $items = [];
-        foreach ($v['items'] as $it) {
-            $description = trim((string) ($it['description'] ?? ''));
-            [$qty, $rate, $discount] = [(float) ($it['qty'] ?? 0), (float) ($it['rate'] ?? 0), (float) ($it['discount'] ?? 0)];
-            if ($description === '' && $rate == 0.0) {
-                continue;
-            }
-            $items[] = [
-                'description' => $description, 'qty' => $qty, 'hsn' => '', 'rate' => $rate, 'discount' => $discount,
-                'amount' => round($qty * $rate * (1 - $discount / 100), 2),
-            ];
-        }
-        if (! $items) {
+        $items = BillItems::clean($v['items'], '');
+        if (! BillItems::hasItem($items)) {
             throw ValidationException::withMessages(['items' => 'Enter at least one particular.']);
         }
 
         // GST always 18% on the items; transport is added after GST, as on the invoices
         $data['items'] = $items;
+        $data['group_totals'] = (bool) ($v['group_totals'] ?? false);
         $data['gst_type'] = $v['gst_type'] ?? 'intra';
         $data['transport'] = round((float) ($v['transport'] ?? 0), 2);
         $data['subtotal'] = round(array_sum(array_column($items, 'amount')), 2);

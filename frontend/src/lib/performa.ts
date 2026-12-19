@@ -1,13 +1,14 @@
 /** Performa invoices of NCS LLP: NCS/PRF/2026/0001 by calendar year (older ones PI/2026/0001), GST always 18%, no HSN and no advance. */
 import { request } from './api'
-import { emptyBill, emptyItem, type BillInput, type BillItem, type DocApproval } from './bills'
+import { billItemsToInput, emptyBill, emptyItem, type BillInput, type DocApproval, type SavedBillItem } from './bills'
 
 type TextKey = 'invoice_no' | 'invoice_date' | 'uid_no' | 'uid_date' | 'work_order_no' | 'work_order_date' | 'report_no' | 'report_date'
   | 'terms_of_delivery' | 'client_name' | 'client_address' | 'client_gstin' | 'remark'
 
 export interface Performa extends DocApproval, Record<TextKey, string | null> {
   id: number
-  items: Required<BillItem>[]
+  items: SavedBillItem[]
+  group_totals: boolean
   gst_type: 'intra' | 'inter'
   subtotal: number
   transport: number
@@ -26,7 +27,8 @@ export function performaToInput(p: Performa): BillInput {
   const texts = Object.fromEntries(keys.map((k) => [k, p[k] ?? ''])) as Record<TextKey, string>
   return {
     ...base, ...texts,
-    items: p.items.length ? p.items.map((it) => ({ description: it.description, qty: it.qty, hsn: '', rate: it.rate, discount: it.discount || '' })) : [emptyItem('ncs')],
+    items: p.items.length ? billItemsToInput(p.items) : [emptyItem('ncs')],
+    group_totals: Boolean(p.group_totals),
     gst_type: p.gst_type,
     transport: p.transport || '',
   }

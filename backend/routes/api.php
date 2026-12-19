@@ -563,6 +563,15 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::post('pmc/weekly/{pmcWeeklyReport}/submit', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'submit']);
     Route::post('pmc/weekly/{pmcWeeklyReport}/approve', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'approve']);
     Route::post('pmc/weekly/{pmcWeeklyReport}/send-back', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'sendBack']);
+    // Senior PM Site Visit Reports: made and finalised by those who check the project's reports
+    Route::get('pmc/projects/{pmcProject}/visits', [\App\Http\Controllers\Api\PmcVisitController::class, 'index']);
+    Route::get('pmc/projects/{pmcProject}/visit-start', [\App\Http\Controllers\Api\PmcVisitController::class, 'start']);
+    Route::post('pmc/visits', [\App\Http\Controllers\Api\PmcVisitController::class, 'store']);
+    Route::get('pmc/visits/{pmcVisitReport}', [\App\Http\Controllers\Api\PmcVisitController::class, 'show']);
+    Route::put('pmc/visits/{pmcVisitReport}', [\App\Http\Controllers\Api\PmcVisitController::class, 'update']);
+    Route::delete('pmc/visits/{pmcVisitReport}', [\App\Http\Controllers\Api\PmcVisitController::class, 'destroy']);
+    Route::post('pmc/visits/{pmcVisitReport}/finalise', [\App\Http\Controllers\Api\PmcVisitController::class, 'finalise']);
+    Route::get('pmc/visits/{pmcVisitReport}/files/{name}', [\App\Http\Controllers\Api\PmcVisitController::class, 'file']);
     Route::get('pmc/projects/{pmcProject}/schedule', [\App\Http\Controllers\Api\PmcScheduleController::class, 'index']);
     Route::get('pmc/projects/{pmcProject}/schedule-activities', [\App\Http\Controllers\Api\PmcScheduleController::class, 'activities']);
     Route::get('pmc/projects/{pmcProject}/schedule-actuals', [\App\Http\Controllers\Api\PmcScheduleController::class, 'actuals']);
@@ -585,6 +594,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('client/reports/{pmcReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'show']);
     Route::get('client/projects/{pmcProject}/photos', [\App\Http\Controllers\Api\ClientPortalController::class, 'photos']);
     Route::get('client/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'weekly']);
+    Route::get('client/visits/{pmcVisitReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'visit']);
+    Route::get('client/visits/{pmcVisitReport}/files/{name}', [\App\Http\Controllers\Api\ClientPortalController::class, 'visitFile']);
     Route::get('client/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\ClientPortalController::class, 'schedule']);
     Route::post('client/reports/{pmcReport}/comments', [\App\Http\Controllers\Api\ClientPortalController::class, 'comment'])->middleware('throttle:30,1');
     Route::get('client/reports/{pmcReport}/files/{name}', [\App\Http\Controllers\Api\ClientPortalController::class, 'file']);
@@ -606,6 +617,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::apiResource('vetting-letters', \App\Http\Controllers\Api\VettingLetterController::class)->parameters(['vetting-letters' => 'vettingLetter']);
 
     Route::get('bills/next-number', [BillController::class, 'nextNumber']);
+    Route::get('bills/quotations', [BillController::class, 'quotations']);
+    Route::get('bills/quotations/{quotation}', [BillController::class, 'fromQuotation']);
     Route::get('bills/billed-uids', [BillController::class, 'billedUids']);
     Route::get('bills/registration/{uid}', [BillController::class, 'fromRegistration'])->where('uid', '.*');
     Route::post('bills/{bill}/cancel', [BillController::class, 'cancel']);

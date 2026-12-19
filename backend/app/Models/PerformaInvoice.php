@@ -15,12 +15,13 @@ class PerformaInvoice extends Model
 
     protected $fillable = [
         'invoice_no', 'invoice_date', 'uid_no', 'uid_date', 'work_order_no', 'work_order_date', 'report_no', 'report_date',
-        'terms_of_delivery', 'client_name', 'client_address', 'client_gstin', 'items', 'gst_type',
+        'terms_of_delivery', 'client_name', 'client_address', 'client_gstin', 'items', 'group_totals', 'gst_type',
         'subtotal', 'transport', 'cgst', 'sgst', 'igst', 'net_amount', 'remark', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
         'items' => 'array',
+        'group_totals' => 'boolean',
         'invoice_date' => 'date:Y-m-d',
         'uid_date' => 'date:Y-m-d',
         'work_order_date' => 'date:Y-m-d',
@@ -77,6 +78,7 @@ class PerformaInvoice extends Model
             $data[$key] = $this->{$key}?->format('Y-m-d');
         }
 
-        return $data + ['items' => $this->items ?? []];
+        // Only when chosen: documents approved before it existed still read the same
+        return $data + ['items' => $this->items ?? []] + ($this->group_totals ? ['group_totals' => true] : []);
     }
 }

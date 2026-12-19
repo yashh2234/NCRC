@@ -9,6 +9,7 @@ use App\Models\PmcReport;
 use App\Models\PmcReportComment;
 use App\Models\PmcWeeklyReport;
 use App\Models\PmcScheduleUpdate;
+use App\Models\PmcVisitReport;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,8 @@ class ClientPortalController extends Controller
             ->orderByDesc('week_start')->limit(500)->get(['id', 'project_id', 'report_no', 'week_start', 'approved_at'])->groupBy('project_id');
         $schedules = PmcScheduleUpdate::query()->whereIn('project_id', $projects->pluck('id'))->where('status', 'approved')
             ->orderByDesc('data_date')->limit(500)->get(['id', 'project_id', 'report_no', 'data_date', 'planned_pct', 'actual_pct', 'approved_at'])->groupBy('project_id');
+        $visits = PmcVisitReport::query()->whereIn('project_id', $projects->pluck('id'))->where('status', 'final')
+            ->orderByDesc('visit_date')->limit(500)->get(['id', 'project_id', 'report_no', 'visit_date', 'finalised_at'])->groupBy('project_id');
         $names = $this->names($projects->pluck('project_manager_id')->all());
 
         return response()->json(['data' => [
@@ -63,6 +66,11 @@ class ClientPortalController extends Controller
                     'week_start' => $w->week_start?->format('Y-m-d') ?? '',
                     'week_end' => $w->week_start?->copy()->addDays(6)->format('Y-m-d') ?? '',
                     'approved_at' => $w->approved_at?->toIso8601String(),
+                ])->values(),
+                // Final Senior PM Site Visit Reports, newest first
+                'visits' => ($visits->get($p->id) ?? collect())->map(fn (PmcVisitReport $v): array => [
+                    'id' => $v->id, 'report_no' => $v->report_no ?? '', 'visit_date' => $v->visit_date?->format('Y-m-d') ?? '',
+                    'finalised_at' => $v->finalised_at?->toIso8601String(),
                 ])->values(),
                 // Approved updates of the project schedule, newest first
                 'schedules' => ($schedules->get($p->id) ?? collect())->map(fn (PmcScheduleUpdate $u): array => [
@@ -120,6 +128,35 @@ class ClientPortalController extends Controller
         $project = array_diff_key($p->toApi($names), array_flip(['client_user_ids', 'client_mobiles', 'site_lat', 'site_lng', 'site_link', 'assigned_ids', 'work_packages']));
 
         return response()->json(['data' => $row + ['project' => $project]]);
+    }
+
+    /** One final Senior PM Site Visit Report with its project header */
+    public function visit(Request $request, PmcVisitReport $pmcVisitReport): JsonResponse
+    {
+        $this->visitVisible($request, $pmcVisitReport);
+        $p = $pmcVisitReport->project;
+        $names = $this->names([$pmcVisitReport->finalised_by, $pmcVisitReport->created_by, ...$p->assignedIds()]);
+        $project = array_diff_key($p->toApi($names), array_flip(['client_user_ids', 'client_mobiles', 'site_lat', 'site_lng', 'site_link', 'assigned_ids', 'work_packages']));
+
+        return response()->json(['data' => $pmcVisitReport->toApi($names) + ['project' => $project]]);
+    }
+
+    /** A photo of a final visit report the client sees */
+    public function visitFile(Request $request, PmcVisitReport $pmcVisitReport, string $name): StreamedResponse
+    {
+        $this->visitVisible($request, $pmcVisitReport);
+        abort_unless(in_array($name, $pmcVisitReport->files(), true), 404);
+        $disk = Storage::disk('local');
+        $path = $pmcVisitReport->dir().'/'.$name;
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, null, ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    private function visitVisible(Request $request, PmcVisitReport $report): void
+    {
+        $user = $this->client($request);
+        abort_unless($report->isFinal() && PmcProject::forClient($user)->whereKey($report->project_id)->exists(), 404, 'This report is not available.');
     }
 
     /** One approved schedule update with its project header, and the approved updates up to it (S-curve, log) */

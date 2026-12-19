@@ -31,7 +31,7 @@ class LimitAttendanceStaff
     /** Job role PMC */
     private const PMC = [
         // Mail: the PMC team mailbox (pmc@namotech.in), checked again in MailController
-        '*' => ['tasks', 'tasks/*', 'tasks/*/*', 'pmc', 'pmc/*', 'pmc/*/*', 'pmc/*/*/*', 'mail/*', 'mail/*/*', 'mail/*/*/*', 'mail/*/*/*/*'],
+        '*' => ['tasks', 'tasks/*', 'tasks/*/*', 'pmc', 'pmc/*', 'pmc/*/*', 'pmc/*/*/*', 'pmc/*/*/*/*', 'mail/*', 'mail/*/*', 'mail/*/*/*', 'mail/*/*/*/*'],
         'GET' => ['attendance/status', 'users/assignable', 'users/availability'],
         'POST' => ['attendance/punch'],
     ];

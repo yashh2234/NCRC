@@ -16,7 +16,7 @@ class Bill extends Model
         'company', 'invoice_no', 'invoice_date', 'uid_no', 'uid_date',
         'work_order_no', 'work_order_date', 'report_no', 'report_date', 'sac_code',
         'terms_of_delivery', 'client_name', 'client_address', 'client_gstin',
-        'items', 'gst_type', 'subtotal', 'transport', 'cgst', 'sgst', 'igst', 'advance',
+        'items', 'group_totals', 'gst_type', 'subtotal', 'transport', 'cgst', 'sgst', 'igst', 'advance',
         'net_amount', 'amount_received', 'received_date', 'payment_mode', 'remark',
         'cancelled_at', 'cancel_reason', 'credit_note_no', 'credit_note_date', 'credit_note_data', 'credit_amount', 'cn_only',
         'created_by', 'updated_by',
@@ -24,6 +24,7 @@ class Bill extends Model
 
     protected $casts = [
         'items' => 'array',
+        'group_totals' => 'boolean',
         'invoice_date' => 'date:Y-m-d',
         'uid_date' => 'date:Y-m-d',
         'work_order_date' => 'date:Y-m-d',
@@ -77,7 +78,9 @@ class Bill extends Model
     {
         return $this->only(['company', 'invoice_no']) + $this->dates(['invoice_date', 'uid_date', 'work_order_date', 'report_date'])
             + $this->only(['uid_no', 'work_order_no', 'report_no', 'terms_of_delivery', 'client_name', 'client_address', 'client_gstin', 'gst_type', 'transport', 'advance', 'net_amount'])
-            + ['items' => $this->items ?? []];
+            + ['items' => $this->items ?? []]
+            // Only when chosen: documents approved before it existed still read the same
+            + ($this->group_totals ? ['group_totals' => true] : []);
     }
 
     /** What its credit note prints: its own copy of the document, else the invoice's */
@@ -90,6 +93,11 @@ class Bill extends Model
             if (! in_array($key, ['company', 'invoice_no', 'invoice_date'], true) && array_key_exists($key, $doc)) {
                 $base[$key] = $doc[$key];
             }
+        }
+
+        if ($doc) {
+            unset($base['group_totals']);
+            $base += empty($doc['group_totals']) ? [] : ['group_totals' => true];
         }
 
         return ['credit_note_no' => $this->credit_note_no] + $this->dates(['credit_note_date']) + $base

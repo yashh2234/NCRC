@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Pencil, Undo2 } from 'lucide-react'
 import { dotDate, money2, type BillContent, type DocApproval } from '../lib/bills'
+import { HEAD_ROWS } from '../lib/itemRows'
 import { Modal } from './Modal'
 import { ScaledPreview } from './ScaledPreview'
 import { dateTimeOf } from '../lib/time'
@@ -9,12 +10,13 @@ const LABELS: Record<string, string> = {
   credit_note_no: 'Credit Note No.', credit_note_date: 'Credit Note Dated', invoice_no: 'Invoice No.', invoice_date: 'Date', uid_no: 'UID No.', uid_date: 'UID Dated',
   work_order_no: 'Letter / Work Order No.', work_order_date: 'Letter / Work Order Dated', report_no: 'Report No.', report_date: 'Report Dated', terms_of_delivery: 'Terms of Delivery',
   client_name: 'Client', client_address: 'Address', client_gstin: 'Client GSTIN', gst_type: 'GST', transport: 'Transportation & Other Exp.', advance: 'Advance',
-  net_amount: 'Net Amount', total: 'Total Credit',
+  net_amount: 'Net Amount', total: 'Total Credit', group_totals: 'Total of each group',
 }
 const MONEY = ['transport', 'advance', 'net_amount', 'total']
 const GST: Record<string, string> = { intra: 'CGST 9% + SGST 9%', inter: 'IGST 18%', none: 'No GST' }
 
 const show = (key: string, v: unknown): string => {
+  if (key === 'group_totals') return v ? 'Printed' : 'Not printed'
   if (v === null || v === undefined || v === '') return '-'
   if (key.endsWith('_date')) return dotDate(String(v)) || String(v)
   if (MONEY.includes(key)) return `₹${money2(Number(v))}`
@@ -23,7 +25,7 @@ const show = (key: string, v: unknown): string => {
 
 function changesOf(before: BillContent, after: BillContent): Array<{ label: string; before: string; after: string }> {
   const rows = Object.entries(LABELS).map(([key, label]) => ({ label, before: show(key, before[key]), after: show(key, after[key]) })).filter((r) => r.before !== r.after)
-  const text = (it: BillContent['items'][number] | undefined) => (it ? `${it.description}\n${it.qty} × ₹${money2(Number(it.rate))}${it.discount ? ` − ${it.discount}%` : ''} = ₹${money2(Number(it.amount))}` : '-')
+  const text = (it: BillContent['items'][number] | undefined) => (it ? it.kind && it.kind !== 'item' ? `${HEAD_ROWS[it.kind].label}: ${it.description}` : `${it.description}\n${it.qty}${it.unit ? ` ${it.unit}` : ''} × ₹${money2(Number(it.rate))}${it.discount ? ` − ${it.discount}%` : ''} = ₹${money2(Number(it.amount))}` : '-')
   const n = Math.max(before.items.length, after.items.length)
   for (let i = 0; i < n; i += 1) {
     const [a, b] = [text(before.items[i]), text(after.items[i])]

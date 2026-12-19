@@ -26,7 +26,7 @@ class Quotation extends Model
         'client_name', 'agency_name', 'contact_person', 'mobile_no', 'email', 'location',
         'client_address', 'client_gstin', 'subject', 'intro', 'ref_no', 'ref_date', 'prepared_by',
         'total_amount', 'discount', 'gst_mode', 'tax_amount', 'transport', 'transport_gst', 'net_amount',
-        'payment_terms', 'sections', 'signatory_name', 'signatory_designation',
+        'group_totals', 'payment_terms', 'sections', 'signatory_name', 'signatory_designation',
         'terms_and_conditions', 'status', 'sent_via', 'sent_at',
         'accepted_at', 'notes', 'remarks', 'created_by', 'updated_by',
     ];
@@ -42,6 +42,9 @@ class Quotation extends Model
         'tax_amount' => 'float',
         'transport' => 'float',
         'transport_gst' => 'boolean',
+        'group_totals' => 'boolean',
+        // Items number from 1 again under each heading; false on the older quotations with headings
+        'restart_numbers' => 'boolean',
         'net_amount' => 'float',
         'sent_at' => 'datetime',
         'accepted_at' => 'datetime',
@@ -95,6 +98,10 @@ class Quotation extends Model
             'signatory_name', 'signatory_designation', 'net_amount', 'sections', 'items'];
 
         $content = array_intersect_key($data, array_flip($keys));
+        // Only when chosen: quotations approved before it existed still read the same
+        if ($this->group_totals) {
+            $content['group_totals'] = true;
+        }
         // The remarks of the admins do not print
         $content['items'] = array_map(fn (array $it) => array_diff_key($it, ['remark' => true]), $content['items']);
 

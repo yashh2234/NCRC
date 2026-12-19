@@ -6,13 +6,17 @@
  */
 import { request } from './api'
 import { integerWords } from './proposals'
+import type { HeadKind, ItemKind } from './itemRows'
 
 export type BillCompany = 'ncrc' | 'ncs'
 export type GstType = 'intra' | 'inter' | 'none'
 
 export interface BillItem {
+  /** Not there = an ordinary item */
+  kind?: ItemKind
   description: string
   qty: number | ''
+  unit?: string
   hsn: string
   rate: number | ''
   discount: number | ''
@@ -35,6 +39,8 @@ export interface BillInput {
   client_address: string
   client_gstin: string
   items: BillItem[]
+  /** The total of each group prints on its heading row */
+  group_totals: boolean
   gst_type: GstType
   transport: number | ''
   advance: number | ''
@@ -44,10 +50,13 @@ export interface BillInput {
   remark: string
 }
 
+/** A row as the server keeps it */
+export type SavedBillItem = Required<Omit<BillItem, 'kind' | 'unit'>> & Pick<BillItem, 'kind' | 'unit'>
+
 /** approved · pending = waiting for approval · returned = sent back with a remark */
 export type ApprovalState = 'approved' | 'pending' | 'returned'
 /** What prints, as the server compares it */
-export type BillContent = Record<string, unknown> & { items: Required<BillItem & { amount: number }>[] }
+export type BillContent = Record<string, unknown> & { items: SavedBillItem[] }
 export interface DocApproval {
   approval: ApprovalState
   approval_remark: string | null
@@ -68,7 +77,7 @@ export const creditNoteApproval = (b: Bill): DocApproval => ({
 
 export interface Bill extends DocApproval, CnApproval, Omit<BillInput, 'items' | 'transport' | 'advance' | 'amount_received'> {
   id: number
-  items: Required<BillItem>[]
+  items: SavedBillItem[]
   subtotal: number
   transport: number
   cgst: number
@@ -86,7 +95,7 @@ export interface Bill extends DocApproval, CnApproval, Omit<BillInput, 'items' |
   credit_note_no: string | null
   credit_note_date: string | null
   /** The credit note's own copy (client, references, particulars, amounts); null = same as the invoice */
-  credit_note_data: (Partial<Omit<BillInput, 'items'>> & { items?: Required<BillItem>[]; against_no?: string | null; against_date?: string | null }) | null
+  credit_note_data: (Partial<Omit<BillInput, 'items'>> & { items?: SavedBillItem[]; against_no?: string | null; against_date?: string | null }) | null
   credit_amount: number
   /** A credit note typed from blank, not made by cancelling an invoice */
   cn_only?: boolean
@@ -168,6 +177,7 @@ export const today = () => {
 }
 
 export const emptyItem = (company: BillCompany): BillItem => ({ description: '', qty: 1, hsn: company === 'ncs' ? DEFAULT_HSN : '', rate: '', discount: '' })
+export const emptyBillHead = (kind: HeadKind): BillItem => ({ kind, description: '', qty: '', hsn: '', rate: '', discount: '' })
 
 export function emptyBill(company: BillCompany): BillInput {
   return {
@@ -180,7 +190,7 @@ export function emptyBill(company: BillCompany): BillInput {
     sac_code: DEFAULT_SAC,
     terms_of_delivery: '',
     client_name: '', client_address: '', client_gstin: '',
-    items: [emptyItem(company)],
+    items: [emptyItem(company)], group_totals: false,
     gst_type: company === 'ncs' ? 'intra' : 'none',
     transport: '', advance: '', amount_received: '', received_date: '', payment_mode: '', remark: '',
   }
@@ -189,7 +199,12 @@ export function emptyBill(company: BillCompany): BillInput {
 const num = (v: unknown) => Number(v) || 0
 const r2 = (n: number) => Math.round(n * 100) / 100
 
-export const itemAmount = (it: BillItem) => r2(num(it.qty) * num(it.rate) * (1 - num(it.discount) / 100))
+export const itemAmount = (it: BillItem) => ((it.kind ?? 'item') !== 'item' ? 0 : r2(num(it.qty) * num(it.rate) * (1 - num(it.discount) / 100)))
+
+/** Saved rows for the form */
+export const billItemsToInput = (items: SavedBillItem[]): BillItem[] => items.map((it) => ({
+  kind: it.kind ?? 'item', description: it.description, qty: it.qty, unit: it.unit ?? '', hsn: it.hsn ?? '', rate: it.rate, discount: it.discount || '',
+}))
 
 export function calcBill(b: Pick<BillInput, 'company' | 'items' | 'gst_type' | 'transport' | 'advance' | 'amount_received'>) {
   const subtotal = r2(b.items.reduce((s, it) => s + itemAmount(it), 0))
@@ -233,7 +248,8 @@ export function billToInput(b: Bill): BillInput {
     report_no: s(b.report_no), report_date: s(b.report_date),
     sac_code: s(b.sac_code), terms_of_delivery: s(b.terms_of_delivery),
     client_name: s(b.client_name), client_address: s(b.client_address), client_gstin: s(b.client_gstin),
-    items: b.items.length ? b.items.map((it) => ({ description: it.description, qty: it.qty, hsn: it.hsn ?? '', rate: it.rate, discount: it.discount || '' })) : [emptyItem(b.company)],
+    items: b.items.length ? billItemsToInput(b.items) : [emptyItem(b.company)],
+    group_totals: Boolean(b.group_totals),
     gst_type: b.gst_type,
     transport: b.transport || '', advance: b.advance || '', amount_received: b.amount_received || '',
     received_date: s(b.received_date), payment_mode: s(b.payment_mode), remark: s(b.remark),
@@ -254,13 +270,23 @@ export function creditNoteInput(b: Bill): BillInput {
     terms_of_delivery: s(d.terms_of_delivery, base.terms_of_delivery),
     client_name: s(d.client_name, base.client_name), client_address: s(d.client_address, base.client_address),
     client_gstin: s(d.client_gstin, base.client_gstin),
-    items: d.items?.length ? d.items.map((it) => ({ description: it.description, qty: it.qty, hsn: it.hsn ?? '', rate: it.rate, discount: it.discount || '' })) : base.items,
+    items: d.items?.length ? billItemsToInput(d.items) : base.items,
+    group_totals: Boolean(d.group_totals),
     gst_type: d.gst_type ?? base.gst_type,
     transport: d.transport ? Number(d.transport) : '',
     advance: '',
     // A blank credit note: the invoice it refers to is only typed (printed as "Against Invoice")
     ...(b.cn_only ? { invoice_no: d.against_no ?? '', invoice_date: d.against_date ?? '' } : {}),
   }
+}
+
+export interface QuotationHit { id: number; quotation_no: string; date: string | null; client_name: string; subject: string | null; net_amount: number }
+/** An approved quotation as the rows of a bill */
+export interface QuotationFill {
+  id: number; quotation_no: string; client_name: string; client_address: string; client_gstin: string
+  items: SavedBillItem[]; group_totals: boolean; transport: number
+  /** Not carried over: a bill has its discount per row, and its transport after GST */
+  discount: number; transport_gst: boolean
 }
 
 // ─── API ─────────────────────────────────────────────────────────────────
@@ -284,6 +310,8 @@ export const billsApi = {
   restore: (id: number) => request<{ data: Bill }>(`/bills/${id}/restore`, { method: 'POST' }),
   remove: (id: number) => request<{ message: string }>(`/bills/${id}`, { method: 'DELETE' }),
   nextNumber: (company: BillCompany, date: string, kind: 'invoice' | 'credit_note' = 'invoice') => request<{ data: string }>(`/bills/next-number?${new URLSearchParams({ company, date, kind })}`),
+  quotations: (company: BillCompany, q: string) => request<{ data: QuotationHit[] }>(`/bills/quotations?${new URLSearchParams({ company, q })}`),
+  fromQuotation: (id: number) => request<{ data: QuotationFill }>(`/bills/quotations/${id}`),
   billedUids: () => request<{ data: string[] }>('/bills/billed-uids'),
   fromRegistration: (uid: string) => request<{ data: {
     uid_no: string; uid_date: string | null; client_name: string; client_address: string; client_gstin: string

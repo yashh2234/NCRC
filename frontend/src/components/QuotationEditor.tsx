@@ -7,11 +7,13 @@ import { COMPANIES, money2 } from '../lib/bills'
 import { openMailWindow, quotationMailUrl } from '../lib/mailTab'
 import { openPrintWindow, printQuotation } from '../lib/quotationPrint'
 import {
-  UNITS, calcQuotation, companyGst, emptyQuotationItem, itemNumbers, itemUsed, quotationItemAmount, quotationLines, quotationToInput, quotationsApi,
+  UNITS, calcQuotation, companyGst, emptyHeading, emptyQuotationItem, itemUsed, quotationItemAmount, quotationLines, quotationToInput, quotationsApi,
   type ItemPart, type Quotation, type QuotationApproval, type QuotationInput, type QuotationItem, type RemarkBox,
 } from '../lib/quotations'
+import { HEAD_ROWS, groupTotals, itemNumbers, movedRow } from '../lib/itemRows'
 import { canUserAccess } from '../lib/roleConfig'
 import { showSaved } from '../lib/toast'
+import { GroupButtons } from './BillItems'
 import { Req } from './ui'
 import { openInquiryFile, type InquiryFile } from '../lib/inquiries'
 import { Select } from './Select'
@@ -25,13 +27,6 @@ const area: React.CSSProperties = { width: '100%', resize: 'vertical', fontFamil
 const OTHER = '__other'
 /** A unit that is not in the list is typed */
 const otherUnit = (it: QuotationItem) => Boolean(it.unitOther) || !UNITS.includes(it.unit)
-
-/** Moves the entry at `i` one place up (-1) or down (+1) */
-function moved<T>(rows: T[], i: number, by: -1 | 1): T[] {
-  const next = [...rows]
-  next.splice(i + by, 0, ...next.splice(i, 1))
-  return next
-}
 
 /** The yellow remark button of a box or a row (approvers); filled amber once a remark is written */
 function RemarkButton({ has, onClick, label }: { has: boolean; onClick: () => void; label: string }) {
@@ -121,7 +116,8 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
   const setItem = (i: number, changes: Partial<QuotationItem>) => patch({ items: form.items.map((it, idx) => (idx === i ? { ...it, ...changes } : it)) })
   const setPart = (i: number, p: number, changes: Partial<ItemPart>) => setItem(i, { extra: form.items[i].extra.map((part, idx) => (idx === p ? { ...part, ...changes } : part)) })
   const addRow = (row: QuotationItem) => patch({ items: [...form.items, row] })
-  const numbers = itemNumbers(form.items)
+  const numbers = itemNumbers(form.items, form.restart_numbers)
+  const groups = groupTotals(form.items, quotationItemAmount)
   const numVal = (v: string): number | '' => (v === '' ? '' : Number(v))
 
   // Client Ref.: an enquiry No. picked from the list (searched by No. or client), NA, or typed
@@ -256,8 +252,8 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
   const rowButtons = (i: number, removeTitle: string) => (
     <>
       {canApprove ? <RemarkButton has={Boolean(form.items[i].remark?.trim())} label={`row ${numbers[i] || i + 1}`} onClick={() => toggleRemark(`row:${i}`, !rowRemarkShown(form.items[i], i))} /> : null}
-      <button className="icon-button" type="button" title="Move up" disabled={i === 0} onClick={() => patch({ items: moved(form.items, i, -1) })}><ArrowUp size={14} /></button>
-      <button className="icon-button" type="button" title="Move down" disabled={i === form.items.length - 1} onClick={() => patch({ items: moved(form.items, i, 1) })}><ArrowDown size={14} /></button>
+      <button className="icon-button" type="button" title="Move up" disabled={i === 0} onClick={() => patch({ items: movedRow(form.items, i, -1) })}><ArrowUp size={14} /></button>
+      <button className="icon-button" type="button" title="Move down" disabled={i === form.items.length - 1} onClick={() => patch({ items: movedRow(form.items, i, 1) })}><ArrowDown size={14} /></button>
       {form.items.length > 1 ? <button className="icon-button" type="button" title={removeTitle} onClick={() => patch({ items: form.items.filter((_, idx) => idx !== i) })}><Trash2 size={14} /></button> : null}
     </>
   )
@@ -347,27 +343,28 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
       <div style={card}>
         {boxHead(null, 'Description of work')}
         <div style={{ overflowX: 'auto' }}>
-          <table className="data-table" style={{ minWidth: 1060 }}>
+          <table className="data-table data-table--tight" style={{ minWidth: 960 }}>
             <thead>
               <tr>
-                <th style={{ width: 40 }}>Sr.</th><th>Description<Req /></th><th style={{ width: 125 }}>UOM</th><th style={{ width: 125 }}>Qty</th>
-                <th style={{ width: 150 }}>Rate</th><th style={{ width: 85 }}>Included</th><th style={{ width: 120, textAlign: 'right' }}>Amount</th><th style={{ width: canApprove ? 146 : 110 }}></th>
+                <th style={{ width: 40 }}>Sr.</th><th>Description<Req /></th><th style={{ width: 110 }}>UOM</th><th style={{ width: 100 }}>Qty</th>
+                <th style={{ width: 120 }}>Rate</th><th style={{ width: 85 }}>Included</th><th style={{ width: 120, textAlign: 'right' }}>Amount</th><th style={{ width: canApprove ? 170 : 130 }}></th>
               </tr>
             </thead>
             <tbody>
               {form.items.map((it, i) => <Fragment key={i}>{it.kind !== 'item' ? (
-                <tr key={i} className={rowRemarkShown(it, i) ? 'q-row--remark' : undefined} style={{ background: it.kind === 'heading' ? '#eef2ff' : '#f8fafc' }}>
+                <tr key={i} className={rowRemarkShown(it, i) ? 'q-row--remark' : undefined} style={{ background: HEAD_ROWS[it.kind].background }}>
                   <td style={{ fontWeight: 700, color: '#1d4ed8' }}>{numbers[i]}</td>
-                  <td colSpan={6}>
-                    <input className="input" value={it.description} aria-label={it.kind === 'heading' ? 'Heading' : 'Sub-heading'} placeholder={it.kind === 'heading' ? 'Heading, e.g. FIELD WORK' : 'Sub-heading, e.g. Survey'}
-                      onChange={(e) => setItem(i, { description: e.target.value })} style={{ width: '100%', fontWeight: 700, fontSize: it.kind === 'heading' ? '0.95rem' : '0.875rem' }} />
+                  <td colSpan={5}>
+                    <input className="input" value={it.description} aria-label={HEAD_ROWS[it.kind].label} placeholder={HEAD_ROWS[it.kind].placeholder}
+                      onChange={(e) => setItem(i, { description: e.target.value })} style={{ width: '100%', fontWeight: 700, fontSize: it.kind === 'subheading' ? '0.875rem' : '0.95rem' }} />
                   </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{rowButtons(i, it.kind === 'heading' ? 'Remove heading' : 'Remove sub-heading')}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 700 }}>{form.group_totals && groups[i] !== null ? money2(groups[i] ?? 0) : null}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{rowButtons(i, `Remove ${HEAD_ROWS[it.kind].label.toLowerCase()}`)}</td>
                 </tr>
               ) : (
                 <tr key={i} className={rowRemarkShown(it, i) ? 'q-row--remark' : undefined} style={{ verticalAlign: 'top' }}>
                   <td>{numbers[i]}</td>
-                  <td style={{ minWidth: 260 }}>
+                  <td style={{ minWidth: 220 }}>
                     <input className="input" value={it.description} aria-label={`Item ${i + 1} title`} placeholder="Title (bold)" onChange={(e) => setItem(i, { description: e.target.value })} style={{ width: '100%', fontWeight: 600, marginBottom: 6 }} />
                     <textarea className="input" rows={2} value={it.details} aria-label={`Item ${i + 1} details`} placeholder="Details (small grey text, optional)" onChange={(e) => setItem(i, { details: e.target.value })} style={area} />
                     {it.extra.map((part, p) => (
@@ -399,7 +396,7 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
                 </tr>
               )}
               {rowRemarkShown(it, i) ? (
-                <tr className="q-row-remark" style={{ background: it.kind === 'heading' ? '#eef2ff' : it.kind === 'subheading' ? '#f8fafc' : undefined }}>
+                <tr className="q-row-remark" style={{ background: it.kind === 'item' ? undefined : HEAD_ROWS[it.kind].background }}>
                   <td />
                   <td colSpan={6}>
                     <RemarkNote inRow text={it.remark ?? ''} canEdit={canApprove} preparer={form.prepared_by} onChange={(remark) => setItem(i, { remark })} onClose={() => toggleRemark(`row:${i}`, false)} />
@@ -411,8 +408,10 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
             </tbody>
           </table>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
           <button type="button" className="ghost-button" onClick={() => addRow(emptyQuotationItem())}><Plus size={14} /> Add row</button>
+          <GroupButtons hasTitle={form.items.some((it) => it.kind === 'title')} hasHeading={form.items.some((it) => it.kind === 'heading')} groupTotals={form.group_totals}
+            onAdd={(kind) => patch({ items: kind === 'title' ? [emptyHeading(kind), ...form.items] : [...form.items, emptyHeading(kind)] })} onTotals={(on) => patch({ group_totals: on })} />
         </div>
         <p style={{ margin: '8px 0 0', fontSize: '0.78rem', color: '#64748b' }}>New rows come at the end; move them with the arrows.</p>
       </div>

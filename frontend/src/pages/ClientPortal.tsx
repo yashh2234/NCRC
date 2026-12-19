@@ -4,7 +4,7 @@ import { ArrowLeft, Bell, BellOff, BellRing, Building2, CalendarDays, ChevronRig
 import { useAuth } from '../lib/auth'
 import { api, type ApiNotification } from '../lib/api'
 import {
-  blobToDataUrl, clientApi, dayNo, dmy, normalizeData, photoBlob, setClientPhotoSource,
+  blobToDataUrl, clientApi, dayNo, dmy, normalizeData, photoBlob, setClientPhotoSource, visitPhotoBlob,
   type ClientHome, type ClientPhoto, type ClientProject, type ClientReport,
 } from '../lib/pmc'
 import { openPmcPrint, pmcPhotos, pmcReportHtml, type PmcPrintInput } from '../lib/pmcPrint'
@@ -15,6 +15,8 @@ import { ScaledPreview } from '../components/ScaledPreview'
 import { dateTimeOf } from '../lib/time'
 import { clientWprApi, normalizeWpr, type ClientWpr } from '../lib/pmcWeekly'
 import { openWprPrint, wprHtml, wprPhotos, wprPrintInput } from '../lib/pmcWeeklyPrint'
+import { clientVisitApi, normalizeVisit, type ClientVisit } from '../lib/pmcVisit'
+import { openVisitPrint, visitHtml, visitPhotos, visitPrintInput } from '../lib/pmcVisitPrint'
 import { calcSchedule, clientScheduleApi, normalizeSchedule, overallOf, pct, STATUSES, type ClientSched } from '../lib/pmcSchedule'
 import { openSchedulePrint, scheduleHtml, type SchedPrintInput } from '../lib/pmcSchedulePrint'
 
@@ -70,8 +72,8 @@ const CSS = `
 .cp-open b{color:#0b2a63}
 .cp-open small{grid-column:1;color:#64748b;font-size:.8rem}
 .cp-open svg.arrow{grid-row:1/3;grid-column:2}
-.cp-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:12px;background:#e2e8f0;border-radius:12px}
-.cp-seg button{padding:9px 6px;border:0;border-radius:9px;background:transparent;font:inherit;font-size:.84rem;font-weight:600;color:#475569;cursor:pointer}
+.cp-seg{display:flex;gap:4px;padding:4px;margin-bottom:12px;background:#e2e8f0;border-radius:12px}
+.cp-seg button{flex:1 1 auto;padding:9px 4px;border:0;border-radius:9px;background:transparent;font:inherit;font-size:.84rem;font-weight:600;color:#475569;cursor:pointer}
 .cp-seg button[aria-pressed=true]{background:#fff;color:#0b2a63;box-shadow:0 1px 2px rgba(15,23,42,.12)}
 .cp-list{display:grid;gap:8px}
 .cp-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;width:100%;padding:13px 14px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;font:inherit;color:inherit;text-align:left;cursor:pointer}
@@ -136,10 +138,11 @@ const CSS = `
 `
 
 type Tab = 'home' | 'reports' | 'photos' | 'alerts'
-type Kind = 'daily' | 'weekly' | 'schedule'
+type Kind = 'daily' | 'weekly' | 'visits' | 'schedule'
 
 const TEAM_STATUS: Record<string, string> = { present: 'Present', absent: 'Absent', leave: 'Leave', visited: 'Visited', no_visit: 'No visit' }
 const OVERALL: Record<string, [string, string]> = { on_track: ['On track', 'ok'], at_risk: ['At risk', 'warn'], delayed: ['Delayed', 'bad'] }
+const VISIT_OVERALL: Record<string, [string, string]> = { satisfactory: ['Satisfactory', 'ok'], attention: ['Needs attention', 'warn'], critical: ['Critical', 'bad'] }
 const SCHED_TONE: Record<string, string> = { Completed: 'ok', 'In progress': '', Delayed: 'bad', 'Not started': 'grey', 'Dates TBC': 'grey' }
 
 /** 09:00 → 9:00 AM (as typed when not a time) */
@@ -169,6 +172,7 @@ export function ClientPortal() {
   const [report, setReport] = useState<ClientReport | null>(null)
   const [weekly, setWeekly] = useState<ClientWpr | null>(null)
   const [sched, setSched] = useState<ClientSched | null>(null)
+  const [visit, setVisit] = useState<ClientVisit | null>(null)
   const [opening, setOpening] = useState(false)
   const [notifs, setNotifs] = useState<ApiNotification[]>([])
 
@@ -214,13 +218,14 @@ export function ClientPortal() {
   const openReport = useCallback((id: number) => opened(() => clientApi.get(id), setReport, 'This report is not available.'), [opened])
   const openWeekly = useCallback((id: number) => opened(() => clientWprApi.get(id), setWeekly, 'This report is not available.'), [opened])
   const openSchedule = useCallback((id: number) => opened(() => clientScheduleApi.get(id), setSched, 'This schedule is not available.'), [opened])
+  const openVisit = useCallback((id: number) => opened(() => clientVisitApi.get(id), setVisit, 'This report is not available.'), [opened])
   // Back (the phone's key or the browser's) closes the report
   useEffect(() => {
-    const onPop = () => { setReport(null); setWeekly(null); setSched(null) }
+    const onPop = () => { setReport(null); setWeekly(null); setVisit(null); setSched(null) }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  const closeReport = () => { if (window.history.state?.clientReport) window.history.back(); else { setReport(null); setWeekly(null); setSched(null) } }
+  const closeReport = () => { if (window.history.state?.clientReport) window.history.back(); else { setReport(null); setWeekly(null); setVisit(null); setSched(null) } }
 
   const openNotice = useCallback(async (n: ApiNotification) => {
     if (!n.read) {
@@ -229,11 +234,13 @@ export function ClientPortal() {
     }
     const id = Number(n.data?.report_id)
     const week = Number(n.data?.weekly_id)
+    const sv = Number(n.data?.visit_id)
     const su = Number(n.data?.schedule_id)
     if (su) await openSchedule(su)
+    else if (sv) await openVisit(sv)
     else if (week) await openWeekly(week)
     else if (id) await openReport(id)
-  }, [openReport, openWeekly, openSchedule])
+  }, [openReport, openWeekly, openVisit, openSchedule])
 
   // Opened from a phone notice (?nid=…), or a notice tapped while the portal is open
   useEffect(() => {
@@ -258,7 +265,7 @@ export function ClientPortal() {
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0) }
   const showList = (k: Kind) => { setKind(k); go('reports') }
 
-  const detail = Boolean(sched || weekly || report)
+  const detail = Boolean(sched || visit || weekly || report)
   const TABS: Array<[Tab, string, ReactNode]> = [
     ['home', 'Home', <Home key="h" size={21} />],
     ['reports', 'Reports', <ClipboardList key="r" size={21} />],
@@ -268,6 +275,7 @@ export function ClientPortal() {
 
   let body: ReactNode
   if (sched) body = <ScheduleView report={sched} onBack={closeReport} />
+  else if (visit) body = <VisitView report={visit} onBack={closeReport} />
   else if (weekly) body = <WeeklyView report={weekly} onBack={closeReport} />
   else if (report) body = <ReportView report={report} onBack={closeReport} onChange={setReport} />
   else if (!home) {
@@ -292,8 +300,8 @@ export function ClientPortal() {
     body = (
       <>
         {chips}
-        {tab === 'home' ? <HomeTab project={project} opening={opening} onDaily={openReport} onWeekly={openWeekly} onSchedule={openSchedule} onList={showList} />
-          : tab === 'reports' ? <ReportsTab project={project} kind={kind} onKind={setKind} opening={opening} onDaily={openReport} onWeekly={openWeekly} onSchedule={openSchedule} />
+        {tab === 'home' ? <HomeTab project={project} opening={opening} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} onList={showList} />
+          : tab === 'reports' ? <ReportsTab project={project} kind={kind} onKind={setKind} opening={opening} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} />
             : <PhotosTab project={project} />}
       </>
     )
@@ -345,12 +353,13 @@ function Meter({ planned, actual }: { planned: number | null | undefined; actual
   )
 }
 
-function HomeTab({ project, opening, onDaily, onWeekly, onSchedule, onList }: {
-  project: ClientProject; opening: boolean; onDaily: (id: number) => void; onWeekly: (id: number) => void; onSchedule: (id: number) => void; onList: (k: Kind) => void
+function HomeTab({ project, opening, onDaily, onWeekly, onVisit, onSchedule, onList }: {
+  project: ClientProject; opening: boolean; onDaily: (id: number) => void; onWeekly: (id: number) => void; onVisit: (id: number) => void; onSchedule: (id: number) => void; onList: (k: Kind) => void
 }) {
   const day = project.start_date ? dayNo(project.start_date, todayIso()) : null
   const s = project.schedules?.[0]
   const w = project.weekly?.[0]
+  const v = project.visits?.[0]
   const r = project.reports[0]
   return (
     <>
@@ -391,6 +400,11 @@ function HomeTab({ project, opening, onDaily, onWeekly, onSchedule, onList }: {
               <b>Weekly report · {dmy(w.week_start).slice(0, 5)} – {dmy(w.week_end)}</b><small>{w.report_no}</small><ChevronRight className="arrow" size={18} color="#94a3b8" />
             </button>
           ) : null}
+          {v ? (
+            <button type="button" className="cp-open" disabled={opening} onClick={() => onVisit(v.id)}>
+              <b>Site visit report · {dmy(v.visit_date)}</b><small>{v.report_no}</small><ChevronRight className="arrow" size={18} color="#94a3b8" />
+            </button>
+          ) : null}
         </div>
         <div className="cp-acts" style={{ marginTop: 12 }}>
           <button type="button" className="cp-btn" onClick={() => onList('daily')}><FileText size={16} /> All reports</button>
@@ -400,11 +414,12 @@ function HomeTab({ project, opening, onDaily, onWeekly, onSchedule, onList }: {
   )
 }
 
-function ReportsTab({ project, kind, onKind, opening, onDaily, onWeekly, onSchedule }: {
+function ReportsTab({ project, kind, onKind, opening, onDaily, onWeekly, onVisit, onSchedule }: {
   project: ClientProject; kind: Kind; onKind: (k: Kind) => void; opening: boolean
-  onDaily: (id: number) => void; onWeekly: (id: number) => void; onSchedule: (id: number) => void
+  onDaily: (id: number) => void; onWeekly: (id: number) => void; onVisit: (id: number) => void; onSchedule: (id: number) => void
 }) {
   const weekly = project.weekly ?? []
+  const visits = project.visits ?? []
   const schedules = project.schedules ?? []
   const empty = (text: string) => <p className="cp-muted" style={{ margin: '8px 2px' }}>{text}</p>
   return (
@@ -412,6 +427,7 @@ function ReportsTab({ project, kind, onKind, opening, onDaily, onWeekly, onSched
       <div className="cp-seg" role="tablist" aria-label="Report type">
         <button type="button" aria-pressed={kind === 'daily'} onClick={() => onKind('daily')}>Daily ({project.reports.length})</button>
         <button type="button" aria-pressed={kind === 'weekly'} onClick={() => onKind('weekly')}>Weekly ({weekly.length})</button>
+        <button type="button" aria-pressed={kind === 'visits'} onClick={() => onKind('visits')}>Visits ({visits.length})</button>
         <button type="button" aria-pressed={kind === 'schedule'} onClick={() => onKind('schedule')}>Schedule ({schedules.length})</button>
       </div>
       <div className="cp-list">
@@ -431,6 +447,14 @@ function ReportsTab({ project, kind, onKind, opening, onDaily, onWeekly, onSched
             <ChevronRight className="arrow" size={18} color="#94a3b8" />
           </button>
         )) : empty('No approved weekly reports yet.')) : null}
+        {kind === 'visits' ? (visits.length ? visits.map((v) => (
+          <button key={v.id} type="button" className="cp-row" disabled={opening} onClick={() => onVisit(v.id)}>
+            <span className="no">{v.report_no || 'SPM'}</span>
+            <span className="date" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CalendarDays size={15} color="#64748b" /> {dmy(v.visit_date)}</span>
+            <span />
+            <ChevronRight className="arrow" size={18} color="#94a3b8" />
+          </button>
+        )) : empty('No site visit reports by the Senior Project Manager yet.')) : null}
         {kind === 'schedule' ? (schedules.length ? schedules.map((s) => (
           <button key={s.id} type="button" className="cp-row" disabled={opening} onClick={() => onSchedule(s.id)}>
             <span className="no">{s.report_no || 'SU'}</span>
@@ -455,8 +479,8 @@ function Lightbox({ shown, onClose }: { shown: { src: string; caption: string };
   )
 }
 
-const zoomed = async (file: string, reportId: number, caption: string, set: (v: { src: string; caption: string }) => void) => {
-  try { set({ src: await blobToDataUrl(await photoBlob(file, reportId)), caption }) } catch { window.alert('The photo could not be loaded.') }
+const zoomed = async (file: string, reportId: number, caption: string, set: (v: { src: string; caption: string }) => void, load = photoBlob) => {
+  try { set({ src: await blobToDataUrl(await load(file, reportId)), caption }) } catch { window.alert('The photo could not be loaded.') }
 }
 
 function PhotosTab({ project }: { project: ClientProject }) {
@@ -648,6 +672,59 @@ function WeeklyView({ report, onBack }: { report: ClientWpr; onBack: () => void 
   )
 }
 
+/** One Senior PM Site Visit Report: assessment, summary, findings, issues, photos and the PDF */
+function VisitView({ report, onBack }: { report: ClientVisit; onBack: () => void }) {
+  const input = useMemo(() => visitPrintInput(report.project, report, normalizeVisit(report.data, report.project)), [report])
+  const d = input.data
+  const html = useCallback(async () => visitHtml(input, await visitPhotos(input)), [input])
+  const [shown, setShown] = useState<{ src: string; caption: string } | null>(null)
+  const overall = VISIT_OVERALL[d.overall]
+  const points = (title: string, items: string[]) => {
+    const kept = items.filter((x) => x.trim())
+    return kept.length ? <div className="cp-card"><h3>{title}</h3><ul className="cp-lines">{kept.map((x, i) => <li key={i}><span style={{ color: '#0f172a', fontSize: '.9rem' }}>{x}</span></li>)}</ul></div> : null
+  }
+  const lines = (title: string, items: Array<{ head: string; pill?: [string, string]; sub: string[] }>) => (items.length ? (
+    <div className="cp-card"><h3>{title}</h3><ul className="cp-lines">{items.map((x, i) => (
+      <li key={i}><div className="top"><b>{x.head}</b>{x.pill ? <span className={`cp-pill ${x.pill[1]}`}>{x.pill[0]}</span> : null}</div><span>{x.sub.filter(Boolean).join(' · ')}</span></li>
+    ))}</ul></div>
+  ) : null)
+  const RISK: Record<string, [string, string]> = { H: ['High', 'bad'], M: ['Medium', 'warn'], L: ['Low', 'grey'] }
+  const photos = d.photos.filter((p) => p.file)
+  return (
+    <>
+      <DetailHead onBack={onBack} title={<>Site visit report · {report.report_no}</>} sub={<>{dmy(report.visit_date)}{d.senior_pm ? ` · ${d.senior_pm}, Senior Project Manager` : ''}</>} />
+      <div className="cp-card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <h3 style={{ margin: 0 }}>Overall assessment</h3>{overall ? <span className={`cp-pill ${overall[1]}`}>{overall[0]}</span> : null}
+        </div>
+        <Meter planned={d.planned_pct ? num(d.planned_pct) : null} actual={d.actual_pct ? num(d.actual_pct) : null} />
+      </div>
+      {points('Key observations', d.observations)}
+      {points('Main risks', d.risks)}
+      {points('Decisions needed from you', d.decisions)}
+      {lines('Progress', d.progress.filter((x) => x.observed.trim() || x.as_per || x.comments.trim()).map((x) => ({
+        head: x.package || 'Work', pill: x.as_per === 'yes' ? ['On schedule', 'ok'] : x.as_per === 'no' ? ['Not on schedule', 'bad'] : undefined, sub: [x.area, x.observed, x.comments],
+      })))}
+      {lines('Quality', d.quality.filter((x) => x.observation.trim()).map((x) => ({
+        head: x.observation, pill: x.severity ? (x.severity === 'major' ? ['Major', 'bad'] : ['Minor', 'warn']) : undefined, sub: [x.location, x.action, x.by ? `By ${x.by}` : '', x.target ? `Target ${dmy(x.target)}` : ''],
+      })))}
+      {lines('Safety', d.safety.filter((x) => x.observation.trim()).map((x) => ({ head: x.observation, pill: RISK[x.risk], sub: [x.location, x.action, x.by ? `By ${x.by}` : ''] })))}
+      {lines('Pending issues', d.issues.filter((x) => x.issue.trim()).map((x) => ({
+        head: x.issue, sub: [x.pending_with ? `With ${x.pending_with}` : '', x.recommendation, x.needed_by ? `Needed by ${dmy(x.needed_by)}` : ''],
+      })))}
+      {photos.length ? (
+        <div className="cp-card"><h3>Photos</h3><div className="cp-photos">{photos.map((p) => {
+          const caption = [p.obs ? `Obs. ${p.obs}` : '', p.location].filter(Boolean).join(' · ')
+          return <button key={p.file} type="button" onClick={() => void zoomed(p.file, report.id, caption, setShown, visitPhotoBlob)}><Thumb file={p.file} reportId={report.id} alt={caption} load={visitPhotoBlob} /><span>{caption}</span></button>
+        })}</div></div>
+      ) : null}
+      <PrintedSheet title={`${report.report_no} ${dmy(report.visit_date)}`} html={html} />
+      <ActionBar onPdf={() => void openVisitPrint(input, window.open('', '_blank'))} />
+      {shown ? <Lightbox shown={shown} onClose={() => setShown(null)} /> : null}
+    </>
+  )
+}
+
 /** One approved DPR as cards (weather, team, work, manpower, materials, photos), comments, the printed sheet and the PDF */
 function ReportView({ report, onBack, onChange }: { report: ClientReport; onBack: () => void; onChange: (r: ClientReport) => void }) {
   const input = useMemo(() => printInput(report), [report])
@@ -764,7 +841,7 @@ function ReportView({ report, onBack, onChange }: { report: ClientReport; onBack
 }
 
 /** A photo, asked for only once it scrolls into view (each photo is a request: the server allows few at once) */
-function Thumb({ file, reportId, alt }: { file: string; reportId: number; alt: string }) {
+function Thumb({ file, reportId, alt, load = photoBlob }: { file: string; reportId: number; alt: string; load?: typeof photoBlob }) {
   const [src, setSrc] = useState('')
   // Old browsers without IntersectionObserver: at once
   const [near, setNear] = useState(() => typeof window !== 'undefined' && !('IntersectionObserver' in window))
@@ -780,9 +857,9 @@ function Thumb({ file, reportId, alt }: { file: string; reportId: number; alt: s
     if (!near) return
     let url = ''
     let live = true
-    photoBlob(file, reportId).then((b) => { if (live) { url = URL.createObjectURL(b); setSrc(url) } }).catch(() => undefined)
+    load(file, reportId).then((b) => { if (live) { url = URL.createObjectURL(b); setSrc(url) } }).catch(() => undefined)
     return () => { live = false; if (url) URL.revokeObjectURL(url) }
-  }, [near, file, reportId])
+  }, [near, file, reportId, load])
   return src ? <img src={src} alt={alt} /> : <img ref={box} alt="" />
 }
 

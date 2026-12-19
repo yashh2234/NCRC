@@ -50,3 +50,60 @@ export function useFormBack(leave: () => boolean, close: () => void): () => void
 export const canCheck = (me: PmcIndex['me'], project: PmcProject) => me.is_admin || (project.checker_ids ?? []).includes(me.id)
 /** Who checks the DPRs, for the screen */
 export const checkersOf = (project: PmcProject) => (project.checkers?.length ? project.checkers : [project.project_manager].filter(Boolean)).join(', ')
+
+/** The look of the lists (components/PmcLines) and small boxes of the Weekly and Site Visit forms */
+export const LINES_CSS = `
+.pmc-wtbl{width:100%;border-collapse:collapse;min-width:640px}
+.pmc-wtbl th{background:#f8fafc;color:#475569;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;padding:6px;border:1px solid #e2e8f0;text-align:center}
+.pmc-wtbl td{border:1px solid #e2e8f0;padding:4px;vertical-align:middle}
+.pmc-wtbl td.n,.pmc-wtbl td.c{text-align:center;color:#475569}
+.pmc-wtbl .input{width:100%;min-width:0;padding:5px 7px;font-size:.86rem}
+.pmc-wtbl textarea.input{resize:vertical;font-family:inherit}
+.pmc-wtbl .pmc-seg{display:flex;width:100%;min-width:max-content;height:38px;border-radius:6px}
+.pmc-wtbl .pmc-seg button{flex:1 1 auto;display:flex;align-items:center;justify-content:center;height:100%;padding:0 12px;font-size:.82rem}
+.pmc-wtbl .pmc-seg button:first-child{border-left:0}
+.pmc-wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.pmc-mark{width:34px;height:30px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-weight:700;cursor:pointer;color:#94a3b8}
+.pmc-mark--P{background:#dcfce7;border-color:#86efac;color:#166534}
+.pmc-mark--A{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+.pmc-mark--L{background:#fef3c7;border-color:#fcd34d;color:#92400e}
+.pmc-mark--V{background:#e0e7ff;border-color:#a5b4fc;color:#3730a3}
+.pmc-qc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:8px 24px}
+.pmc-qc__row{display:grid;grid-template-columns:1fr 90px 90px;gap:8px;align-items:center;font-size:.88rem}
+.pmc-wtop{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
+.pmc-pct{display:flex;gap:6px}
+.pmc-pct .input{width:90px}
+/* Phones (iOS / Android): every line of a list is a card, its boxes labelled, two to a row */
+@media (max-width:768px){
+  .pmc-wtbl--cards{min-width:0;border:0}
+  .pmc-wtbl--cards thead{display:none}
+  .pmc-wtbl--cards,.pmc-wtbl--cards tbody{display:block;width:100%}
+  .pmc-wtbl--cards tr{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;margin-bottom:10px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}
+  .pmc-wtbl--cards td{display:block;border:0;padding:0;min-width:0;text-align:left!important}
+  .pmc-wtbl--cards td[data-label]::before{content:attr(data-label);display:block;margin-bottom:4px;font-size:.72rem;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.03em}
+  .pmc-wtbl--cards td.wide,.pmc-wtbl--cards td.n{grid-column:1/-1}
+  .pmc-wtbl--cards td.n{font-size:0;padding-right:40px}
+  .pmc-wtbl--cards td.n::after{content:"Line " attr(data-no);font-size:.86rem;font-weight:700;color:#0b2a63}
+  .pmc-wtbl--cards td.day{font-size:.95rem;color:#0b2a63;padding-right:40px}
+  .pmc-wtbl--cards td.x{position:absolute;top:6px;right:6px}
+  .pmc-wtbl--cards td.x:empty{display:none}
+  .pmc-wtbl--cards .pmc-seg{display:flex;width:100%;min-width:0;height:44px;border-radius:10px}
+  .pmc-wtbl--cards .pmc-seg button{flex:1;min-height:44px;padding:0 6px;font-size:.82rem}
+  .pmc-wtbl--cards textarea.input{min-height:72px}
+  .pmc-wtbl--team tr{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px 4px}
+  .pmc-wtbl--team td.c[data-label]::before{text-align:center}
+  .pmc-wtbl--team td.c{text-align:center!important}
+  .pmc-wtbl--team .pmc-mark{width:100%;height:40px}
+  .pmc-wtbl--team td.pres{display:flex;gap:8px;align-items:center}
+  .pmc-wtbl--team td.pres::before{margin:0}
+  .pmc-wtbl--man tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pmc-wtbl .input,.pmc-ed .pmc-wtop .input,.pmc-ed .pmc-wgrid .input,.pmc-ed .pmc-qc .input{font-size:16px}
+  .pmc-wtop>label,.pmc-wtop>.btn{flex:1 1 140px;width:auto!important}
+  .pmc-wtop>.btn{min-height:44px}
+  .pmc-wtop>div{flex:1 1 100%;min-width:0}
+  .pmc-pct .input{flex:1;width:auto}
+  .pmc-wtop .pmc-seg{display:flex;width:100%}
+  .pmc-wtop .pmc-seg button{flex:1;min-height:44px}
+  .pmc-qc__row{grid-template-columns:1fr 74px 74px;padding:8px 0;border-bottom:1px solid #f1f5f9}
+}
+`

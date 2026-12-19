@@ -3,7 +3,7 @@
  * footer with the page number, the N mark faint on every page. "Save as PDF" in the print dialog gives the PDF. Not yet approved → DRAFT across it.
  */
 import {
-  manColLabel, SENIOR_PM, workHours, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
+  SENIOR_PM, workHours, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
 import { addPrintBackBar, waitingHtml } from './printBack'
@@ -145,11 +145,10 @@ function pageOne(r: PmcPrintInput): string {
   const cols = d.man_cols
   const man = d.manpower.map((m) => `<tr><td>${esc(m.cat)}</td>${cols.map((_, k) => `<td class="c">${esc(m.n[k] ?? '')}</td>`).join('')}<td class="c b">${total(m.n)}</td></tr>`).join('')
   const manTotal = `<tr class="tot"><td class="b">TOTAL</td>${cols.map((_, k) => `<td class="c b">${total(d.manpower.map((m) => m.n[k] ?? ''))}</td>`).join('')}<td class="c b">${total(d.manpower.flatMap((m) => m.n))}</td></tr>`
-  const colHead = manColLabel
   const colWidth = 50 / Math.max(1, cols.length)
   // Machinery not ticked: no machinery table, and manpower takes the whole width
   const manTable = `<table class="mm"><colgroup><col style="width:36%">${cols.map(() => `<col style="width:${colWidth}%">`).join('')}<col style="width:14%"></colgroup>
-<tr><th>Category</th>${cols.map((c) => `<th>${esc(colHead(c))}</th>`).join('')}<th>Total</th></tr>${man}${manTotal}</table>`
+<tr><th>Category</th>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}<th>Total</th></tr>${man}${manTotal}</table>`
   const mac = d.machinery.map((m) => `<tr><td>${esc(m.name)}</td><td class="c">${esc(m.nos)}</td><td class="c">${esc(m.hours)}</td></tr>`).join('')
   const macTotal = `<tr class="tot"><td class="b">TOTAL</td><td class="c b">${total(d.machinery.map((m) => m.nos))}</td><td class="c b">${total(d.machinery.map((m) => m.hours))}</td></tr>`
 

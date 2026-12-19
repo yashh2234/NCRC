@@ -12,8 +12,8 @@ use Illuminate\Support\Collection;
  */
 class PmcProject extends Model
 {
-    /** Manpower columns of a DPR unless the project has its own: Civil & Road and Others (PEB and other columns are added in the DPR) */
-    public const MAN_COLUMNS = ['Civil', 'Others'];
+    /** Manpower columns of a DPR unless the project has its own (PEB and other columns are added in the DPR) */
+    public const MAN_COLUMNS = ['Civil', 'Road', 'Others'];
 
     protected $fillable = [
         'short_name', 'code', 'project', 'client_name', 'contractor_name', 'pmc_name', 'start_date', 'site_hours', 'agreement_ref',
@@ -144,7 +144,7 @@ class PmcProject extends Model
     }
 
     /** Report kinds and their tables, for the numbers PMC/<code>/<kind>/001 */
-    public const NUMBERED = ['DPR' => 'pmc_reports', 'WPR' => 'pmc_weekly_reports', 'SCH' => 'pmc_schedule_updates'];
+    public const NUMBERED = ['DPR' => 'pmc_reports', 'WPR' => 'pmc_weekly_reports', 'SCH' => 'pmc_schedule_updates', 'SPM' => 'pmc_visit_reports'];
 
     /**
      * The next number of a report kind in a project: PMC/KLR/DPR/001 (DPR/001 while the project has no code).

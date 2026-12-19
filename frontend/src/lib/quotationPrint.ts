@@ -7,7 +7,8 @@
 import { BILL_CSS, esc, fmtQty } from './billPrint'
 import { qrSvg, upiLink } from './qrSvg'
 import { COMPANIES, SERVICES, dotDate, money2 } from './bills'
-import { calcQuotation, itemNumbers, itemUsed, quotationItemAmount, quotationLines, type QuotationInput, type QuotationSection } from './quotations'
+import { groupTotals, itemNumbers } from './itemRows'
+import { calcQuotation, itemUsed, quotationItemAmount, quotationLines, type QuotationInput, type QuotationSection } from './quotations'
 import { addPrintBackBar } from './printBack'
 
 const CSS = `
@@ -54,6 +55,7 @@ table.items .desc-main { white-space: pre-line; }
 table.items .desc-sub { font-size: 8.4pt; line-height: 1.38; }
 table.items .desc-sub + .desc-main, table.items .desc-main + .desc-main { margin-top: 1.4mm; }
 table.items tr.head td { background: var(--tint); color: var(--brand); font-weight: 700; font-size: 10pt; border-right: 0; break-inside: avoid; }
+table.items tr.title td { background: #fff; color: inherit; }
 table.items tr.subhead td { background: var(--tint-2); font-weight: 700; border-right: 0; }
 table.items tr.head td, table.items tr.subhead td { padding-top: 1.8mm; padding-bottom: 1.8mm; white-space: pre-line; }
 table.items tr.subhead td.ctr { font-size: 8.8pt; padding-left: 0; padding-right: 0; white-space: nowrap; }
@@ -192,11 +194,12 @@ function sourceHtml(q: QuotationInput): string {
     </div>`
 
   const items = q.items.filter(itemUsed)
-  const numbers = itemNumbers(items)
+  const numbers = itemNumbers(items, q.restart_numbers)
+  const groups = q.group_totals ? groupTotals(items, quotationItemAmount) : []
   const rows = items.map((it, i) => it.kind !== 'item' ? `
-    <tr class="item ${it.kind === 'heading' ? 'head' : 'subhead'}">
+    <tr class="item ${it.kind === 'title' ? 'head title' : it.kind === 'heading' ? 'head' : 'subhead'}">
       <td class="ctr">${numbers[i]}</td>
-      <td colspan="5"><div class="desc-main">${esc(it.description.trim())}</div></td>
+      <td colspan="${groups[i] == null ? 5 : 4}"><div class="desc-main">${esc(it.description.trim())}</div></td>${groups[i] == null ? '' : `<td class="num">${money2(groups[i] ?? 0)}</td>`}
     </tr>` : `
     <tr class="item">
       <td class="ctr">${numbers[i]}</td>
