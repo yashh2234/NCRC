@@ -105,6 +105,11 @@ History: the process limit was hit 6 times between 1 Dec and 7 Dec 2026, and pro
 Loaded once, not polled: `components/EmailChips.tsx` fetches the address book (`/address-book`) once per page load and
 filters it on the device while typing (no request per key press).
 
+Not a poll, only while a mail is being written: `components/MailCompose.tsx` saves the draft by itself 8 seconds after the
+last change, at most every 30 seconds (every 3 minutes with more than 3 MB attached), never two saves at once, and
+nothing when nothing changed. It does not reload the folders or the list. Undo send: the mail waits 10 seconds in the
+page before `/run`; if the tab is closed, `mail:outbox` sends it.
+
 Removed on 9 Dec 2026 (do not bring back as timers): the dashboard's 2-minute reload (the server keeps it 2 minutes;
 Refresh builds it again), My Tasks' 1-minute reload (loads when the dashboard opens), the Mail button's unread count, the 5-minute attendance
 check (attendance now reloads on check in / check out, and on the phone when the app is opened again), the

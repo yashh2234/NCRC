@@ -307,6 +307,10 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::post('drafts', [MailController::class, 'saveDraft']);
         Route::get('outbox/{outbox}', [MailController::class, 'outbox'])->whereNumber('outbox');
         Route::post('outbox/{outbox}/run', [MailController::class, 'runOutbox'])->whereNumber('outbox');
+        Route::delete('outbox/{outbox}', [MailController::class, 'cancelOutbox'])->whereNumber('outbox');
+        Route::get('texts', [MailController::class, 'texts']);
+        Route::post('texts', [MailController::class, 'saveText']);
+        Route::delete('texts/{text}', [MailController::class, 'deleteText'])->whereNumber('text');
         Route::get('for-document', [MailController::class, 'forDocument']);
         Route::get('document-counts', [MailController::class, 'documentCounts']);
         Route::get('locate', [MailController::class, 'locate']);

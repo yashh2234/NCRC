@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Bill;
 use App\Models\MailAccount;
 use App\Models\MailOutbox;
+use App\Models\MailText;
 use App\Models\PerformaInvoice;
 use App\Models\Quotation;
 use App\Models\Report;
@@ -18,6 +19,7 @@ use App\Services\MailInboxWatcher;
 use App\Services\MailReader;
 use App\Services\MailSender;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,10 +60,10 @@ class MailController extends Controller
         }
         User::query()->where('is_active', true)->get(['firstname', 'lastname', 'email'])
             ->each(fn ($u) => $add($u->email, trim($u->firstname.' '.$u->lastname), 'Team'));
-        \DB::table('client_contacts')->whereNotNull('email')->limit(1500)->get(['name', 'email'])->each(fn ($r) => $add($r->email, $r->name, 'Client contact'));
-        \DB::table('clients')->whereNotNull('email')->limit(1500)->get(['company_name', 'email'])->each(fn ($r) => $add($r->email, $r->company_name, 'Client'));
-        \DB::table('vendor_contacts')->whereNotNull('email')->limit(800)->get(['name', 'email'])->each(fn ($r) => $add($r->email, $r->name, 'Vendor'));
-        \DB::table('inquiries')->whereNotNull('email')->latest('id')->limit(800)->get(['client_name', 'email'])->each(fn ($r) => $add($r->email, $r->client_name, 'Enquiry'));
+        DB::table('client_contacts')->whereNotNull('email')->limit(1500)->get(['name', 'email'])->each(fn ($r) => $add($r->email, $r->name, 'Client contact'));
+        DB::table('clients')->whereNotNull('email')->limit(1500)->get(['company_name', 'email'])->each(fn ($r) => $add($r->email, $r->company_name, 'Client'));
+        DB::table('vendor_contacts')->whereNotNull('email')->limit(800)->get(['name', 'email'])->each(fn ($r) => $add($r->email, $r->name, 'Vendor'));
+        DB::table('inquiries')->whereNotNull('email')->latest('id')->limit(800)->get(['client_name', 'email'])->each(fn ($r) => $add($r->email, $r->client_name, 'Enquiry'));
 
         return response()->json(['data' => array_values(array_slice($out, 0, 4000))]);
     }
@@ -158,7 +160,9 @@ class MailController extends Controller
         $query = $folder->query()->setFetchOrder('desc')->setFetchBody(false)->leaveUnread();
         $search = trim((string) $request->input('search', ''));
         $filter = $request->input('filter');
-        if ($search !== '') $query->whereText($search);
+        // "from:name@company.com": only the mails of that sender, as in Gmail
+        if (preg_match('/^from:\s*(.+)$/i', $search, $m)) $query->whereFrom($m[1]);
+        elseif ($search !== '') $query->whereText($search);
         if ($filter === 'unread') $query->whereUnseen();
         if ($filter === 'starred') $query->where('FLAGGED');
         if ($search === '' && ! $filter) $query->whereAll();
@@ -403,6 +407,46 @@ class MailController extends Controller
         return response()->json(['data' => $outbox->toApi()]);
     }
 
+    /** Undo send: takes back a mail that has not started to go out. Only one of this and the sending gets it. */
+    public function cancelOutbox(MailOutbox $outbox, MailSender $sender): JsonResponse
+    {
+        abort_unless($outbox->user_id === (int) $this->user()->id, 404);
+        $taken = MailOutbox::query()->whereKey($outbox->id)->where('status', 'queued')->delete();
+        abort_unless($taken, 409, 'Too late to undo: the mail is already going out.');
+        $sender->clean($outbox);
+
+        return response()->json(['message' => 'Not sent']);
+    }
+
+    // ---------------------------------------------------------------- ready-made replies
+
+    /** The user's own ready-made replies */
+    public function texts(): JsonResponse
+    {
+        return response()->json(['data' => MailText::query()->where('user_id', $this->user()->id)->orderBy('name')->get(['id', 'name', 'html'])]);
+    }
+
+    /** Saved under a name; the same name again replaces the text */
+    public function saveText(Request $request): JsonResponse
+    {
+        $userId = (int) $this->user()->id;
+        $values = $request->validate(['name' => 'required|string|max:100', 'html' => 'required|string|max:200000'], [
+            'html.max' => 'The text is too long for a ready-made reply. Leave the pictures out.',
+        ]);
+        $text = MailText::query()->firstOrNew(['user_id' => $userId, 'name' => $values['name']]);
+        abort_if(! $text->exists && MailText::query()->where('user_id', $userId)->count() >= MailText::MAX_PER_USER, 422, 'You have '.MailText::MAX_PER_USER.' ready-made replies. Delete one first.');
+        $text->fill(['html' => $values['html']])->save();
+
+        return response()->json(['data' => $text->only(['id', 'name', 'html'])]);
+    }
+
+    public function deleteText(int $text): JsonResponse
+    {
+        MailText::query()->where('user_id', $this->user()->id)->whereKey($text)->delete();
+
+        return response()->json(['message' => 'Deleted']);
+    }
+
     /** Saves the compose window in the Drafts folder, in place of the draft it was opened from. */
     public function saveDraft(Request $request, MailSender $sender): JsonResponse
     {
@@ -410,6 +454,8 @@ class MailController extends Controller
         $account = $this->account();
         $payload = $this->payload($request, $account);
         $this->allowBigMail();
+        // Saved by itself while typing: the database is not kept waiting for the mail server
+        DB::disconnect();
 
         try {
             $saved = $sender->saveDraft($account, $payload);

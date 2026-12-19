@@ -98,6 +98,9 @@ export interface OutboxMail {
   in_drafts: boolean
 }
 
+/** A ready-made reply of the user */
+export interface MailText { id: number; name: string; html: string }
+
 /** Server names that go with an email address (cPanel: mail.<domain>) */
 export function mailServers(email: string): Pick<MailSettings, 'imap_host' | 'imap_port' | 'imap_encryption' | 'smtp_host' | 'smtp_port' | 'smtp_encryption'> {
   const domain = (email.split('@')[1] ?? '').trim().toLowerCase()
@@ -174,6 +177,11 @@ export const mailApi = {
   send: (form: FormData, onProgress?: (percent: number) => void) =>
     postForm<{ data: OutboxMail }>('/mail/send', form, 'The mail could not be uploaded. Nothing was sent', onProgress).then((r) => r.data),
   runOutbox: (id: number) => request<{ data: OutboxMail }>(`/mail/outbox/${id}/run`, { method: 'POST' }).then((r) => r.data),
+  /** Undo send: refused once the mail is on its way */
+  cancelOutbox: (id: number) => request(`/mail/outbox/${id}`, { method: 'DELETE' }),
+  texts: () => request<{ data: MailText[] }>('/mail/texts').then((r) => r.data),
+  saveText: (name: string, html: string) => request<{ data: MailText }>('/mail/texts', { method: 'POST', body: JSON.stringify({ name, html }) }).then((r) => r.data),
+  deleteText: (id: number) => request(`/mail/texts/${id}`, { method: 'DELETE' }),
   /** Mails sent from a record (lab report, invoice, …) */
   forDocument: (type: SentDocType, id: number) => request<{ data: DocumentMail[] }>(`/mail/for-document?type=${type}&id=${id}`).then((r) => r.data),
   documentCounts: (type: SentDocType, ids: number[]) =>

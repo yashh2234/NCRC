@@ -5,6 +5,10 @@ import { mailImage } from '../lib/mailImage'
 
 export interface MailEditorHandle {
   getHtml: () => string
+  /** What was selected, else what was typed above the signature and the quoted mail; '' when there is nothing */
+  getTyped: () => string
+  /** Puts this text where the cursor is */
+  insert: (html: string) => void
   focus: () => void
 }
 
@@ -41,7 +45,33 @@ export const MailEditor = forwardRef<MailEditorHandle, MailEditorProps>(function
     doc()?.body.focus()
   }, [])
 
-  useImperativeHandle(ref, () => ({ getHtml: () => doc()?.body.innerHTML ?? '', focus }), [focus])
+  useImperativeHandle(ref, () => ({
+    getHtml: () => doc()?.body.innerHTML ?? '',
+    getTyped: () => {
+      const d = doc()
+      if (!d) return ''
+      const box = d.createElement('div')
+      const selection = d.getSelection()
+      if (selection?.rangeCount && !selection.isCollapsed) box.append(selection.getRangeAt(0).cloneContents())
+      else {
+        box.innerHTML = d.body.innerHTML
+        box.querySelectorAll('.ncrc-signature, .ncrc-quote').forEach((el) => el.remove())
+        // The empty lines before the signature are not part of the text
+        while (box.lastChild && !box.lastChild.textContent?.trim() && !(box.lastChild instanceof Element && box.lastChild.querySelector('img'))) box.lastChild.remove()
+      }
+      return box.textContent?.trim() ? cleanHtml(box.innerHTML) : ''
+    },
+    insert: (html: string) => {
+      const d = doc()
+      if (!d) return
+      focus()
+      const selection = d.getSelection()
+      if (!selection?.rangeCount) selection?.collapse(d.body.firstElementChild ?? d.body, 0)
+      d.execCommand('insertHTML', false, cleanHtml(html))
+      changed.current()
+    },
+    focus,
+  }), [focus])
 
   const refreshButtons = useCallback(() => {
     const d = doc()

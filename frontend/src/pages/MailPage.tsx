@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft, Inbox, Send, FileText, Archive, AlertOctagon, Trash2, Folder, Pencil, RefreshCw, UserPlus,
   Search, Reply, ReplyAll, Forward, Paperclip, Download, X, Mail, MailOpen, Star, CheckCircle2, AlertTriangle, Loader2,
-  ChevronLeft, ChevronRight, Menu, FolderInput, Square, CheckSquare, MinusSquare,
+  ChevronLeft, ChevronRight, Menu, FolderInput, MoreVertical, UserSearch, Square, CheckSquare, MinusSquare,
 } from 'lucide-react'
 import { MailAccountDialog, MailAccountMenu } from '../components/MailAccounts'
 import { MailCompose, type MailDraft } from '../components/MailCompose'
@@ -89,14 +89,17 @@ interface MailboxProps {
   blocked: boolean
   /** Grows when a mail has gone out, so the open folder is loaded again */
   sentCount: number
-  onQueued: (mail: OutboxMail) => void
+  onQueued: (mail: OutboxMail, written: MailDraft) => void
   /** A mail made ready elsewhere (quotation), to be checked and sent */
   prepared: MailDraft | null
   onPreparedOpened: () => void
+  /** A mail taken back by Undo send; opens when no other mail is being written */
+  undone: MailDraft | null
+  onUndoneOpened: () => void
 }
 
 /** One account, laid out like Gmail: folders on the left, the list, and a mail opened in place of the list */
-function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueued, prepared, onPreparedOpened }: MailboxProps) {
+function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueued, prepared, onPreparedOpened, undone, onUndoneOpened }: MailboxProps) {
   const [folders, setFolders] = useState<MailFolder[]>([])
   const [folder, setFolder] = useState('INBOX')
   const [page, setPage] = useState(1)
@@ -121,6 +124,8 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
   const [navOpen, setNavOpen] = useState(false)
   const [navMini, setNavMini] = useState(false)
   const [moveFor, setMoveFor] = useState<number[] | null>(null)
+  /** The mail whose ⋮ menu is open */
+  const [menuFor, setMenuFor] = useState<number | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -129,6 +134,20 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
     onPreparedOpened()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prepared])
+
+  useEffect(() => {
+    if (!undone || draft) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraft(undone)
+    onUndoneOpened()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undone, draft])
+
+  /** One mail is written at a time: another one must not slip into the open window */
+  const write = (mail: MailDraft) => {
+    if (draft) { window.alert('You are still writing a mail. Send or close it first (closing saves it in Drafts).'); return }
+    setDraft(mail)
+  }
 
   const loadFolders = useCallback(() => mailApi.folders().then(({ data }) => setFolders(data)).catch(() => undefined), [])
 
@@ -183,9 +202,26 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
 
   // ---------------------------------------------------------------- reading
 
+  const setSeen = async (uids: number[], value: boolean) => {
+    const change = list.filter((m) => uids.includes(m.uid) && m.seen !== value).map((m) => m.uid)
+    if (!change.length) return
+    setList((items) => items.map((m) => change.includes(m.uid) ? { ...m, seen: value } : m))
+    adjustUnread(folder, value ? -change.length : change.length)
+    try {
+      for (const uid of change) await mailApi.setFlags(folder, uid, { seen: value })
+    } catch (e) {
+      window.alert((e as Error).message)
+      void getMessages()
+    }
+  }
+
   const loadBody = (uid: number) => {
-    if (bodies[uid]) return
     const wasUnread = list.find((m) => m.uid === uid)?.seen === false
+    if (bodies[uid]) {
+      // Read before and marked unread since: opening it makes it read again
+      if (wasUnread) void setSeen([uid], true)
+      return
+    }
     mailApi.message(folder, uid)
       .then(({ data }) => {
         setBodies((b) => ({ ...b, [uid]: data }))
@@ -197,7 +233,7 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
       .catch((e: Error) => window.alert(e.message))
   }
 
-  const editDraft = (message: MailMessage) => setDraft({
+  const editDraft = (message: MailMessage) => write({
     title: 'Draft',
     to: message.to.map(formatAddress).join(', '),
     cc: message.cc.map(formatAddress).join(', '),
@@ -206,6 +242,7 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
     html: draftHtml(message),
     kept: message.attachments.map((a) => ({ ...a, folder, uid: message.uid })),
     draftUid: message.uid,
+    draftFolder: folder,
   })
 
   const openThread = (t: Thread) => {
@@ -310,19 +347,6 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
   const remove = (uids: number[]) => each(uids, (uid) => mailApi.remove(folder, uid))
   const moveTo = (uids: number[], to: string) => each(uids, (uid) => mailApi.move(folder, uid, to))
 
-  const setSeen = async (uids: number[], value: boolean) => {
-    const change = list.filter((m) => uids.includes(m.uid) && m.seen !== value).map((m) => m.uid)
-    if (!change.length) return
-    setList((items) => items.map((m) => change.includes(m.uid) ? { ...m, seen: value } : m))
-    adjustUnread(folder, value ? -change.length : change.length)
-    try {
-      for (const uid of change) await mailApi.setFlags(folder, uid, { seen: value })
-    } catch (e) {
-      window.alert((e as Error).message)
-      void getMessages()
-    }
-  }
-
   const setStar = async (uids: number[], value: boolean) => {
     setList((items) => items.map((m) => uids.includes(m.uid) ? { ...m, flagged: value } : m))
     try {
@@ -346,15 +370,32 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
 
   // ---------------------------------------------------------------- writing
 
-  const newMail = () => setDraft({ title: 'New Message', to: '', cc: '', bcc: defaultBcc(account), subject: '', html: newMailHtml(), kept: [] })
+  const newMail = () => write({ title: 'New Message', to: '', cc: '', bcc: defaultBcc(account), subject: '', html: newMailHtml(), kept: [] })
+  /** Who a reply goes to, as in Gmail: the sender (and, for all, the others in To), Cc stays Cc; never yourself */
+  const replyPeople = (message: MailMessage, all: boolean): { to: MailAddress[]; cc: MailAddress[] } => {
+    const taken = new Set([ownEmail])
+    const fresh = (people: MailAddress[]) => people.filter((a) => {
+      const email = a.email.toLowerCase()
+      if (!email || taken.has(email)) return false
+      taken.add(email)
+      return true
+    })
+    // A mail you sent yourself is answered to the people it went to
+    const sender = message.reply_to[0] ?? message.from
+    const to = fresh([...(isMe(message.from) || !sender ? message.to : [sender]), ...(all ? message.to : [])])
+    const cc = all ? fresh(message.cc) : []
+    return to.length ? { to, cc } : cc.length ? { to: cc, cc: [] } : { to: sender ? [sender] : [], cc: [] }
+  }
+  /** Reply all is only offered when it reaches more people than Reply */
+  const hasReplyAll = (message: MailMessage) => {
+    const all = replyPeople(message, true)
+    return all.to.length + all.cc.length > replyPeople(message, false).to.length
+  }
   const reply = (message: MailMessage, all: boolean) => {
-    const primary = message.reply_to[0] ?? message.from
-    const others = all
-      ? [...message.to, ...message.cc].filter((a) => a.email.toLowerCase() !== ownEmail && a.email !== primary?.email)
-      : []
-    const to = formatAddress(primary)
-    const cc = others.map(formatAddress).join(', ')
-    setDraft({
+    const people = replyPeople(message, all)
+    const to = people.to.map(formatAddress).join(', ')
+    const cc = people.cc.map(formatAddress).join(', ')
+    write({
       title: all ? 'Reply All' : 'Reply',
       to,
       cc,
@@ -366,7 +407,7 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
       replyFolder: folder,
     })
   }
-  const forward = (message: MailMessage) => setDraft({
+  const forward = (message: MailMessage) => write({
     title: 'Forward', to: '', cc: '', bcc: defaultBcc(account),
     subject: /^fwd?:/i.test(message.subject) ? message.subject : `Fwd: ${message.subject}`,
     html: forwardHtml(message),
@@ -374,6 +415,22 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
   })
   /** A draft gets a new number every time it is saved, and is gone once sent */
   const draftsChanged = () => { void getMessages() }
+
+  /** Gmail: this mail and the later ones of the conversation become unread, and the list comes back */
+  const unreadFrom = (uid: number) => {
+    if (!open) return
+    void setSeen(open.items.slice(open.items.findIndex((m) => m.uid === uid)).map((m) => m.uid), false)
+    closeThread()
+  }
+  const mailsFrom = (email: string) => {
+    setSearchInput(`from:${email}`)
+    setSearch(`from:${email}`)
+    setFilter('')
+    setOnlyAttachments(false)
+    setPage(1)
+    setTicked(new Set())
+    setOpen(null)
+  }
 
   const openUids = open?.items.map((m) => m.uid) ?? []
   const lastOpen = open ? [...open.items].reverse().map((m) => bodies[m.uid]).find(Boolean) ?? null : null
@@ -383,6 +440,7 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
 
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined)
   keyHandler.current = (e: KeyboardEvent) => {
+    if (menuFor !== null) { if (e.key === 'Escape') { e.preventDefault(); setMenuFor(null) } return }
     if (blocked || draft || moveFor || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
     const key = e.key
     const handled = () => e.preventDefault()
@@ -544,7 +602,24 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
                           <span className="gm-msg__tools" onClick={(e) => e.stopPropagation()}>
                             <button type="button" className={`gm-iconbtn gm-star${starred ? ' on' : ''}`} aria-label={starred ? 'Remove star' : 'Star'} title={starred ? 'Remove star' : 'Star'} onClick={() => void setStar([m.uid], !starred)}><Star size={18} fill={starred ? 'currentColor' : 'none'} /></button>
                             <button type="button" className="gm-iconbtn" aria-label="Reply" title="Reply" disabled={!full} onClick={() => full && reply(full, false)}><Reply size={18} /></button>
+                            {full && hasReplyAll(full) ? <button type="button" className="gm-iconbtn" aria-label="Reply all" title="Reply all" onClick={() => reply(full, true)}><ReplyAll size={18} /></button> : null}
                             <button type="button" className="gm-iconbtn" aria-label="Forward" title="Forward" disabled={!full} onClick={() => full && forward(full)}><Forward size={18} /></button>
+                            <span className="gm-menuwrap">
+                              <button type="button" className="gm-iconbtn gm-more" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menuFor === m.uid} disabled={!full} onClick={() => setMenuFor(menuFor === m.uid ? null : m.uid)}><MoreVertical size={18} /></button>
+                              {full && menuFor === m.uid ? (
+                                <>
+                                  <span className="gm-menuscrim" onClick={() => setMenuFor(null)} />
+                                  <span className="gm-menu" role="menu" aria-label="More" onClick={() => setMenuFor(null)}>
+                                    <button type="button" role="menuitem" onClick={() => reply(full, false)}><Reply size={16} /> <span>Reply</span></button>
+                                    {hasReplyAll(full) ? <button type="button" role="menuitem" onClick={() => reply(full, true)}><ReplyAll size={16} /> <span>Reply all</span></button> : null}
+                                    <button type="button" role="menuitem" onClick={() => forward(full)}><Forward size={16} /> <span>Forward</span></button>
+                                    <span className="gm-menu__line" />
+                                    <button type="button" role="menuitem" onClick={() => unreadFrom(m.uid)}><Mail size={16} /> <span>Mark unread from here</span></button>
+                                    {m.from?.email && !isMe(m.from) ? <button type="button" role="menuitem" onClick={() => mailsFrom(m.from!.email)}><UserSearch size={16} /> <span>Mails from {m.from.name || m.from.email}</span></button> : null}
+                                  </span>
+                                </>
+                              ) : null}
+                            </span>
                           </span>
                         ) : null}
                       </div>
@@ -587,7 +662,7 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
 
                 <div className="gm-replybar">
                   <button type="button" className="gm-pill" disabled={!lastOpen} onClick={() => lastOpen && reply(lastOpen, false)}><Reply size={16} /> Reply</button>
-                  <button type="button" className="gm-pill" disabled={!lastOpen} onClick={() => lastOpen && reply(lastOpen, true)}><ReplyAll size={16} /> Reply all</button>
+                  {lastOpen && hasReplyAll(lastOpen) ? <button type="button" className="gm-pill" onClick={() => reply(lastOpen, true)}><ReplyAll size={16} /> Reply all</button> : null}
                   <button type="button" className="gm-pill" disabled={!lastOpen} onClick={() => lastOpen && forward(lastOpen)}><Forward size={16} /> Forward</button>
                 </div>
               </div>
@@ -702,7 +777,7 @@ function Mailbox({ account, backButton, accountMenu, blocked, sentCount, onQueue
           draft={draft}
           from={account.email}
           onClose={() => setDraft(null)}
-          onQueued={(mail) => { setDraft(null); onQueued(mail) }}
+          onQueued={(mail, written) => { setDraft(null); onQueued(mail, written) }}
           onDraftSaved={draftsChanged}
         />
       ) : null}
@@ -739,6 +814,8 @@ function MessageBody({ message }: { message: MailMessage }) {
 const ACCOUNT_KEY = 'ncrc_mail_account'
 /** How long the page watches a mail that is still on its way; the server goes on without it */
 const WATCH_MS = 15 * 60 * 1000
+/** How long a mail can be taken back; if the page is closed meanwhile the server sends it */
+const UNDO_MS = 10 * 1000
 
 /** Mail: the account menu on top, the chosen account below, and what is being sent in the background */
 export function MailPage({ onBack }: { onBack: () => void }) {
@@ -755,6 +832,11 @@ export function MailPage({ onBack }: { onBack: () => void }) {
   const [dialog, setDialog] = useState<'new' | number | null>(null)
   const [sends, setSends] = useState<OutboxMail[]>([])
   const [sentCount, setSentCount] = useState(0)
+  /** Mails that still wait: calling one's function stops the wait and takes the mail back */
+  const undos = useRef(new Map<number, () => void>())
+  const [waiting, setWaiting] = useState<Set<number>>(new Set())
+  /** Taken back, to be opened again in the account it was written in */
+  const [undone, setUndone] = useState<{ accountId: number; draft: MailDraft }[]>([])
 
   const loadAccounts = useCallback(() => mailApi.accounts()
     .then((res) => {
@@ -809,12 +891,30 @@ export function MailPage({ onBack }: { onBack: () => void }) {
   const updateSend = (mail: OutboxMail) => setSends((list) => list.map((m) => (m.id === mail.id ? mail : m)))
   const dropSend = (id: number) => setSends((list) => list.filter((m) => m.id !== id))
 
-  const sendNow = async (queued: OutboxMail) => {
+  const sendNow = async (queued: OutboxMail, written: MailDraft, accountId: number) => {
     setSends((list) => [...list, queued])
+    setWaiting((ids) => new Set(ids).add(queued.id))
+    const undo = await new Promise<boolean>((resolve) => {
+      const timer = window.setTimeout(() => resolve(false), UNDO_MS)
+      undos.current.set(queued.id, () => { window.clearTimeout(timer); resolve(true) })
+    })
+    undos.current.delete(queued.id)
+    setWaiting((ids) => new Set([...ids].filter((id) => id !== queued.id)))
+    if (undo) {
+      try {
+        await mailApi.cancelOutbox(queued.id)
+        dropSend(queued.id)
+        setUndone((list) => [...list, { accountId, draft: written }])
+        return
+      } catch (e) {
+        // Below only looks at what becomes of it; it is not sent from here
+        window.alert(`The mail could not be taken back. ${(e as Error).message}`)
+      }
+    }
     const started = Date.now()
     let mail = queued
     // The answer may be lost on the way; what counts is what the server says about the mail
-    try { mail = await mailApi.runOutbox(queued.id) } catch { /* ask below */ }
+    if (!undo) try { mail = await mailApi.runOutbox(queued.id) } catch { /* ask below */ }
     while ((mail.status === 'queued' || mail.status === 'sending') && Date.now() - started < WATCH_MS) {
       updateSend(mail)
       await new Promise((resolve) => window.setTimeout(resolve, 5000))
@@ -828,6 +928,15 @@ export function MailPage({ onBack }: { onBack: () => void }) {
   // Leaving the site while a mail is still being handed over: the server sends it, but the result would not be seen
   const sending = sends.some((m) => m.status === 'queued' || m.status === 'sending')
 
+  // Taken back but not open yet: only this page has it
+  useEffect(() => {
+    if (!undone.length) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [undone.length])
+  const undoneHere = undone.find((u) => u.accountId === current?.id) ?? null
+
   const backButton = (
     <button type="button" className="gm-back" onClick={onBack} title="Back to NCRC">
       <ArrowLeft size={16} /> <span>NCRC</span>
@@ -840,7 +949,8 @@ export function MailPage({ onBack }: { onBack: () => void }) {
   return (
     <>
       {current ? (
-        <Mailbox key={current.id} account={current} backButton={backButton} accountMenu={accountMenu} blocked={dialog !== null} sentCount={sentCount} onQueued={(mail) => void sendNow(mail)} prepared={prepared} onPreparedOpened={preparedOpened} />
+        <Mailbox key={current.id} account={current} backButton={backButton} accountMenu={accountMenu} blocked={dialog !== null} sentCount={sentCount} onQueued={(mail, written) => void sendNow(mail, written, current.id)} prepared={prepared} onPreparedOpened={preparedOpened}
+          undone={undoneHere?.draft ?? null} onUndoneOpened={() => setUndone((list) => list.filter((u) => u !== undoneHere))} />
       ) : (
         <div className="gm-app">
           <header className="gm-top">
@@ -864,7 +974,7 @@ export function MailPage({ onBack }: { onBack: () => void }) {
         </div>
       )}
 
-      {sends.length || preparing || prepareError || (dispatchMail && accounts && !dispatchAccount) ? (
+      {sends.length || undone.length || preparing || prepareError || (dispatchMail && accounts && !dispatchAccount) ? (
         <div className="tb-sends" role="status">
           {dispatchMail && accounts && !dispatchAccount ? (
             <div className="tb-send tb-send--failed">
@@ -878,6 +988,13 @@ export function MailPage({ onBack }: { onBack: () => void }) {
               <button type="button" aria-label="Close" onClick={() => setPrepareError('')}><X size={14} /></button>
             </div>
           ) : null}
+          {undone.map((u, i) => (
+            <div key={`undone-${i}`} className="tb-send">
+              <AlertTriangle size={16} />
+              <span><strong>Not sent</strong> {u.draft.subject || '(no subject)'}<small>{u.accountId === current?.id ? 'It opens when you close the mail you are writing.' : 'It was written in another mail account.'}</small></span>
+              {u.accountId !== current?.id ? <button type="button" className="tb-send__undo" onClick={() => open(u.accountId)}>Open</button> : null}
+            </div>
+          ))}
           {sends.map((m) => (
             <div key={m.id} className={`tb-send tb-send--${m.status}`}>
               {m.status === 'sent' ? <CheckCircle2 size={16} /> : m.status === 'failed' ? <AlertTriangle size={16} /> : <Loader2 size={16} className="tb-spin" />}
@@ -886,6 +1003,7 @@ export function MailPage({ onBack }: { onBack: () => void }) {
                 {m.status === 'failed' ? <small>{m.error}{m.in_drafts ? ' The mail is in Drafts.' : ' The mail is kept and will be put in Drafts.'}</small> : null}
                 {m.status === 'sent' && !m.in_sent ? <small>A copy could not be saved in the Sent folder.</small> : null}
               </span>
+              {waiting.has(m.id) ? <button type="button" className="tb-send__undo" onClick={() => undos.current.get(m.id)?.()}>Undo</button> : null}
               {m.status === 'failed' || m.status === 'sent' ? <button type="button" aria-label="Close" onClick={() => dropSend(m.id)}><X size={14} /></button> : null}
             </div>
           ))}

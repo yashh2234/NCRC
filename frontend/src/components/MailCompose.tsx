@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { EmailChips } from './EmailChips'
+import { MailTexts } from './MailTexts'
 import { Loader2, Maximize2, Minimize2, Minus, Paperclip, Save, Send, Trash2, X } from 'lucide-react'
 import { formatSize, mailApi, type MailAttachment, type OutboxMail } from '../lib/mail'
 import { MailEditor, type MailEditorHandle } from './MailEditor'
@@ -25,14 +26,18 @@ export interface MailDraft {
   replyFolder?: string
   /** Set when it was opened from the Drafts folder */
   draftUid?: number
+  /** Path of the Drafts folder, with draftUid */
+  draftFolder?: string
+  /** Not saved yet: it came back by Undo send */
+  unsaved?: boolean
 }
 
 interface MailComposeProps {
   draft: MailDraft
   from: string
   onClose: () => void
-  /** The mail is in the outbox and goes out in the background */
-  onQueued: (mail: OutboxMail) => void
+  /** The mail is in the outbox and goes out in the background; `written` opens it again on Undo */
+  onQueued: (mail: OutboxMail, written: MailDraft) => void
   /** The Drafts folder changed */
   onDraftSaved: () => void
 }
@@ -42,6 +47,13 @@ const MAX_FILE = 20 * 1024 * 1024
 const MAX_UPLOAD = 22 * 1024 * 1024
 const MAX_REQUEST = 24 * 1024 * 1024
 
+/** Saving by itself: this long after the last change, and not more often than the gap (docs/SERVER-LIMITS.md) */
+const SAVE_AFTER_MS = 8_000
+const SAVE_GAP_MS = 30_000
+/** With big attachments every save copies them again */
+const SAVE_GAP_BIG_MS = 3 * 60_000
+const BIG_FILES = 3 * 1024 * 1024
+
 export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: MailComposeProps) {
   const [form, setForm] = useState({ to: draft.to, cc: draft.cc, bcc: draft.bcc, subject: draft.subject })
   const [showCc, setShowCc] = useState(Boolean(draft.cc))
@@ -49,13 +61,22 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
   const [files, setFiles] = useState<File[]>(draft.files ?? [])
   const [kept, setKept] = useState(draft.kept)
   const [draftUid, setDraftUid] = useState(draft.draftUid)
+  const [draftFolder, setDraftFolder] = useState(draft.draftFolder)
   const [busy, setBusy] = useState<'' | 'send' | 'draft'>('')
   const [progress, setProgress] = useState(0)
-  const [dirty, setDirty] = useState(false)
-  const [asking, setAsking] = useState(false)
+  const [dirty, setDirty] = useState(Boolean(draft.unsaved))
+  /** Send or close was chosen while the draft was being saved: done right after it */
+  const [next, setNext] = useState<'' | 'send' | 'close'>('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const editor = useRef<MailEditorHandle>(null)
+  /** Grows with every change, so a save knows whether something was written meanwhile */
+  const changes = useRef(0)
+  /** The last change the timer below saw, and when */
+  const seen = useRef({ changes: 0, at: 0 })
+  const savedAt = useRef(0)
+  /** The Drafts folder is not what the list shows any more */
+  const draftsStale = useRef(false)
 
   // Mail has its own browser tab: closing it must not lose what was written
   useEffect(() => {
@@ -65,7 +86,7 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty, busy])
 
-  const touch = () => { setDirty(true); setNotice('') }
+  const touch = () => { changes.current += 1; setDirty(true); setNotice('') }
   const set = (key: keyof typeof form, value: string) => { setForm((f) => ({ ...f, [key]: value })); touch() }
 
   const addFiles = (added: File[]) => {
@@ -112,60 +133,120 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
     return bytes > MAX_REQUEST ? `The new files and the pictures in the text are ${formatSize(bytes)} together; ${formatSize(MAX_REQUEST)} can be uploaded at once.` : ''
   }
 
-  const saveDraft = async (): Promise<boolean> => {
+  /** `auto`: saved by itself while writing, so a problem is only a note and is tried again later */
+  const saveDraft = async (auto = false): Promise<boolean> => {
     const problem = tooLarge()
-    if (problem) { setError(`${problem} Remove some files, save the draft, then add them.`); return false }
+    if (problem) {
+      if (auto) setNotice('Not saved by itself: the files are too large together.')
+      else setError(`${problem} Remove some files, save the draft, then add them.`)
+      return false
+    }
+    const atStart = changes.current
+    const uploaded = files
+    savedAt.current = Date.now()
     setBusy('draft')
     setProgress(0)
-    setError('')
+    if (!auto) setError('')
     try {
       const saved = await mailApi.saveDraft(payload(), setProgress)
       // Everything attached now lives in the saved draft
       if (saved.uid) {
         const uid = saved.uid
         setDraftUid(uid)
+        setDraftFolder(saved.folder)
         setKept(saved.attachments.map((a) => ({ ...a, folder: saved.folder, uid })))
-        setFiles([])
+        setFiles((now) => now.filter((f) => !uploaded.includes(f)))
       }
-      setDirty(false)
+      if (changes.current === atStart) setDirty(false)
       setNotice('Draft saved.')
-      onDraftSaved()
+      if (auto) draftsStale.current = true
+      else { draftsStale.current = false; onDraftSaved() }
       return true
     } catch (err) {
-      setError((err as Error).message)
+      if (auto) setNotice('Draft not saved yet. Trying again soon.')
+      else setError((err as Error).message)
       return false
     } finally {
       setBusy('')
     }
   }
 
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (busy) return
-    if (!form.subject.trim() && !window.confirm('Send this message without a subject?')) return
+  // Looks every few seconds whether there is something to save; the server is asked only then
+  const autoSave = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    autoSave.current = () => {
+      if (!dirty || busy || next) return
+      const now = Date.now()
+      if (seen.current.changes !== changes.current) seen.current = { changes: changes.current, at: now }
+      const attached = [...files, ...kept].reduce((sum, a) => sum + a.size, 0)
+      if (now - seen.current.at < SAVE_AFTER_MS || now - savedAt.current < (attached > BIG_FILES ? SAVE_GAP_BIG_MS : SAVE_GAP_MS)) return
+      void saveDraft(true)
+    }
+  })
+  useEffect(() => {
+    const timer = window.setInterval(() => autoSave.current(), 2000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const sendNow = async () => {
     const problem = tooLarge()
     if (problem) { setError(`${problem} Remove some files, save the draft, add them and then send.`); return }
     setBusy('send')
     setProgress(0)
     setError('')
+    const written: MailDraft = { ...draft, ...form, html: editor.current?.getHtml() ?? '', files, kept, draftUid, draftFolder, unsaved: true }
     try {
-      onQueued(await mailApi.send(payload(), setProgress))
+      onQueued(await mailApi.send(payload(), setProgress), written)
     } catch (err) {
       setError((err as Error).message)
       setBusy('')
     }
   }
 
-  const close = () => {
-    if (busy) return
-    if (dirty) setAsking(true)
-    else onClose()
+  const leave = () => {
+    if (draftsStale.current) onDraftSaved()
+    onClose()
   }
 
-  const discard = () => {
+  /** Closing keeps what was written, as in Gmail; if it cannot be saved the window stays */
+  const closeNow = async () => {
+    if (!dirty) leave()
+    else if (await saveDraft()) onClose()
+  }
+
+  useEffect(() => {
+    if (!next || busy) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNext('')
+    void (next === 'send' ? sendNow() : closeNow())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [next, busy])
+
+  const send = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (busy === 'send' || next) return
+    if (!form.subject.trim() && !window.confirm('Send this message without a subject?')) return
+    setNext('send')
+  }
+
+  const close = () => { if (busy !== 'send' && !next) setNext('close') }
+
+  const discard = async () => {
     if (busy) return
-    if (dirty && !window.confirm('Discard this mail?')) return
-    onClose()
+    if (!draftUid || !draftFolder) {
+      if (!dirty || window.confirm('Discard this mail?')) leave()
+      return
+    }
+    if (!window.confirm('Discard this mail? Its draft goes to Trash.')) return
+    setBusy('draft')
+    try {
+      await mailApi.remove(draftFolder, draftUid)
+      onDraftSaved()
+      onClose()
+    } catch (err) {
+      setError(`The draft could not be discarded: ${(err as Error).message}`)
+      setBusy('')
+    }
   }
 
   const [mode, setMode] = useState<'normal' | 'min' | 'max'>('normal')
@@ -193,16 +274,6 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
         </header>
 
         <div className="gm-compose__body">
-          {asking ? (
-            <div className="gm-compose__ask" role="alert">
-              <strong>Save this mail as a draft?</strong>
-              <span className="tb-spacer" />
-              <button type="button" className="gm-pill" onClick={() => setAsking(false)} disabled={Boolean(busy)}>Keep writing</button>
-              <button type="button" className="gm-pill gm-pill--danger" onClick={onClose} disabled={Boolean(busy)}>Discard</button>
-              <button type="button" className="gm-pill gm-pill--primary" disabled={Boolean(busy)}
-                onClick={() => void saveDraft().then((ok) => { if (ok) onClose(); else setAsking(false) })}>{busy === 'draft' ? 'Saving…' : 'Save draft'}</button>
-            </div>
-          ) : null}
           {error ? <p className="gm-compose__error" role="alert">{error}</p> : null}
           <div className="gm-compose__field gm-compose__field--from"><label>From</label><span>{from}</span></div>
           {field('to', 'To', { required: true, placeholder: 'Recipients', autoFocus: !draft.to }, (
@@ -224,13 +295,13 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
               {kept.map((a) => (
                 <span key={`${a.uid}-${a.part}`} className="gm-filechip">
                   <Paperclip size={13} /> <span>{a.name}</span> <small>{formatSize(a.size)}</small>
-                  <button type="button" aria-label={`Remove ${a.name}`} onClick={() => { setKept(kept.filter((k) => k !== a)); touch() }}><X size={13} /></button>
+                  <button type="button" aria-label={`Remove ${a.name}`} disabled={Boolean(busy)} onClick={() => { setKept(kept.filter((k) => k !== a)); touch() }}><X size={13} /></button>
                 </span>
               ))}
               {files.map((file, i) => (
                 <span key={`${file.name}-${i}`} className="gm-filechip">
                   <Paperclip size={13} /> <span>{file.name}</span> <small>{formatSize(file.size)}</small>
-                  <button type="button" aria-label={`Remove ${file.name}`} onClick={() => { setFiles(files.filter((_, j) => j !== i)); touch() }}><X size={13} /></button>
+                  <button type="button" aria-label={`Remove ${file.name}`} disabled={Boolean(busy)} onClick={() => { setFiles(files.filter((_, j) => j !== i)); touch() }}><X size={13} /></button>
                 </span>
               ))}
             </div>
@@ -238,19 +309,20 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
         </div>
 
         <footer className="gm-compose__foot">
-          <button type="submit" className="gm-send" disabled={Boolean(busy)}>
-            {busy === 'send' ? (progress < 100 ? `Uploading ${progress}%` : 'Sending…') : <><Send size={15} /> Send</>}
+          <button type="submit" className="gm-send" disabled={busy === 'send' || Boolean(next)}>
+            {next === 'send' ? 'Sending…' : busy === 'send' ? (progress < 100 ? `Uploading ${progress}%` : 'Sending…') : <><Send size={15} /> Send</>}
           </button>
           <label className="gm-iconbtn" title="Attach files" aria-label="Attach files">
             <Paperclip size={18} />
             <input type="file" multiple hidden onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
           </label>
+          <MailTexts getTyped={() => editor.current?.getTyped() ?? ''} onInsert={(html) => editor.current?.insert(html)} />
           <button type="button" className="gm-iconbtn" title="Save draft" aria-label="Save draft" onClick={() => void saveDraft()} disabled={Boolean(busy)}>
             {busy === 'draft' ? <Loader2 size={18} className="tb-spin" /> : <Save size={18} />}
           </button>
-          <span className="gm-compose__notice">{busy === 'draft' && progress < 100 ? `Saving… ${progress}%` : notice}</span>
+          <span className="gm-compose__notice">{busy === 'draft' ? (progress < 100 ? `Saving… ${progress}%` : 'Saving…') : notice}</span>
           <span className="tb-spacer" />
-          <button type="button" className="gm-iconbtn" title="Discard" aria-label="Discard" onClick={discard} disabled={Boolean(busy)}><Trash2 size={18} /></button>
+          <button type="button" className="gm-iconbtn" title="Discard" aria-label="Discard" onClick={() => void discard()} disabled={Boolean(busy)}><Trash2 size={18} /></button>
         </footer>
       </form>
     </>
