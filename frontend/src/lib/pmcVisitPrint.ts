@@ -3,7 +3,7 @@
  * with more lines than it has room for is made a little smaller. Not final → DRAFT across it.
  */
 import { blobToDataUrl, dmy, visitPhotoBlob, type PmcProject } from './pmc'
-import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter } from './pmcPrint'
+import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter, pmcPublicUrl } from './pmcPrint'
 import { addPrintBackBar, waitingHtml } from './printBack'
 import { FONT_URL } from './quotationPrint'
 import { CHECKED, MET, SITE_CHECK, VISIT_OVERALL, emptyVisitPhoto, visitWeek, type Visit, type VisitData, type VisitStatus } from './pmcVisit'
@@ -16,9 +16,11 @@ export interface VisitPrintInput {
   status: VisitStatus
   finalised_at: string | null
   data: VisitData
+  /** Final: key of its public link, drawn as a QR on page 1 */
+  public_token?: string | null
 }
-export const visitPrintInput = (project: PmcProject, r: Pick<Visit, 'report_no' | 'visit_date' | 'status' | 'finalised_at'> & { id: number | null }, data: VisitData): VisitPrintInput => ({
-  project, id: r.id, report_no: r.report_no, visit_date: r.visit_date, status: r.status, finalised_at: r.finalised_at, data,
+export const visitPrintInput = (project: PmcProject, r: Pick<Visit, 'report_no' | 'visit_date' | 'status' | 'finalised_at'> & { id: number | null; public_token?: string | null }, data: VisitData): VisitPrintInput => ({
+  project, public_token: r.public_token ?? null, id: r.id, report_no: r.report_no, visit_date: r.visit_date, status: r.status, finalised_at: r.finalised_at, data,
 })
 
 const TITLE = 'SENIOR PM SITE VISIT REPORT'
@@ -58,7 +60,7 @@ function pageOne(r: VisitPrintInput, img: (n: string) => string): string {
   }
   const progress = rows(d.progress, (x, i) => `<tr><td class="c">${i + 1}</td><td>${v(x?.package)}</td><td>${v(x?.area)}</td><td>${v(x?.observed)}</td><td>${cbs([[x?.as_per === 'yes', 'Yes'], [x?.as_per === 'no', 'No'], [x?.as_per === 'na', 'NA']])}</td><td>${v(x?.comments)}</td></tr>`)
   const quality = rows(d.quality, (x, i) => `<tr><td class="c">${i + 1}</td><td>${v(x?.location)}</td><td>${v(x?.observation)}</td><td>${cbs([[x?.severity === 'major', 'Major'], [x?.severity === 'minor', 'Minor']]).replace('cbs', 'cbs col')}</td><td>${v(x?.action)}</td><td>${v(x?.by)}</td><td class="c">${day(x?.target)}</td></tr>`)
-  return `<div class="body"><div class="in">${header(p, img, TITLE)}
+  return `<div class="body"><div class="in">${header(p, img, TITLE, pmcPublicUrl('v', r.public_token))}
 ${info}
 <div class="sec">${bar(1, 'Visit Summary', 'What the Client must know')}<table class="sum"><tr><td class="k">Key observations</td><td>${points(d.observations)}</td></tr>
 <tr><td class="k">Main risks to cost / time / quality</td><td>${points(d.risks)}</td></tr>

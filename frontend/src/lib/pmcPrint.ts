@@ -2,6 +2,7 @@
  * Daily Progress Report printed like the format NCS/PMC/F-01 Rev 0: two A4 pages, logo and title on each page,
  * footer with the page number, the N mark faint on every page. "Save as PDF" in the print dialog gives the PDF. Not yet approved → DRAFT across it.
  */
+import { qrSvg } from './qrSvg'
 import {
   SENIOR_PM, workHours, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
   type PmcData, type PmcProject, type ReportStatus,
@@ -22,6 +23,8 @@ const blank = (v: string, width = 10) => (v.trim() ? `<u>${esc(v)}</u>` : `<span
 
 export interface PmcPrintInput {
   project: PmcProject
+  /** Approved: key of its public link, drawn as a QR on page 1 */
+  public_token?: string | null
   report_no: string
   report_date: string
   status: ReportStatus
@@ -58,6 +61,8 @@ body{font-family:"Inter","Segoe UI",Roboto,Arial,sans-serif;font-size:7.9pt;line
 .doc-title .sub{margin-top:2mm;font-size:8pt;line-height:1.35;color:var(--muted)}
 .doc-title .sub b{color:#14213D;font-size:9pt}
 .rule{border:0;border-top:1px solid var(--line);margin:3.5mm 0 4mm}
+.hqr{flex:none;text-align:center;font-size:5.6pt;line-height:1.15;color:var(--muted);margin-top:-1mm}
+.hqr svg{display:block;margin:0 auto .6mm}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 td,th{border:1px solid var(--line);padding:.9mm 1.5mm;vertical-align:middle;word-wrap:break-word}
 th{background:var(--brand);color:#fff;font-weight:600;text-align:center;font-size:7pt;text-transform:uppercase;letter-spacing:.5px;border-color:var(--brand)}
@@ -109,11 +114,17 @@ tr.tot td{background:var(--tint);font-weight:700;color:var(--brand)}
 
 /** NCS LLP's header, as on its quotations (no GSTIN / PAN on a site report) */
 const CO = COMPANIES.ncs
-export function header(p: PmcProject, img: (n: string) => string, title = 'DAILY PROGRESS REPORT'): string {
+/** Where the QR on an approved PMC print points: the public view on its own domain (d daily, w weekly, v site visit, s schedule) */
+export const PMC_PUBLIC_BASE = 'https://reports.namotech.in/'
+export const pmcPublicUrl = (kind: 'd' | 'w' | 'v' | 's', token: string | null | undefined) =>
+  token && /^[A-Za-z0-9]{16,40}$/.test(token) ? `${PMC_PUBLIC_BASE}${kind}/${token}` : ''
+
+/** The print's header; `qr` (a public link) adds its QR code at the right */
+export function header(p: PmcProject, img: (n: string) => string, title = 'DAILY PROGRESS REPORT', qr = ''): string {
   return `<div class="header"><div class="company"><img class="logo" src="${img(CO.logo)}" alt="" onerror="this.remove()"><div>
 <div class="company-name">${esc(CO.name)}</div><div class="company-line">${esc(CO.address)}</div>
 <div class="company-line">Ph: ${esc(CO.phones.join(' / '))} &nbsp;|&nbsp; ${esc(CO.email)} &nbsp;|&nbsp; ${esc(CO.website)}</div></div></div>
-<div class="doc-title"><h1${title.length > 21 ? ' class="long"' : ''}>${esc(title)}</h1><div class="sub">Project Management Consultancy${p.short_name ? `<br><b>${esc(p.short_name)}</b>` : ''}</div></div></div><hr class="rule">`
+<div class="doc-title"><h1${title.length > 21 ? ' class="long"' : ''}>${esc(title)}</h1><div class="sub">Project Management Consultancy${p.short_name ? `<br><b>${esc(p.short_name)}</b>` : ''}</div></div>${qr ? `<div class="hqr">${qrSvg(qr, 16)}Scan to view</div>` : ''}</div><hr class="rule">`
 }
 let footerNo = ''
 /** The footer of a PMC print page: services, report number, name and page number */
@@ -156,7 +167,7 @@ function pageOne(r: PmcPrintInput): string {
   const matRem = d.materials.some((m) => (m.remarks ?? '').trim())
   const mat = d.materials.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="c nw">${esc(m.qty)}</td><td class="c">${unitOf(m.unit, m.spec)}</td><td>${cbs([[m.by === 'client', 'Client'], [m.by === 'contractor', 'Contractor']])}</td><td>${cbs([[m.cond === 'ok', 'OK'], [m.cond === 'rejected', 'Rejected']])}</td>${matRem ? `<td>${esc(m.remarks)}</td>` : ''}</tr>`).join('')
 
-  return `<div class="body"><div class="in">${header(p, imgOf)}
+  return `<div class="body"><div class="in">${header(p, imgOf, undefined, pmcPublicUrl('d', r.public_token))}
 ${info}
 <div class="sec">${bar(1, 'PMC Team Attendance')}
 <table><colgroup><col style="width:16%"><col style="width:20%"><col style="width:29%"><col style="width:7%"><col style="width:7%"><col style="width:21%"></colgroup>

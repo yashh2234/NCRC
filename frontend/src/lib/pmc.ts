@@ -94,6 +94,8 @@ export interface PmcData {
 }
 
 export interface PmcReportRow {
+  /** Key of the public link (QR on the print); only once approved / final */
+  public_token?: string | null
   id: number
   project_id: number
   report_no: string
@@ -403,6 +405,28 @@ export async function stampPhoto(file: File): Promise<Blob> {
 /** Client portal: photos come from the client's own address (approved DPRs of their projects only) */
 let clientPhotos = false
 export const setClientPhotoSource = () => { clientPhotos = true }
+/** Public report page (reports.namotech.in, from the QR): photos through the report's public link, on that domain (never the software's) */
+let publicPhotos: { kind: 'd' | 'w' | 'v' | 's'; token: string } | null = null
+export const setPublicPhotoSource = (kind: 'd' | 'w' | 'v' | 's', token: string) => { publicPhotos = { kind, token } }
+const publicPhotoUrl = (file: string, reportId: number | null) => publicPhotos
+  ? `/api/public/pmc/${publicPhotos.kind}/${publicPhotos.token}/files/${encodeURIComponent(file)}${reportId && publicPhotos.kind === 'w' ? `?report=${reportId}` : ''}`
+  : ''
+
+/** Photos are fetched 3 at a time: each is a PHP process on the shared server (docs/SERVER-LIMITS.md) */
+let running = 0
+const waiting: Array<() => void> = []
+async function fetchPhoto(url: string, headers: Record<string, string>): Promise<Blob> {
+  if (running >= 3) await new Promise<void>((go) => waiting.push(go))
+  running++
+  try {
+    const r = await fetch(url, { headers })
+    if (!r.ok) throw new Error('The photo could not be loaded')
+    return await r.blob()
+  } finally {
+    running--
+    waiting.shift()?.()
+  }
+}
 
 /** Photos are private: fetched with the login, kept in memory while the page is open */
 const blobCache = new Map<string, Promise<Blob>>()
@@ -411,15 +435,10 @@ export function photoBlob(file: string, reportId: number | null): Promise<Blob> 
   let p = blobCache.get(key)
   if (!p) {
     const token = getToken()
-    const url = clientPhotos && reportId
+    const url = publicPhotoUrl(file, reportId) || (clientPhotos && reportId
       ? `${BASE_URL}/client/reports/${reportId}/files/${encodeURIComponent(file)}`
-      : `${BASE_URL}/pmc/files/${encodeURIComponent(file)}${reportId ? `?report=${reportId}` : ''}`
-    p = fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).then((r) => {
-      if (!r.ok) throw new Error('The photo could not be loaded')
-      return r.blob()
-    })
+      : `${BASE_URL}/pmc/files/${encodeURIComponent(file)}${reportId ? `?report=${reportId}` : ''}`)
+    p = fetchPhoto(url, token && !publicPhotos ? { Authorization: `Bearer ${token}` } : {})
     p.catch(() => blobCache.delete(key))
     blobCache.set(key, p)
   }
@@ -433,11 +452,8 @@ export function visitPhotoBlob(file: string, visitId: number | null): Promise<Bl
   if (!p) {
     const token = getToken()
     const name = encodeURIComponent(file)
-    const url = !visitId ? `${BASE_URL}/pmc/files/${name}` : `${BASE_URL}/${clientPhotos ? 'client' : 'pmc'}/visits/${visitId}/files/${name}`
-    p = fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then((r) => {
-      if (!r.ok) throw new Error('The photo could not be loaded')
-      return r.blob()
-    })
+    const url = publicPhotoUrl(file, visitId) || (!visitId ? `${BASE_URL}/pmc/files/${name}` : `${BASE_URL}/${clientPhotos ? 'client' : 'pmc'}/visits/${visitId}/files/${name}`)
+    p = fetchPhoto(url, token && !publicPhotos ? { Authorization: `Bearer ${token}` } : {})
     p.catch(() => blobCache.delete(key))
     blobCache.set(key, p)
   }

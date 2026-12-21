@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LoadingScreen } from '../components/LoadingScreen'
-import { ArrowLeft, Bell, BellOff, BellRing, Building2, CalendarDays, ChevronRight, ClipboardList, FileDown, FileText, Home, Images, LogOut, MessageSquare, X } from 'lucide-react'
+import { ArrowLeft, Bell, BellRing, Building2, ChevronDown, ChevronRight, ClipboardList, Clock, Cloud, CloudRain, FileDown, FileText, HardHat, Home, Images, LogOut, MessageSquare, ShieldCheck, Sun, Thermometer, TriangleAlert, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api, type ApiNotification } from '../lib/api'
 import {
@@ -27,113 +27,185 @@ setClientPhotoSource()
 const printInput = (r: ClientReport): PmcPrintInput => {
   const data = normalizeData(r.data, r.project)
   return {
-    project: r.project, report_no: r.report_no, report_date: r.report_date, status: r.status, data,
+    project: r.project, public_token: r.public_token, report_no: r.report_no, report_date: r.report_date, status: r.status, data,
     prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at,
   }
 }
 
 const CSS = `
-.cp{min-height:100vh;min-height:100dvh;background:#f1f5f9;color:#0f172a;-webkit-tap-highlight-color:transparent}
-.cp-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:#0b2a63;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}
-.cp-bar img{height:30px;background:#fff;border-radius:6px;padding:2px 6px}
-.cp-bar h1{font-size:1rem;margin:0;font-weight:700;line-height:1.2;min-width:0}
-.cp-bar h1 small{display:block;font-weight:400;opacity:.8;font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cp-bar .sp{flex:1}
-.cp-ib{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:40px;height:40px;padding:0 10px;border:0;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:.85rem;cursor:pointer}
-.cp-ib:hover{background:rgba(255,255,255,.22)}
+.cp{--nv:#0b2a63;--nv2:#173f8a;--sl:#93a3b2;--rd:#ff4141;--bd:#e3e8ef;min-height:100vh;min-height:100dvh;background:#f3f5f9;color:#0f172a;-webkit-tap-highlight-color:transparent}
+.cp-bar{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:minmax(56px,1fr) minmax(0,auto) minmax(56px,1fr);align-items:center;gap:10px;min-height:60px;padding:6px 16px;padding-top:max(6px,env(safe-area-inset-top));background:#fff;color:var(--nv);border-bottom:1px solid var(--bd);box-shadow:0 1px 3px rgba(15,23,42,.04)}
+.cp-bar img{display:block;height:42px;width:auto;flex:none}
+.cp-bar .ttl{min-width:0;text-align:center}
+.cp-bar .cp-me{justify-self:end}
+.cp-bar h1{margin:0;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;line-height:1.2;color:var(--nv)}
+.cp-bar h1 small{display:block;margin-top:1px;font-weight:500;font-size:.76rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-ib{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:40px;height:40px;padding:0 10px;border:1px solid var(--bd);border-radius:12px;background:#fff;color:var(--nv);font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
+.cp-ib:hover{background:#f3f5f9}
+.cp-light .cp-ib{background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
 .cp-tabs{position:sticky;top:60px;z-index:15;display:flex;gap:4px;max-width:960px;margin:0 auto;padding:10px 16px 0}
 .cp-tab{position:relative;display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:0;border-radius:999px;background:transparent;color:#475569;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer}
-.cp-tab[aria-current=page]{background:#0b2a63;color:#fff}
-.cp-tab .dot,.cp-ib .dot{position:absolute;top:2px;right:2px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ef4444;color:#fff;font-size:.68rem;font-weight:700;line-height:17px;text-align:center}
-.cp-main{max-width:960px;margin:0 auto;padding:16px 16px 32px}
-.cp-card{background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.cp-card h2{margin:0 0 4px;font-size:1.05rem;color:#0b2a63}
-.cp-card h3{margin:0 0 10px;font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;color:#64748b}
+.cp-tab[aria-current=page]{background:var(--nv);color:#fff}
+.cp-tab .dot{position:absolute;top:0;right:0;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--rd);color:#fff;font-size:.68rem;font-weight:700;line-height:17px;text-align:center}
+.cp-main{max-width:960px;margin:0 auto;padding:24px 16px 32px}
+.cp-card{background:#fff;border:1px solid var(--bd);border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 1px 2px rgba(15,23,42,.03)}
+.cp-card h2{margin:0 0 4px;font-size:1.05rem;color:var(--nv)}
+.cp-card h3,.cp-ch{margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #eef1f5}
+.cp-card h3,.cp-sec{font-size:.74rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#64748b}
+.cp-ch{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cp-card .cp-ch h3{margin:0;padding:0;border:0}
+.cp-card.flush{padding:0;overflow:hidden}
+.cp-card.flush>h3{margin:0;padding:16px 18px 12px}
+.cp-rows.bare{border:0;border-radius:0}
+.cp-rows.bare .cp-r{padding:12px 18px}
+.cp .pmc-comments{border-color:var(--bd)!important;border-radius:16px!important;padding:18px!important}
+.cp .pmc-comments>h3{margin:0 0 14px!important;padding-bottom:12px;border-bottom:1px solid #eef1f5;font-size:.74rem!important;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#64748b!important}
 .cp-muted{color:#64748b;font-size:.84rem}
-.cp-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}
+.cp-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 16px;scrollbar-width:none}
 .cp-chips::-webkit-scrollbar{display:none}
-.cp-pchip{flex:none;max-width:70vw;padding:9px 14px;border:1.5px solid #cbd5e1;border-radius:999px;background:#fff;font:inherit;font-size:.86rem;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cp-pchip[aria-pressed=true]{border-color:#0b2a63;background:#0b2a63;color:#fff}
-.cp-hero{background:linear-gradient(135deg,#0b2a63,#1e40af);color:#fff;border:0}
-.cp-hero h2{color:#fff;font-size:1.2rem}
+.cp-pchip{flex:none;max-width:70vw;padding:8px 14px;border:1px solid var(--bd);border-radius:999px;background:#fff;font:inherit;font-size:.86rem;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-pchip[aria-pressed=true]{border-color:var(--nv);background:var(--nv);color:#fff}
+.cp-hero{position:relative;overflow:hidden;background:linear-gradient(135deg,var(--nv),var(--nv2));color:#fff;border:0}
+.cp-hero::after{content:'';position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:rgba(147,163,178,.16);pointer-events:none}
+.cp-hero h2{color:#fff;font-size:1.25rem}
 .cp-hero .cp-muted{color:rgba(255,255,255,.78)}
 .cp-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
-.cp-fact{background:rgba(255,255,255,.12);border-radius:10px;padding:8px 10px}
-.cp-fact b{display:block;font-size:1.1rem}
+.cp-fact{background:rgba(255,255,255,.12);border-radius:12px;padding:9px 10px}
+.cp-fact b{display:block;font-size:1.15rem}
 .cp-fact span{font-size:.72rem;opacity:.8}
 .cp-meter{display:grid;gap:8px}
-.cp-meter div{display:grid;grid-template-columns:70px minmax(0,1fr) 48px;align-items:center;gap:8px;font-size:.84rem}
-.cp-meter i{display:block;height:10px;border-radius:6px;background:#e2e8f0;overflow:hidden}
-.cp-meter i em{display:block;height:100%;border-radius:6px;background:#94a3b8}
+.cp-meter div{display:grid;grid-template-columns:62px minmax(0,1fr) 48px;align-items:center;gap:8px;font-size:.84rem}
+.cp-meter i{display:block;height:10px;border-radius:6px;background:#e7ebf1;overflow:hidden}
+.cp-meter i em{display:block;height:100%;border-radius:6px;background:var(--sl)}
 .cp-meter .act em{background:#16a34a}
 .cp-meter b{text-align:right}
-.cp-open{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;width:100%;padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;font:inherit;color:inherit;text-align:left;cursor:pointer}
-.cp-open:hover{background:#f8fafc}
-.cp-open b{color:#0b2a63}
-.cp-open small{grid-column:1;color:#64748b;font-size:.8rem}
-.cp-open svg.arrow{grid-row:1/3;grid-column:2}
-.cp-seg{display:flex;gap:4px;padding:4px;margin-bottom:12px;background:#e2e8f0;border-radius:12px}
-.cp-seg button{flex:1 1 auto;padding:9px 4px;border:0;border-radius:9px;background:transparent;font:inherit;font-size:.84rem;font-weight:600;color:#475569;cursor:pointer}
-.cp-seg button[aria-pressed=true]{background:#fff;color:#0b2a63;box-shadow:0 1px 2px rgba(15,23,42,.12)}
-.cp-list{display:grid;gap:8px}
-.cp-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;width:100%;padding:13px 14px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;font:inherit;color:inherit;text-align:left;cursor:pointer}
-.cp-row:hover{background:#f8fafc}
-.cp-row .no{font-weight:700;color:#0b2a63;white-space:nowrap}
-.cp-chip{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;color:#3730a3;white-space:nowrap}
-.cp-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.74rem;font-weight:700;background:#eef2ff;color:#3730a3}
+.cp-seg{display:flex;gap:8px;overflow-x:auto;padding:2px 0 16px;scrollbar-width:none}
+.cp-seg::-webkit-scrollbar{display:none}
+.cp-seg button{flex:none;display:inline-flex;align-items:center;gap:7px;padding:8px 12px 8px 14px;border:1px solid var(--bd);border-radius:999px;background:#fff;font:inherit;font-size:.86rem;font-weight:600;color:#334155;cursor:pointer}
+.cp-seg button i{font-style:normal;min-width:22px;padding:0 6px;border-radius:9px;background:#eef1f6;color:#475569;font-size:.72rem;line-height:19px;text-align:center}
+.cp-seg button[aria-pressed=true]{border-color:var(--nv);background:var(--nv);color:#fff}
+.cp-seg button[aria-pressed=true] i{background:rgba(255,255,255,.2);color:#fff}
+.cp-rows{background:#fff;border:1px solid var(--bd);border-radius:16px;overflow:hidden}
+.cp-r{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border:0;border-top:1px solid #eef1f5;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.cp-r:first-child{border-top:0}
+.cp-r:hover,.cp-r:active{background:#f7f9fc}
+.cp-r:disabled{opacity:.6}
+.cp-r .txt{flex:1;min-width:0;display:grid;gap:2px}
+.cp-r .txt b{font-size:.92rem;color:var(--nv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-r .txt span{font-size:.8rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-r .arrow{flex:none;color:#a5b1c0}
+.cp-date{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;width:46px;height:48px;border-radius:12px;background:#eef2f9;color:var(--nv);line-height:1}
+.cp-date b{font-size:1.15rem;font-weight:800}
+.cp-date small{margin-top:3px;font-size:.6rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5b6b82}
+.cp-r:first-child .cp-date{background:var(--nv);color:#fff}
+.cp-r:first-child .cp-date small{color:rgba(255,255,255,.75)}
+.cp-chip{display:inline-flex;align-items:center;gap:4px;flex:none;padding:3px 8px;border-radius:999px;background:#eef2f9;font-size:.76rem;font-weight:600;color:var(--nv);white-space:nowrap}
+.cp-pill{display:inline-block;flex:none;padding:2px 9px;border-radius:999px;font-size:.72rem;font-weight:700;background:#eef2f9;color:var(--nv);white-space:nowrap}
 .cp-pill.ok{background:#dcfce7;color:#166534}.cp-pill.warn{background:#fef3c7;color:#92400e}.cp-pill.bad{background:#fee2e2;color:#b91c1c}.cp-pill.grey{background:#f1f5f9;color:#475569}
 .cp-acts{display:flex;gap:8px;flex-wrap:wrap}
-.cp-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 14px;border-radius:10px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;font:inherit;font-weight:600;font-size:.88rem;cursor:pointer;text-decoration:none}
-.cp-btn.primary{background:#0b2a63;border-color:#0b2a63;color:#fff}
-.cp-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.cp-head h2{margin:0;font-size:1.05rem;color:#0b2a63;line-height:1.25}
-.cp-back{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0b2a63;cursor:pointer}
+.cp-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--bd);background:#fff;color:var(--nv);font:inherit;font-weight:600;font-size:.88rem;cursor:pointer;text-decoration:none}
+.cp-btn.primary{background:var(--nv);border-color:var(--nv);color:#fff}
+.cp-btn.wide{width:100%}
+.cp-sum{position:relative;overflow:hidden;margin-bottom:16px;padding:14px 16px 20px;border-radius:18px;background:linear-gradient(135deg,var(--nv),var(--nv2));color:#fff}
+.cp-sum::after{content:'';position:absolute;right:-36px;bottom:-56px;width:150px;height:150px;border-radius:50%;background:rgba(147,163,178,.16);pointer-events:none}
+.cp-sum{text-align:center}
+.cp-sum .row{display:grid;grid-template-columns:38px minmax(0,1fr) 38px;align-items:center;gap:10px}
+.cp-sum .row .back{grid-column:1}
+.cp-sum .back{display:inline-flex;align-items:center;justify-content:center;flex:none;width:38px;height:38px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.cp-sum .kick{grid-column:2;font-size:.74rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.75)}
+.cp-sum h2{margin:2px 0 3px;font-size:1.3rem;line-height:1.2;color:#fff}
+.cp-sum .cp-facts{position:relative;z-index:1;margin-top:16px}
+.cp-sum p{margin:0;font-size:.84rem;color:rgba(255,255,255,.8)}
+.cp-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.cp-tile{display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border-radius:12px;background:#f5f7fa}
+.cp-tile .ico{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;background:#e6ecf6;color:var(--nv)}
+.cp-tile.g .ico{background:#dcfce7;color:#15803d}.cp-tile.a .ico{background:#fef3c7;color:#b45309}.cp-tile.s .ico{background:#fef9c3;color:#ca8a04}.cp-tile.b .ico{background:#e0f2fe;color:#0369a1}
+.cp-tile div{min-width:0}
+.cp-tile span{display:block;font-size:.7rem;color:#64748b}
+.cp-tile b{display:block;font-size:.88rem;line-height:1.25}
 .cp-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
-.cp-kv div{background:#f8fafc;border-radius:10px;padding:8px 10px}
+.cp-kv div{background:#f5f7fa;border-radius:12px;padding:9px 11px}
+.cp-kv div.tot{background:#eef2f9}
 .cp-kv span{display:block;font-size:.72rem;color:#64748b}
 .cp-kv b{font-size:.92rem}
 .cp-lines{display:grid;gap:0;margin:0;padding:0;list-style:none}
-.cp-lines li{display:grid;gap:2px;padding:10px 0;border-top:1px solid #f1f5f9}
+.cp-lines li{display:grid;gap:3px;padding:12px 0;border-top:1px solid #eef1f5}
 .cp-lines li:first-child{border-top:0;padding-top:0}
-.cp-lines li b{font-size:.92rem}
+.cp-lines li:last-child{padding-bottom:0}
+.cp-lines li b{font-size:.92rem;line-height:1.3}
 .cp-lines li span{font-size:.82rem;color:#475569}
-.cp-lines li .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.cp-lines li .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .cp-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
-.cp-photos button{display:grid;gap:4px;padding:0;border:1px solid #e2e8f0;border-radius:12px;background:#fff;overflow:hidden;font:inherit;text-align:left;cursor:zoom-in}
-.cp-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#e2e8f0}
+.cp-photos button{display:grid;gap:4px;padding:0;border:1px solid var(--bd);border-radius:12px;background:#fff;overflow:hidden;font:inherit;text-align:left;cursor:zoom-in}
+.cp-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#e7ebf1}
 .cp-photos span{padding:4px 8px 8px;font-size:.76rem;color:#475569;line-height:1.3}
-.cp-sheet summary{cursor:pointer;font-weight:600;color:#0b2a63;list-style:none;display:flex;align-items:center;gap:8px}
+.cp-sheet summary{cursor:pointer;font-weight:600;color:var(--nv);list-style:none;display:flex;align-items:center;gap:8px}
 .cp-sheet summary::-webkit-details-marker{display:none}
 .cp-sheet[open] summary{margin-bottom:12px}
-.cp-light{position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
-.cp-light img{max-width:100%;max-height:80vh;border-radius:6px}
+.cp-light{position:fixed;inset:0;z-index:60;background:rgba(8,20,45,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
+.cp-light img{max-width:100%;max-height:80vh;border-radius:8px}
 .cp-light p{color:#e2e8f0;font-size:.9rem;margin:10px 0 0;text-align:center}
 .cp-light .x{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px}
-.cp-notif{display:block;width:100%;padding:12px 14px;border:0;border-bottom:1px solid #f1f5f9;background:#fff;text-align:left;font:inherit;cursor:pointer}
+.cp-notif{display:block;width:100%;padding:14px 18px;border:0;border-bottom:1px solid #eef1f5;background:#fff;text-align:left;font:inherit;cursor:pointer}
 .cp-notif:last-child{border-bottom:0}
-.cp-notif.unread{background:#f5f8ff;box-shadow:inset 3px 0 0 #2563eb}
-.cp-notif b{display:block;font-size:.9rem}
+.cp-notif.unread{background:#f4f7fd;box-shadow:inset 3px 0 0 var(--nv)}
+.cp-notif b{display:block;font-size:.9rem;color:#0f172a}
 .cp-notif span{display:block;font-size:.82rem;color:#475569;margin-top:2px}
 .cp-notif small{color:#94a3b8;font-size:.74rem}
-.cp-actbar{position:sticky;bottom:0;z-index:18;display:flex;gap:8px;margin:12px -16px -32px;padding:10px 16px;padding-bottom:max(10px,env(safe-area-inset-bottom));background:rgba(255,255,255,.96);backdrop-filter:blur(6px);border-top:1px solid #e2e8f0}
+.cp-actbar{position:sticky;bottom:0;z-index:18;display:flex;gap:8px;margin:16px -16px -32px;padding:10px 16px;padding-bottom:max(10px,env(safe-area-inset-bottom));background:none;border:0;pointer-events:none}
+.cp-actbar .cp-btn{pointer-events:auto;box-shadow:0 6px 18px rgba(11,42,99,.28)}
 .cp-actbar .cp-btn{flex:1}
+.cp-actbar .cp-btn.side{flex:0 0 auto;min-width:56px;padding:0 14px}
 .cp-nav{display:none}
+.cp-me{position:relative;flex:none}
+.cp-av{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 10px 0 4px;border:1px solid var(--bd);border-radius:999px;background:#fff;color:var(--nv);font:inherit;font-size:.88rem;font-weight:600;cursor:pointer}
+.cp-av:hover,.cp-av[aria-expanded=true]{background:#f3f5f9}
+.cp-me .ini{position:relative;display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--nv);color:#fff;font-size:.78rem;font-weight:700;letter-spacing:.02em}
+.cp-me .pip{position:absolute;top:-1px;right:-1px;width:10px;height:10px;border-radius:50%;border:2px solid #fff;background:var(--rd)}
+.cp-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:270px;padding:6px;border:1px solid var(--bd);border-radius:16px;background:#fff;box-shadow:0 12px 32px rgba(15,23,42,.16)}
+.cp-menu .who{display:flex;align-items:center;gap:10px;padding:10px 10px 12px;margin-bottom:4px;border-bottom:1px solid #eef1f5}
+.cp-menu .who .ini{width:38px;height:38px;font-size:.85rem}
+.cp-menu .who div{min-width:0}
+.cp-menu .who b{display:block;font-size:.9rem;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-menu .who span{font-size:.76rem;color:#64748b}
+.cp-menu .item{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px;border:0;border-radius:10px;background:none;font:inherit;font-size:.88rem;font-weight:600;color:var(--nv);text-align:left;cursor:pointer}
+.cp-menu .item svg{flex:none;margin-top:1px}
+.cp-menu .item small{display:block;margin-top:2px;font-size:.74rem;font-weight:400;color:#64748b}
+.cp-menu button.item:hover{background:#f3f5f9}
+.cp-menu .item.done{color:#15803d;cursor:default}
+.cp-menu .item.out{color:#b91c1c}
+.cp-pick{display:grid;justify-items:center;gap:6px;padding:48px 16px;text-align:center;color:var(--sl)}
+.cp-pick b{color:var(--nv)}
+.cp-home{display:block}
+@media (min-width:1024px){
+  .cp-main,.cp-tabs{max-width:1240px}
+  .cp-home{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+  .cp-split{display:grid;grid-template-columns:380px minmax(0,1fr);gap:20px;align-items:start}
+  .cp-split .l{position:sticky;top:120px;max-height:calc(100vh - 136px);overflow:auto;padding-bottom:4px;scrollbar-width:thin}
+  .cp-split .cp-actbar{margin:16px 0 0;padding:0 0 16px}
+  .cp-split .cp-sum .back{display:none}
+}
+.cp-r.on{background:#eef2f9;box-shadow:inset 3px 0 0 var(--nv)}
 @media (max-width:760px){
-  .cp-bar{padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));gap:8px}
+  .cp-bar{padding:6px 12px;padding-top:max(6px,env(safe-area-inset-top));gap:8px}
+  .cp-bar img{height:38px}
   .cp-bar .lbl{display:none}
+  .cp-av{padding:0 4px}
+  .cp-menu{width:min(280px,calc(100vw - 24px))}
   .cp-tabs{display:none}
-  .cp-main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+  .cp-main{padding:20px 16px calc(92px + env(safe-area-inset-bottom))}
   .cp-main.detail{padding-bottom:0}
-  .cp-actbar{margin:12px -12px 0;padding-left:12px;padding-right:12px}
-  .cp-nav{position:fixed;left:0;right:0;bottom:0;z-index:25;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid #e2e8f0;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -2px 10px rgba(15,23,42,.06)}
-  .cp-nav button{position:relative;display:grid;justify-items:center;gap:3px;padding:9px 0 8px;border:0;background:none;color:#64748b;font:inherit;font-size:.7rem;font-weight:600;cursor:pointer}
-  .cp-nav button[aria-current=page]{color:#0b2a63}
+  .cp-actbar{margin:16px -16px 0;padding-left:16px;padding-right:16px}
+  .cp-nav{position:fixed;left:0;right:0;bottom:0;z-index:25;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--bd);padding:6px 0 max(6px,env(safe-area-inset-bottom));box-shadow:0 -2px 12px rgba(15,23,42,.05)}
+  .cp-nav button{display:grid;justify-items:center;gap:3px;padding:0;border:0;background:none;color:#7b8798;font:inherit;font-size:.7rem;font-weight:600;cursor:pointer}
+  .cp-nav .ic{position:relative;display:grid;place-items:center;width:56px;height:30px;border-radius:15px}
+  .cp-nav button[aria-current=page]{color:var(--nv)}
+  .cp-nav button[aria-current=page] .ic{background:#e6ecf6}
   .cp-nav button[aria-current=page] svg{stroke-width:2.4}
-  .cp-nav .dot{position:absolute;top:4px;left:calc(50% + 4px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#ef4444;color:#fff;font-size:.64rem;line-height:16px}
-  .cp-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
-  .cp-row .date{grid-column:1}
-  .cp-row .arrow{grid-row:1/3;grid-column:2}
+  .cp-nav .dot{position:absolute;top:-3px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;border:2px solid #fff;background:var(--rd);color:#fff;font-size:.62rem;font-weight:700;line-height:13px;text-align:center}
   .cp-photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .cp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cp-kv{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 `
 
@@ -155,6 +227,41 @@ const hm12 = (t: string) => {
 const num = (v: string) => { const n = Number(String(v).trim()); return Number.isFinite(n) ? n : 0 }
 const sum = (list: string[]) => list.reduce((s, v) => s + num(v), 0)
 const todayIso = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+/** 2026-12-20 → { d: 20, m: 'Dec', y: 2026, wd: 'Sunday' } (null when not a date) */
+const partsOf = (iso: string) => {
+  const t = Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`)
+  if (Number.isNaN(t)) return null
+  const x = new Date(t)
+  return { d: x.getUTCDate(), m: MONTHS[x.getUTCMonth()], y: x.getUTCFullYear(), wd: WEEKDAYS[x.getUTCDay()] }
+}
+/** 2026-12-20 → 20 Dec 2026 */
+const longDate = (iso: string) => { const p = partsOf(iso); return p ? `${p.d} ${p.m} ${p.y}` : dmy(iso) }
+/** 14 – 20 Dec 2026 (14 Nov – 2 Dec 2026 across months) */
+const weekSpan = (a: string, b: string) => {
+  const x = partsOf(a); const y = partsOf(b)
+  if (!x || !y) return `${dmy(a)} – ${dmy(b)}`
+  return x.m === y.m && x.y === y.y ? `${x.d} – ${y.d} ${y.m} ${y.y}` : `${x.d} ${x.m} – ${y.d} ${y.m} ${y.y}`
+}
+
+/** The day and month in a small block at the start of a row */
+function DateBadge({ iso }: { iso: string }) {
+  const p = partsOf(iso)
+  return <span className="cp-date" aria-hidden="true"><b>{p ? p.d : '-'}</b><small>{p ? p.m : ''}</small></span>
+}
+
+/** One row of a report list: date block, number, a line under it, a chip */
+function Row({ iso, title, sub, chip, active, disabled, onClick }: { iso: string; title: ReactNode; sub: ReactNode; chip?: ReactNode; active?: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`cp-r${active ? ' on' : ''}`} aria-current={active ? 'true' : undefined} disabled={disabled} onClick={onClick}>
+      <DateBadge iso={iso} />
+      <span className="txt"><b>{title}</b><span>{sub}</span></span>
+      {chip ? <span className="cp-chip">{chip}</span> : null}
+      <ChevronRight className="arrow" size={18} />
+    </button>
+  )
+}
 
 /**
  * Client portal (job role Client): their PMC projects and the approved Daily / Weekly reports and schedule updates,
@@ -175,6 +282,8 @@ export function ClientPortal() {
   const [visit, setVisit] = useState<ClientVisit | null>(null)
   const [opening, setOpening] = useState(false)
   const [notifs, setNotifs] = useState<ApiNotification[]>([])
+  // On a computer a report opens beside the list (Reports tab), on a phone over it
+  const wide = useWide()
 
   const load = useCallback(async (fresh = false) => {
     try {
@@ -201,31 +310,35 @@ export function ClientPortal() {
     return list.find((p) => p.id === projectId) ?? list[0] ?? null
   }, [home, projectId])
 
-  const opened = useCallback(async <T extends { project_id: number }>(get: () => Promise<T>, set: (r: T) => void, missing: string) => {
+  const clearOpen = useCallback(() => { setReport(null); setWeekly(null); setVisit(null); setSched(null) }, [])
+  const opened = useCallback(async <T extends { project_id: number }>(get: () => Promise<T>, set: (r: T) => void, missing: string, k: Kind) => {
     setOpening(true)
     try {
       const r = await get()
+      clearOpen()
       set(r)
       setProjectId(r.project_id)
-      window.history.pushState({ clientReport: true }, '')
+      // One step of Back closes the report, however many were opened beside the list
+      if (window.history.state?.clientReport) window.history.replaceState({ clientReport: true }, '')
+      else window.history.pushState({ clientReport: true }, '')
+      if (wide) { setKind(k); setTab('reports') }
       window.scrollTo(0, 0)
     } catch (e) {
       window.alert((e as Error).message || missing)
     } finally {
       setOpening(false)
     }
-  }, [])
-  const openReport = useCallback((id: number) => opened(() => clientApi.get(id), setReport, 'This report is not available.'), [opened])
-  const openWeekly = useCallback((id: number) => opened(() => clientWprApi.get(id), setWeekly, 'This report is not available.'), [opened])
-  const openSchedule = useCallback((id: number) => opened(() => clientScheduleApi.get(id), setSched, 'This schedule is not available.'), [opened])
-  const openVisit = useCallback((id: number) => opened(() => clientVisitApi.get(id), setVisit, 'This report is not available.'), [opened])
+  }, [clearOpen, wide])
+  const openReport = useCallback((id: number) => opened(() => clientApi.get(id), setReport, 'This report is not available.', 'daily'), [opened])
+  const openWeekly = useCallback((id: number) => opened(() => clientWprApi.get(id), setWeekly, 'This report is not available.', 'weekly'), [opened])
+  const openSchedule = useCallback((id: number) => opened(() => clientScheduleApi.get(id), setSched, 'This schedule is not available.', 'schedule'), [opened])
+  const openVisit = useCallback((id: number) => opened(() => clientVisitApi.get(id), setVisit, 'This report is not available.', 'visits'), [opened])
   // Back (the phone's key or the browser's) closes the report
   useEffect(() => {
-    const onPop = () => { setReport(null); setWeekly(null); setVisit(null); setSched(null) }
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
-  const closeReport = () => { if (window.history.state?.clientReport) window.history.back(); else { setReport(null); setWeekly(null); setVisit(null); setSched(null) } }
+    window.addEventListener('popstate', clearOpen)
+    return () => window.removeEventListener('popstate', clearOpen)
+  }, [clearOpen])
+  const closeReport = () => { if (window.history.state?.clientReport) window.history.back(); else clearOpen() }
 
   const openNotice = useCallback(async (n: ApiNotification) => {
     if (!n.read) {
@@ -265,7 +378,13 @@ export function ClientPortal() {
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0) }
   const showList = (k: Kind) => { setKind(k); go('reports') }
 
-  const detail = Boolean(sched || visit || weekly || report)
+  const open = sched ? <ScheduleView report={sched} onBack={closeReport} />
+    : visit ? <VisitView report={visit} onBack={closeReport} />
+      : weekly ? <WeeklyView report={weekly} onBack={closeReport} />
+        : report ? <ReportView report={report} onBack={closeReport} onChange={setReport} /> : null
+  // Over the page (a phone): no tabs, Download PDF at the foot
+  const detail = Boolean(open) && !wide
+  const openId = kind === 'daily' ? report?.id : kind === 'weekly' ? weekly?.id : kind === 'visits' ? visit?.id : sched?.id
   const TABS: Array<[Tab, string, ReactNode]> = [
     ['home', 'Home', <Home key="h" size={21} />],
     ['reports', 'Reports', <ClipboardList key="r" size={21} />],
@@ -274,10 +393,7 @@ export function ClientPortal() {
   ]
 
   let body: ReactNode
-  if (sched) body = <ScheduleView report={sched} onBack={closeReport} />
-  else if (visit) body = <VisitView report={visit} onBack={closeReport} />
-  else if (weekly) body = <WeeklyView report={weekly} onBack={closeReport} />
-  else if (report) body = <ReportView report={report} onBack={closeReport} onChange={setReport} />
+  if (detail) body = open
   else if (!home) {
     body = <div className="cp-card">{error ? <p style={{ color: '#b91c1c', margin: 0 }}>{error} <button type="button" className="cp-btn" onClick={() => void load(true)}>Retry</button></p> : <LoadingScreen inline />}</div>
   } else if (tab === 'alerts') {
@@ -293,7 +409,7 @@ export function ClientPortal() {
     const chips = home.projects.length > 1 ? (
       <div className="cp-chips" role="tablist" aria-label="Your projects">
         {home.projects.map((p) => (
-          <button key={p.id} type="button" className="cp-pchip" aria-pressed={project.id === p.id} onClick={() => setProjectId(p.id)}>{p.short_name}{p.is_active ? '' : ' (closed)'}</button>
+          <button key={p.id} type="button" className="cp-pchip" aria-pressed={project.id === p.id} onClick={() => { if (p.id !== project.id) { setProjectId(p.id); if (open) closeReport() } }}>{p.short_name}{p.is_active ? '' : ' (closed)'}</button>
         ))}
       </div>
     ) : null
@@ -301,7 +417,17 @@ export function ClientPortal() {
       <>
         {chips}
         {tab === 'home' ? <HomeTab project={project} opening={opening} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} onList={showList} />
-          : tab === 'reports' ? <ReportsTab project={project} kind={kind} onKind={setKind} opening={opening} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} />
+          : tab === 'reports' ? (() => {
+            const list = <ReportsTab project={project} kind={kind} onKind={setKind} opening={opening} activeId={wide ? openId : undefined} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} />
+            return wide ? (
+              <div className="cp-split">
+                <div className="l">{list}</div>
+                <div className="r">{open ?? (
+                  <div className="cp-card cp-pick"><FileText size={30} /><b>Pick a report</b><span className="cp-muted">It opens here, beside the list.</span></div>
+                )}</div>
+              </div>
+            ) : list
+          })()
             : <PhotosTab project={project} />}
       </>
     )
@@ -311,13 +437,9 @@ export function ClientPortal() {
     <div className="cp">
       <style>{CSS}</style>
       <div className="cp-bar">
-        <img src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech" />
-        <h1>Client portal<small>{project?.short_name || home?.name || user?.name || ''}</small></h1>
-        <span className="sp" />
-        <PhoneAlerts />
-        <button type="button" className="cp-ib" title="Log out" aria-label="Log out" onClick={() => { if (window.confirm('Log out?')) void logout() }}>
-          <LogOut size={17} /><span className="lbl">Log out</span>
-        </button>
+        <img src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech Consultancy" />
+        <div className="ttl"><h1>{user?.name || home?.name || 'Client'}{project ? <small>{project.short_name}</small> : null}</h1></div>
+        <ProfileMenu name={home?.name || user?.name || 'Client'} onLogout={() => void logout()} />
       </div>
       {detail ? null : (
         <nav className="cp-tabs" aria-label="Sections">
@@ -333,7 +455,7 @@ export function ClientPortal() {
         <nav className="cp-nav" aria-label="Sections">
           {TABS.map(([k, label, icon]) => (
             <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>
-              {icon}<span>{label}</span>{k === 'alerts' && unread ? <span className="dot">{unread > 99 ? '99+' : unread}</span> : null}
+              <span className="ic">{icon}{k === 'alerts' && unread ? <span className="dot">{unread > 99 ? '99+' : unread}</span> : null}</span><span>{label}</span>
             </button>
           ))}
         </nav>
@@ -362,7 +484,8 @@ function HomeTab({ project, opening, onDaily, onWeekly, onVisit, onSchedule, onL
   const v = project.visits?.[0]
   const r = project.reports[0]
   return (
-    <>
+    <div className="cp-home">
+      <div>
       <div className="cp-card cp-hero">
         <p className="cp-muted" style={{ margin: '0 0 2px', display: 'flex', alignItems: 'center', gap: 6 }}><Building2 size={15} /> {project.client_name || 'Project'}</p>
         <h2>{project.short_name}</h2>
@@ -373,7 +496,7 @@ function HomeTab({ project, opening, onDaily, onWeekly, onVisit, onSchedule, onL
           <div className="cp-fact"><b>{project.weekly?.length ?? 0}</b><span>Weekly reports</span></div>
         </div>
         <p className="cp-muted" style={{ margin: '12px 0 0', fontSize: '0.8rem' }}>
-          {project.start_date ? <>Started {dmy(project.start_date)}</> : null}{project.project_manager ? <>{project.start_date ? ' · ' : ''}Project Manager: {project.project_manager}</> : null}
+          {project.start_date ? <>Started {longDate(project.start_date)}</> : null}{project.project_manager ? <>{project.start_date ? ' · ' : ''}Project Manager: {project.project_manager}</> : null}
         </p>
       </div>
 
@@ -381,89 +504,70 @@ function HomeTab({ project, opening, onDaily, onWeekly, onVisit, onSchedule, onL
         <div className="cp-card">
           <h3>Progress</h3>
           <Meter planned={s.planned_pct} actual={s.actual_pct} />
-          <button type="button" className="cp-open" style={{ marginTop: 12 }} disabled={opening} onClick={() => onSchedule(s.id)}>
-            <b>Project schedule {s.report_no}</b><small>As on {dmy(s.data_date)}</small><ChevronRight className="arrow" size={18} color="#94a3b8" />
-          </button>
+          <div className="cp-rows" style={{ marginTop: 12 }}>
+            <Row iso={s.data_date} disabled={opening} onClick={() => onSchedule(s.id)} title="Project schedule" sub={<>{s.report_no} · As on {longDate(s.data_date)}</>} />
+          </div>
         </div>
       ) : null}
-
-      <div className="cp-card">
-        <h3>Latest reports</h3>
-        <div className="cp-list">
-          {r ? (
-            <button type="button" className="cp-open" disabled={opening} onClick={() => onDaily(r.id)}>
-              <b>Daily report · {dmy(r.report_date)}</b><small>{r.report_no}{r.comments_count ? ` · ${r.comments_count} comment${r.comments_count === 1 ? '' : 's'}` : ''}</small><ChevronRight className="arrow" size={18} color="#94a3b8" />
-            </button>
-          ) : <p className="cp-muted" style={{ margin: 0 }}>No approved daily report yet. You get a notice when one is approved.</p>}
-          {w ? (
-            <button type="button" className="cp-open" disabled={opening} onClick={() => onWeekly(w.id)}>
-              <b>Weekly report · {dmy(w.week_start).slice(0, 5)} – {dmy(w.week_end)}</b><small>{w.report_no}</small><ChevronRight className="arrow" size={18} color="#94a3b8" />
-            </button>
-          ) : null}
-          {v ? (
-            <button type="button" className="cp-open" disabled={opening} onClick={() => onVisit(v.id)}>
-              <b>Site visit report · {dmy(v.visit_date)}</b><small>{v.report_no}</small><ChevronRight className="arrow" size={18} color="#94a3b8" />
-            </button>
-          ) : null}
-        </div>
-        <div className="cp-acts" style={{ marginTop: 12 }}>
-          <button type="button" className="cp-btn" onClick={() => onList('daily')}><FileText size={16} /> All reports</button>
-        </div>
       </div>
-    </>
+
+      <div>
+      <div className="cp-card flush">
+      <h3>Latest reports</h3>
+      {r || w || v ? (
+        <div className="cp-rows bare">
+          {r ? <Row iso={r.report_date} disabled={opening} onClick={() => onDaily(r.id)} title="Daily report" sub={<>{r.report_no} · {partsOf(r.report_date)?.wd ?? dmy(r.report_date)}</>}
+            chip={r.comments_count ? <><MessageSquare size={13} /> {r.comments_count}</> : null} /> : null}
+          {w ? <Row iso={w.week_start} disabled={opening} onClick={() => onWeekly(w.id)} title="Weekly report" sub={<>{w.report_no} · {weekSpan(w.week_start, w.week_end)}</>} /> : null}
+          {v ? <Row iso={v.visit_date} disabled={opening} onClick={() => onVisit(v.id)} title="Site visit report" sub={<>{v.report_no} · {longDate(v.visit_date)}</>} /> : null}
+        </div>
+      ) : <p className="cp-muted" style={{ margin: 0, padding: '0 18px 18px' }}>No approved daily report yet. You get a notice when one is approved.</p>}
+      </div>
+      <button type="button" className="cp-btn wide" onClick={() => onList('daily')}><FileText size={16} /> All reports</button>
+      </div>
+    </div>
   )
 }
 
-function ReportsTab({ project, kind, onKind, opening, onDaily, onWeekly, onVisit, onSchedule }: {
-  project: ClientProject; kind: Kind; onKind: (k: Kind) => void; opening: boolean
+function ReportsTab({ project, kind, onKind, opening, activeId, onDaily, onWeekly, onVisit, onSchedule }: {
+  project: ClientProject; kind: Kind; onKind: (k: Kind) => void; opening: boolean; activeId?: number
   onDaily: (id: number) => void; onWeekly: (id: number) => void; onVisit: (id: number) => void; onSchedule: (id: number) => void
 }) {
   const weekly = project.weekly ?? []
   const visits = project.visits ?? []
   const schedules = project.schedules ?? []
-  const empty = (text: string) => <p className="cp-muted" style={{ margin: '8px 2px' }}>{text}</p>
+  const empty = (text: string) => <div className="cp-card"><p className="cp-muted" style={{ margin: 0 }}>{text}</p></div>
+  const day = (iso: string) => (project.start_date ? dayNo(project.start_date, iso) : null)
+  const KINDS: Array<[Kind, string, number]> = [['daily', 'Daily', project.reports.length], ['weekly', 'Weekly', weekly.length], ['visits', 'Site visits', visits.length], ['schedule', 'Schedule', schedules.length]]
   return (
     <>
       <div className="cp-seg" role="tablist" aria-label="Report type">
-        <button type="button" aria-pressed={kind === 'daily'} onClick={() => onKind('daily')}>Daily ({project.reports.length})</button>
-        <button type="button" aria-pressed={kind === 'weekly'} onClick={() => onKind('weekly')}>Weekly ({weekly.length})</button>
-        <button type="button" aria-pressed={kind === 'visits'} onClick={() => onKind('visits')}>Visits ({visits.length})</button>
-        <button type="button" aria-pressed={kind === 'schedule'} onClick={() => onKind('schedule')}>Schedule ({schedules.length})</button>
+        {KINDS.map(([k, label, n]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}>{label}<i>{n}</i></button>)}
       </div>
-      <div className="cp-list">
-        {kind === 'daily' ? (project.reports.length ? project.reports.map((r) => (
-          <button key={r.id} type="button" className="cp-row" disabled={opening} onClick={() => onDaily(r.id)}>
-            <span className="no">{r.report_no || 'DPR'}</span>
-            <span className="date" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CalendarDays size={15} color="#64748b" /> {dmy(r.report_date)}</span>
-            <span className="cp-chip">{r.comments_count ? <><MessageSquare size={14} /> {r.comments_count}</> : null}</span>
-            <ChevronRight className="arrow" size={18} color="#94a3b8" />
-          </button>
-        )) : empty('No approved daily reports yet. You will get a notice when one is approved.')) : null}
-        {kind === 'weekly' ? (weekly.length ? weekly.map((w) => (
-          <button key={w.id} type="button" className="cp-row" disabled={opening} onClick={() => onWeekly(w.id)}>
-            <span className="no">{w.report_no || 'WPR'}</span>
-            <span className="date" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CalendarDays size={15} color="#64748b" /> {dmy(w.week_start).slice(0, 5)} – {dmy(w.week_end)}</span>
-            <span />
-            <ChevronRight className="arrow" size={18} color="#94a3b8" />
-          </button>
-        )) : empty('No approved weekly reports yet.')) : null}
-        {kind === 'visits' ? (visits.length ? visits.map((v) => (
-          <button key={v.id} type="button" className="cp-row" disabled={opening} onClick={() => onVisit(v.id)}>
-            <span className="no">{v.report_no || 'SPM'}</span>
-            <span className="date" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CalendarDays size={15} color="#64748b" /> {dmy(v.visit_date)}</span>
-            <span />
-            <ChevronRight className="arrow" size={18} color="#94a3b8" />
-          </button>
-        )) : empty('No site visit reports by the Senior Project Manager yet.')) : null}
-        {kind === 'schedule' ? (schedules.length ? schedules.map((s) => (
-          <button key={s.id} type="button" className="cp-row" disabled={opening} onClick={() => onSchedule(s.id)}>
-            <span className="no">{s.report_no || 'SU'}</span>
-            <span className="date" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CalendarDays size={15} color="#64748b" /> {dmy(s.data_date)}</span>
-            <span className="cp-chip">{s.planned_pct !== null || s.actual_pct !== null ? `${pct(s.planned_pct) || '-'} / ${pct(s.actual_pct) || '-'}` : null}</span>
-            <ChevronRight className="arrow" size={18} color="#94a3b8" />
-          </button>
-        )) : empty('No approved schedule updates yet.')) : null}
-      </div>
+      {kind === 'daily' ? (project.reports.length ? (
+        <div className="cp-rows">{project.reports.map((r) => {
+          const n = day(r.report_date)
+          return <Row key={r.id} iso={r.report_date} active={activeId === r.id} disabled={opening} onClick={() => onDaily(r.id)} title={r.report_no || 'Daily report'}
+            sub={[partsOf(r.report_date)?.wd, n && n > 0 ? `Day ${n}` : ''].filter(Boolean).join(' · ')}
+            chip={r.comments_count ? <><MessageSquare size={13} /> {r.comments_count}</> : null} />
+        })}</div>
+      ) : empty('No approved daily reports yet. You will get a notice when one is approved.')) : null}
+      {kind === 'weekly' ? (weekly.length ? (
+        <div className="cp-rows">{weekly.map((w) => (
+          <Row key={w.id} iso={w.week_start} active={activeId === w.id} disabled={opening} onClick={() => onWeekly(w.id)} title={w.report_no || 'Weekly report'} sub={weekSpan(w.week_start, w.week_end)} />
+        ))}</div>
+      ) : empty('No approved weekly reports yet.')) : null}
+      {kind === 'visits' ? (visits.length ? (
+        <div className="cp-rows">{visits.map((v) => (
+          <Row key={v.id} iso={v.visit_date} active={activeId === v.id} disabled={opening} onClick={() => onVisit(v.id)} title={v.report_no || 'Site visit report'} sub={`${partsOf(v.visit_date)?.wd ?? ''} · Senior Project Manager`} />
+        ))}</div>
+      ) : empty('No site visit reports by the Senior Project Manager yet.')) : null}
+      {kind === 'schedule' ? (schedules.length ? (
+        <div className="cp-rows">{schedules.map((s) => (
+          <Row key={s.id} iso={s.data_date} active={activeId === s.id} disabled={opening} onClick={() => onSchedule(s.id)} title={s.report_no || 'Schedule update'} sub={`As on ${longDate(s.data_date)}`}
+            chip={s.planned_pct !== null || s.actual_pct !== null ? `${pct(s.planned_pct) || '-'} / ${pct(s.actual_pct) || '-'}` : null} />
+        ))}</div>
+      ) : empty('No approved schedule updates yet.')) : null}
     </>
   )
 }
@@ -523,11 +627,11 @@ function PhotosTab({ project }: { project: ClientProject }) {
 function AlertsTab({ notifs, unread, onOpen, onMarkAll }: { notifs: ApiNotification[]; unread: number; onOpen: (n: ApiNotification) => void; onMarkAll: () => void }) {
   return (
     <div className="cp-card" style={{ padding: 0, overflow: 'hidden' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', borderBottom: '1px solid #eef2f7' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid #eef1f5' }}>
         <b>Notices</b>
         {unread ? <button type="button" className="cp-btn" style={{ minHeight: 34 }} onClick={onMarkAll}>Mark all read</button> : null}
       </div>
-      {notifs.length === 0 ? <p className="cp-muted" style={{ padding: 14, margin: 0 }}>No notices yet. You get one when a report is approved or the team replies.</p> : notifs.slice(0, 80).map((n) => (
+      {notifs.length === 0 ? <p className="cp-muted" style={{ padding: 18, margin: 0 }}>No notices yet. You get one when a report is approved or the team replies.</p> : notifs.slice(0, 80).map((n) => (
         <button key={n.id} type="button" className={`cp-notif${n.read ? '' : ' unread'}`} onClick={() => onOpen(n)}>
           <b>{n.title}</b>{n.message ? <span>{n.message}</span> : null}<small>{n.time_ago || (n.created_at ? dateTimeOf(new Date(n.created_at)) : '')}</small>
         </button>
@@ -536,14 +640,24 @@ function AlertsTab({ notifs, unread, onOpen, onMarkAll }: { notifs: ApiNotificat
   )
 }
 
-/** Back, the title, and what is under it */
-function DetailHead({ title, sub, onBack }: { title: ReactNode; sub: ReactNode; onBack: () => void }) {
+/** The navy summary at the top of an open report: back, the kind, the date, the number */
+function DetailHead({ kind, title, sub, onBack, children }: { kind: string; title: ReactNode; sub: ReactNode; onBack: () => void; children?: ReactNode }) {
   return (
-    <div className="cp-head">
-      <button type="button" className="cp-back" aria-label="Back" onClick={onBack}><ArrowLeft size={18} /></button>
-      <div style={{ minWidth: 0 }}><h2>{title}</h2><div className="cp-muted">{sub}</div></div>
+    <div className="cp-sum">
+      <div className="row">
+        <button type="button" className="back" aria-label="Back" onClick={onBack}><ArrowLeft size={18} /></button>
+        <span className="kick">{kind}</span>
+      </div>
+      <h2>{title}</h2>
+      <p>{sub}</p>
+      {children}
     </div>
   )
+}
+
+/** A small fact with an icon (weather, hours, safety …) */
+function Tile({ icon, label, value, tone = '' }: { icon: ReactNode; label: string; value: ReactNode; tone?: string }) {
+  return <div className={`cp-tile ${tone}`}><span className="ico">{icon}</span><div><span>{label}</span><b>{value}</b></div></div>
 }
 
 /** The sheet as printed, shown only when asked (it is big on a phone) */
@@ -576,7 +690,7 @@ function ActionBar({ onPdf, extra }: { onPdf: () => void; extra?: ReactNode }) {
 
 /** One approved project schedule update: progress, status counts, the delayed and running activities, and the PDF */
 function ScheduleView({ report, onBack }: { report: ClientSched; onBack: () => void }) {
-  const input = useMemo<SchedPrintInput>(() => ({ project: report.project, report_no: report.report_no, data_date: report.data_date, status: report.status, data: normalizeSchedule(report.data) }), [report])
+  const input = useMemo<SchedPrintInput>(() => ({ project: report.project, public_token: report.public_token, report_no: report.report_no, data_date: report.data_date, status: report.status, data: normalizeSchedule(report.data) }), [report])
   const calc = useMemo(() => calcSchedule(input.data.activities, report.data_date), [input, report.data_date])
   const all = useMemo(() => overallOf(input.data.activities, calc), [input, calc])
   const rows = input.data.activities.map((a, i) => ({ a, c: calc[i] })).filter(({ a }) => !a.group)
@@ -591,8 +705,7 @@ function ScheduleView({ report, onBack }: { report: ClientSched; onBack: () => v
   )
   return (
     <>
-      <DetailHead onBack={onBack} title={<>Project schedule · {report.report_no}</>}
-        sub={<>As on {dmy(report.data_date)} · Approved{report.approved_by_name ? ` by ${report.approved_by_name}` : ''}</>} />
+      <DetailHead onBack={onBack} kind="Project schedule" title={<>As on {longDate(report.data_date)}</>} sub={report.report_no} />
       <div className="cp-card">
         <h3>Overall progress</h3>
         <Meter planned={report.planned_pct ?? all.planned} actual={report.actual_pct ?? all.actual} />
@@ -625,11 +738,11 @@ function WeeklyView({ report, onBack }: { report: ClientWpr; onBack: () => void 
   const photos = d.photos.filter((p) => p.file && p.report_id)
   return (
     <>
-      <DetailHead onBack={onBack} title={<>Weekly report · {report.report_no}</>}
-        sub={<>{dmy(report.week_start).slice(0, 5)} – {dmy(report.week_end)}{report.week_no ? ` · Week ${report.week_no}` : ''} · Approved{report.approved_by_name ? ` by ${report.approved_by_name}` : ''}</>} />
+      <DetailHead onBack={onBack} kind="Weekly report" title={weekSpan(report.week_start, report.week_end)}
+        sub={<>{report.report_no}{report.week_no ? ` · Week ${report.week_no}` : ''}</>} />
       <div className="cp-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <h3 style={{ margin: 0 }}>Progress</h3>{overall ? <span className={`cp-pill ${overall[1]}`}>{overall[0]}</span> : null}
+        <div className="cp-ch">
+          <h3>Progress</h3>{overall ? <span className={`cp-pill ${overall[1]}`}>{overall[0]}</span> : null}
         </div>
         <Meter planned={d.planned_pct ? num(d.planned_pct) : null} actual={d.actual_pct ? num(d.actual_pct) : null} />
         <div className="cp-kv" style={{ marginTop: 12 }}>
@@ -692,10 +805,11 @@ function VisitView({ report, onBack }: { report: ClientVisit; onBack: () => void
   const photos = d.photos.filter((p) => p.file)
   return (
     <>
-      <DetailHead onBack={onBack} title={<>Site visit report · {report.report_no}</>} sub={<>{dmy(report.visit_date)}{d.senior_pm ? ` · ${d.senior_pm}, Senior Project Manager` : ''}</>} />
+      <DetailHead onBack={onBack} kind="Site visit report" title={longDate(report.visit_date)}
+        sub={<>{report.report_no}{d.senior_pm ? ` · ${d.senior_pm}, Senior Project Manager` : ''}</>} />
       <div className="cp-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <h3 style={{ margin: 0 }}>Overall assessment</h3>{overall ? <span className={`cp-pill ${overall[1]}`}>{overall[0]}</span> : null}
+        <div className="cp-ch">
+          <h3>Overall assessment</h3>{overall ? <span className={`cp-pill ${overall[1]}`}>{overall[0]}</span> : null}
         </div>
         <Meter planned={d.planned_pct ? num(d.planned_pct) : null} actual={d.actual_pct ? num(d.actual_pct) : null} />
       </div>
@@ -738,21 +852,23 @@ function ReportView({ report, onBack, onChange }: { report: ClientReport; onBack
   const machines = d.machinery_on ? d.machinery.filter((m) => num(m.nos) > 0 || num(m.hours) > 0) : []
   const materials = d.materials.filter((m) => m.material.trim())
   const remarks = d.weather_remarks.split('\n').filter((x) => x.trim())
+  const weather = d.weather.join(', ')
+  const wet = /rain|storm|drizzle|shower/i.test(weather)
 
   return (
     <>
-      <DetailHead onBack={onBack} title={<>Daily report · {dmy(report.report_date)}</>}
-        sub={<>{report.report_no}{report.day_no ? ` · Day ${report.day_no}` : ''} · Approved{report.approved_by_name ? ` by ${report.approved_by_name}` : ''}{report.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}</>} />
+      <DetailHead onBack={onBack} kind="Daily report" title={<>{partsOf(report.report_date)?.wd ? `${partsOf(report.report_date)?.wd}, ` : ''}{longDate(report.report_date)}</>}
+        sub={<>{report.report_no}{report.day_no ? ` · Day ${report.day_no}` : ''}</>} />
 
       <div className="cp-card">
         <h3>The day on site</h3>
-        <div className="cp-kv">
-          {d.weather.length ? <div><span>Weather</span><b>{d.weather.join(', ')}</b></div> : null}
-          {d.temp_min || d.temp_max ? <div><span>Temperature</span><b>{d.temp_min || '-'}° – {d.temp_max || '-'}°C</b></div> : null}
-          {d.work_start || d.work_end ? <div><span>Work hours</span><b>{hm12(d.work_start) || '-'} – {hm12(d.work_end) || '-'}</b></div> : null}
-          {d.contractor ? <div><span>Contractor</span><b>{d.contractor}</b></div> : null}
-          {d.safety ? <div><span>Safety</span><b>{d.safety}</b></div> : null}
-          {d.incident ? <div><span>Incidents</span><b>{d.incident}</b></div> : null}
+        <div className="cp-tiles">
+          {d.weather.length ? <Tile tone={wet ? 'b' : 's'} icon={wet ? <CloudRain size={18} /> : /cloud|overcast/i.test(weather) ? <Cloud size={18} /> : <Sun size={18} />} label="Weather" value={weather} /> : null}
+          {d.temp_min || d.temp_max ? <Tile icon={<Thermometer size={18} />} label="Temperature" value={<>{d.temp_min || '-'}° – {d.temp_max || '-'}°C</>} /> : null}
+          {d.work_start || d.work_end ? <Tile icon={<Clock size={18} />} label="Work hours" value={<>{hm12(d.work_start) || '-'} – {hm12(d.work_end) || '-'}</>} /> : null}
+          {d.contractor ? <Tile icon={<HardHat size={18} />} label="Contractor" value={d.contractor} /> : null}
+          {d.safety ? <Tile tone="g" icon={<ShieldCheck size={18} />} label="Safety" value={d.safety} /> : null}
+          {d.incident ? <Tile tone={/^\s*(nil|no|none)\b/i.test(d.incident) ? 'g' : 'a'} icon={<TriangleAlert size={18} />} label="Incidents" value={d.incident} /> : null}
         </div>
         {remarks.length ? <ul className="cp-lines" style={{ marginTop: 12 }}>{remarks.map((x, i) => <li key={i}><span style={{ color: '#0f172a' }}>{x}</span></li>)}</ul> : null}
       </div>
@@ -775,7 +891,7 @@ function ReportView({ report, onBack, onChange }: { report: ClientReport; onBack
         <div className="cp-card">
           <h3>Manpower & machinery</h3>
           <div className="cp-kv">
-            {man.length ? <div style={{ background: '#eef2ff' }}><span>Manpower</span><b>{man.reduce((s, m) => s + m.n, 0)} on site</b></div> : null}
+            {man.length ? <div className="tot"><span>Manpower</span><b>{man.reduce((s, m) => s + m.n, 0)} on site</b></div> : null}
             {man.map((m) => <div key={m.cat}><span>{m.cat}</span><b>{m.n}</b></div>)}
             {machines.map((m, i) => <div key={`m${i}`}><span>{m.name}</span><b>{m.nos || '-'} nos{m.hours ? ` · ${m.hours} h` : ''}</b></div>)}
           </div>
@@ -828,12 +944,10 @@ function ReportView({ report, onBack, onChange }: { report: ClientReport; onBack
 
       <div id="cp-comments">
         <PmcComments clientView comments={report.comments ?? []}
-          intro="Questions or remarks on this report go to the Project Manager and the site team. You get a notice when they reply."
           onSend={async (body) => { onChange(await clientApi.comment(report.id, body)) }} />
       </div>
 
-      <ActionBar onPdf={() => void openPmcPrint(input, report.id, window.open('', '_blank'))}
-        extra={<a className="cp-btn" href="#cp-comments" style={{ flex: '0 0 auto' }} aria-label="Comments"><MessageSquare size={17} />{report.comments?.length ? ` ${report.comments.length}` : ''}</a>} />
+      <ActionBar onPdf={() => void openPmcPrint(input, report.id, window.open('', '_blank'))} />
 
       {shown ? <Lightbox shown={shown} onClose={() => setShown(null)} /> : null}
     </>
@@ -863,27 +977,65 @@ function Thumb({ file, reportId, alt, load = photoBlob }: { file: string; report
   return src ? <img src={src} alt={alt} /> : <img ref={box} alt="" />
 }
 
-/** Phone alerts on this device: a notice when a report is approved or the team replies */
-function PhoneAlerts() {
+/** The client's initials in a round button; its menu: who is signed in, phone notices on this device, Log out */
+function ProfileMenu({ name, onLogout }: { name: string; onLogout: () => void }) {
+  const [open, setOpen] = useState(false)
   const [state, setState] = usePushState()
   const [busy, setBusy] = useState(false)
-  if (!state || state === 'unsupported' || state === 'on') return null
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', down)
+    document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key) }
+  }, [open])
+  const initials = name.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'
   const turnOn = async () => {
-    if (state === 'blocked') { window.alert('Notifications are blocked for this site. Allow them in the browser’s site settings, then try again.'); return }
+    if (state === 'blocked') { window.alert('Notices are blocked for this site. Allow them in the browser’s site settings, then try again.'); return }
     setBusy(true)
     try {
       const config = await pushApi.config()
-      if (!config.public_key) { window.alert('Phone alerts are not set up yet.'); return }
+      if (!config.public_key) { window.alert('Phone notices are not set up yet.'); return }
       setState(await enablePush(config.public_key))
     } catch (e) {
-      window.alert((e as Error).message || 'Could not turn on alerts')
+      window.alert((e as Error).message || 'Could not turn on notices')
     } finally {
       setBusy(false)
     }
   }
   return (
-    <button type="button" className="cp-ib" disabled={busy} title="Get a notice on this device when a report is approved" onClick={() => void turnOn()}>
-      {state === 'blocked' ? <BellOff size={17} /> : <BellRing size={17} />}<span className="lbl">Alerts</span>
-    </button>
+    <div className="cp-me" ref={box}>
+      <button type="button" className="cp-av" aria-haspopup="menu" aria-expanded={open} title="Account" onClick={() => setOpen((o) => !o)}>
+        <span className="ini">{initials}{state === 'off' ? <span className="pip" aria-label="Phone notices are off" /> : null}</span>
+        <ChevronDown className="lbl" size={16} />
+      </button>
+      {open ? (
+        <div className="cp-menu" role="menu">
+          <div className="who"><span className="ini">{initials}</span><div><b>{name}</b><span>Client login</span></div></div>
+          {state === 'on' ? <div className="item done"><BellRing size={17} /><div>Phone notices are on<small>You get a notice when a report is approved</small></div></div>
+            : state === 'off' || state === 'blocked' ? (
+              <button type="button" role="menuitem" className="item" disabled={busy} onClick={() => void turnOn()}>
+                <BellRing size={17} /><div>Turn on phone notices<small>Get a notice when a report is approved</small></div>
+              </button>
+            ) : null}
+          <button type="button" role="menuitem" className="item out" onClick={() => { setOpen(false); if (window.confirm('Log out?')) onLogout() }}><LogOut size={17} /><div>Log out</div></button>
+        </div>
+      ) : null}
+    </div>
   )
+}
+
+/** True on a computer screen (two columns) */
+function useWide() {
+  const q = '(min-width: 1024px)'
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => {
+    const m = window.matchMedia(q)
+    const on = () => setWide(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return wide
 }

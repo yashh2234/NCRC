@@ -4,7 +4,7 @@
  * Not yet approved → DRAFT across it.
  */
 import { MACHINES, MAN_CATEGORIES, blobToDataUrl, dmy, num, photoBlob, total, type PmcProject, type ReportStatus } from './pmc'
-import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter } from './pmcPrint'
+import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter, pmcPublicUrl } from './pmcPrint'
 import { addPrintBackBar, waitingHtml } from './printBack'
 import { FONT_URL } from './quotationPrint'
 import {
@@ -22,11 +22,13 @@ export interface WprPrintInput {
   reviewed_by: string
   reviewed_at: string | null
   data: WprData
+  /** Approved: key of its public link, drawn as a QR on page 1 */
+  public_token?: string | null
 }
 
 /** What the print needs from a saved (or not yet saved) report */
-export const wprPrintInput = (project: PmcProject, r: Pick<Wpr, 'report_no' | 'week_start' | 'status' | 'submitted_by_name' | 'created_by_name' | 'submitted_at' | 'approved_by_name' | 'approved_at'>, data: WprData): WprPrintInput => ({
-  project, report_no: r.report_no, week_start: r.week_start, status: r.status, data,
+export const wprPrintInput = (project: PmcProject, r: Pick<Wpr, 'report_no' | 'week_start' | 'status' | 'submitted_by_name' | 'created_by_name' | 'submitted_at' | 'approved_by_name' | 'approved_at'> & { public_token?: string | null }, data: WprData): WprPrintInput => ({
+  project, public_token: r.public_token ?? null, report_no: r.report_no, week_start: r.week_start, status: r.status, data,
   prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at,
   reviewed_by: r.status === 'approved' ? r.approved_by_name : '', reviewed_at: r.status === 'approved' ? r.approved_at : null,
 })
@@ -83,7 +85,7 @@ function pageOne(r: WprPrintInput, img: (n: string) => string): string {
   const days = d.days.map((x, i) => `<tr><td class="b">${DAY_NAMES[i]}</td><td class="c">${shortDate(addDays(r.week_start, i))}</td><td>${v(x.dpr_no)}</td><td>${v(x.weather)}</td><td class="c">${v(x.temp)}</td><td class="c nw">${v(x.work)}</td><td class="c">${v(x.hours)}</td><td>${v(x.safety)}</td><td>${v(x.incident)}</td></tr>`).join('')
   const dayTotal = `<tr class="tot"><td colspan="7" class="b">TOTAL</td><td>Observations: ${observations(d.days)}</td><td>Nos.: ${v(d.incidents) || '0'}</td></tr>`
 
-  return `<div class="body"><div class="in">${header(p, img, 'WEEKLY PROGRESS REPORT')}
+  return `<div class="body"><div class="in">${header(p, img, 'WEEKLY PROGRESS REPORT', pmcPublicUrl('w', r.public_token))}
 ${info}
 <div class="sec">${bar(1, 'Executive Summary', 'Short points')}${summary}</div>
 <div class="sec">${bar(2, 'PMC Team Attendance', 'From DPR 01 · P = Present, A = Absent, L = Leave, V = Visited')}

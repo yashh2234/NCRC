@@ -42,7 +42,7 @@ export function ScheduleList({ project, me, busy, onOpen, onNew }: {
     setPrinting(r.id)
     try {
       const full = await scheduleApi.get(r.id)
-      openSchedulePrint({ project, report_no: full.report_no, data_date: full.data_date, status: full.status, data: normalizeSchedule(full.data) }, target)
+      openSchedulePrint({ project, public_token: full.public_token, report_no: full.report_no, data_date: full.data_date, status: full.status, data: normalizeSchedule(full.data) }, target)
     } catch (e) {
       target?.close()
       window.alert((e as Error).message || 'Could not open the schedule')
@@ -241,7 +241,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
     }
   }
 
-  const print = () => openSchedulePrint({ project, report_no: report?.report_no ?? '', data_date: date, status, data: d })
+  const print = () => openSchedulePrint({ project, public_token: status === 'approved' ? report?.public_token : null, report_no: report?.report_no ?? '', data_date: date, status, data: d })
 
   const move = (i: number, by: -1 | 1) => up((x) => {
     const j = i + by

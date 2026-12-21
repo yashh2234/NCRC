@@ -52,6 +52,8 @@ export interface VisitData {
 }
 
 export interface VisitRow {
+  /** Key of the public link (QR on the print); only once approved / final */
+  public_token?: string | null
   id: number
   project_id: number
   report_no: string

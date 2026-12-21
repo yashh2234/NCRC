@@ -208,8 +208,8 @@ const PMC_CSS = `
 `
 
 
-const printInput = (project: PmcProject, r: Pick<PmcReport, 'report_no' | 'report_date' | 'status' | 'submitted_by_name' | 'created_by_name' | 'submitted_at' | 'approved_by_name' | 'approved_at' | 'data'>) => ({
-  project, report_no: r.report_no, report_date: r.report_date, status: r.status, data: r.data,
+const printInput = (project: PmcProject, r: Pick<PmcReport, 'report_no' | 'report_date' | 'status' | 'submitted_by_name' | 'created_by_name' | 'submitted_at' | 'approved_by_name' | 'approved_at' | 'data'> & { public_token?: string | null }) => ({
+  project, public_token: r.public_token ?? null, report_no: r.report_no, report_date: r.report_date, status: r.status, data: r.data,
   prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at,
 })
 

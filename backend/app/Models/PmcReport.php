@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicToken;
 use App\Models\Concerns\RecordsTimeline;
 use Illuminate\Database\Eloquent\Model;
 
 /** PMC: one Daily Progress Report (format NCS/PMC/F-01). The sheet's boxes and tables live in `data`. */
 class PmcReport extends Model
 {
-    use RecordsTimeline;
+    use RecordsTimeline, HasPublicToken;
 
     public const STATUSES = ['draft', 'submitted', 'approved', 'returned'];
 
@@ -57,6 +58,12 @@ class PmcReport extends Model
         return (int) $start->copy()->startOfDay()->diffInDays($this->report_date->copy()->startOfDay(), false) + 1;
     }
 
+    /** Open to its public link (QR on the print) */
+    public function isPublic(): bool
+    {
+        return $this->status === 'approved';
+    }
+
     /** @param array<int, string> $names user id => name */
     public function toApi(array $names = [], bool $full = true): array
     {
@@ -77,6 +84,7 @@ class PmcReport extends Model
             'created_by' => $this->created_by,
             'created_by_name' => $name($this->created_by),
             'updated_at' => $this->updated_at?->toIso8601String(),
+            'public_token' => $this->publicTokenForApi(),
         ];
         if ($full) {
             $row['data'] = is_array($this->data) ? $this->data : (object) [];

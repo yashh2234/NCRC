@@ -4,7 +4,7 @@
  * table runs on to the next page with its heading. Not yet approved → DRAFT across it.
  */
 import { dmy, type PmcProject, type ReportStatus } from './pmc'
-import { PMC_PRINT_CSS, esc, header } from './pmcPrint'
+import { PMC_PRINT_CSS, esc, header, pmcPublicUrl } from './pmcPrint'
 import { addPrintBackBar } from './printBack'
 import { FONT_URL } from './quotationPrint'
 import { SERVICES } from './bills'
@@ -16,6 +16,8 @@ export interface SchedPrintInput {
   data_date: string
   status: ReportStatus
   data: SchedData
+  /** Approved: key of its public link, drawn as a QR */
+  public_token?: string | null
 }
 
 const CSS = `
@@ -74,7 +76,7 @@ export function scheduleHtml(r: SchedPrintInput): string {
   const notes = data.notes.filter((n) => n.trim())
   const widths = [3, 16, 7, 5.4, 3.6, 6.2, 6.2, 6.2, 6.2, 4.6, 4.8, 4.2, 4.2, 6, 3.8, 12.6]
 
-  const body = `<section class="pg">${header(p, img, 'PROJECT SCHEDULE')}
+  const body = `<section class="pg">${header(p, img, 'PROJECT SCHEDULE', pmcPublicUrl('s', r.public_token))}
 <div class="sub2"><b>BASELINE &amp; PROGRESS SCHEDULE</b><em>PMC Agreement Cl. 6.1 – updated weekly</em></div>
 <div class="kpi"><div><small>Status date</small><b>${d(r.data_date)}</b></div><div><small>Week No.</small><b>${wk ?? ''}</b></div>
 <div><small>Planned progress</small><b>${pct(all.planned)}</b></div><div><small>Actual progress</small><b>${pct(all.actual)}</b></div>

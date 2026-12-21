@@ -11,7 +11,7 @@ export function PmcComments({ comments, onSend, intro, clientView = false }: {
   comments: PmcComment[]
   onSend: (body: string) => Promise<void>
   /** One line under the heading */
-  intro: string
+  intro?: string
   /** The client's own screen: their comments on the right */
   clientView?: boolean
 }) {
@@ -37,7 +37,7 @@ export function PmcComments({ comments, onSend, intro, clientView = false }: {
       <h3 style={{ margin: '0 0 4px', fontSize: '0.98rem', color: '#0b2a63', display: 'flex', alignItems: 'center', gap: 6 }}>
         <MessageSquare size={17} /> Comments{comments.length ? ` (${comments.length})` : ''}
       </h3>
-      <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: '#64748b' }}>{intro}</p>
+      {intro ? <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: '#64748b' }}>{intro}</p> : <div style={{ height: 8 }} />}
       {comments.length === 0 ? <p style={{ fontSize: '0.86rem', color: '#94a3b8', margin: '0 0 12px' }}>No comments yet.</p> : (
         <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
           {comments.map((c) => {
@@ -48,7 +48,7 @@ export function PmcComments({ comments, onSend, intro, clientView = false }: {
                 background: c.client ? '#eef2fb' : '#f0fdf4', border: `1px solid ${c.client ? '#c7d2fe' : '#bbf7d0'}`,
               }}>
                 <div style={{ fontSize: '0.74rem', color: '#64748b', marginBottom: 2 }}>
-                  <b style={{ color: '#334155' }}>{c.name || (c.client ? 'Client' : 'Namotech')}</b>{c.client ? ' · Client' : ' · Namotech'}
+                  <b style={{ color: '#334155' }}>{c.name || (c.client ? 'Client' : 'Namotech')}</b>{clientView ? '' : c.client ? ' · Client' : ' · Namotech'}
                   {c.created_at ? ` · ${dateTimeOf(new Date(c.created_at))}` : ''}
                 </div>
                 <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.9rem', color: '#0f172a', overflowWrap: 'anywhere' }}>{c.body}</div>

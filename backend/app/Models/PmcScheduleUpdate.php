@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicToken;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class PmcScheduleUpdate extends Model
 {
+    use HasPublicToken;
+
     public const STATUSES = ['draft', 'submitted', 'approved', 'returned'];
 
     protected $fillable = [
@@ -28,6 +31,12 @@ class PmcScheduleUpdate extends Model
     public function project()
     {
         return $this->belongsTo(PmcProject::class, 'project_id');
+    }
+
+    /** Open to its public link (QR on the print) */
+    public function isPublic(): bool
+    {
+        return $this->status === 'approved';
     }
 
     /** @param array<int, string> $names user id => name */
@@ -51,6 +60,7 @@ class PmcScheduleUpdate extends Model
             'created_by' => $this->created_by,
             'created_by_name' => $name($this->created_by),
             'updated_at' => $this->updated_at?->toIso8601String(),
+            'public_token' => $this->publicTokenForApi(),
         ];
         if ($full) {
             $row['data'] = is_array($this->data) ? $this->data : (object) [];

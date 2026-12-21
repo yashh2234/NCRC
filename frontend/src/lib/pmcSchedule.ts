@@ -36,6 +36,8 @@ export interface SchedData {
 }
 
 export interface SchedRow {
+  /** Key of the public link (QR on the print); only once approved */
+  public_token?: string | null
   id: number
   project_id: number
   report_no: string

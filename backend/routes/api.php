@@ -82,6 +82,9 @@ Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
 // Public report view (QR on the print -> reports.namotech.in/r/{token}); no login, token is the key
 Route::get('/public/reports/{token}', [\App\Http\Controllers\Api\PublicReportController::class, 'show'])->middleware('throttle:60,1');
+// PMC reports from the QR on their print: d daily, w weekly, v site visit, s schedule update
+Route::get('/public/pmc/{kind}/{token}', [\App\Http\Controllers\Api\PublicPmcController::class, 'show'])->where('kind', '[dwvs]')->middleware('throttle:60,1');
+Route::get('/public/pmc/{kind}/{token}/files/{name}', [\App\Http\Controllers\Api\PublicPmcController::class, 'file'])->where('kind', '[dwvs]')->middleware('throttle:240,1');
 // Website contact form -> a New enquiry (source Website); the website's server sends the key WEBSITE_ENQUIRY_KEY
 Route::post('/public/enquiries', [\App\Http\Controllers\Api\PublicInquiryController::class, 'store'])->middleware('throttle:10,1');
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicToken;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class PmcWeeklyReport extends Model
 {
+    use HasPublicToken;
+
     public const STATUSES = ['draft', 'submitted', 'approved', 'returned'];
 
     protected $fillable = [
@@ -75,6 +78,12 @@ class PmcWeeklyReport extends Model
         return $out;
     }
 
+    /** Open to its public link (QR on the print) */
+    public function isPublic(): bool
+    {
+        return $this->status === 'approved';
+    }
+
     /** @param array<int, string> $names user id => name */
     public function toApi(array $names = [], bool $full = true): array
     {
@@ -96,6 +105,7 @@ class PmcWeeklyReport extends Model
             'created_by' => $this->created_by,
             'created_by_name' => $name($this->created_by),
             'updated_at' => $this->updated_at?->toIso8601String(),
+            'public_token' => $this->publicTokenForApi(),
         ];
         if ($full) {
             $row['data'] = is_array($this->data) ? $this->data : (object) [];

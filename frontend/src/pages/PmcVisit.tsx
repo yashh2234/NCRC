@@ -234,6 +234,7 @@ export function VisitEditor({ project, initial, onClose }: { project: PmcProject
   }
   const print = () => void openVisitPrint(visitPrintInput(project, {
     id, report_no: report?.report_no ?? '', visit_date: date, status: dirty ? 'draft' : status, finalised_at: report?.finalised_at ?? null,
+    public_token: dirty ? null : report?.public_token,
   }, d), window.open('', '_blank'))
 
   const setPhoto = (i: number, p: Partial<VPhoto>) => up((x) => { x.photos[i] = { ...x.photos[i], ...p }; return x })
