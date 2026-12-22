@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
-import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ChevronLeft, ChevronRight, Check } from 'lucide-react'
+import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ChevronLeft, ChevronRight, Check, LayoutGrid, Table2, User, FileText } from 'lucide-react'
 import {
   type Tender, type TenderInput, DATE_FIELDS, URGENCY_STYLES,
   fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees, parseAmount, expandAmounts,
@@ -8,7 +8,7 @@ import {
 import { api } from '../lib/api'
 import { Req } from '../components/ui'
 import { Modal } from '../components/Modal'
-import { TenderPdfPicker, TenderSummaryModal, TenderSummaryView } from '../components/TenderSummaryModal'
+import { TenderPdfPicker, TenderSummaryBody, TenderSummaryModal, TenderSummaryView } from '../components/TenderSummaryModal'
 import { tenderAnalysesApi, useTenderAnalyses, type TenderAnalysisResult } from '../lib/tenderAnalyses'
 import { Select } from '../components/Select'
 import { HistoryButton } from '../components/History'
@@ -61,7 +61,17 @@ function ResultBadge({ tender }: { tender: Tender }) {
   if (PAST_STATUSES.includes(tender.submissionStatus)) return <StatusBadge status={tender.submissionStatus} />
   const submitted = tender.submissionStatus === 'Submitted'
   const style = submitted ? { background: '#fef3c7', color: '#b45309' } : { background: '#f1f5f9', color: '#475569' }
-  return <span title={`Status: ${tender.submissionStatus || 'Not Started'}`} style={{ ...style, display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700, whiteSpace: 'nowrap' }}>{submitted ? 'No result yet' : 'Not submitted'}</span>
+  return <span style={{ ...style, display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700, whiteSpace: 'nowrap' }}>{submitted ? 'No result yet' : 'Not submitted'}</span>
+}
+
+/** The words of the status line: a closed tender's result, otherwise its submission status */
+function stateText(t: Tender, closed: boolean): string {
+  if (!closed || PAST_STATUSES.includes(t.submissionStatus)) return t.submissionStatus || 'Not Started'
+  return t.submissionStatus === 'Submitted' ? 'Submitted · no result yet' : 'Not submitted'
+}
+function stateTone(t: Tender, closed: boolean): string {
+  if (closed && !PAST_STATUSES.includes(t.submissionStatus)) return t.submissionStatus === 'Submitted' ? 'amber' : 'grey'
+  return STATUS_TONE[t.submissionStatus] || 'grey'
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -76,11 +86,27 @@ function fullUrl(value: string): string {
   return /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v.replace(/^\/+/, '')}`
 }
 
+/** Columns whose heading and values sit in the middle */
+const CENTERED: ColumnKey[] = ['responsible', 'tenderLink', 'driveLink', 'emd', 'fee', 'daysLeft', 'eligibility', 'decision', 'portal']
+
+/** Portals known by name; anything that looks like a web address opens as it is */
+const PORTAL_URLS: Record<string, string> = {
+  gem: 'https://gem.gov.in', cppp: 'https://eprocure.gov.in', eprocure: 'https://eprocure.gov.in', ireps: 'https://www.ireps.gov.in',
+}
+function portalUrl(value: string): string {
+  const v = (value || '').trim()
+  if (!v || v === '-') return ''
+  const known = PORTAL_URLS[v.toLowerCase().replace(/[^a-z]/g, '')]
+  if (known) return known
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(v) ? fullUrl(v) : ''
+}
+
 function cellStyle(key: ColumnKey): React.CSSProperties {
   if (key === 'tenderLink' || key === 'driveLink') return { textAlign: 'center', whiteSpace: 'nowrap' }
-  if (key === 'dates' || key === 'tenderId') return { whiteSpace: 'nowrap', minWidth: key === 'dates' ? 150 : undefined, paddingRight: key === 'tenderId' ? 24 : undefined }
+  if (key === 'dates') return { whiteSpace: 'nowrap', minWidth: 150 }
+  if (key === 'tenderId') return { whiteSpace: 'nowrap', paddingRight: 24 }
   if (key === 'title') return { maxWidth: 280, minWidth: 240, whiteSpace: 'normal', paddingLeft: 16 }
-  return { maxWidth: key === 'requirements' || key === 'remarks' ? 280 : 160, whiteSpace: 'normal', textAlign: key === 'responsible' ? 'center' : undefined }
+  return { maxWidth: key === 'requirements' || key === 'remarks' ? 280 : 160, whiteSpace: 'normal', textAlign: CENTERED.includes(key) ? 'center' : undefined }
 }
 
 function withRs(value: string) {
@@ -94,6 +120,19 @@ function withRs(value: string) {
   // Free text: any lakh / crore figure in it in full too
   const text = expandAmounts(trimmed)
   return /^(rs\.?|₹)/i.test(text) ? text : `Rs. ${text}`
+}
+
+/** Short form for the cards: Rs. 2.25 Cr, Rs. 36 L, Rs. 18 K (the full amount is on hover) */
+function shortRs(value: string) {
+  const trimmed = (value || '').trim()
+  if (!trimmed || trimmed === '-' || !isPlainAmount(trimmed)) return withRs(value)
+  const amount = parseAmount(trimmed)
+  if (amount === null) return withRs(value)
+  const cut = (n: number) => n.toFixed(2).replace(/\.?0+$/, '')
+  if (amount >= 1e7) return `Rs. ${cut(amount / 1e7)} Cr`
+  if (amount >= 1e5) return `Rs. ${cut(amount / 1e5)} L`
+  if (amount >= 1e3) return `Rs. ${cut(amount / 1e3)} K`
+  return formatRupees(amount)
 }
 
 /** Only a number, maybe with Rs / ₹, lakh / crore and "/-" or "only"; not text like "2% of the project cost" */
@@ -147,8 +186,8 @@ type CardFilter = '' | 'open' | 'yellow' | 'red' | 'review'
 
 type SortKey = 'closing' | 'department' | 'value' | 'newest' | 'oldest'
 const SORTS: Array<[SortKey, string]> = [
-  ['closing', 'Closing date (soonest first)'], ['department', 'Department / Client (A–Z)'], ['value', 'Tender value (highest first)'],
-  ['newest', 'Date added (newest first)'], ['oldest', 'Date added (oldest first)'],
+  ['closing', 'Closing soonest'], ['department', 'Department A–Z'], ['value', 'Highest value'],
+  ['newest', 'Newest added'], ['oldest', 'Oldest added'],
 ]
 const SORT_STORE = 'tender_sort'
 
@@ -171,6 +210,35 @@ function sortTenders(list: Tender[], by: SortKey): Tender[] {
   })
 }
 
+/** The wide table with every column (default) or cards, one per tender; kept on this device */
+type ViewMode = 'cards' | 'table'
+// New name: everyone starts on the table again (the cards were the default for a while)
+const VIEW_STORE = 'tender_view_v2'
+
+/** "3 days left", "Today", "Closed", "No date" */
+function daysText(t: Tender): string {
+  const days = daysLeft(t.closingDate)
+  if (days === null) return 'No date'
+  if (isClosed(t)) return days < 0 ? `Closed ${Math.abs(days)}d ago` : 'Closed today'
+  if (days === 0) return 'Today'
+  return `${days} day${days === 1 ? '' : 's'} left`
+}
+
+/** Active tenders by how soon they close: red, yellow, later, submitted (waiting), no date */
+type Group = 'red' | 'yellow' | 'later' | 'submitted' | 'nodate'
+const GROUPS: Array<[Group, string]> = [
+  ['red', 'Closing in ≤ 4 days'], ['yellow', 'Closing in 5–7 days'], ['later', 'Closing later'],
+  ['submitted', 'Submitted · waiting for closing'], ['nodate', 'No closing date'],
+]
+function groupOf(t: Tender): Group {
+  const urgency = tenderUrgency(t)
+  if (urgency) return urgency
+  if (t.submissionStatus === 'Submitted') return 'submitted'
+  return t.closingDate ? 'later' : 'nodate'
+}
+
+const STATUS_TONE: Record<string, string> = { 'Not Started': '', 'In Progress': 'blue', Submitted: 'violet', Won: 'green', Lost: 'red', 'Not Participated': '' }
+
 export function TenderPage() {
   const [tenders, setTenders] = useState<Tender[]>([])
   const [loading, setLoading] = useState(true)
@@ -188,6 +256,15 @@ export function TenderPage() {
   const [datesFor, setDatesFor] = useState<Tender | null>(null)
   const [titleFor, setTitleFor] = useState<Tender | null>(null)
   const [summaryFor, setSummaryFor] = useState<Tender | null>(null)
+  const [view, setView] = useState<ViewMode>(() => (localStorage.getItem(VIEW_STORE) as ViewMode | null) === 'cards' ? 'cards' : 'table')
+  useEffect(() => { localStorage.setItem(VIEW_STORE, view) }, [view])
+  /** The tender open in the one-page view (taken from the list, so it shows every change) */
+  const [viewId, setViewId] = useState<number | null>(null)
+  const [viewTab, setViewTab] = useState<'details' | 'documents' | 'summary'>('details')
+  const openView = (id: number) => { setViewTab('details'); setViewId(id) }
+  const viewing = viewId === null ? null : tenders.find((t) => t.id === viewId) ?? null
+  /** The summary window shows only the documents checklist (opened from the documents chip) */
+  const [docsOnly, setDocsOnly] = useState(false)
   const { analyses, start, refresh: refreshAnalyses, openId, openHandled } = useTenderAnalyses()
   const [showAnalyse, setShowAnalyse] = useState(false)
   // Phone: once the Analyse button is scrolled away, a round one floats left of "Add tender"
@@ -326,6 +403,12 @@ export function TenderPage() {
       window.alert('Fill in the Bid Submission Closing Date.')
       return
     }
+    // A new tender needs at least one responsible person; old ones without one still save
+    if (editingId === null && !splitNames(form.responsible).length) {
+      setStep(FORM_STEPS.findIndex((s) => s.fields.some(([key]) => key === 'responsible')))
+      window.alert('Tick at least one Responsible Person.')
+      return
+    }
     setSaving(true)
     try {
       if (editingId !== null) {
@@ -383,7 +466,7 @@ export function TenderPage() {
   ]
 
   const renderCell = (tender: Tender, key: ColumnKey) => {
-    if (key === 'tenderId' && tender.tenderId) return <NoLink title="Open tender" onClick={() => openEditForm(tender)}>{tender.tenderId}</NoLink>
+    if (key === 'tenderId' && tender.tenderId) return <NoLink title="Open tender" onClick={() => openView(tender.id)}>{tender.tenderId}</NoLink>
     if (key === 'daysLeft') {
       const days = daysLeft(tender.closingDate)
       const urgency = tenderUrgency(tender)
@@ -412,9 +495,12 @@ export function TenderPage() {
       const ready = tender.docsDone ?? 0
       return (
         <div>
-          {tender.requirements || (total ? null : '-')}
+          {/* With a checklist only its chip (the text is on hover); without one the text, cut to 2 lines */}
+          {total ? null : tender.requirements ? (
+            <span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{tender.requirements}</span>
+          ) : '-'}
           {total ? (
-            <button type="button" onClick={() => setSummaryFor(tender)} title="Open the documents checklist" style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: tender.requirements ? 4 : 0, padding: '2px 9px', border: 'none', borderRadius: 999, cursor: 'pointer', whiteSpace: 'nowrap', fontSize: '0.75rem', fontWeight: 700, background: ready === total ? '#dcfce7' : '#f1f5f9', color: ready === total ? '#15803d' : '#475569' }}>
+            <button type="button" onClick={() => { setDocsOnly(true); setSummaryFor(tender) }} style={{ display: 'flex', alignItems: 'center', gap: 5, margin: '0 auto', width: 'fit-content', padding: '2px 9px', border: 'none', borderRadius: 999, cursor: 'pointer', whiteSpace: 'nowrap', fontSize: '0.75rem', fontWeight: 700, background: ready === total ? '#dcfce7' : '#f1f5f9', color: ready === total ? '#15803d' : '#475569' }}>
               <CheckSquare size={13} /> {ready} / {total} documents
             </button>
           ) : null}
@@ -465,10 +551,17 @@ export function TenderPage() {
       const names = splitNames(tender.responsible)
       return names.length ? <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>{names.map((n) => <span key={n} style={{ whiteSpace: 'nowrap' }}>{n}</span>)}</span> : '-'
     }
+    if (key === 'portal') {
+      const url = portalUrl(tender.portal)
+      if (!tender.portal?.trim()) return '-'
+      return url ? (
+        <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: '#1d4ed8', fontWeight: 600, textDecoration: 'underline' }}>{tender.portal}</a>
+      ) : tender.portal
+    }
     if (key === 'tenderLink' || key === 'driveLink') {
       const url = fullUrl(tender[key])
       return url ? (
-        <a className="tender-link-btn" href={url} target="_blank" rel="noopener noreferrer" title={url} onClick={(e) => e.stopPropagation()}>
+        <a className="tender-link-btn" href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
           <ExternalLink size={14} /> {key === 'driveLink' ? 'Drive' : 'Open'}
         </a>
       ) : '-'
@@ -573,18 +666,18 @@ export function TenderPage() {
   const renderTable = (list: Tender[], emptyMessage: string, statusAt: 'start' | 'end') => (
     <div style={{ overflowX: 'auto' }}>
       <table className="data-table" style={{ minWidth: 1800 }}>
-        <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th>{statusAt === 'start' ? <th style={{ textAlign: 'center' }}>Result</th> : null}<th>Tender Sr. No.</th>{tableColumns.map(([key, label]) => <th key={label} style={key === 'title' ? { paddingLeft: 16 } : key === 'responsible' || key === 'tenderLink' || key === 'driveLink' ? { textAlign: 'center' } : undefined}>{label}</th>)}{statusAt === 'end' ? <th style={{ textAlign: 'center' }}>Submission Status</th> : null}<th>Actions</th></tr></thead>
+        <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th>{statusAt === 'start' ? <th style={{ textAlign: 'center' }}>Result</th> : null}<th>Tender Sr. No.</th>{tableColumns.map(([key, label]) => <th key={label} style={key === 'title' ? { paddingLeft: 16 } : CENTERED.includes(key) || key === 'dates' || key === 'value' ? { textAlign: 'center' } : undefined}>{label}</th>)}{statusAt === 'end' ? <th style={{ textAlign: 'center' }}>Submission Status</th> : null}<th style={{ textAlign: 'center' }}>Actions</th></tr></thead>
         <tbody>{list.length === 0 ? <tr><td colSpan={tableColumns.length + 4} className="empty-state">{emptyMessage}</td></tr> : list.map((tender) => {
           const urgency = tenderUrgency(tender)
           return (
             <tr key={tender.id} className={[urgency ? `tender-row--${urgency}` : '', ticks.isTicked(String(tender.id)) ? 'row-ticked' : ''].filter(Boolean).join(' ') || undefined}>
               <td className="tick-col"><RowBox selection={ticks} rowKey={String(tender.id)} /></td>
               {statusAt === 'start' ? <td style={{ textAlign: 'center' }}><ResultBadge tender={tender} /></td> : null}
-              <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open tender" onClick={() => openEditForm(tender)}>{tender.srNo}</NoLink></td>
+              <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open tender" onClick={() => openView(tender.id)}>{tender.srNo}</NoLink></td>
               {/* An empty remark's dash sits in the middle; a written one reads from the left */}
               {tableColumns.map(([key]) => <td key={key} style={{ ...cellStyle(key), ...(key === 'remarks' && !tender.remarks?.trim() ? { textAlign: 'center' } : {}) }}>{renderCell(tender, key)}</td>)}
               {statusAt === 'end' ? <td style={{ textAlign: 'center' }}><StatusBadge status={tender.submissionStatus} /></td> : null}
-              <td style={{ whiteSpace: 'nowrap' }}><button className="icon-button" type="button" title={tender.hasSummary ? 'Tender summary (AI)' : 'Summarise tender PDF (AI)'} aria-label="Tender summary" onClick={() => setSummaryFor(tender)} style={tender.hasSummary ? { color: '#7c3aed', background: '#f5f3ff', borderColor: '#ddd6fe' } : undefined}><Sparkles size={16} /></button><HistoryButton type="Tender" id={tender.id} title={`Tender ${tender.srNo ?? ''}`} /><button className="icon-button" type="button" title="Edit tender" onClick={() => openEditForm(tender)}><Pencil size={16} /></button><button className="icon-button" type="button" title="Delete tender" onClick={() => void deleteTender(tender)}><Trash2 size={16} /></button></td>
+              <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}><button className="icon-button" type="button" title={tender.hasSummary ? 'Tender summary (AI)' : 'Summarise tender PDF (AI)'} aria-label="Tender summary" onClick={() => setSummaryFor(tender)} style={tender.hasSummary ? { color: '#7c3aed', background: '#f5f3ff', borderColor: '#ddd6fe' } : undefined}><Sparkles size={16} /></button><HistoryButton type="Tender" id={tender.id} title={`Tender ${tender.srNo ?? ''}`} /><button className="icon-button" type="button" title="Edit tender" onClick={() => openEditForm(tender)}><Pencil size={16} /></button><button className="icon-button" type="button" title="Delete tender" onClick={() => void deleteTender(tender)}><Trash2 size={16} /></button></td>
             </tr>
           )
         })}</tbody>
@@ -592,9 +685,158 @@ export function TenderPage() {
     </div>
   )
 
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+  const openDocs = (tender: Tender) => { setDocsOnly(true); setSummaryFor(tender) }
+
+  const renderCard = (tender: Tender, closed: boolean) => {
+    const urgency = tenderUrgency(tender)
+    const names = splitNames(tender.responsible)
+    const total = tender.docsTotal ?? 0
+    const ready = tender.docsDone ?? 0
+    const ticked = ticks.isTicked(String(tender.id))
+    const status = stateText(tender, closed)
+    const value = tender.value?.trim() && tender.value !== '-' ? shortRs(tender.value) : ''
+    const emd = tender.emd?.trim() && tender.emd !== '-' ? shortRs(tender.emd) : ''
+    const tone = closed ? 'closed' : urgency ?? ''
+    return (
+      <article key={tender.id} className={`tc-card${ticked ? ' is-ticked' : ''}`} tabIndex={0} role="button" aria-label={`Open tender ${tender.srNo}`}
+        onClick={() => openView(tender.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openView(tender.id) }}>
+        <div className="tc-head">
+          <span onClick={stop}><RowBox selection={ticks} rowKey={String(tender.id)} /></span>
+          <span className="tc-sr">{tender.srNo}</span>
+          <span className={`tc-days${tone ? ` tc-days--${tone}` : ''}`}>{daysText(tender)}</span>
+        </div>
+        <h3 className="tc-title">{tender.title || '-'}</h3>
+        {tender.department ? <p className="tc-sub">{tender.department}</p> : null}
+        {tender.tenderId ? <p className="tc-id">{tender.tenderId}</p> : null}
+        <dl className="tc-facts">
+          <div><dt>Closes</dt><dd>{tender.closingDate ? `${formatDate(tender.closingDate)}${tender.closingTime ? `, ${formatTime(tender.closingTime)}` : ''}` : '—'}</dd></div>
+          {value ? <div><dt>Value</dt><dd>{value}</dd></div> : null}
+          {emd ? <div><dt>EMD</dt><dd>{emd}{tender.emdDeposited === 'Yes' ? ' · paid' : ''}</dd></div> : null}
+        </dl>
+        <div className="tc-foot">
+          <span className="tc-state">
+            <i className={`tc-dot tc-dot--${stateTone(tender, closed)}`} />{status}<span className="tc-muted"> · {tender.decision || 'Under Review'}</span>
+          </span>
+          {total ? <button type="button" className={`tc-docs${ready === total ? ' is-done' : ''}`} onClick={(e) => { stop(e); openDocs(tender) }} title="Open the documents checklist"><CheckSquare size={13} /> {ready}/{total}</button> : null}
+        </div>
+        {names.length ? <p className="tc-people"><User size={13} /> {names.join(', ')}</p> : null}
+      </article>
+    )
+  }
+
+  const renderCards = (list: Tender[], emptyMessage: string, closed: boolean) => {
+    if (list.length === 0) return <p className="tc-empty">{emptyMessage}</p>
+    if (closed) return <div className="tc-grid">{list.map((t) => renderCard(t, true))}</div>
+    return GROUPS.map(([group, label]) => {
+      const items = list.filter((t) => groupOf(t) === group)
+      if (!items.length) return null
+      return (
+        <div key={group} className={`tc-group tc-group--${group}`}>
+          <h3 className="tc-group__head"><span className="tc-group__dot" />{label} <small>({items.length})</small></h3>
+          <div className="tc-grid">{items.map((t) => renderCard(t, false))}</div>
+        </div>
+      )
+    })
+  }
+
+  const renderList = (list: Tender[], emptyMessage: string, closed: boolean) =>
+    view === 'table' ? renderTable(list, emptyMessage, closed ? 'start' : 'end') : renderCards(list, emptyMessage, closed)
+
+  const renderTenderView = (tender: Tender) => {
+    const closed = isPast(tender)
+    const urgency = tenderUrgency(tender)
+    const bid = bidAmount(tender)
+    const portal = portalUrl(tender.portal)
+    const link = fullUrl(tender.tenderLink)
+    const drive = fullUrl(tender.driveLink)
+    const names = splitNames(tender.responsible)
+    return (
+      <div className="tview">
+        <div className="tview-top">
+          <span className="tc-state"><i className={`tc-dot tc-dot--${stateTone(tender, closed)}`} />{stateText(tender, closed)}<span className="tc-muted"> · Decision: {tender.decision || 'Under Review'}</span></span>
+          <span className="tview-top__end">
+            <button type="button" className="tc-icon" title="Edit tender" aria-label="Edit tender" onClick={() => { setViewId(null); openEditForm(tender) }}><Pencil size={15} /></button>
+            <HistoryButton type="Tender" id={tender.id} title={`Tender ${tender.srNo ?? ''}`} className="tc-icon" />
+            <button type="button" className="tc-icon" title="Delete tender" aria-label="Delete tender" onClick={() => void deleteTender(tender)}><Trash2 size={15} /></button>
+          </span>
+        </div>
+        {/* The full name scrolls with the page; the window's fixed heading stays short */}
+        {tender.tenderId ? <p className="tview-id"><span>Tender ID</span><strong>{tender.tenderId}</strong></p> : null}
+        <h3 className="tview-title">{tender.title || '-'}</h3>
+        <p className="tview-sub">{tender.department ? <span>{tender.department}</span> : null}{tender.location ? <span>{tender.location}</span> : null}</p>
+
+        <div className={`tview-closing tview-closing--${closed ? 'closed' : urgency ?? (tender.closingDate ? 'open' : 'none')}`}>
+          <CalendarDays size={20} />
+          <span className="tview-closing__text"><small>Bid submission closes</small><strong>{formatClosing(tender)}</strong></span>
+          <span className={`tc-days${closed ? ' tc-days--closed' : urgency ? ` tc-days--${urgency}` : ''}`}>{daysText(tender)}</span>
+        </div>
+
+        <div className="tview-tabs" role="tablist">
+          {([['details', 'Details'], ['documents', `Documents${tender.docsTotal ? ` ${tender.docsDone ?? 0}/${tender.docsTotal}` : ''}`], ['summary', 'AI summary']] as const).map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={viewTab === key} className={viewTab === key ? 'is-on' : undefined} onClick={() => setViewTab(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {viewTab === 'details' ? (() => {
+          // Only what is filled in
+          const filled = (list: Array<[string, React.ReactNode, boolean?]>) => list.filter(([, v]) => v !== '' && v !== '-' && v !== null && v !== undefined)
+          const money = filled([
+            ['Tender value', tender.value?.trim() && tender.value !== '-' ? withRs(tender.value) : '', true],
+            ['Our bid value', tender.bidValue?.trim() ? `${bid !== null ? formatRupees(bid) : withRs(tender.bidValue)}${tender.bidType === 'percent' ? ` (${tender.bidValue}% of value)` : ''}` : '', true],
+            ['EMD', tender.emd?.trim() && tender.emd !== '-' ? withRs(tender.emd) : '', true],
+            ['EMD deposited', tender.emdDeposited ? (tender.emdDeposited === 'Yes' ? `Yes${tender.emdMode ? ` · ${tender.emdMode}` : ''}` : 'No') : ''],
+            ['Tender fee', tender.fee?.trim() && tender.fee !== '-' ? withRs(tender.fee) : '', true],
+          ])
+          const dates = filled(DATE_FIELDS.filter(([key]) => key !== 'closingDate').map(([key, label]) => [label, tender[key] ? formatDate(tender[key]) : '']))
+          const work = filled([
+            ['Responsible', names.join(', ')],
+            ['Eligibility checked?', tender.eligibility === 'Yes' && tender.eligible ? `Yes · ${tender.eligible === 'Yes' ? 'Eligible' : 'Not eligible'}` : tender.eligibility || 'Pending'],
+            ['Decision', tender.decision || 'Under Review'],
+            ['Submission status', tender.submissionStatus || 'Not Started'],
+          ])
+          const openLink = (url: string, text: string) => <a className="tview-link" href={url} target="_blank" rel="noopener noreferrer">{text} <ExternalLink size={12} /></a>
+          const contact = filled([
+            ['Contact person', [tender.contactName, tender.contactDesignation].filter(Boolean).join(' · ')],
+            ['Contact number', tender.contactPhone ? <a href={`tel:${tender.contactPhone.replace(/[^\d+]/g, '')}`}>{tender.contactPhone}</a> : ''],
+            ['Portal', portal ? openLink(portal, tender.portal) : tender.portal?.trim() || ''],
+            ['Tender link', link ? openLink(link, 'Open') : ''],
+            ['Document drive', drive ? openLink(drive, 'Open') : ''],
+          ])
+          const block = (title: string, list: Array<[string, React.ReactNode, boolean?]>) => list.length ? (
+            <section className="tview-section">
+              <h4>{title}</h4>
+              <dl className="tview-tiles">{list.map(([label, value, money]) => <div key={label}><dt>{label}</dt><dd className={money ? 'is-money' : undefined}>{value}</dd></div>)}</dl>
+            </section>
+          ) : null
+          return (
+            <>
+              {block('Money', money)}
+              {block('Dates', dates)}
+              {block('Our work', work)}
+              {tender.requirements?.trim() || tender.remarks?.trim() ? (
+                <section className="tview-section">
+                  <h4><FileText size={14} /> Notes</h4>
+                  {tender.requirements?.trim() ? <div className="tview-item"><span>Documents / requirements</span><p className="tview-text">{tender.requirements}</p></div> : null}
+                  {tender.remarks?.trim() ? <div className="tview-item"><span>Remarks / next action</span><p className="tview-text">{tender.remarks}</p></div> : null}
+                </section>
+              ) : null}
+              {block('Contact & links', contact)}
+            </>
+          )
+        })() : (
+          <TenderSummaryBody key={viewTab} tender={tender} documentsOnly={viewTab === 'documents'} onShowAll={() => setViewTab('summary')}
+            onChanged={(changed) => setTenders((list) => list.map((t) => t.id === changed.id ? changed : t))} />
+        )}
+      </div>
+    )
+  }
+
   return (
     <div>
-      <div className="metric-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', gap: 12, marginBottom: 16 }}>
+      <div className="metric-grid\" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', gap: 12, marginBottom: 16 }}>
         {metricCards.map(({ label, value, tone, filter: [cardKey, statusKey] }) => {
           const toneStyle = tone && value > 0 ? URGENCY_STYLES[tone] : null
           const on = (cardKey || statusKey) !== '' && card === cardKey && status === statusKey
@@ -611,20 +853,20 @@ export function TenderPage() {
                 textAlign: 'left',
                 cursor: 'pointer',
                 font: 'inherit',
-                minHeight: 104,
-                padding: '18px 16px',
+                minHeight: 78,
+                padding: '12px 14px',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: 12,
+                gap: 8,
                 background: toneStyle ? toneStyle.background : '#fff',
-                border: `1px solid ${toneStyle ? toneStyle.border : 'rgba(0, 0, 0, 0.08)'}`,
-                borderRadius: 8,
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.03)',
+                border: `1px solid ${toneStyle ? toneStyle.border : '#e5e7eb'}`,
+                borderRadius: 10,
+                boxShadow: 'none',
               }}
             >
               <span className="metric-label" style={{ color: toneStyle ? toneStyle.color : '#737373', fontSize: '0.78rem', lineHeight: 1.3 }}>{label}</span>
-              <strong className="metric-value" style={{ color: toneStyle ? toneStyle.color : '#171717', fontSize: '1.65rem', lineHeight: 1, fontWeight: 750 }}>{value}</strong>
+              <strong className="metric-value" style={{ color: toneStyle ? toneStyle.color : '#171717', fontSize: '1.35rem', lineHeight: 1, fontWeight: 650 }}>{value}</strong>
             </button>
           )
         })}
@@ -660,9 +902,13 @@ export function TenderPage() {
             <option>Not Participated</option>
           </optgroup>
         </Select>
-        <Select searchable={false} className="input" style={{ width: 250 }} value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)} aria-label="Sort by" title="Sort the tenders (red, then yellow, stay on top)">
-          {SORTS.map(([key, label]) => <option key={key} value={key}>Sort: {label}</option>)}
+        <Select searchable={false} className="input tender-sort" style={{ width: 190, fontSize: '0.86rem' }} value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)} aria-label="Sort by" title="Sort the tenders (red, then yellow, stay on top)">
+          {SORTS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </Select>
+        <div className="tv-switch" role="group" aria-label="Show tenders as">
+          <button type="button" className={view === 'cards' ? 'is-on' : undefined} aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={15} /> Cards</button>
+          <button type="button" className={view === 'table' ? 'is-on' : undefined} aria-pressed={view === 'table'} onClick={() => setView('table')}><Table2 size={15} /> Table</button>
+        </div>
         {/* Phone: Analyse tender on the line of the colour key (on a computer it is in the box heading) */}
         {showActive ? (
           <button ref={analyseRef} type="button" className="btn btn-outline btn-ai tender-analyse-top" onClick={() => setShowAnalyse(true)} title="Upload a tender PDF: the AI reads it and fills in the tender"><Sparkles size={16} /> Analyse tender</button>
@@ -687,7 +933,7 @@ export function TenderPage() {
           </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
-        {renderTable(activeTenders, loading ? 'Loading tenders…' : tenders.length === 0 ? 'No tenders logged. Add the first tender to start the pipeline.' : 'No active tenders match your filters.', 'end')}
+        {renderList(activeTenders, loading ? 'Loading tenders…' : tenders.length === 0 ? 'No tenders logged. Add the first tender to start the pipeline.' : 'No active tenders match your filters.', false)}
       </section>
 
       <section className="surface" style={showPast ? { marginTop: showActive ? 16 : 0 } : { display: 'none' }}>
@@ -695,7 +941,7 @@ export function TenderPage() {
           <div><p className="section-label">Tender Tracker</p><h2>Closed tenders ({pastTenders.length})</h2></div>
           <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Won: <strong style={{ color: '#15803d' }}>{pastTenders.filter((t) => t.submissionStatus === 'Won').length}</strong> · Lost: <strong style={{ color: '#b91c1c' }}>{pastTenders.filter((t) => t.submissionStatus === 'Lost').length}</strong> · Not participated: <strong style={{ color: '#334155' }}>{pastTenders.filter((t) => t.submissionStatus === 'Not Participated').length}</strong> · No result yet: <strong style={{ color: '#b45309' }}>{pastTenders.filter((t) => t.submissionStatus === 'Submitted').length}</strong></span>
         </div>
-        {renderTable(pastTenders, 'No closed tenders yet. Tenders past their closing date, or marked Won, Lost or Not Participated, appear here.', 'start')}
+        {renderList(pastTenders, 'No closed tenders yet. Tenders past their closing date, or marked Won, Lost or Not Participated, appear here.', true)}
       </section>
 
       {datesFor ? <Modal title="Tender dates" subtitle={`${datesFor.srNo} · ${datesFor.tenderId}`} onClose={() => setDatesFor(null)} size="sm">
@@ -717,7 +963,11 @@ export function TenderPage() {
           </div>
       </Modal> : null}
 
-      {summaryFor ? <TenderSummaryModal tender={summaryFor} onClose={() => setSummaryFor(null)} onChanged={(changed) => setTenders((list) => list.map((t) => t.id === changed.id ? changed : t))} /> : null}
+      {viewing ? <Modal title={`Tender ${viewing.srNo}`} subtitle="Tender Tracker" onClose={() => setViewId(null)} size={960}>
+          {renderTenderView(viewing)}
+      </Modal> : null}
+
+      {summaryFor ? <TenderSummaryModal tender={summaryFor} documentsOnly={docsOnly} onClose={() => { setSummaryFor(null); setDocsOnly(false) }} onChanged={(changed) => setTenders((list) => list.map((t) => t.id === changed.id ? changed : t))} /> : null}
 
       {showAnalyse ? <Modal title="Analyse tender" subtitle="Tender Tracker" onClose={() => setShowAnalyse(false)} size="md">
           <TenderPdfPicker
@@ -771,7 +1021,7 @@ export function TenderPage() {
               const Wrap = key === 'responsible' ? 'div' : 'label'
               return (
                 <Wrap key={key} className={`tf-field${wide ? ' tf-field--wide' : ''}${key === 'closingDate' ? ' tf-field--key' : ''}`}>
-                  <span>{label}{key === 'tenderId' || key === 'title' || (key === 'closingDate' && editingId === null) ? <Req /> : null}{key === 'responsible' ? <small className="tf-hint"> · tap to tick or untick; they get a notification</small> : null}</span>
+                  <span>{label}{key === 'tenderId' || key === 'title' || ((key === 'closingDate' || key === 'responsible') && editingId === null) ? <Req /> : null}{key === 'responsible' ? <small className="tf-hint"> · tap to tick or untick; they get a notification</small> : null}</span>
                   {renderInput(key)}
                 </Wrap>
               )

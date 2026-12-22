@@ -4,7 +4,7 @@
  * table runs on to the next page with its heading. Not yet approved → DRAFT across it.
  */
 import { dmy, type PmcProject, type ReportStatus } from './pmc'
-import { PMC_PRINT_CSS, esc, header, pmcPublicUrl } from './pmcPrint'
+import { PMC_PRINT_CSS, esc, header, pmcPublicUrl, withQr } from './pmcPrint'
 import { addPrintBackBar } from './printBack'
 import { FONT_URL } from './quotationPrint'
 import { SERVICES } from './bills'
@@ -76,7 +76,7 @@ export function scheduleHtml(r: SchedPrintInput): string {
   const notes = data.notes.filter((n) => n.trim())
   const widths = [3, 16, 7, 5.4, 3.6, 6.2, 6.2, 6.2, 6.2, 4.6, 4.8, 4.2, 4.2, 6, 3.8, 12.6]
 
-  const body = `<section class="pg">${header(p, img, 'PROJECT SCHEDULE', pmcPublicUrl('s', r.public_token))}
+  const body = `<section class="pg">${header(p, img, 'PROJECT SCHEDULE')}
 <div class="sub2"><b>BASELINE &amp; PROGRESS SCHEDULE</b><em>PMC Agreement Cl. 6.1 – updated weekly</em></div>
 <div class="kpi"><div><small>Status date</small><b>${d(r.data_date)}</b></div><div><small>Week No.</small><b>${wk ?? ''}</b></div>
 <div><small>Planned progress</small><b>${pct(all.planned)}</b></div><div><small>Actual progress</small><b>${pct(all.actual)}</b></div>
@@ -87,7 +87,7 @@ export function scheduleHtml(r: SchedPrintInput): string {
 <thead><tr><th>ID</th><th>Activity</th><th>Responsible</th><th>Predecessor</th><th>Plan days</th><th>Baseline start</th><th>Baseline finish</th><th>Actual start</th><th>Actual finish</th><th>% Complete</th><th>Planned % to date</th><th>Start delay (days)</th><th>Finish delay (days)</th><th>Status</th><th>Critical</th><th>Remarks / Hold point</th></tr></thead>
 <tbody>${rows}</tbody></table>
 ${notes.length ? `<div class="notes"><b>Notes</b><br>${notes.map((n, i) => `${i + 1}. ${v(n)}`).join('<br>')}</div>` : ''}
-<div class="sigs"><div><small>Prepared by – PMC Project Manager</small>${v(data.prepared_by)}</div><div><small>Reviewed by – PMC Senior Project Manager</small>${v(data.reviewed_by)}</div></div>
+${withQr(`<div class="sigs"><div><small>Prepared by – PMC Project Manager</small>${v(data.prepared_by)}</div><div><small>Reviewed by – PMC Senior Project Manager</small>${v(data.reviewed_by)}</div></div>`, pmcPublicUrl('s', r.public_token))}
 <div class="ftl"><span>${esc(r.report_no || 'Schedule update')} · Revision ${esc(data.revision || 'R0')}${data.revision_date ? ` · ${d(data.revision_date)}` : ''}</span><span class="services">${SERVICES.map(esc).join(' • ')}</span><span>${esc(p.short_name)}</span></div>
 </section>`
 

@@ -63,6 +63,12 @@ body{font-family:"Inter","Segoe UI",Roboto,Arial,sans-serif;font-size:7.9pt;line
 .rule{border:0;border-top:1px solid var(--line);margin:3.5mm 0 4mm}
 .hqr{flex:none;text-align:center;font-size:5.6pt;line-height:1.15;color:var(--muted);margin-top:-1mm}
 .hqr svg{display:block;margin:0 auto .6mm}
+.sigqr{display:flex;align-items:center;justify-content:space-between;gap:5mm;margin-top:6mm;break-inside:avoid}
+.sigqr--center{position:relative;justify-content:center}
+.sigqr--center>.sqr{position:absolute;right:0;top:50%;transform:translateY(-50%)}
+.sigqr>table,.sigqr>.sigs{flex:1 1 auto;margin-top:0!important}
+.sqr{flex:none;text-align:center;font-size:6pt;line-height:1.2;color:var(--muted)}
+.sqr svg{display:block;margin:0 auto .8mm}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 td,th{border:1px solid var(--line);padding:.9mm 1.5mm;vertical-align:middle;word-wrap:break-word}
 th{background:var(--brand);color:#fff;font-weight:600;text-align:center;font-size:7pt;text-transform:uppercase;letter-spacing:.5px;border-color:var(--brand)}
@@ -99,6 +105,7 @@ tr.tot td{background:var(--tint);font-weight:700;color:var(--brand)}
 .cap{border-top:1px solid var(--line);padding:1mm 1.6mm;font-size:7.6pt;color:var(--text2);background:var(--tint-2)}
 .sig{margin-top:4mm}
 .sig td{height:8mm;vertical-align:top}
+.sig--daily td{height:8.5mm;vertical-align:middle}
 /* Footer as on the quotations: light box, services in brand colour, page number */
 .ft{position:relative;z-index:1;flex:none;margin-top:3mm;padding:2.2mm 4mm;border-radius:2mm;background:var(--tint);display:grid;gap:.8mm;font-size:7.4pt;color:#5B6878}
 .ft .services{color:var(--brand);font-weight:600;text-align:center;letter-spacing:.3px}
@@ -118,6 +125,11 @@ const CO = COMPANIES.ncs
 export const PMC_PUBLIC_BASE = 'https://reports.namotech.in/'
 export const pmcPublicUrl = (kind: 'd' | 'w' | 'v' | 's', token: string | null | undefined) =>
   token && /^[A-Za-z0-9]{16,40}$/.test(token) ? `${PMC_PUBLIC_BASE}${kind}/${token}` : ''
+
+/** The sign-off box with the QR of the public link at the right edge (approved prints); `center` keeps a narrow box in the middle of the page */
+export function withQr(sign: string, url: string, center = false): string {
+  return url ? `<div class="sigqr${center ? ' sigqr--center' : ''}">${sign}<div class="sqr">${qrSvg(url, 20)}Scan to view</div></div>` : sign
+}
 
 /** The print's header; `qr` (a public link) adds its QR code at the right */
 export function header(p: PmcProject, img: (n: string) => string, title = 'DAILY PROGRESS REPORT', qr = ''): string {
@@ -167,7 +179,7 @@ function pageOne(r: PmcPrintInput): string {
   const matRem = d.materials.some((m) => (m.remarks ?? '').trim())
   const mat = d.materials.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="c nw">${esc(m.qty)}</td><td class="c">${unitOf(m.unit, m.spec)}</td><td>${cbs([[m.by === 'client', 'Client'], [m.by === 'contractor', 'Contractor']])}</td><td>${cbs([[m.cond === 'ok', 'OK'], [m.cond === 'rejected', 'Rejected']])}</td>${matRem ? `<td>${esc(m.remarks)}</td>` : ''}</tr>`).join('')
 
-  return `<div class="body"><div class="in">${header(p, imgOf, undefined, pmcPublicUrl('d', r.public_token))}
+  return `<div class="body"><div class="in">${header(p, imgOf)}
 ${info}
 <div class="sec">${bar(1, 'PMC Team Attendance')}
 <table><colgroup><col style="width:16%"><col style="width:20%"><col style="width:29%"><col style="width:7%"><col style="width:7%"><col style="width:21%"></colgroup>
@@ -202,9 +214,9 @@ function pageTwo(r: PmcPrintInput, photos: Map<string, string>): string {
   const date = (iso: string | null) => (iso ? dmy(iso.slice(0, 10)) : '')
   return `<div class="body"><div class="in">${header(p, imgOf)}
 <div class="sec" style="margin-top:0">${bar(5, 'Site Photographs')}<div class="ph${extraPics.length ? '' : ' big'}">${pics}</div>${more}</div>
-<table class="sig" style="width:50%;margin:6mm auto 0"><tr><th>Prepared by – Site Engineer</th></tr>
+${withQr(`<table class="sig sig--daily" style="width:40%;flex:0 0 40%;margin:6mm auto 0"><tr><th>Prepared by – Site Engineer</th></tr>
 <tr><td>Name: <b>${esc(r.prepared_by)}</b></td></tr>
-<tr><td>Date: <b>${esc(date(r.prepared_at))}</b></td></tr></table></div></div>
+<tr><td>Date: <b>${esc(date(r.prepared_at))}</b></td></tr></table>`, pmcPublicUrl('d', r.public_token), true)}</div></div>
 ${footer(2)}`
 }
 

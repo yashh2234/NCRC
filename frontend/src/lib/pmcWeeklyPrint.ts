@@ -4,7 +4,7 @@
  * Not yet approved → DRAFT across it.
  */
 import { MACHINES, MAN_CATEGORIES, blobToDataUrl, dmy, num, photoBlob, total, type PmcProject, type ReportStatus } from './pmc'
-import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter, pmcPublicUrl } from './pmcPrint'
+import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter, pmcPublicUrl, withQr } from './pmcPrint'
 import { addPrintBackBar, waitingHtml } from './printBack'
 import { FONT_URL } from './quotationPrint'
 import {
@@ -85,7 +85,7 @@ function pageOne(r: WprPrintInput, img: (n: string) => string): string {
   const days = d.days.map((x, i) => `<tr><td class="b">${DAY_NAMES[i]}</td><td class="c">${shortDate(addDays(r.week_start, i))}</td><td>${v(x.dpr_no)}</td><td>${v(x.weather)}</td><td class="c">${v(x.temp)}</td><td class="c nw">${v(x.work)}</td><td class="c">${v(x.hours)}</td><td>${v(x.safety)}</td><td>${v(x.incident)}</td></tr>`).join('')
   const dayTotal = `<tr class="tot"><td colspan="7" class="b">TOTAL</td><td>Observations: ${observations(d.days)}</td><td>Nos.: ${v(d.incidents) || '0'}</td></tr>`
 
-  return `<div class="body"><div class="in">${header(p, img, 'WEEKLY PROGRESS REPORT', pmcPublicUrl('w', r.public_token))}
+  return `<div class="body"><div class="in">${header(p, img, 'WEEKLY PROGRESS REPORT')}
 ${info}
 <div class="sec">${bar(1, 'Executive Summary', 'Short points')}${summary}</div>
 <div class="sec">${bar(2, 'PMC Team Attendance', 'From DPR 01 · P = Present, A = Absent, L = Leave, V = Visited')}
@@ -161,9 +161,9 @@ function pageFour(r: WprPrintInput, img: (n: string) => string, photos: Map<stri
   }).join('')
   return `<div class="body"><div class="in">${header(p, img, 'WEEKLY PROGRESS REPORT')}
 <div class="sec" style="margin-top:0">${bar(12, 'Key Photographs of the Week', 'Date-stamped photos from the DPRs')}<div class="ph big">${pics}</div></div>
-<table class="sig" style="margin-top:6mm">${cols([33.3, 33.3, 33.4])}<tr><th>Prepared by – Project Manager</th><th>Reviewed by – Senior Project Manager</th><th>Received by – Client Representative</th></tr>
+${withQr(`<table class="sig" style="margin-top:6mm">${cols([33.3, 33.3, 33.4])}<tr><th>Prepared by – Project Manager</th><th>Reviewed by – Senior Project Manager</th><th>Received by – Client Representative</th></tr>
 <tr><td>Name: <b>${v(r.prepared_by)}</b></td><td>Name: <b>${v(r.reviewed_by)}</b></td><td>Name: <b>${v(d.client_rep)}</b></td></tr>
-<tr><td>Date: <b>${esc(date(r.prepared_at))}</b></td><td>Date: <b>${esc(date(r.reviewed_at))}</b></td><td>Date:</td></tr></table></div></div>`
+<tr><td>Date: <b>${esc(date(r.prepared_at))}</b></td><td>Date: <b>${esc(date(r.reviewed_at))}</b></td><td>Date:</td></tr></table>`, pmcPublicUrl('w', r.public_token))}</div></div>`
 }
 
 /** The picked photos as data URLs, by "dpr id/file" */

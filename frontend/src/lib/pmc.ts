@@ -341,6 +341,13 @@ export const num = (v: string): number => {
 /** A column total, blank when nothing is written in it */
 export const total = (values: string[]): string => (values.some((v) => v.trim()) ? String(Math.round(values.reduce((t, v) => t + num(v), 0) * 100) / 100) : '')
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "2026-12-11" → "11 Dec 2026" (the report lists) */
+export const longDate = (iso: string | null | undefined) => {
+  const m = (iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${m[3]} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : iso || '-'
+}
+
 export const dmy = (iso: string) => {
   const m = (iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso || ''

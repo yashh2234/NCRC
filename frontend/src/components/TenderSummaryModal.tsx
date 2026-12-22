@@ -122,15 +122,22 @@ interface SummaryProps {
   onCheck?: (document: string, checked: boolean) => void
   /** Two columns: the reading on the left, the facts and dates on the right (the summary in its own tab) */
   wide?: boolean
+  /** Only the Documents required checklist (opened from the documents chip of the tender table) */
+  documentsOnly?: boolean
 }
 
-export function TenderSummaryView({ summary: s, checks, onCheck, wide = false }: SummaryProps) {
+export function TenderSummaryView({ summary: s, checks, onCheck, wide = false, documentsOnly = false }: SummaryProps) {
   const done = (checks ?? []).filter(Boolean).length
 
   const head = (
     <>
-      {s.title ? <h3 className="ts-title">{s.title}</h3> : null}
-      {s.overview ? <p className="ts-overview">{s.overview}</p> : null}
+      {s.title || s.overview ? (
+        <section className="ts-box">
+          <h4>Overview</h4>
+          {s.title ? <h3 className="ts-title">{s.title}</h3> : null}
+          {s.overview ? <p className="ts-overview">{s.overview}</p> : null}
+        </section>
+      ) : null}
 
       {s.conflicts?.length ? (
         <section className="ts-conflicts">
@@ -142,40 +149,40 @@ export function TenderSummaryView({ summary: s, checks, onCheck, wide = false }:
 
       {s.points_to_watch.length ? (
         <section className="ts-watch">
-          <h4><AlertTriangle size={15} /> Points to watch</h4>
+          <h4><AlertTriangle size={15} /> Points to watch <small>({s.points_to_watch.length})</small></h4>
           <ul>{s.points_to_watch.map((item, i) => <li key={i}>{item}</li>)}</ul>
         </section>
       ) : null}
     </>
   )
 
-  const facts = (
-      <div className="ts-facts">
-        {FACTS.filter(([key]) => s[key]).map(([key, label]) => (
-          <div key={key} className="ts-fact"><span>{label}</span><strong>{expandAmounts(s[key] as string)}</strong></div>
-        ))}
-      </div>
-  )
+  const shownFacts = FACTS.filter(([key]) => s[key])
+  const facts = shownFacts.length ? (
+      <section className="ts-box">
+        <h4>Key facts</h4>
+        <div className="ts-facts">
+          {shownFacts.map(([key, label]) => (
+            <div key={key} className="ts-fact"><span>{label}</span><strong>{expandAmounts(s[key] as string)}</strong></div>
+          ))}
+        </div>
+      </section>
+  ) : null
 
   const dates = s.dates.length ? (
-        <section className="ts-section">
-          <h4><CalendarDays size={15} /> Key dates</h4>
-          <table className="ts-dates">
-            <tbody>
-              {s.dates.map((d, i) => {
-                const left = /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? daysLeft(d.date) : null
-                return (
-                  <tr key={i}>
-                    <td>{d.label || '-'}</td>
-                    <td className="ts-dates__when">{showDate(d.date)}{d.time ? `, ${formatTime(d.time)}` : ''}</td>
-                    <td className={`ts-dates__left${left !== null && left >= 0 && left <= 4 ? ' urgent' : ''}`}>
-                      {left === null ? '' : left < 0 ? 'passed' : left === 0 ? 'today' : `${left} day${left === 1 ? '' : 's'} left`}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+        <section className="ts-box">
+          <h4><CalendarDays size={14} /> Key dates</h4>
+          <div className="ts-facts">
+            {s.dates.map((d, i) => {
+              const left = /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? daysLeft(d.date) : null
+              return (
+                <div key={i} className={`ts-fact${left !== null && left < 0 ? ' is-past' : ''}`}>
+                  <span>{d.label || '-'}</span>
+                  <strong>{showDate(d.date)}{d.time ? `, ${formatTime(d.time)}` : ''}</strong>
+                  {left !== null ? <em className={left >= 0 && left <= 4 ? 'urgent' : undefined}>{left < 0 ? 'passed' : left === 0 ? 'today' : `${left} day${left === 1 ? '' : 's'} left`}</em> : null}
+                </div>
+              )
+            })}
+          </div>
         </section>
       ) : null
 
@@ -184,7 +191,7 @@ export function TenderSummaryView({ summary: s, checks, onCheck, wide = false }:
         if (!items.length) return null
         const canTick = checklist && checks && onCheck
         return (
-          <section key={key} className="ts-section">
+          <section key={key} className="ts-box ts-section">
             <h4>
               {checklist ? <CheckSquare size={15} /> : null}{title}{' '}
               {canTick ? <small className={`ts-count${done === items.length ? ' ts-count--all' : ''}`}>{done} / {items.length} ready</small> : <small>({items.length})</small>}
@@ -211,6 +218,10 @@ export function TenderSummaryView({ summary: s, checks, onCheck, wide = false }:
         )
       })
 
+  if (documentsOnly) {
+    const index = LIST_SECTIONS.findIndex(({ checklist }) => checklist)
+    return lists[index] ?? <p className="ts-muted">No documents are listed in this tender's summary.</p>
+  }
   if (wide) {
     return (
       <div className="ts-wide">
@@ -222,26 +233,30 @@ export function TenderSummaryView({ summary: s, checks, onCheck, wide = false }:
   return <>{head}{facts}{dates}{lists}</>
 }
 
-export function TenderSummaryModal({ tender, onClose, onChanged }: { tender: Tender; onClose: () => void; onChanged: (tender: Tender) => void }) {
+export function TenderSummaryModal({ tender, onClose, onChanged, documentsOnly = false }: { tender: Tender; onClose: () => void; onChanged: (tender: Tender) => void; documentsOnly?: boolean }) {
+  // Opened from the documents chip: just the checklist, the full summary one click away
+  const [onlyDocs, setOnlyDocs] = useState(documentsOnly)
   return (
-    <Modal title="Tender summary" subtitle={`${tender.srNo} · ${tender.tenderId || tender.title.slice(0, 60)}`} onClose={onClose} size={920}
+    <Modal title={onlyDocs ? 'Documents required' : 'Tender summary'} subtitle={`${tender.srNo} · ${tender.tenderId || tender.title.slice(0, 60)}`} onClose={onClose} size={920}
       headerActions={(
         <button type="button" className="ui-modal__close" onClick={() => openTenderSummaryTab(tender.id)} title="Open full size in a new tab" aria-label="Open full size in a new tab">
           <Maximize2 size={18} />
         </button>
       )}>
-      <TenderSummaryBody tender={tender} onChanged={onChanged} onMinimise={onClose} />
+      <TenderSummaryBody tender={tender} onChanged={onChanged} onMinimise={onClose} documentsOnly={onlyDocs} onShowAll={() => setOnlyDocs(false)} />
     </Modal>
   )
 }
 
 /** The summary of a saved tender with its upload and re-analyse controls: in the window, or full size in its own tab */
-export function TenderSummaryBody({ tender, onChanged, onMinimise, wide = false }: {
+export function TenderSummaryBody({ tender, onChanged, onMinimise, wide = false, documentsOnly = false, onShowAll }: {
   tender: Tender
   onChanged: (tender: Tender) => void
   /** The window can be closed while the PDF is read */
   onMinimise?: () => void
   wide?: boolean
+  documentsOnly?: boolean
+  onShowAll?: () => void
 }) {
   const { analyses, uploads, start, retry, dismiss } = useTenderAnalyses()
   const [saved, setSaved] = useState<SavedTenderSummary | null>(null)
@@ -317,20 +332,39 @@ export function TenderSummaryBody({ tender, onChanged, onMinimise, wide = false 
           />
         ) : null}
 
-        {!loading && saved && !showUpload ? (
+        {!loading && saved && !showUpload && documentsOnly ? (
+          <>
+            <div className="ts-meta">
+              <span>Tick each document once it is ready. Everyone sees the ticks.</span>
+              <span className="ts-meta__actions">
+                <button type="button" className="btn btn-outline btn-sm" onClick={onShowAll}><Sparkles size={14} /> Full summary</button>
+              </span>
+            </div>
+            <TenderSummaryView summary={saved.summary} checks={saved.checks} onCheck={(document, checked) => void tick(document, checked)} documentsOnly />
+          </>
+        ) : null}
+
+        {!loading && saved && !showUpload && !documentsOnly ? (
           <>
             <div className="ts-meta">
               <span>
                 From <strong>{saved.file || 'tender document'}</strong>
                 {saved.analysed_at ? ` · ${dateTimeOf(saved.analysed_at)}` : ''}
                 {saved.analysed_by ? ` · by ${saved.analysed_by}` : ''}
+                {(saved.documents ?? []).length === 0 ? <small style={{ display: 'block', color: '#64748b' }}>The PDF was not kept (analysed before documents were saved). Re-analyse it to keep it here.</small> : null}
               </span>
               <span className="ts-meta__actions">
                 {(saved.documents ?? []).map((d) => (
                   <button key={d.n} type="button" className="btn btn-outline btn-sm" title={`Open ${d.name} in a new tab`} onClick={() => void openTenderDocument(tender.id, d.n)}>
-                    <FileText size={14} /> View document{(saved.documents ?? []).length > 1 ? ` ${d.n}` : ''}
+                    <FileText size={14} /> Document{(saved.documents ?? []).length > 1 ? ` ${d.n}` : ''}
                   </button>
                 ))}
+                {/* Analysed before the PDFs were kept with the tender: Re-analyse keeps it from now on */}
+                {(saved.documents ?? []).length === 0 ? (
+                  <button type="button" className="btn btn-outline btn-sm" disabled title="This PDF was analysed before documents were kept. Re-analyse it to keep it with the tender.">
+                    <FileText size={14} /> Document
+                  </button>
+                ) : null}
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => printTenderSummary(tender, saved)}><Printer size={14} /> Print</button>
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowUpload(true)} disabled={uploading || Boolean(reading)}><RefreshCw size={14} /> Re-analyse</button>
               </span>

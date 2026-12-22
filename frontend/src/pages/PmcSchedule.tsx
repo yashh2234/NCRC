@@ -7,7 +7,8 @@
 import { useFormDraft } from '../components/FormDraft'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Download, FileSpreadsheet, Lock, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, Unlock, Upload, X } from 'lucide-react'
-import { dmy, todayIso, type PmcIndex, type PmcProject } from '../lib/pmc'
+import { dmy, longDate, todayIso, type PmcIndex, type PmcProject } from '../lib/pmc'
+import { PersonCell } from '../components/PmcListCells'
 import {
   EXCEL_HEADERS, applyActuals, blankSchedule, calcSchedule, delayText, emptyActivity, normalizeSchedule, overallOf, pct, scheduleApi,
   schedWeekNo, templateSchedule, validDate, type SchedActivity, type SchedData, type SchedRow, type SchedUpdate,
@@ -92,7 +93,7 @@ export function ScheduleList({ project, me, busy, onOpen, onNew }: {
           ))}
         </div>
       ) : <div style={{ overflowX: 'auto' }}>
-        <table className="data-table" style={{ minWidth: 720 }}>
+        <table className="data-table pmc-table" style={{ minWidth: 720 }}>
           <thead><tr><th>Update No.</th><th>Status date</th><th>Planned / actual</th><th>Status</th><th>Prepared by</th><th>Checked by</th><th>Actions</th></tr></thead>
           <tbody>
             {!list || list.length === 0 ? (
@@ -100,16 +101,16 @@ export function ScheduleList({ project, me, busy, onOpen, onNew }: {
             ) : list.map((r) => (
               <tr key={r.id}>
                 <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open" onClick={() => onOpen(r)}>{r.report_no || 'Open'}</NoLink></td>
-                <td style={{ whiteSpace: 'nowrap' }}>{dmy(r.data_date)}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{longDate(r.data_date)}</td>
                 <td>{fig(r)}</td>
-                <td><StatusChip status={r.status} />{r.status === 'returned' && r.return_reason ? <div style={{ fontSize: '0.75rem', color: '#b91c1c', maxWidth: 220 }}>{r.return_reason}</div> : null}</td>
-                <td>{r.submitted_by_name || r.created_by_name || '-'}</td>
-                <td>{r.status === 'approved' ? `${r.approved_by_name}${r.approved_at ? `, ${dateTimeOf(new Date(r.approved_at))}` : ''}` : '-'}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
+                <td><StatusChip status={r.status} />{r.status === 'returned' && r.return_reason ? <div className="pmc-reason">{r.return_reason}</div> : null}</td>
+                <td><PersonCell name={r.submitted_by_name || r.created_by_name} /></td>
+                <td>{r.status === 'approved' ? <PersonCell name={r.approved_by_name} at={r.approved_at} /> : <span className="pmc-muted">-</span>}</td>
+                <td style={{ whiteSpace: 'nowrap' }}><span className="pmc-actions">
                   <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => onOpen(r)}><Pencil size={16} /></button>
                   <button className="icon-button" type="button" title="Print / PDF" disabled={printing === r.id} onClick={() => void print(r)}><Printer size={16} /></button>
                   {r.status !== 'approved' || me.is_admin ? <button className="icon-button" type="button" title="Delete" onClick={() => void remove(r)}><Trash2 size={16} /></button> : null}
-                </td>
+                </span></td>
               </tr>
             ))}
           </tbody>

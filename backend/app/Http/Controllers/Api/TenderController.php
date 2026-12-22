@@ -197,7 +197,7 @@ class TenderController extends Controller
         return response()->json(['imported' => $imported, 'skipped' => $skipped]);
     }
 
-    /** A new tender needs its closing date; an old one without it still saves when edited */
+    /** A new tender needs its closing date and a responsible person; an old one without them still saves when edited */
     private function validated(Request $request, bool $isNew = false): array
     {
         $rules = [];
@@ -212,6 +212,7 @@ class TenderController extends Controller
         $rules['closingTime'] = ['nullable', 'date_format:H:i'];
         if ($isNew) {
             $rules['closingDate'] = ['required', 'date'];
+            $rules['responsible'] = ['required', 'string'];
         }
         $rules['contactName'] = ['nullable', 'string', 'max:255'];
         $rules['contactDesignation'] = ['nullable', 'string', 'max:255'];

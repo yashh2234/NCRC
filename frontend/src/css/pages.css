@@ -1343,3 +1343,21 @@
 .ud-role { background: #f1f5f9; color: #0f172a; font-weight: 600; }
 .ud-super { background: #fef3c7; color: #92400e; font-weight: 700; }
 .ud-access { font-size: 0.8rem; color: #475569; }
+
+/* ===== PMC report lists (daily, weekly, schedule): number left, date / no. / status / actions centred ===== */
+.pmc-table th:nth-child(2), .pmc-table td:nth-child(2),
+.pmc-table th:nth-child(3), .pmc-table td:nth-child(3),
+.pmc-table th:nth-child(4), .pmc-table td:nth-child(4),
+.pmc-table th:nth-child(5), .pmc-table td:nth-child(5),
+.pmc-table th:nth-child(7), .pmc-table td:nth-child(7) { text-align: center; }
+.pmc-table td:nth-child(5) .pmc-person { align-items: center; }
+.pmc-table td { vertical-align: middle; }
+.pmc-table td:first-child a, .pmc-table td:first-child button { font-weight: 700; }
+.pmc-status { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.pmc-reason { margin: 4px auto 0; max-width: 220px; font-size: 0.75rem; color: #b91c1c; }
+.pmc-person { display: inline-flex; flex-direction: column; gap: 1px; line-height: 1.3; }
+.pmc-person strong { font-weight: 600; color: #0f172a; }
+.pmc-person small { font-size: 0.74rem; color: #64748b; white-space: nowrap; }
+.pmc-muted { color: #94a3b8; }
+.pmc-comments { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 0.74rem; font-weight: 700; }
+.pmc-actions { display: inline-flex; gap: 6px; justify-content: center; }

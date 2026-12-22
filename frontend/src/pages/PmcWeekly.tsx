@@ -5,7 +5,8 @@
 import { useFormDraft } from '../components/FormDraft'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Check, Download, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
-import { MACHINES, MAN_CATEGORIES, WORK_PACKAGES, dmy, todayIso, total, type PmcIndex, type PmcProject } from '../lib/pmc'
+import { MACHINES, MAN_CATEGORIES, WORK_PACKAGES, dmy, longDate, todayIso, total, type PmcIndex, type PmcProject } from '../lib/pmc'
+import { PersonCell } from '../components/PmcListCells'
 import {
   DAY_NAMES, IMPACTS, OVERALL, addDays, daysPresent, dprPhotos, emptyBill, emptyIssue, emptyLook, emptyMaterial, emptyMilestone, emptyPhoto,
   emptyWork, emptyWpr, fillFromDprs, weekDays, weekStartOf, normalizeWpr, observations, variance, weekNo, wprApi,
@@ -23,7 +24,7 @@ import { useMobileLayout } from '../mobile/useMobile'
 import { ChevronRight } from 'lucide-react'
 import { showSaved } from '../lib/toast'
 
-const period = (r: Pick<WprRow, 'week_start' | 'week_end'>) => `${dmy(r.week_start).slice(0, 5)} – ${dmy(r.week_end)}`
+const period = (r: Pick<WprRow, 'week_start' | 'week_end'>) => `${longDate(r.week_start).slice(0, 6)} – ${longDate(r.week_end)}`
 
 
 // ---------------------------------------------------------------- list
@@ -100,7 +101,7 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
           ))}
         </div>
       ) : <div style={{ overflowX: 'auto' }}>
-        <table className="data-table" style={{ minWidth: 720 }}>
+        <table className="data-table pmc-table" style={{ minWidth: 720 }}>
           <thead><tr><th>Report No.</th><th>Week</th><th>Week No.</th><th>Status</th><th>Prepared by</th><th>Checked by</th><th>Actions</th></tr></thead>
           <tbody>
             {!list || list.length === 0 ? (
@@ -110,14 +111,14 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
                 <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open" onClick={() => onOpen(r)}>{r.report_no || 'Open'}</NoLink></td>
                 <td style={{ whiteSpace: 'nowrap' }}>{period(r)}</td>
                 <td>{r.week_no ?? '-'}</td>
-                <td><StatusChip status={r.status} />{r.status === 'returned' && r.return_reason ? <div style={{ fontSize: '0.75rem', color: '#b91c1c', maxWidth: 220 }}>{r.return_reason}</div> : null}</td>
-                <td>{r.submitted_by_name || r.created_by_name || '-'}</td>
-                <td>{r.status === 'approved' ? `${r.approved_by_name}${r.approved_at ? `, ${dateTimeOf(new Date(r.approved_at))}` : ''}` : '-'}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
+                <td><StatusChip status={r.status} />{r.status === 'returned' && r.return_reason ? <div className="pmc-reason">{r.return_reason}</div> : null}</td>
+                <td><PersonCell name={r.submitted_by_name || r.created_by_name} /></td>
+                <td>{r.status === 'approved' ? <PersonCell name={r.approved_by_name} at={r.approved_at} /> : <span className="pmc-muted">-</span>}</td>
+                <td style={{ whiteSpace: 'nowrap' }}><span className="pmc-actions">
                   <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => onOpen(r)}><Pencil size={16} /></button>
                   <button className="icon-button" type="button" title="Print / PDF" disabled={printing === r.id} onClick={() => void print(r)}><Printer size={16} /></button>
                   {r.status !== 'approved' || me.is_admin ? <button className="icon-button" type="button" title="Delete" onClick={() => void remove(r)}><Trash2 size={16} /></button> : null}
-                </td>
+                </span></td>
               </tr>
             ))}
           </tbody>

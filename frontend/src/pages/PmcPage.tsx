@@ -5,10 +5,11 @@ import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ArrowLeft, CalendarRange, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
-  DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, WEATHER, WORK_PACKAGES, dayNo, dmy, emptyData, emptyMaterial, emptyPhoto, emptyWork,
+  DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, WEATHER, WORK_PACKAGES, dayNo, dmy, longDate, emptyData, emptyMaterial, emptyPhoto, emptyWork,
   NEW_PMC_KEY, coordsIn, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total, workHours, SAFETY_OPTIONS, INCIDENT_OPTIONS,
   type PmcData, type PmcIndex, type PmcProject, type PmcProjectInput, type PmcReport, type PmcReportRow, type TeamRow,
 } from '../lib/pmc'
+import { CommentsChip, PersonCell } from '../components/PmcListCells'
 import { openPmcPrint } from '../lib/pmcPrint'
 import { EngineerPicker } from '../components/EngineerPicker'
 import { siteWeather } from '../lib/pmcWeather'
@@ -512,7 +513,7 @@ export function PmcPage() {
               ))}
             </div>
           ) : <div style={{ overflowX: 'auto' }}>
-            <table className="data-table" style={{ minWidth: 760 }}>
+            <table className="data-table pmc-table" style={{ minWidth: 760 }}>
               <thead><tr><th>Report No.</th><th>Date</th><th>Day</th><th>Status</th><th>Prepared by</th><th>Checked by</th><th>Actions</th></tr></thead>
               <tbody>
                 {reports.length === 0 || loadedFor !== project.id ? (
@@ -520,16 +521,16 @@ export function PmcPage() {
                 ) : reports.map((r) => (
                   <tr key={r.id}>
                     <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open" onClick={() => edit(r)}>{r.report_no || 'Open'}</NoLink></td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{dmy(r.report_date)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{longDate(r.report_date)}</td>
                     <td>{r.day_no ?? '-'}</td>
-                    <td><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}><StatusChip status={r.status} />{r.comments_count ? <span title="Client comments" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', fontWeight: 600, color: '#3730a3' }}><MessageSquare size={13} style={{ flex: 'none' }} />{r.comments_count}</span> : null}</span>{r.status === 'returned' && r.return_reason ? <div style={{ fontSize: '0.75rem', color: '#b91c1c', maxWidth: 220 }}>{r.return_reason}</div> : null}</td>
-                    <td>{r.submitted_by_name || r.created_by_name || '-'}</td>
-                    <td>{r.status === 'approved' ? `${r.approved_by_name}${r.approved_at ? `, ${dateTimeOf(new Date(r.approved_at))}` : ''}` : '-'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    <td><span className="pmc-status"><StatusChip status={r.status} /><CommentsChip count={r.comments_count} /></span>{r.status === 'returned' && r.return_reason ? <div className="pmc-reason">{r.return_reason}</div> : null}</td>
+                    <td><PersonCell name={r.submitted_by_name || r.created_by_name} /></td>
+                    <td>{r.status === 'approved' ? <PersonCell name={r.approved_by_name} at={r.approved_at} /> : <span className="pmc-muted">-</span>}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}><span className="pmc-actions">
                       <button className="icon-button" type="button" title="Print / PDF" disabled={busy} onClick={() => void open(r, 'print')}><Printer size={16} /></button>
                       <button className="icon-button" type="button" title="Edit" disabled={busy} onClick={() => edit(r)}><Pencil size={16} /></button>
                       {r.status !== 'approved' || index.me.is_admin ? <button className="icon-button" type="button" title="Delete" onClick={() => void remove(r)}><Trash2 size={16} /></button> : null}
-                    </td>
+                    </span></td>
                   </tr>
                 ))}
               </tbody>
