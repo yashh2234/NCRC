@@ -52,6 +52,8 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
   const [leftAt, setLeftAt] = useState('')
   const [place, setPlace] = useState<DevicePlace | null>(null)
   const [looking, setLooking] = useState(true)
+  /** The best reading so far while the phone is still finding the location (metres) */
+  const [live, setLive] = useState<number | null>(null)
   const [problem, setProblem] = useState('')
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
@@ -67,7 +69,8 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
   const find = useCallback(() => {
     setLooking(true)
     setProblem('')
-    locate().then(setPlace).catch((e: Error) => setProblem(e.message)).finally(() => setLooking(false))
+    setLive(null)
+    locate((p) => setLive(p.accuracy)).then(setPlace).catch((e: Error) => setProblem(e.message)).finally(() => setLooking(false))
   }, [])
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { find() }, [find])
@@ -112,7 +115,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
       {status.spells.length && !status.no_timing ? <p style={{ margin: '0 0 12px', fontSize: '0.88rem' }}>Today: {status.spells.map((s) => `${clock(s.check_in_at)} – ${s.check_out_at ? clock(s.check_out_at) : 'now'}`).join(', ')} · <strong>{duration(seconds)}</strong></p> : null}
       <p className={`hr-note ${place ? 'hr-note--ok' : problem ? 'hr-note--warn' : ''}`}>
         <MapPin size={15} />
-        <span>{looking ? 'Finding your location…' : place ? `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : out ? `${problem} You can still check out.` : problem}</span>
+        <span>{looking ? `Finding your location…${live !== null ? ` (within about ${live} m so far)` : ''}` : place ? `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m). It is saved with your ${out ? 'check out' : 'check in'}.` : out ? `${problem} You can still check out.` : problem}</span>
         {!looking && !place ? <button type="button" className="ghost-button" onClick={find}>Try again</button> : null}
       </p>
       {pmcAway ? <p className="hr-note hr-note--warn"><MapPin size={15} /> <span>You are not at the office or at the site of your projects. You can check in, but it waits for approval by an admin.</span></p>
@@ -124,6 +127,7 @@ function PunchModal({ status, seconds, locked = false, onClose }: { status: Atte
         </label>
       )}
       {error ? <p role="alert" style={{ color: '#b91c1c', margin: '10px 0 0' }}>{error}</p> : null}
+{status.marked ? <p className="hr-note" style={{ marginTop: 10 }}><span>Today is marked <b>{status.marked.code}</b>{status.marked.by ? ` by ${status.marked.by}` : ''}{status.marked.reason ? `: ${status.marked.reason}` : ''}.</span></p> : null}
       {!out && status.approval === 'rejected' ? <p className="hr-note hr-note--warn" style={{ marginTop: 10 }}><MapPin size={15} /> <span>{status.approval_site ? 'Your site visit was not approved' : 'Your check in without location was not approved'}{status.approval_remark ? `: ${status.approval_remark}` : ''}. {status.approval_site ? 'It does not count for the day.' : 'Turn on the location and check in again.'}</span></p> : null}
       {!out && !gpsOnly && !looking && !place ? <p className="hr-note" style={{ marginTop: 10 }}>Without location your check in waits for approval by an admin.</p> : null}
       {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>{status.no_timing ? 'Not now' : 'Not now (apply for leave, see tasks)'}</button> : null}

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
+use App\Models\AttendanceOverride;
 use App\Models\AttendanceCorrection;
 use App\Models\HrSetting;
 use App\Models\PmcProject;
@@ -46,6 +47,9 @@ class AttendanceController extends Controller
             'kept' => $this->book->people()->contains('id', $user->id),
             // The app shows the check in popup and does not let it be closed
             'must_check_in' => $this->book->mustCheckIn($user),
+            // An admin marked today by hand: shown in the app above the check in / out buttons
+            'marked' => ($mark = AttendanceOverride::query()->where('user_id', $user->id)->where('date', $today)->first())
+                ? ['code' => $mark->code, 'reason' => $mark->reason, 'by' => User::query()->whereKey($mark->created_by)->value('name')] : null,
             // Urgent work from home asked today (the latest), and whether the app must ask "site or WFH" away from the office
             'wfh' => WfhRequest::query()->with('decider')->where('user_id', $user->id)->where('date', $today)->where('status', '!=', 'cancelled')->latest('id')->first()?->toApi(),
             // Job role PMC: checked only once one of their projects has a site location (then the office or a site)

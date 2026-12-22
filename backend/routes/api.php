@@ -229,6 +229,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::put('leave/quota', [LeaveController::class, 'setQuota']);
     Route::post('leave/types', [LeaveController::class, 'storeType']);
     Route::put('leave/types/{type}', [LeaveController::class, 'updateType']);
+    Route::delete('leave/types/{type}', [LeaveController::class, 'destroyType']);
     Route::post('leave/{leave}/cancel', [LeaveController::class, 'cancel'])->whereNumber('leave');
     Route::post('leave/{leave}/decide', [LeaveController::class, 'decide'])->whereNumber('leave');
     Route::get('holidays', [HolidayController::class, 'year']);

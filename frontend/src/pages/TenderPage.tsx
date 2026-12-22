@@ -697,7 +697,8 @@ export function TenderPage() {
     const status = stateText(tender, closed)
     const value = tender.value?.trim() && tender.value !== '-' ? shortRs(tender.value) : ''
     const emd = tender.emd?.trim() && tender.emd !== '-' ? shortRs(tender.emd) : ''
-    const tone = closed ? 'closed' : urgency ?? ''
+    // Closing today is red even when already submitted
+    const tone = closed ? 'closed' : daysLeft(tender.closingDate) === 0 ? 'red' : urgency ?? ''
     return (
       <article key={tender.id} className={`tc-card${ticked ? ' is-ticked' : ''}`} tabIndex={0} role="button" aria-label={`Open tender ${tender.srNo}`}
         onClick={() => openView(tender.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openView(tender.id) }}>
@@ -710,7 +711,7 @@ export function TenderPage() {
         {tender.department ? <p className="tc-sub">{tender.department}</p> : null}
         {tender.tenderId ? <p className="tc-id">{tender.tenderId}</p> : null}
         <dl className="tc-facts">
-          <div><dt>Closes</dt><dd>{tender.closingDate ? `${formatDate(tender.closingDate)}${tender.closingTime ? `, ${formatTime(tender.closingTime)}` : ''}` : '—'}</dd></div>
+          <div><dt>Closes</dt>{tender.closingDate ? <dd>{`${formatDate(tender.closingDate)}${tender.closingTime ? `, ${formatTime(tender.closingTime)}` : ''}`}</dd> : <dd className="tc-unset">Closing date not set</dd>}</div>
           {value ? <div><dt>Value</dt><dd>{value}</dd></div> : null}
           {emd ? <div><dt>EMD</dt><dd>{emd}{tender.emdDeposited === 'Yes' ? ' · paid' : ''}</dd></div> : null}
         </dl>
@@ -766,7 +767,7 @@ export function TenderPage() {
         <h3 className="tview-title">{tender.title || '-'}</h3>
         <p className="tview-sub">{tender.department ? <span>{tender.department}</span> : null}{tender.location ? <span>{tender.location}</span> : null}</p>
 
-        <div className={`tview-closing tview-closing--${closed ? 'closed' : urgency ?? (tender.closingDate ? 'open' : 'none')}`}>
+        <div className={`tview-closing tview-closing--${closed ? 'closed' : daysLeft(tender.closingDate) === 0 ? 'red' : urgency ?? (tender.closingDate ? 'open' : 'none')}`}>
           <CalendarDays size={20} />
           <span className="tview-closing__text"><small>Bid submission closes</small><strong>{formatClosing(tender)}</strong></span>
           <span className={`tc-days${closed ? ' tc-days--closed' : urgency ? ` tc-days--${urgency}` : ''}`}>{daysText(tender)}</span>

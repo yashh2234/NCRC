@@ -6,7 +6,7 @@ import { PAY_CODES, attendanceEditApi, codeStyle, type EditHistory, type PayCode
 import { showSaved } from '../lib/toast'
 import { TimeWheel } from './TimeWheel'
 
-type Mode = 'mark' | 'times' | 'leave' | 'history'
+type Mode = 'mark' | 'leave' | 'history'
 
 const KIND: Record<EditHistory['kind'], string> = { mark: 'Day marked', times: 'Times', leave: 'Leave added' }
 
@@ -46,10 +46,14 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
     let call: Promise<unknown>
     if (mode === 'mark') {
       if (!code) { setError('Choose what to mark the day as.'); return }
-      call = attendanceEditApi.mark(userId, { date: day.date, code: code || null, reason: reason.trim() })
-    } else if (mode === 'times') {
-      if (!checkIn) { setError('Enter the check in time.'); return }
-      call = attendanceEditApi.times(userId, { date: day.date, check_in: checkIn, check_out: checkOut || null, reason: reason.trim() })
+      // P or H needs the check in time (check out too for a past day); saved with the same reason
+      const timed = code === 'P' || code === 'H'
+      if (timed && !checkIn) { setError('Enter the check in time.'); return }
+      const withTimes = timed && (checkIn !== clock24(day.in) || checkOut !== clock24(day.out))
+      const sameCode = Boolean(day.marked) && day.code === code
+      if (sameCode && !withTimes) { setError(`This day is already marked ${code}.`); return }
+      const mark = () => (sameCode ? Promise.resolve() : attendanceEditApi.mark(userId, { date: day.date, code, reason: reason.trim() }))
+      call = mark().then(() => (withTimes ? attendanceEditApi.times(userId, { date: day.date, check_in: checkIn, check_out: checkOut || null, reason: reason.trim() }) : undefined))
     } else {
       if (!typeId) { setError('Choose the leave type.'); return }
       call = attendanceEditApi.leave(userId, { leave_type_id: Number(typeId), from_date: day.date, to_date: half ? day.date : to, half: half || null, reason: reason.trim() })
@@ -77,7 +81,7 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
       </p>
 
       <div className="tab-nav" style={{ marginBottom: 12 }}>
-        {([['mark', 'Mark the day'], ['times', 'Check in / out'], ['leave', 'Add leave'], ['history', 'History']] as Array<[Mode, string]>).map(([key, label]) => (
+        {([['mark', 'Mark the day'], ['leave', 'Add leave'], ['history', 'History']] as Array<[Mode, string]>).map(([key, label]) => (
           <button key={key} type="button" className={`tab-btn${mode === key ? ' active' : ''}`} onClick={() => { setMode(key); setError('') }}>{label}</button>
         ))}
       </div>
@@ -88,35 +92,41 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
           {PAY_CODES.filter((c) => c.code !== 'WO').map((c) => (
             <label key={c.code} className={`salary-code-pick${code === c.code ? ' active' : ''}`}>
               <input type="radio" name="code" checked={code === c.code} onChange={() => setCode(c.code)} />
-              <b style={{ color: c.color, background: c.background }}>{c.code}</b> <span>{c.label} · {c.pay}</span>
+              <b style={{ color: c.color, background: c.background }}>{c.code}</b> <span>{c.short}</span>
+              <em className={`salary-pay salary-pay--${c.pay === 'paid' ? 'yes' : c.pay === 'not paid' ? 'no' : 'half'}`}>{c.pay === 'paid' ? 'Paid' : c.pay === 'not paid' ? 'Unpaid' : 'Half paid'}</em>
             </label>
           ))}
-        </div>
-      ) : null}
-
-      {mode === 'times' ? (
-        <div className="form-grid-2">
-          <label className="form-field"><span>Check in<Req /></span><TimeWheel ariaLabel="Check in" required value={checkIn} onChange={setCheckIn} /></label>
-          <label className="form-field"><span>Check out</span><TimeWheel ariaLabel="Check out" value={checkOut} onChange={setCheckOut} /></label>
-          <p className="hr-muted" style={{ gridColumn: '1 / -1', margin: 0 }}>These times take the place of what was recorded for this day. A check out before the check in is taken as the next morning.</p>
+          {code === 'P' || code === 'H' ? (
+            <div className="form-grid-2" style={{ marginTop: 4 }}>
+              <label className="form-field"><span>Check in<Req /></span><TimeWheel ariaLabel="Check in" required value={checkIn} onChange={setCheckIn} /></label>
+              <label className="form-field"><span>Check out</span><TimeWheel ariaLabel="Check out" value={checkOut} onChange={setCheckOut} /></label>
+              <p className="hr-muted" style={{ gridColumn: '1 / -1', margin: 0 }}>Times put in here take the place of what was recorded for this day. Without a check out, a past day ends at the office closing time.</p>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
       {mode === 'leave' ? (
         <div className="form-grid-2">
           <label className="form-field"><span>Leave type<Req /></span>
-            <select className="input" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+            <select className="input" value={typeId} onChange={(e) => {
+              const id = e.target.value
+              setTypeId(id)
+              // Half day: first or second half of this day; the other types are whole days
+              setHalf(leaveTypes.find((t) => String(t.id) === id)?.code === 'HD' ? 'first' : '')
+            }}>
               <option value="">Choose…</option>
-              {leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}
+              {leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </label>
-          <label className="form-field"><span>Half day</span>
-            <select className="input" value={half} onChange={(e) => setHalf(e.target.value as '' | 'first' | 'second')}>
-              <option value="">Full day</option><option value="first">First half</option><option value="second">Second half</option>
-            </select>
-          </label>
-          {half ? null : <label className="form-field"><span>Last day</span><input type="date" min={day.date} value={to} onChange={(e) => setTo(e.target.value || day.date)} /></label>}
-          <p className="hr-muted" style={{ gridColumn: '1 / -1', margin: 0 }}>Approved at once. The first 2 leave days of a month are paid as EL, the rest as A.</p>
+          {half ? (
+            <label className="form-field"><span>Which half<Req /></span>
+              <select className="input" value={half} onChange={(e) => setHalf(e.target.value as 'first' | 'second')}>
+                <option value="first">First half</option><option value="second">Second half</option>
+              </select>
+            </label>
+          ) : <label className="form-field"><span>Last day</span><input type="date" min={day.date} value={to} onChange={(e) => setTo(e.target.value || day.date)} /></label>}
+          <p className="hr-muted" style={{ gridColumn: '1 / -1', margin: 0 }}>Approved at once. When the month's EL is used, choose Unpaid leave.</p>
         </div>
       ) : null}
 

@@ -14,6 +14,8 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   const [leftAt, setLeftAt] = useState('')
   const [place, setPlace] = useState<DevicePlace | null>(null)
   const [looking, setLooking] = useState(true)
+  /** The best reading so far while the phone is still finding the location (metres) */
+  const [live, setLive] = useState<number | null>(null)
   const [placeProblem, setPlaceProblem] = useState('')
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
@@ -31,7 +33,8 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
   const findPlace = useCallback(() => {
     setLooking(true)
     setPlaceProblem('')
-    locate().then(setPlace).catch((e: Error) => setPlaceProblem(e.message)).finally(() => setLooking(false))
+    setLive(null)
+    locate((p) => setLive(p.accuracy)).then(setPlace).catch((e: Error) => setPlaceProblem(e.message)).finally(() => setLooking(false))
   }, [])
 
   useEffect(() => {
@@ -114,7 +117,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
 
           <p className={`m-note ${place && !away ? 'm-note--ok' : placeProblem || away ? 'm-note--warn' : ''}`}>
             <MapPin size={16} />
-            <span>{looking ? 'Finding your location…' : place ? (away ? `Outside the office${status.sites?.length ? ' and your sites' : ''} (location within about ${place.accuracy} m).` : `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m).`) : out ? `${placeProblem} You can still check out.` : placeProblem}</span>
+            <span>{looking ? `Finding your location…${live !== null ? ` (within about ${live} m so far)` : ''}` : place ? (away ? `Outside the office${status.sites?.length ? ' and your sites' : ''} (location within about ${place.accuracy} m).` : `${siteName ? `At the site of ${siteName}. ` : ''}Location found (within about ${place.accuracy} m).`) : out ? `${placeProblem} You can still check out.` : placeProblem}</span>
             {!looking && (!place || away) ? <button type="button" className="m-link" onClick={findPlace}>Try again</button> : null}
           </p>
 
@@ -136,6 +139,7 @@ export function PunchSheet({ status, seconds, locked = false, onClose }: { statu
             <input maxLength={250} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>}
           {error ? <p className="m-error" role="alert">{error}</p> : null}
+          {status.marked ? <p className="m-note"><span>Today is marked <b>{status.marked.code}</b>{status.marked.by ? ` by ${status.marked.by}` : ''}{status.marked.reason ? `: ${status.marked.reason}` : ''}.</span></p> : null}
           {!out && status.approval === 'rejected' ? <p className="m-error">{status.approval_site ? 'Your site visit was not approved' : 'Your check in without location was not approved'}{status.approval_remark ? `: ${status.approval_remark}` : ''}. {status.approval_site ? 'It does not count for the day.' : 'Turn on the location and check in again.'}</p> : null}
           {locked ? <button type="button" className="checkin-later" onClick={() => checkInLater(status.date)}>{status.no_timing ? 'Not now' : 'Not now (apply for leave, see tasks)'}</button> : null}
         </div>

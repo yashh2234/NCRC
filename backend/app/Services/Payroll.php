@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\AttendanceOverride;
+use App\Models\LeaveRequest;
+use App\Models\LeaveType;
 use App\Models\SalaryAdvance;
 use App\Models\SalaryBankDetail;
 use App\Models\SalaryCtcChange;
@@ -14,6 +16,7 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A month's salary from attendance, by the rules of the office salary sheet:
@@ -30,11 +33,20 @@ class Payroll
     /** Salary is worked out in the app from this month; earlier months are in the Excel file */
     public const START = '2026-12';
 
+    /** EL a month when the Leave types page has none set */
     public const EL_PER_MONTH = 2;
+
+    private ?float $elPerMonth = null;
 
     public const PAY = ['P' => 1.0, 'H' => 0.5, 'EL' => 1.0, 'EH' => 1.0, 'WO' => 1.0, 'A' => 0.0];
 
     public function __construct(private AttendanceBook $book) {}
+
+    /** EL days a month, as set on the Leave types page (EL > Days a month) */
+    public function elPerMonth(): float
+    {
+        return $this->elPerMonth ??= (float) (LeaveType::query()->where('code', 'EL')->value('monthly_days') ?? self::EL_PER_MONTH);
+    }
 
     public function month(string $month): array
     {
@@ -128,7 +140,7 @@ class Payroll
             'complete' => $to < $today,
             'before_start' => $month < self::START,
             'start' => self::START,
-            'el_per_month' => self::EL_PER_MONTH,
+            'el_per_month' => $this->elPerMonth(),
             'users' => $rows,
         ];
     }
@@ -226,12 +238,23 @@ class Payroll
      * The paid leave (extra leave) of this month for one user, as the salary counts it: used by leave / absent days
      * so far and by approved full-day leave still ahead.
      *
-     * @return array{month: string, per_month: int, used: float, left: float}
+     * @return array{month: string, per_month: float, used: float, left: float}
      */
     public function paidLeaveThisMonth(int $userId): array
     {
+        return $this->paidLeaveIn($userId, substr(WorkCalendar::today(), 0, 7));
+    }
+
+    /**
+     * The EL of one month (YYYY-MM) as the salary counts it; `withPending` also counts EL applied for and not yet
+     * decided, so that two applications cannot both take the last one.
+     *
+     * @return array{month: string, per_month: float, used: float, left: float}
+     */
+    public function paidLeaveIn(int $userId, string $month, bool $withPending = false): array
+    {
         $today = WorkCalendar::today();
-        $first = Carbon::parse(substr($today, 0, 7).'-01', 'UTC');
+        $first = Carbon::parse($month.'-01', 'UTC');
         $from = $first->toDateString();
         $to = $first->copy()->endOfMonth()->toDateString();
         $marked = AttendanceOverride::query()->where('user_id', $userId)->whereBetween('date', [$from, $to])->get()
@@ -243,12 +266,41 @@ class Payroll
                 $used += $hand->code === 'EL' ? 1 : 0;
             } elseif ($date <= $today) {
                 $this->code($day, $today, $used);
-            } elseif ($day['status'] === 'leave' && ($day['leave']['code'] ?? '') !== 'LWP' && $used + 1 <= self::EL_PER_MONTH) {
+            } elseif ($day['status'] === 'leave' && ! in_array($day['leave']['code'] ?? '', LeaveType::UNPAID, true) && $used + 1 <= $this->elPerMonth()) {
                 $used++;
             }
         }
 
-        return ['month' => substr($today, 0, 7), 'per_month' => self::EL_PER_MONTH, 'used' => $used, 'left' => max(0.0, self::EL_PER_MONTH - $used)];
+        if ($withPending) {
+            $leaves = app(LeaveBook::class);
+            LeaveRequest::query()->with('type')->where('user_id', $userId)->where('status', 'pending')
+                ->where('from_date', '<=', $to)->where('to_date', '>=', $from)->get()
+                ->filter(fn (LeaveRequest $r) => $r->type?->code === 'EL')
+                ->each(function (LeaveRequest $r) use ($leaves, $userId, $from, $to, &$used): void {
+                    $used += $leaves->days($userId, max($from, $r->from_date->toDateString()), min($to, $r->to_date->toDateString()), $r->half);
+                });
+        }
+
+        return ['month' => $month, 'per_month' => $this->elPerMonth(), 'used' => $used, 'left' => max(0.0, $this->elPerMonth() - $used)];
+    }
+
+    /** EL is only for the month's 2 paid days: a leave asking for more is refused (choose Unpaid leave). */
+    public function assertElFits(int $userId, LeaveType $type, string $from, string $to, ?string $half): void
+    {
+        if ($type->code !== 'EL') {
+            return;
+        }
+        $leaves = app(LeaveBook::class);
+        for ($m = Carbon::parse(substr($from, 0, 7).'-01', 'UTC'); $m->toDateString() <= $to; $m->addMonth()) {
+            $start = max($from, $m->toDateString());
+            $end = min($to, $m->copy()->endOfMonth()->toDateString());
+            $need = $leaves->days($userId, $start, $end, $half);
+            $left = $this->paidLeaveIn($userId, $m->format('Y-m'), true)['left'];
+            if ($need > $left) {
+                throw ValidationException::withMessages(['leave' => ($left > 0 ? 'Only '.rtrim(rtrim(number_format($left, 1), '0'), '.').' EL left' : 'No EL left')
+                    .' in '.$m->format('M Y').' ('.rtrim(rtrim(number_format($this->elPerMonth(), 1), '0'), '.').' a month). Choose Unpaid leave for these days.']);
+            }
+        }
     }
 
     /** My profile: this month so far, counted as the salary sheet counts it (P, H, A, EL, EH, WO) */
@@ -297,7 +349,7 @@ class Payroll
         $leave = $day['leave'];
         $halfLeave = $leave && $leave['half'] && ! $leave['counts_present'];
         if ($day['status'] === 'leave') {
-            if (($leave['code'] ?? '') === 'LWP' || $elUsed + 1 > self::EL_PER_MONTH) {
+            if (in_array($leave['code'] ?? '', LeaveType::UNPAID, true) || $elUsed + 1 > $this->elPerMonth()) {
                 return 'A';
             }
             $elUsed++;
@@ -306,7 +358,7 @@ class Payroll
         }
 
         // An absent day takes one of the month's 2 extra leaves while any is left (in date order, shared with approved leave)
-        if ($day['status'] === 'absent' && $elUsed + 1 <= self::EL_PER_MONTH) {
+        if ($day['status'] === 'absent' && $elUsed + 1 <= $this->elPerMonth()) {
             $elUsed++;
 
             return 'EL';

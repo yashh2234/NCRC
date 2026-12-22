@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Attendance;
+use App\Models\AttendanceOverride;
 use App\Models\AttendanceCorrection;
 use App\Models\Notification;
 use App\Models\PmcProject;
@@ -337,7 +338,9 @@ class AttendanceBook
         $today = WorkCalendar::today();
         if ($user->isSuperAdmin() || ! $this->people()->contains('id', $user->id)
             || Attendance::query()->where('user_id', $user->id)->where('date', $today)->where(fn ($q) => $q->whereNull('approval')->orWhere('approval', '!=', 'rejected'))->exists()
-            || WfhRequest::query()->where('user_id', $user->id)->where('date', $today)->where('status', 'approved')->exists()) {
+            || WfhRequest::query()->where('user_id', $user->id)->where('date', $today)->where('status', 'approved')->exists()
+            // An admin marked today (P, H, A, EL, WO or EH): the app does not force the check in
+            || AttendanceOverride::query()->where('user_id', $user->id)->where('date', $today)->exists()) {
             return false;
         }
         $day = $this->days([$user->id], $today, $today)[$user->id][$today] ?? null;

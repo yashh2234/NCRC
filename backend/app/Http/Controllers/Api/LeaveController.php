@@ -134,7 +134,9 @@ class LeaveController extends Controller
     public function storeType(Request $request): JsonResponse
     {
         $this->admin($request);
-        $type = LeaveType::create($this->typeValues($request) + ['sort_order' => (int) LeaveType::query()->max('sort_order') + 1]);
+        $values = $this->typeValues($request);
+        unset($values['monthly_days']);
+        $type = LeaveType::create($values + ['sort_order' => (int) LeaveType::query()->max('sort_order') + 1]);
 
         return response()->json(['data' => $type->fresh()], 201);
     }
@@ -142,9 +144,39 @@ class LeaveController extends Controller
     public function updateType(Request $request, LeaveType $type): JsonResponse
     {
         $this->admin($request);
-        $type->update($this->typeValues($request));
+        $values = $this->typeValues($request);
+        // The salary reads these codes (EL, Half day, Unpaid, On Duty): their code stays
+        if (in_array($type->code, LeaveType::FIXED, true)) {
+            $values['code'] = $type->code;
+        }
+        // Days a month is only for EL
+        if ($type->code !== 'EL') {
+            unset($values['monthly_days']);
+        }
+        $type->update($values);
 
         return response()->json(['data' => $type->fresh()]);
+    }
+
+    /**
+     * Deletes a leave type. EL, Half day and Unpaid leave stay (the salary needs them). A type that past leaves use
+     * is switched off and hidden instead, so those leaves keep their name.
+     */
+    public function destroyType(Request $request, LeaveType $type): JsonResponse
+    {
+        $this->admin($request);
+        abort_if(in_array($type->code, LeaveType::KEEP, true), 422, 'The salary needs '.$type->name.', so it cannot be deleted.');
+        if (LeaveRequest::query()->where('leave_type_id', $type->id)->exists()) {
+            $type->update(['active' => false]);
+
+            return response()->json(['message' => 'Past leaves use '.$type->name.': it is switched off and hidden.']);
+        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($type): void {
+            LeaveQuota::query()->where('leave_type_id', $type->id)->delete();
+            $type->delete();
+        });
+
+        return response()->json(['message' => 'Deleted '.$type->name.'.']);
     }
 
     private function typeValues(Request $request): array
@@ -154,6 +186,7 @@ class LeaveController extends Controller
             'code' => ['required', 'string', 'max:8'],
             'color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'yearly_days' => ['nullable', 'numeric', 'between:0,366'],
+            'monthly_days' => ['nullable', 'numeric', 'between:0,31'],
             'granted' => ['required', 'boolean'],
             'counts_present' => ['required', 'boolean'],
             'active' => ['required', 'boolean'],

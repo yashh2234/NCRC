@@ -190,6 +190,10 @@
 .salary-code-pick { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
 .salary-code-pick.active { border-color: #2563eb; background: #eff6ff; }
 .salary-code-pick b { display: inline-block; min-width: 34px; padding: 1px 6px; border-radius: 5px; text-align: center; }
+.salary-pay { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 0.74rem; font-style: normal; font-weight: 700; white-space: nowrap; }
+.salary-pay--yes { background: #dcfce7; color: #15803d; }
+.salary-pay--half { background: #fef3c7; color: #b45309; }
+.salary-pay--no { background: #fee2e2; color: #b91c1c; }
 .salary-table thead tr:first-child th { vertical-align: bottom; }
 .salary-table .salary-group { text-align: center; border-bottom: 1px solid #e2e8f0; }
 .salary-table .salary-net { background: #16a34a; color: #fff; font-weight: 800; }
@@ -270,3 +274,13 @@
 .access-card__title { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #94a3b8; padding: 2px 0 4px; }
 .access-card__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font-size: 0.9rem; color: #334155; cursor: pointer; }
 .access-card__row input { width: 20px; height: 20px; margin: 0; flex: none; }
+
+/* Leave types: every column centred; even widths */
+.leave-types-table th, .leave-types-table td { text-align: center; }
+.leave-types-table th:nth-child(2), .leave-types-table td:nth-child(2) { width: 30%; }
+.leave-types-table th:first-child { width: 90px; }
+.leave-types-table .salary-pay { margin-left: 0; }
+.leave-types-table__actions { display: inline-flex; gap: 8px; justify-content: center; }
+.leave-types-table .icon-button--danger { color: #dc2626; }
+.leave-types-table .icon-button--danger:hover:not(:disabled) { border-color: #fecaca; background: #fef2f2; }
+.leave-types-table .icon-button:disabled { opacity: 0.35; cursor: not-allowed; }

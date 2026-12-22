@@ -40,9 +40,10 @@
 .tc-sub { margin: -6px 0 0; font-size: 0.8rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .tc-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 2px 0 0; }
-.tc-facts > div { min-width: 0; }
+.tc-facts > div { min-width: 0; max-width: 100%; }
+.tc-facts dd.tc-unset { color: #b45309; }
 .tc-facts dt { font-size: 0.7rem; color: #94a3b8; }
-.tc-facts dd { margin: 1px 0 0; font-size: 0.85rem; font-weight: 600; color: #1e293b; white-space: nowrap; }
+.tc-facts dd { margin: 1px 0 0; font-size: 0.85rem; font-weight: 600; color: #1e293b; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 .tc-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid #f1f5f9; }
 .tc-state { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 0.8rem; font-weight: 600; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

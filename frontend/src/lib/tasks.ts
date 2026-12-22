@@ -132,6 +132,17 @@ export const byUrgency = (a: Task, b: Task) =>
   || b.id - a.id
 
 /** "Today 05:30 pm", "Tomorrow 10:00 am", "05-12-2026 10:00 am" */
+/** For a table cell: ["21 Dec 2026" | "Today" | "Tomorrow", "06:00 PM"] in India time */
+export function dayAndTime(iso: string): [string, string] {
+  const d = new Date(iso)
+  const zone = 'Asia/Kolkata'
+  const day = (x: Date) => x.toLocaleDateString('en-CA', { timeZone: zone })
+  const now = new Date()
+  const label = day(d) === day(now) ? 'Today' : day(d) === day(new Date(now.getTime() + 86400000)) ? 'Tomorrow'
+    : d.toLocaleDateString('en-GB', { timeZone: zone, day: 'numeric', month: 'short', year: 'numeric' })
+  return [label, timeOf(d)]
+}
+
 export function dueText(iso: string | null): string {
   if (!iso) return 'No date'
   const d = new Date(iso)

@@ -9,9 +9,17 @@
 .task-title { display: block; color: #0f172a; }
 .task-snippet { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; color: #64748b; font-size: 0.8rem; }
 .task-table td { vertical-align: middle; }
-/* Headings Task, Assigned to, Finish by, Status and Updated centred; their data too, except the task itself */
-.data-table.task-table th:is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)),
-.data-table.task-table tbody .task-row td:is(:nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)) { text-align: center; }
+/* Every column centred except the task itself (heading and text on the left) */
+.data-table.task-table th:is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)),
+.data-table.task-table tbody .task-row td:is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)) { text-align: center; }
+.data-table.task-table th:nth-child(3) { text-align: left; }
+/* Dates: the day in bold, the time under it (like the PMC lists) */
+.task-when { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.35; white-space: nowrap; }
+.task-when strong { font-weight: 600; color: #1e293b; font-size: 0.88rem; }
+.task-when small { color: #64748b; font-size: 0.78rem; }
+.task-when--late strong, .task-when--late small { color: #b91c1c; }
+.task-when--none { color: #94a3b8; font-size: 0.84rem; }
+.task-when__chip { margin-top: 3px; padding: 1px 8px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 0.7rem; font-style: normal; font-weight: 700; }
 .task-table .task-due { text-align: left; }
 /* Overdue: the date in the same size and weight as the others (red), "Overdue" under it, the icon beside the date */
 .task-table .task-due--late { align-items: flex-start; font-weight: 500; }

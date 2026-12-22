@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
-import { Check, Pencil, Plus, X } from 'lucide-react'
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { DateInput } from '../components/DateInput'
 import { Pill, RequestPill } from '../components/HrBits'
 import { Modal } from '../components/Modal'
@@ -12,7 +12,7 @@ import { showSaved } from '../lib/toast'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
 
-type Tab = 'mine' | 'approve' | 'balances' | 'types'
+type Tab = 'mine' | 'approve' | 'types'
 
 const dates = (r: LeaveRequest) => `${dmy(r.from_date)}${r.to_date !== r.from_date ? ` to ${dmy(r.to_date)}` : ''}${r.half ? ` (${r.half} half)` : ''}`
 
@@ -31,7 +31,7 @@ export function LeavePage() {
   }, [canApprove, thisYear])
 
   const tabs: Array<[Tab, string]> = user?.is_super_admin ? [] : [['mine', 'My leave']]
-  if (canApprove) tabs.push(['approve', `Approvals${pending ? ` (${pending})` : ''}`], ['balances', 'Team balances'])
+  if (canApprove) tabs.push(['approve', `Approvals${pending ? ` (${pending})` : ''}`])
   if (isAdmin) tabs.push(['types', 'Leave types'])
 
   return (
@@ -47,7 +47,6 @@ export function LeavePage() {
       </div>
       {tab === 'mine' ? <MyLeave year={year} /> : null}
       {tab === 'approve' ? <Approvals year={year} myId={user?.id ?? 0} isAdmin={isAdmin} onCount={setPending} /> : null}
-      {tab === 'balances' ? <TeamBalances year={year} canEdit={isAdmin} /> : null}
       {tab === 'types' ? <Types /> : null}
     </div>
   )
@@ -123,10 +122,17 @@ function ApplyModal({ balances, paid, onClose, onSaved }: { balances: LeaveBalan
   const [days, setDays] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // Half day is one day, first or second half; the other types are whole days
+  const isHalfType = (id: number) => balances.find((b) => b.leave_type_id === id)?.code === 'HD'
   const set = (patch: Partial<LeaveInput>) => setForm((f) => {
     const next = { ...f, ...patch }
-    if (next.from_date && next.to_date < next.from_date) next.to_date = next.from_date
-    if (next.to_date !== next.from_date) next.half = null
+    if (isHalfType(next.leave_type_id)) {
+      next.to_date = next.from_date
+      next.half = next.half ?? 'first'
+    } else {
+      next.half = null
+      if (next.from_date && next.to_date < next.from_date) next.to_date = next.from_date
+    }
     return next
   })
   const { from_date: from, to_date: to, half } = form
@@ -141,6 +147,9 @@ function ApplyModal({ balances, paid, onClose, onSaved }: { balances: LeaveBalan
 
   const balance = balances.find((b) => b.leave_type_id === form.leave_type_id)
   const tooMany = days !== null && balance?.left != null && from.slice(0, 4) === todayIso().slice(0, 4) && days > balance.left
+  const halfDay = balance?.code === 'HD'
+  // EL: only the month's 2 (this month's left is known here; the server checks every month)
+  const elShort = balance?.code === 'EL' && paid !== null && days !== null && from.slice(0, 7) === paid.month && to.slice(0, 7) === paid.month && days > paid.left
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -150,25 +159,34 @@ function ApplyModal({ balances, paid, onClose, onSaved }: { balances: LeaveBalan
   }
 
   return (
-    <Modal title="Apply for leave" size={560} onClose={onClose} onSubmit={save} saving={saving} saveLabel="Send application" saveDisabled={!from || !to || days === 0}>
+    <Modal title="Apply for leave" size={560} onClose={onClose} onSubmit={save} saving={saving} saveLabel="Send application" saveDisabled={!from || !to || days === 0 || elShort}>
       {draft.banner}
-      {paid ? <p className="hr-note" style={{ margin: '0 0 12px' }}>This month: <strong>{num(paid.left)} of {paid.per_month}</strong> paid leaves left. Leave beyond that is unpaid.</p> : null}
+      {paid ? <p className="hr-note" style={{ margin: '0 0 12px' }}>EL this month: <strong>{num(paid.left)} of {paid.per_month}</strong> left. When none is left, choose Unpaid leave.</p> : null}
       <div className="hr-form">
         <label className="wide"><span>Leave type<Req /></span>
           <Select className="input" value={form.leave_type_id} onChange={(e) => set({ leave_type_id: Number(e.target.value) })}>
             {balances.map((b) => <option key={b.leave_type_id} value={b.leave_type_id}>{b.name}{b.left === null ? '' : ` (${num(b.left)} left)`}</option>)}
           </Select>
         </label>
-        <label><span>From<Req /></span><DateInput required value={from} onChange={(v) => set({ from_date: v })} /></label>
-        <label><span>To<Req /></span><DateInput required value={to} onChange={(v) => set({ to_date: v })} /></label>
-        <label className="wide"><span>Day</span>
-          <Select className="input" value={half ?? ''} disabled={from !== to} onChange={(e) => set({ half: (e.target.value || null) as LeaveInput['half'] })}>
-            <option value="">Full day</option><option value="first">First half</option><option value="second">Second half</option>
-          </Select>
-        </label>
+        {halfDay ? (
+          <>
+            <label><span>Date<Req /></span><DateInput required value={from} onChange={(v) => set({ from_date: v })} /></label>
+            <label><span>Which half<Req /></span>
+              <Select className="input" value={half ?? 'first'} onChange={(e) => set({ half: e.target.value as LeaveInput['half'] })}>
+                <option value="first">First half</option><option value="second">Second half</option>
+              </Select>
+            </label>
+          </>
+        ) : (
+          <>
+            <label><span>From<Req /></span><DateInput required value={from} onChange={(v) => set({ from_date: v })} /></label>
+            <label><span>To<Req /></span><DateInput required value={to} onChange={(v) => set({ to_date: v })} /></label>
+          </>
+        )}
         <label className="wide"><span>Reason<Req /></span><textarea className="input" required rows={3} maxLength={1000} value={form.reason} onChange={(e) => set({ reason: e.target.value })} /></label>
       </div>
       {days !== null ? <p className={`hr-note ${days === 0 || tooMany ? 'hr-note--warn' : 'hr-note--ok'}`} style={{ marginTop: 12 }}>{days === 0 ? 'These days are holidays or weekly offs.' : `Counts as ${num(days)} day(s). Holidays and weekly offs are not counted.`}{tooMany ? ` Only ${num(Math.max(0, balance?.left ?? 0))} left.` : ''}</p> : null}
+      {elShort ? <p className="hr-note hr-note--warn" style={{ marginTop: 8 }}>{paid && paid.left > 0 ? `Only ${num(paid.left)} EL left this month.` : 'No EL left this month.'} Choose Unpaid leave for the extra days.</p> : null}
       {error ? <p role="alert" className="hr-error">{error}</p> : null}
     </Modal>
   )
@@ -276,81 +294,29 @@ function Approvals({ year, myId, isAdmin, onCount }: { year: number; myId: numbe
   )
 }
 
-// ─── Team balances ───────────────────────────────────────────────────────
+// ─── Leave types ─────────────────────────────────────────────────────────
 
-function TeamBalances({ year, canEdit }: { year: number; canEdit: boolean }) {
-  const [types, setTypes] = useState<LeaveType[]>([])
-  const [rows, setRows] = useState<Array<{ user_id: number; name: string; balances: LeaveBalance[] }>>([])
-  const [error, setError] = useState('')
-  const [edit, setEdit] = useState<{ user_id: number; name: string; balance: LeaveBalance; days: string } | null>(null)
-  const [saving, setSaving] = useState(false)
+/** Codes the salary reads (their code cannot change) */
+const FIXED_CODES = ['EL', 'HD', 'LWP', 'UL', 'OD']
+const UNPAID_CODES = ['LWP', 'UL']
+/** Cannot be deleted: the salary counts these */
+const KEEP_CODES = ['EL', 'HD', 'LWP', 'UL']
 
-  useEffect(() => {
-    hrApi.teamBalances(year).then((d) => { setTypes(d.types.filter((t) => t.active)); setRows(d.data); setError('') }).catch((e: Error) => setError(e.message))
-  }, [year])
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!edit) return
-    setSaving(true)
-    try {
-      const balances = await hrApi.setQuota({ user_id: edit.user_id, leave_type_id: edit.balance.leave_type_id, year, days: edit.days.trim() === '' ? null : Number(edit.days) })
-      setRows((list) => list.map((r) => (r.user_id === edit.user_id ? { ...r, balances } : r)))
-      setEdit(null)
-      showSaved()
-    } catch (err) { window.alert((err as Error).message) } finally { setSaving(false) }
-  }
-
-  return (
-    <section className="surface">
-      <div className="surface-heading">
-        <div><p className="section-label">Leave</p><h2>Days left {year}</h2></div>
-        <ExportMenu className="btn btn-outline" title={`Leave left ${year}`} filename={`leave-left-${year}`} rows={rows} rowKey={(r) => String(r.user_id)}
-          columns={[
-            { label: 'Name', value: (r) => r.name },
-            ...types.map((t) => ({ label: `${t.code} (${t.name})`, value: (r: { balances: LeaveBalance[] }) => {
-              const b = r.balances.find((x) => x.leave_type_id === t.id)
-              if (!b) return ''
-              return b.quota === null ? `${num(b.taken)} taken / no limit` : `${num(b.left ?? 0)} / ${num(b.quota)}`
-            } })),
-          ]} />
-      </div>
-      <p className="hr-muted" style={{ margin: '0 0 12px' }}>Left / yearly days; ∞ = no limit set.{canEdit ? ' Click a number to give one user other days (also for comp-off). The days for everyone are set in Leave types.' : ''}</p>
-      {error ? <p className="hr-error">{error}</p> : null}
-      <div className="hr-scroll">
-        <table className="data-table" style={{ minWidth: 700 }}>
-          <thead><tr><th>Name</th>{types.map((t) => <th key={t.id} title={t.name}>{t.code}</th>)}</tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.user_id}>
-                <td><strong>{r.name}</strong></td>
-                {types.map((t) => {
-                  const b = r.balances.find((x) => x.leave_type_id === t.id)
-                  if (!b) return <td key={t.id}>-</td>
-                  const text = b.quota === null ? `${num(b.taken)} taken / ∞` : `${num(b.left ?? 0)} / ${num(b.quota)}`
-                  return (
-                    <td key={t.id}>
-                      {canEdit ? <button type="button" className="ghost-button" style={{ fontWeight: b.own_quota !== null ? 700 : 500 }} title={b.own_quota !== null ? 'Set for this user' : 'The type’s yearly days'} onClick={() => setEdit({ user_id: r.user_id, name: r.name, balance: b, days: b.own_quota === null ? '' : String(b.own_quota) })}>{text}</button> : text}
-                      {b.pending ? <span className="hr-muted" style={{ display: 'block' }}>{num(b.pending)} waiting</span> : null}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {edit ? (
-        <Modal title={`${edit.balance.name} ${year}`} subtitle={edit.name} size="sm" onClose={() => setEdit(null)} onSubmit={save} saving={saving}>
-          <label><span>{edit.balance.granted ? 'Days granted' : 'Days for this user'}</span><input className="input" type="number" min={0} max={366} step={0.5} value={edit.days} onChange={(e) => setEdit({ ...edit, days: e.target.value })} placeholder={edit.balance.granted ? '0' : 'Empty = the type’s yearly days'} /></label>
-          <p className="hr-muted">{num(edit.balance.taken)} taken, {num(edit.balance.pending)} waiting.</p>
-        </Modal>
-      ) : null}
-    </section>
-  )
+function limitText(t: LeaveType) {
+  if (t.code === 'EL') return `${num(t.monthly_days ?? 2)} a month`
+  if (t.code === 'HD') return 'Half a day'
+  return 'No limit'
 }
 
-// ─── Leave types ─────────────────────────────────────────────────────────
+/** How the salary pays a day of this leave */
+function PayBadge({ t }: { t: LeaveType }) {
+  const [tone, text] = t.counts_present ? ['yes', 'Paid · present']
+    : t.code === 'EL' ? ['yes', 'Paid']
+    : t.code === 'HD' ? ['half', 'Half paid']
+    : UNPAID_CODES.includes(t.code) ? ['no', 'Unpaid']
+    : ['half', 'Leave']
+  return <em className={`salary-pay salary-pay--${tone}`}>{text}</em>
+}
 
 const newType: Omit<LeaveType, 'id'> = { name: '', code: '', color: '#2563eb', yearly_days: null, granted: false, counts_present: false, active: true }
 
@@ -371,22 +337,38 @@ function Types() {
     try { await hrApi.saveLeaveType(edit.id, edit.form); setEdit(null); showSaved('Saved leave type'); await load() } catch (err) { window.alert((err as Error).message) } finally { setSaving(false) }
   }
 
+  const remove = async (t: LeaveType) => {
+    if (!window.confirm(`Delete the leave type "${t.name}"? If past leaves use it, it is switched off and hidden instead.`)) return
+    try { const r = await hrApi.deleteLeaveType(t.id); showSaved(r.message); await load() } catch (err) { window.alert((err as Error).message) }
+  }
+
+  const original = edit?.id ? types.find((t) => t.id === edit.id) : undefined
+  const fixedCode = !!original && FIXED_CODES.includes(original.code)
+  const isEl = original?.code === 'EL'
+
   return (
     <section className="surface">
       <div className="surface-heading"><div><p className="section-label">Leave</p><h2>Leave types</h2></div><button type="button" className="btn btn-primary" onClick={() => setEdit({ id: null, form: newType })}><Plus size={16} /> Add type</button></div>
       {error ? <p className="hr-error">{error}</p> : null}
       <div className="hr-scroll">
-        <table className="data-table" style={{ minWidth: 620 }}>
-          <thead><tr><th>Code</th><th>Name</th><th>Days a year</th><th>Counts as</th><th>In use</th><th /></tr></thead>
+        <table className="data-table leave-types-table" style={{ minWidth: 620 }}>
+          <thead><tr><th>Code</th><th>Name</th><th>Limit</th><th>Salary</th><th>In use</th><th>Actions</th></tr></thead>
           <tbody>
-            {types.map((t) => (
+            {/* Switched-off types (kept only for past leaves) are not shown */}
+            {types.filter((t) => t.active).map((t) => (
               <tr key={t.id}>
                 <td><Pill color="#fff" background={t.color}>{t.code}</Pill></td>
                 <td><strong>{t.name}</strong></td>
-                <td>{t.granted ? 'Granted per user' : t.yearly_days === null ? 'No limit' : num(t.yearly_days)}</td>
-                <td>{t.counts_present ? 'Present' : 'Leave'}</td>
+                <td>{limitText(t)}</td>
+                <td><PayBadge t={t} /></td>
                 <td>{t.active ? 'Yes' : 'No'}</td>
-                <td><button type="button" className="icon-button" title="Edit" onClick={() => setEdit({ id: t.id, form: { name: t.name, code: t.code, color: t.color, yearly_days: t.yearly_days, granted: t.granted, counts_present: t.counts_present, active: t.active } })}><Pencil size={15} /></button></td>
+                <td>
+                  <div className="leave-types-table__actions">
+                    <button type="button" className="icon-button" aria-label={`Edit ${t.name}`} title="Edit" onClick={() => setEdit({ id: t.id, form: { name: t.name, code: t.code, color: t.color, yearly_days: t.yearly_days, monthly_days: t.monthly_days ?? null, granted: t.granted, counts_present: t.counts_present, active: t.active } })}><Pencil size={15} /></button>
+                    <button type="button" className="icon-button icon-button--danger" aria-label={`Delete ${t.name}`} disabled={KEEP_CODES.includes(t.code)}
+                      title={KEEP_CODES.includes(t.code) ? 'The salary needs this type' : 'Delete'} onClick={() => void remove(t)}><Trash2 size={15} /></button>
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -396,10 +378,9 @@ function Types() {
         <Modal title={edit.id ? 'Edit leave type' : 'Add leave type'} size={520} onClose={() => setEdit(null)} onSubmit={save} saving={saving}>
           <div className="hr-form">
             <label><span>Name<Req /></span><input className="input" required maxLength={80} value={edit.form.name} onChange={(e) => set({ name: e.target.value })} /></label>
-            <label><span>Code<Req /></span><input className="input" required maxLength={8} value={edit.form.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></label>
-            <label><span>Days a year</span><input className="input" type="number" min={0} max={366} step={0.5} disabled={edit.form.granted} value={edit.form.yearly_days ?? ''} placeholder="Empty = no limit" onChange={(e) => set({ yearly_days: e.target.value === '' ? null : Number(e.target.value) })} /></label>
+            <label><span>Code<Req /></span><input className="input" required maxLength={8} disabled={fixedCode} title={fixedCode ? 'The salary reads this code, so it stays' : undefined} value={edit.form.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></label>
+            {isEl ? <label><span>Days a month<Req /></span><input className="input" type="number" required min={0} max={31} step={0.5} value={edit.form.monthly_days ?? ''} onChange={(e) => set({ monthly_days: e.target.value === '' ? null : Number(e.target.value) })} /></label> : null}
             <label><span>Colour</span><input className="input" type="color" value={edit.form.color} onChange={(e) => set({ color: e.target.value })} style={{ padding: 4, height: 42 }} /></label>
-            <label className="checkbox-label wide"><input type="checkbox" checked={edit.form.granted} onChange={(e) => set({ granted: e.target.checked })} /> Only what admin grants each user (comp-off)</label>
             <label className="checkbox-label wide"><input type="checkbox" checked={edit.form.counts_present} onChange={(e) => set({ counts_present: e.target.checked })} /> Counts as present (on duty / site)</label>
             <label className="checkbox-label wide"><input type="checkbox" checked={edit.form.active} onChange={(e) => set({ active: e.target.checked })} /> Can be applied for</label>
           </div>

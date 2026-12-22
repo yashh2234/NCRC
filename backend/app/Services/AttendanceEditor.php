@@ -64,7 +64,11 @@ class AttendanceEditor
         $at = fn (string $time) => Carbon::parse("{$date} {$time}", WorkCalendar::ZONE)->utc();
         $checkIn = $at($in);
         $checkOut = filled($out) ? $at($out) : null;
-        abort_if($checkOut === null && $date < $today, 422, 'Enter the check out time too.');
+        // A past day without a check out is closed at the office end time (not counted as a forgotten check out)
+        if ($checkOut === null && $date < $today) {
+            $end = $at(app(WorkCalendar::class)->settings()['office_end'] ?? '19:00');
+            $checkOut = $end->gt($checkIn) ? $end : $checkIn->copy()->addMinute();
+        }
         if ($checkOut && $checkOut->lte($checkIn)) {
             // A shift that went past midnight
             $checkOut->addDay();
@@ -97,6 +101,8 @@ class AttendanceEditor
         abort_if(substr($from, 0, 4) !== substr($to, 0, 4), 422, 'Add the days in each year separately.');
         $type = LeaveType::query()->where('active', true)->find($typeId);
         abort_if($type === null, 422, 'Choose a leave type.');
+        abort_if($type->code === 'HD' && ! $half, 422, 'Choose the first or second half for a half day.');
+        abort_if($type->code !== 'HD' && $half, 422, 'Choose Half day for half a day.');
         $days = $this->leaves->days($user->id, $from, $to, $half);
         abort_if($days <= 0, 422, 'All of these days are holidays or weekly offs.');
 
@@ -106,6 +112,8 @@ class AttendanceEditor
                 ->where('from_date', '<=', $to)->where('to_date', '>=', $from)->get()
                 ->first(fn (LeaveRequest $r) => ! ($half && $r->half && $r->half !== $half));
             abort_if($clash !== null, 422, "{$user->name} already has a leave from {$clash?->from_date->format('d-m-Y')} to {$clash?->to_date->format('d-m-Y')} ({$clash?->status}).");
+            // EL only while the month's 2 last
+            app(Payroll::class)->assertElFits($user->id, $type, $from, $to, $half);
 
             $leave = LeaveRequest::create([
                 'user_id' => $user->id, 'leave_type_id' => $type->id, 'from_date' => $from, 'to_date' => $to, 'half' => $half, 'days' => $days,

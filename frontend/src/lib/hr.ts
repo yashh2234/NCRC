@@ -51,6 +51,8 @@ export interface Spell {
 
 export interface AttendanceStatus {
   date: string
+  /** Today marked by hand by an admin (P, H, A, EL, WO, EH): the forced check in is off */
+  marked?: { code: string; reason: string | null; by: string | null } | null
   checked_in: boolean
   seconds: number
   spells: Spell[]
@@ -173,6 +175,8 @@ export interface LeaveType {
   code: string
   color: string
   yearly_days: number | null
+  /** EL only: paid days a month */
+  monthly_days?: number | null
   granted: boolean
   counts_present: boolean
   active: boolean
@@ -265,6 +269,7 @@ export const hrApi = {
   decideLeave: (id: number, approve: boolean, remark: string) => data(request<{ data: LeaveRequest }>(`/leave/${id}/decide`, json('POST', { approve, remark: remark || null }))),
   teamBalances: (year: number) => request<{ types: LeaveType[]; data: Array<{ user_id: number; name: string; balances: LeaveBalance[] }> }>(`/leave/team-balances?year=${year}`),
   setQuota: (body: { user_id: number; leave_type_id: number; year: number; days: number | null }) => data(request<{ data: LeaveBalance[] }>('/leave/quota', json('PUT', body))),
+  deleteLeaveType: (id: number) => request<{ message: string }>(`/leave/types/${id}`, json('DELETE')),
   saveLeaveType: (id: number | null, body: Omit<LeaveType, 'id'>) => data(request<{ data: LeaveType }>(id ? `/leave/types/${id}` : '/leave/types', json(id ? 'PUT' : 'POST', body))),
 
   holidays: (year: number) => data(request<{ data: HolidayYear }>(`/holidays?year=${year}`)),
@@ -396,14 +401,51 @@ export function placeText(p: PunchPlace, site = false): string {
 
 export interface DevicePlace { lat: number; lng: number; accuracy: number }
 
-/** Asks the browser for the location; rejects with a message for the user. */
-export function locate(): Promise<DevicePlace> {
+/** Good enough to stop listening (metres) */
+const GOOD_FIX = 30
+/** The longest the app waits for a better fix (ms) */
+const FIX_WAIT = 20000
+
+/**
+ * Asks the browser for the location; rejects with a message for the user.
+ * The first reading of a phone often comes from Wi-Fi or towers (hundreds of metres off) and GPS follows a few
+ * seconds later, so it keeps listening up to 20 s and keeps the best one, stopping at once within 30 m.
+ * `onProgress` gets each better reading (to show "within about … m" while it waits).
+ */
+export function locate(onProgress?: (place: DevicePlace) => void): Promise<DevicePlace> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) { reject(new Error('This browser cannot give the location.')); return }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude, accuracy: Math.round(coords.accuracy) }),
-      (e) => reject(new Error(e.code === e.PERMISSION_DENIED ? 'The location is blocked for this site. Allow it in the browser (lock icon next to the address).' : 'The location could not be found.')),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+    let best: DevicePlace | null = null
+    let done = false
+    let watch: number | null = null
+    const finish = () => {
+      if (done) return
+      done = true
+      if (watch !== null) navigator.geolocation.clearWatch(watch)
+      window.clearTimeout(timer)
+      if (best) resolve(best)
+      else reject(new Error('The location could not be found. Turn on GPS / location and try again.'))
+    }
+    const timer = window.setTimeout(finish, FIX_WAIT)
+    watch = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        const place = { lat: coords.latitude, lng: coords.longitude, accuracy: Math.round(coords.accuracy) }
+        if (!best || place.accuracy < best.accuracy) {
+          best = place
+          onProgress?.(place)
+        }
+        if (place.accuracy <= GOOD_FIX) finish()
+      },
+      (e) => {
+        if (e.code === e.PERMISSION_DENIED) {
+          done = true
+          if (watch !== null) navigator.geolocation.clearWatch(watch)
+          window.clearTimeout(timer)
+          reject(new Error('The location is blocked for this site. Allow it in the browser (lock icon next to the address).'))
+        }
+        // Other errors (no fix yet, a slow GPS): keep waiting until the time is up
+      },
+      { enableHighAccuracy: true, timeout: FIX_WAIT, maximumAge: 0 },
     )
   })
 }

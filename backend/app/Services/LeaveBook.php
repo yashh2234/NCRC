@@ -66,6 +66,13 @@ class LeaveBook
             $fail('Leave can be applied for up to '.self::BACK_DAYS.' days back. Please ask the admin.');
         }
         $type = LeaveType::query()->where('active', true)->find($values['leave_type_id']) ?? $fail('Choose a leave type.');
+        // Half day is for half a day only (first or second half); the other types are for whole days
+        if ($type->code === 'HD' && ! $half) {
+            $fail('Choose the first or second half for a half day.');
+        }
+        if ($type->code !== 'HD' && $half) {
+            $fail('Choose Half day for half a day.');
+        }
         $days = $this->days($user->id, $from, $to, $half);
         if ($days <= 0) {
             $fail('All of these days are holidays or weekly offs.');
@@ -81,6 +88,8 @@ class LeaveBook
             if ($clash) {
                 $fail("You already have a leave from {$clash->from_date->format('d-m-Y')} to {$clash->to_date->format('d-m-Y')} ({$clash->status}).");
             }
+            // EL only while the month's 2 last (EL applied for and not decided counted too)
+            app(Payroll::class)->assertElFits($user->id, $type, $from, $to, $half);
             $left = $this->balances($user->id, (int) substr($from, 0, 4))->firstWhere('leave_type_id', $type->id)['left'] ?? null;
             if ($left !== null && $days > $left) {
                 $fail("{$this->number(max(0, $left))} day(s) of {$type->name} left; this leave needs {$this->number($days)}.");

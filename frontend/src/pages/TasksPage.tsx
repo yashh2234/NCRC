@@ -15,7 +15,7 @@ import { TimeWheel } from '../components/TimeWheel'
 import { showSaved } from '../lib/toast'
 import { stamp } from '../lib/hr'
 import {
-  OPEN_TASK_KEY, PRIORITIES, TASK_STATUS, WEEKDAY_SHORT, byUrgency, dueText, fileSize, hmText, isOpenTask, isOverdue, repeatText, tasksApi,
+  OPEN_TASK_KEY, PRIORITIES, TASK_STATUS, WEEKDAY_SHORT, byUrgency, dayAndTime, dueText, fileSize, hmText, isOpenTask, isOverdue, repeatText, tasksApi,
   type RepeatFrequency, type Task, type TaskEvent, type TaskFile, type TaskInput, type TaskPriority, type TaskRepeat, type TaskStatus,
 } from '../lib/tasks'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
@@ -174,9 +174,9 @@ export function TasksPage() {
                     {t.files_count ? <span className="task-files"><Paperclip size={12} /> {t.files_count}</span> : null}
                   </td>
                   <td className="task-table__who" title={scope === 'mine' ? undefined : t.assigned_to_name ?? undefined}>{scope === 'mine' ? t.created_by_name : <AssignedTo task={t} />}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{closed ? <DoneOn task={t} /> : <DueText task={t} stack />}</td>
+                  <td>{closed ? <DoneCell task={t} /> : <DueCell task={t} />}</td>
                   <td><Pill color={TASK_STATUS[t.status].color} background={TASK_STATUS[t.status].background}>{TASK_STATUS[t.status].label}</Pill></td>
-                  <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{stamp(t.updated_at)}</td>
+                  <td><WhenCell iso={t.updated_at} /></td>
                 </tr>
               ))}
             </tbody>
@@ -198,16 +198,29 @@ function AssignedTo({ task }: { task: Task }) {
   )
 }
 
-/** When a finished task was done (cancelled ones: when last changed), with "late" if after its finish-by time */
-function DoneOn({ task }: { task: Task }) {
-  const when = task.done_at ?? task.updated_at
-  const late = task.status === 'done' && Boolean(task.done_at && task.due_at) && new Date(task.done_at as string).getTime() > new Date(task.due_at as string).getTime()
+/** Table cell: the day ("21 Dec 2026", Today, Tomorrow) with the time under it, and an optional chip */
+function WhenCell({ iso, tone, chip }: { iso: string | null; tone?: 'late'; chip?: React.ReactNode }) {
+  if (!iso) return <span className="task-when task-when--none">No date</span>
+  const [day, time] = dayAndTime(iso)
   return (
-    <span className="task-due">
-      <CheckCircle2 size={13} /> {dueText(when)}
-      {late ? <span title={`Finish by was ${dueText(task.due_at)}`} style={{ marginLeft: 6, fontSize: '0.7rem', fontWeight: 700, color: '#b91c1c', background: '#fee2e2', borderRadius: 999, padding: '1px 7px' }}>late</span> : null}
+    <span className={`task-when${tone ? ` task-when--${tone}` : ''}`}>
+      <strong>{day}</strong>
+      <small>{time}</small>
+      {chip}
     </span>
   )
+}
+
+/** Finish by in the table: red with an Overdue chip once past */
+function DueCell({ task }: { task: Task }) {
+  const late = isOverdue(task)
+  return <WhenCell iso={task.due_at} tone={late ? 'late' : undefined} chip={late ? <em className="task-when__chip">Overdue</em> : null} />
+}
+
+/** Done on in the table, with a Late chip if after its finish-by time */
+function DoneCell({ task }: { task: Task }) {
+  const late = task.status === 'done' && Boolean(task.done_at && task.due_at) && new Date(task.done_at as string).getTime() > new Date(task.due_at as string).getTime()
+  return <WhenCell iso={task.done_at ?? task.updated_at} chip={late ? <em className="task-when__chip">Late</em> : null} />
 }
 
 /** Files picked to attach, with a way to take one off again */

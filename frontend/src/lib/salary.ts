@@ -3,13 +3,13 @@ import { request } from './api'
 
 export type PayCode = 'P' | 'H' | 'EL' | 'EH' | 'WO' | 'A'
 
-export const PAY_CODES: Array<{ code: PayCode; label: string; pay: string; color: string; background: string }> = [
-  { code: 'P', label: 'Present / On site', pay: 'paid', color: '#15803d', background: '#dcfce7' },
-  { code: 'H', label: 'Half day (half-day leave, or fewer hours than the half day limit)', pay: '½ paid', color: '#b45309', background: '#fef3c7' },
-  { code: 'EL', label: 'Extra leave (first 2 leaves or absent days of the month)', pay: 'paid', color: '#1d4ed8', background: '#dbeafe' },
-  { code: 'EH', label: 'Extra holiday (holiday calendar)', pay: 'paid', color: '#7c3aed', background: '#ede9fe' },
-  { code: 'WO', label: 'Week off (Sunday)', pay: 'paid', color: '#475569', background: '#f1f5f9' },
-  { code: 'A', label: 'Absent beyond 2, work from home, leave beyond 2, LWP', pay: 'not paid', color: '#b91c1c', background: '#fee2e2' },
+export const PAY_CODES: Array<{ code: PayCode; label: string; short: string; pay: string; color: string; background: string }> = [
+  { code: 'P', label: 'Present / On site', short: 'Present / On site', pay: 'paid', color: '#15803d', background: '#dcfce7' },
+  { code: 'H', label: 'Half day (half-day leave, or fewer hours than the half day limit)', short: 'Half day', pay: '½ paid', color: '#b45309', background: '#fef3c7' },
+  { code: 'EL', label: 'Extra leave (first 2 leaves or absent days of the month)', short: 'Extra leave', pay: 'paid', color: '#1d4ed8', background: '#dbeafe' },
+  { code: 'EH', label: 'Extra holiday (holiday calendar)', short: 'Extra holiday', pay: 'paid', color: '#7c3aed', background: '#ede9fe' },
+  { code: 'WO', label: 'Week off (Sunday)', short: 'Week off', pay: 'paid', color: '#475569', background: '#f1f5f9' },
+  { code: 'A', label: 'Absent beyond 2, work from home, leave beyond 2, LWP', short: 'Absent', pay: 'not paid', color: '#b91c1c', background: '#fee2e2' },
 ]
 /** The month grid: office staff first, then job role PMC (site staff) in a group of their own */
 export function pmcGroups<T extends { pmc?: boolean }>(users: T[]): Array<{ title: string | null; users: T[] }> {
