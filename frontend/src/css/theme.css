@@ -15,13 +15,20 @@
 .sidebar-brand {
   margin: 0 -16px 12px;
   padding: 14px 20px 4px;
-  /* Just the logo, in the middle, with room above it and no line under it (the menu button is beside the page heading) */
-  justify-content: center;
+  /* The logo in the middle, the menu button at the right, with room above and no line under it */
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 6px;
   height: auto;
   min-height: var(--topbar-height);
 }
 .sidebar-brand__logo { width: 32px; height: 32px; border-radius: 9px; }
-.sidebar-brand__img { display: block; height: min(54px, calc(var(--topbar-height) - 12px)); width: auto; max-width: 100%; object-fit: contain; margin: 0 auto; }
+.sidebar-brand__img { display: block; grid-column: 2; justify-self: center; min-width: 0; height: min(54px, calc(var(--topbar-height) - 12px)); width: auto; max-width: 100%; object-fit: contain; object-position: center; }
+.sidebar-brand__toggle { grid-column: 3; }
+.sidebar-brand__toggle { width: 34px; height: 34px; border: 1px solid var(--color-border); border-radius: 9px; background: var(--color-surface); }
+/* On a computer the menu button lives in the sidebar; the top bar one is for phone and tablet only */
+@media (min-width: 1025px) { .topbar .topbar__menu { display: none; } }
 .sidebar-brand__name strong { color: var(--gray-900); font-size: 1.05rem; }
 .sidebar-brand__name span { color: var(--gray-400); }
 
@@ -242,14 +249,29 @@
 .profile-device__this { padding: 1px 8px; border-radius: 999px; background: #dcfce7; color: #15803d !important; font-weight: 600; font-size: 0.72rem !important; }
 @media (max-width: 600px) { .profile-card { align-items: flex-start; } }
 
-/* Page title sits in the top bar, right of the menu button */
+/* Page title sits in the top bar, right of the menu button: the page's icon in a navy tile, then its name */
 .topbar h1 {
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  color: var(--gray-900);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: #0f172a;
 }
+.topbar__icon {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #092765;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(9, 39, 101, 0.25);
+}
+.topbar__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .workspace-body { padding: 28px 32px 48px; gap: 24px; }
 
@@ -480,6 +502,7 @@ tbody tr:hover { background: #f9fafb; }
 
 @media (max-width: 1024px) {
   .topbar h1 { font-size: 1.05rem; }
+  .topbar__icon { width: 26px; height: 26px; border-radius: 8px; }
   .topbar { padding: 0 16px 0 12px; }
 }
 
@@ -605,8 +628,8 @@ td .icon-button:disabled, td .icon-btn:disabled { opacity: .4; cursor: not-allow
   .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) nav .nav-group--current .nav-group-header { color: var(--color-primary); background: var(--color-primary-tint); }
   .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) nav .nav-group--current .nav-group-header svg { color: var(--color-primary); }
   .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) nav button.active::before { left: -12px; }
-  .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) .sidebar-brand { margin: 0 -12px 12px; padding: 14px 6px 4px; }
-  .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) .sidebar-brand__img { height: 30px; max-width: 44px; object-fit: contain; object-position: left center; }
+  .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) .sidebar-brand { margin: 0 -12px 12px; padding: 14px 6px 4px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; }
+  .app-shell.drawer-closed .sidebar:not(:has(:focus-visible)) .sidebar-brand__img { flex: none; height: 30px; max-width: 44px; object-fit: contain; object-position: center; }
 }
 .profile-card__user { margin: 2px 0 0; font-size: 0.85rem; color: var(--gray-500); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .profile-username { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

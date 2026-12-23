@@ -14,7 +14,7 @@ class Task extends Model
     /** checking: marked done, waiting for the checker to accept it or send it back */
     public const STATUSES = ['open', 'in_progress', 'checking', 'done', 'cancelled'];
 
-    protected $fillable = ['title', 'details', 'priority', 'due_at', 'due_warned_at', 'overdue_sent_at', 'status', 'created_by', 'assigned_to', 'repeat_id', 'inquiry_id', 'involved', 'assignees', 'done_at', 'checker_id', 'checked_at'];
+    protected $fillable = ['title', 'details', 'priority', 'due_at', 'due_warned_at', 'overdue_sent_at', 'status', 'created_by', 'assigned_to', 'repeat_id', 'inquiry_id', 'tender_id', 'involved', 'assignees', 'done_at', 'checker_id', 'checked_at'];
 
     protected $casts = ['due_at' => 'datetime', 'done_at' => 'datetime', 'checked_at' => 'datetime', 'checker_id' => 'integer', 'involved' => 'array', 'assignees' => 'array', 'created_by' => 'integer', 'assigned_to' => 'integer'];
 

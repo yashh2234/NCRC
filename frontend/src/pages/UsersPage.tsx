@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { PasswordInput } from '../components/PasswordInput'
 import { UserPlus, UserCog, Trash2, MonitorSmartphone, Search } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
-import { DevicesList } from '../components/DevicesList'
+import { DevicesList, LoginLock } from '../components/DevicesList'
 import { useAuth } from '../lib/auth'
 import { DataTable } from '../components/DataTable'
 import type { UserFormData, UserRecord } from '../lib/types'
@@ -248,6 +248,7 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
 
       {devicesOf ? (
         <Modal title={`Devices · ${devicesOf.name}`} subtitle="Where this user is signed in now" size="md" onClose={() => setDevicesOf(null)} footer={null}>
+          <LoginLock userId={devicesOf.id} name={devicesOf.name} />
           <DevicesList userId={devicesOf.id} name={devicesOf.name} />
         </Modal>
       ) : null}

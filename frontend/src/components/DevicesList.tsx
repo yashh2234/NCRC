@@ -74,3 +74,33 @@ export function DevicesList({ userId, name }: { userId?: number; name?: string }
     </div>
   )
 }
+
+/** Users → Devices (admin): "Locked after too many wrong passwords · 3:12 left" with Unlock; nothing when not locked */
+export function LoginLock({ userId, name }: { userId: number; name: string }) {
+  const [until, setUntil] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let gone = false
+    hrApi.loginLock(userId).then((s) => { if (!gone && s > 0) { setNow(Date.now()); setUntil(Date.now() + s * 1000) } }).catch(() => undefined)
+    return () => { gone = true }
+  }, [userId])
+  useEffect(() => {
+    if (!until) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [until])
+  const left = Math.max(0, Math.ceil((until - now) / 1000))
+  if (!left) return null
+
+  const unlock = async () => {
+    setBusy(true)
+    try { await hrApi.unlockLogin(userId); setUntil(0) } catch (e) { window.alert((e as Error).message || 'Could not unlock') } finally { setBusy(false) }
+  }
+  return (
+    <div className="devices__lock" role="status">
+      <span><strong>{name} is locked out</strong> after too many wrong passwords · {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} left</span>
+      <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void unlock()}>{busy ? 'Unlocking…' : 'Unlock'}</button>
+    </div>
+  )
+}

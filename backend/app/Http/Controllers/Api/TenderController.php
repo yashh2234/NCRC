@@ -50,6 +50,8 @@ class TenderController extends Controller
             return $tender;
         });
         $this->tellResponsible($tender, $tender->responsibleUserIds(), $request->user()?->id, 'New tender for you');
+        // Closing within 4 days: today's task at once (not only at the 10:00 run)
+        app(\App\Services\TenderDeadlines::class)->atOnce($tender);
 
         return response()->json(['data' => $tender->toApi()], 201);
     }
@@ -61,6 +63,14 @@ class TenderController extends Controller
         // Only those newly made responsible are told
         $added = array_values(array_diff($tender->responsibleUserIds(), $before));
         $this->tellResponsible($tender, $added, $request->user()?->id, 'Tender given to you');
+        // Submitted (or finished): its daily tasks are closed
+        if ($tender->wasChanged('submission_status')) {
+            app(\App\Services\TenderDeadlines::class)->closeTasks($tender, $request->user());
+        }
+        // Now closing within 4 days (date, people or status changed): today's task at once, if it has none
+        if ($tender->wasChanged(['closing_date', 'responsible', 'submission_status'])) {
+            app(\App\Services\TenderDeadlines::class)->atOnce($tender);
+        }
 
         return response()->json(['data' => $tender->toApi()]);
     }

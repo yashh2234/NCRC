@@ -267,6 +267,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
         Route::post('sessions/{session}/sign-out', [TeamController::class, 'signOut']);
         Route::post('users/{user}/sign-out', [TeamController::class, 'signOutUser']);
         Route::get('users/{user}/devices', [TeamController::class, 'devices']);
+        Route::get('users/{user}/login-lock', [TeamController::class, 'loginLock']);
+        Route::post('users/{user}/unlock-login', [TeamController::class, 'unlockLogin']);
         Route::get('users/{user}', [TeamController::class, 'user']);
         Route::get('corrections', [TeamController::class, 'corrections']);
         Route::post('corrections/{correction}', [TeamController::class, 'decideCorrection']);

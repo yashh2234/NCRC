@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
-import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ChevronLeft, ChevronRight, Check, LayoutGrid, Table2, User, FileText } from 'lucide-react'
+import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ChevronLeft, ChevronRight, Check, LayoutGrid, Table2, FileText } from 'lucide-react'
 import {
   type Tender, type TenderInput, DATE_FIELDS, URGENCY_STYLES,
   fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees, parseAmount, expandAmounts,
@@ -122,17 +122,12 @@ function withRs(value: string) {
   return /^(rs\.?|₹)/i.test(text) ? text : `Rs. ${text}`
 }
 
-/** Short form for the cards: Rs. 2.25 Cr, Rs. 36 L, Rs. 18 K (the full amount is on hover) */
-function shortRs(value: string) {
-  const trimmed = (value || '').trim()
-  if (!trimmed || trimmed === '-' || !isPlainAmount(trimmed)) return withRs(value)
-  const amount = parseAmount(trimmed)
-  if (amount === null) return withRs(value)
-  const cut = (n: number) => n.toFixed(2).replace(/\.?0+$/, '')
-  if (amount >= 1e7) return `Rs. ${cut(amount / 1e7)} Cr`
-  if (amount >= 1e5) return `Rs. ${cut(amount / 1e5)} L`
-  if (amount >= 1e3) return `Rs. ${cut(amount / 1e3)} K`
-  return formatRupees(amount)
+/** Closing on a card: "22 Dec, 6:00 PM" (the year only when it is not this year) */
+function cardClosing(date: string, time?: string | null): string {
+  const d = new Date(`${date.slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return date
+  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+  return time ? `${day}, ${formatTime(time)}` : day
 }
 
 /** Only a number, maybe with Rs / ₹, lakh / crore and "/-" or "only"; not text like "2% of the project cost" */
@@ -688,40 +683,34 @@ export function TenderPage() {
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   const openDocs = (tender: Tender) => { setDocsOnly(true); setSummaryFor(tender) }
 
+  /** One tender as a clean card: Tender ID and days left, the title, then status, closing and the people */
   const renderCard = (tender: Tender, closed: boolean) => {
     const urgency = tenderUrgency(tender)
-    const names = splitNames(tender.responsible)
+    // First names only: "Rohit, Pawan"
+    const names = splitNames(tender.responsible).map((n) => n.split(' ')[0])
     const total = tender.docsTotal ?? 0
     const ready = tender.docsDone ?? 0
     const ticked = ticks.isTicked(String(tender.id))
     const status = stateText(tender, closed)
-    const value = tender.value?.trim() && tender.value !== '-' ? shortRs(tender.value) : ''
-    const emd = tender.emd?.trim() && tender.emd !== '-' ? shortRs(tender.emd) : ''
     // Closing today is red even when already submitted
     const tone = closed ? 'closed' : daysLeft(tender.closingDate) === 0 ? 'red' : urgency ?? ''
     return (
-      <article key={tender.id} className={`tc-card${ticked ? ' is-ticked' : ''}`} tabIndex={0} role="button" aria-label={`Open tender ${tender.srNo}`}
+      <article key={tender.id} className={`tc-card tc-card--clean${ticked ? ' is-ticked' : ''}`} tabIndex={0} role="button" aria-label={`Open tender ${tender.tenderId || tender.srNo}`}
         onClick={() => openView(tender.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openView(tender.id) }}>
         <div className="tc-head">
-          <span onClick={stop}><RowBox selection={ticks} rowKey={String(tender.id)} /></span>
-          <span className="tc-sr">{tender.srNo}</span>
+          {ticks.on ? <span className="tc-tick" onClick={stop}><RowBox selection={ticks} rowKey={String(tender.id)} /></span> : null}
+          <span className="tc-sr">{tender.tenderId || tender.srNo}</span>
           <span className={`tc-days${tone ? ` tc-days--${tone}` : ''}`}>{daysText(tender)}</span>
         </div>
         <h3 className="tc-title">{tender.title || '-'}</h3>
-        {tender.department ? <p className="tc-sub">{tender.department}</p> : null}
-        {tender.tenderId ? <p className="tc-id">{tender.tenderId}</p> : null}
-        <dl className="tc-facts">
-          <div><dt>Closes</dt>{tender.closingDate ? <dd>{`${formatDate(tender.closingDate)}${tender.closingTime ? `, ${formatTime(tender.closingTime)}` : ''}`}</dd> : <dd className="tc-unset">Closing date not set</dd>}</div>
-          {value ? <div><dt>Value</dt><dd>{value}</dd></div> : null}
-          {emd ? <div><dt>EMD</dt><dd>{emd}{tender.emdDeposited === 'Yes' ? ' · paid' : ''}</dd></div> : null}
-        </dl>
-        <div className="tc-foot">
-          <span className="tc-state">
-            <i className={`tc-dot tc-dot--${stateTone(tender, closed)}`} />{status}<span className="tc-muted"> · {tender.decision || 'Under Review'}</span>
-          </span>
-          {total ? <button type="button" className={`tc-docs${ready === total ? ' is-done' : ''}`} onClick={(e) => { stop(e); openDocs(tender) }} title="Open the documents checklist"><CheckSquare size={13} /> {ready}/{total}</button> : null}
+        <div className="tc-meta">
+          <span className={`tc-close${tender.closingDate ? '' : ' tc-unset'}`}><CalendarDays size={14} />{tender.closingDate ? cardClosing(tender.closingDate, tender.closingTime) : 'No closing date'}</span>
+          {names.length ? <span className="tc-people">{names.join(', ')}</span> : null}
         </div>
-        {names.length ? <p className="tc-people"><User size={13} /> {names.join(', ')}</p> : null}
+        <div className="tc-foot">
+          <span className="tc-state"><i className={`tc-dot tc-dot--${stateTone(tender, closed)}`} />{status}</span>
+          {total && ready < total ? <button type="button" className="tc-docs is-missing" onClick={(e) => { stop(e); openDocs(tender) }} title="Documents still missing: open the checklist"><CheckSquare size={13} /> {ready}/{total} docs</button> : null}
+        </div>
       </article>
     )
   }

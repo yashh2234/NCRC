@@ -31,7 +31,7 @@ class AuthController extends Controller
         }
 
         if ($wait = $security->wait($credentials['email'], $request->ip())) {
-            return response()->json(['message' => 'Too many wrong passwords. Try again in '.max(1, (int) ceil($wait / 60)).' minute(s).'], 429);
+            return $this->locked($wait);
         }
 
         if (str_contains($credentials['email'], '@')) {
@@ -50,9 +50,15 @@ class AuthController extends Controller
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
             $security->failed($credentials['email'], $user, $request->ip(), $request->userAgent());
+            // The last try used up: wait now; 2 or fewer left: say how many
+            if ($wait = $security->wait($credentials['email'], $request->ip())) {
+                return $this->locked($wait);
+            }
+            $left = $security->triesLeft($credentials['email'], $request->ip());
 
             return response()->json([
-                'message' => 'Incorrect username/password combination',
+                'message' => 'Incorrect username/password combination.'.($left <= 2 ? ' '.$left.' '.($left === 1 ? 'try' : 'tries').' left before a 5-minute wait.' : ''),
+                'tries_left' => $left,
             ], 422);
         }
 
@@ -349,5 +355,13 @@ class AuthController extends Controller
             'last_seen_at' => optional($session->last_seen_at)->toIso8601String(),
             'active' => (bool) $session->active,
         ];
+    }
+
+    /** Too many wrong passwords: the page counts down from wait_seconds */
+    private function locked(int $wait): JsonResponse
+    {
+        $time = sprintf('%d:%02d', intdiv($wait, 60), $wait % 60);
+
+        return response()->json(['message' => "Too many wrong passwords. Try again in {$time}.", 'wait_seconds' => $wait], 429);
     }
 }

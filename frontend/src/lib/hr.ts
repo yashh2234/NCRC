@@ -284,6 +284,9 @@ export const hrApi = {
   logins: (from: string, to: string) => data(request<{ data: { sessions: LoginRow[]; failed: FailedLoginRow[] } }>(`/team/logins?from=${from}&to=${to}`)),
   signOutSession: (id: number) => request<{ message: string }>(`/team/sessions/${id}/sign-out`, json('POST')),
   signOutUser: (id: number) => request<{ message: string }>(`/team/users/${id}/sign-out`, json('POST')),
+  /** Seconds the user still waits after too many wrong passwords (0: not locked), and Unlock */
+  loginLock: (id: number) => request<{ data: { wait_seconds: number } }>(`/team/users/${id}/login-lock`).then((r) => r.data.wait_seconds),
+  unlockLogin: (id: number) => request<{ message: string }>(`/team/users/${id}/unlock-login`, json('POST')),
   /** Where a user is signed in now (Users → Devices) */
   devices: (userId: number) => data(request<{ data: DeviceRow[] }>(`/team/users/${userId}/devices`)),
   corrections: () => data(request<{ data: Correction[] }>('/team/corrections')),

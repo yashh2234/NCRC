@@ -964,6 +964,7 @@ tr.row-ticked > td { background: var(--color-primary-tint, #eff4ff); }
 /* Signed-in devices with Sign out (components/DevicesList) */
 .devices { display: grid; gap: 8px; }
 .devices__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.devices__lock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #fecaca; border-radius: 10px; background: #fef2f2; color: #991b1b; font-size: 0.88rem; }
 .devices__row > svg { color: #475569; }
 .devices__row strong { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.9rem; }
 .devices__row div > span { display: block; font-size: 0.78rem; color: #64748b; overflow-wrap: anywhere; }

@@ -157,6 +157,23 @@ class TeamController extends Controller
         ]]);
     }
 
+    /** Users → Devices: seconds the user still has to wait after too many wrong passwords (0: not locked) */
+    public function loginLock(Request $request, User $user, LoginSecurity $security): JsonResponse
+    {
+        $this->admin($request);
+
+        return response()->json(['data' => ['wait_seconds' => $security->lockedFor($user)]]);
+    }
+
+    /** Users → Devices: Unlock, the user can try the password again at once */
+    public function unlockLogin(Request $request, User $user, LoginSecurity $security): JsonResponse
+    {
+        $this->admin($request);
+        $security->unlock($user);
+
+        return response()->json(['message' => 'Unlocked']);
+    }
+
     /** Users → Devices: where a user is signed in now (device, IP, since, last seen) */
     public function devices(Request $request, User $user): JsonResponse
     {

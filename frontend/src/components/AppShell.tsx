@@ -115,6 +115,8 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
   const pageTitle = (activeModule === 'tasks' ? deskLabel : STANDALONE_TITLES[activeModule])
     ?? groups.flatMap((group) => group.items).find((item) => item.key === activeModule)?.label
     ?? 'Dashboard'
+  // The page's menu icon sits in a small navy tile before its name in the top bar
+  const PageIcon = activeModule === 'profile' ? UserRound : (iconMap[activeModule === 'meetings' ? 'tasks' : activeModule] || LayoutDashboard)
 
   const navigate = (key: string) => {
     onModuleChange(key)
@@ -267,6 +269,17 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
       <aside className="sidebar" aria-label="Main navigation">
         <div className="sidebar-brand">
           <img className="sidebar-brand__img" src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech Consultancy" />
+          {/* The menu button sits right of the logo (on a phone or tablet the top bar has one too, to open the hidden menu) */}
+          <button
+            className="sidebar-drawer-toggle sidebar-brand__toggle"
+            onClick={toggleDrawer}
+            type="button"
+            title={isCompactViewport() ? 'Hide menu' : drawerOpen ? 'Minimise menu (icons only)' : 'Show the full menu'}
+            aria-label={isCompactViewport() ? 'Hide menu' : drawerOpen ? 'Minimise menu' : 'Show the full menu'}
+            aria-expanded={drawerOpen}
+          >
+            <PanelLeft size={18} />
+          </button>
         </div>
 
         <nav>
@@ -386,9 +399,9 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
       <section className="workspace">
         <header className="topbar">
           <div className="topbar__title">
-            {/* The menu button sits left of the page heading, whether the menu is open or hidden */}
+            {/* Phone and tablet: the menu is hidden, so its button sits left of the page heading */}
             <button
-              className="sidebar-drawer-toggle"
+              className="sidebar-drawer-toggle topbar__menu"
               onClick={toggleDrawer}
               type="button"
               title={isCompactViewport() ? (drawerOpen ? 'Hide menu' : 'Show menu') : drawerOpen ? 'Minimise menu (icons only)' : 'Show the full menu'}
@@ -397,7 +410,10 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
             >
               <PanelLeft size={18} />
             </button>
-            <h1>{pageTitle}</h1>
+            <h1 className="topbar__heading">
+              <span className="topbar__icon" aria-hidden="true"><PageIcon size={16} /></span>
+              <span className="topbar__name">{pageTitle}</span>
+            </h1>
           </div>
           <div className="topbar-actions">
             {/*

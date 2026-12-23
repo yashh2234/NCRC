@@ -3,13 +3,14 @@ import { useFormDraft } from '../components/FormDraft'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { UserMultiSelect } from '../components/UserMultiSelect'
 import { useAvailability } from '../lib/availability'
-import { AlertTriangle, CalendarClock, CheckCircle2, Download, FileText, Paperclip, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, Users, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, Download, FileText, LayoutGrid, Paperclip, Table2, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, Users, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Modal } from '../components/Modal'
 import { Select } from '../components/Select'
 import { Req } from '../components/ui'
 import { Pill } from '../components/HrBits'
+import { Avatar } from '../components/Avatar'
 import { DateInput } from '../components/DateInput'
 import { TimeWheel } from '../components/TimeWheel'
 import { showSaved } from '../lib/toast'
@@ -22,6 +23,9 @@ import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
 
 type Scope = 'mine' | 'sent' | 'all' | 'repeats'
+/** The table (default) or cards grouped by urgency, like Tenders; kept on this device */
+type ViewMode = 'table' | 'cards'
+const VIEW_STORE = 'ncrc-tasks-view'
 type UserOption = { id: number; name: string }
 
 /** ISO → the value of a datetime-local box, in the computer's own time */
@@ -96,6 +100,9 @@ export function TasksPage() {
   const sideTab = scope === 'repeats'
   const scopes: [Scope, string][] = [['all', isAdmin ? 'All tasks' : 'All'], ['mine', 'For me'], ['sent', 'Given by me'], ...(isAdmin ? [['repeats', 'Repeating'] as [Scope, string]] : [])]
   const [repeatsKey, setRepeatsKey] = useState(0)
+  const [view, setViewState] = useState<ViewMode>(() => (localStorage.getItem(VIEW_STORE) === 'cards' ? 'cards' : 'table'))
+  const setView = (v: ViewMode) => { setViewState(v); localStorage.setItem(VIEW_STORE, v) }
+  const renderList = (rows: Task[], closed: boolean, empty: string) => (view === 'cards' ? renderCards(rows, closed, empty) : renderTable(rows, closed, empty))
 
   return (
     <div className="tasks">
@@ -109,6 +116,12 @@ export function TasksPage() {
           <option value="closed">Done / cancelled</option>
         </Select>}
         <span className="hr-bar__grow" />
+        {sideTab ? null : (
+          <div className="tv-switch" role="group" aria-label="View">
+            <button type="button" className={view === 'cards' ? 'is-on' : undefined} aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={15} /> Cards</button>
+            <button type="button" className={view === 'table' ? 'is-on' : undefined} aria-pressed={view === 'table'} onClick={() => setView('table')}><Table2 size={15} /> Table</button>
+          </div>
+        )}
         {sideTab ? null : <ExportMenu className="btn btn-outline" title="Tasks" filename="tasks" rows={sorted} rowKey={(t) => String(t.id)} selection={ticks}
           columns={[
             { label: 'Priority', value: (t) => PRIORITIES[t.priority]?.label }, { label: 'Task', value: (t) => t.title }, { label: 'Details', value: (t) => t.details },
@@ -135,7 +148,7 @@ export function TasksPage() {
           <div className="surface-heading">
             <div><p className="section-label">Tasks</p><h2>Open tasks ({openSorted.length})</h2></div>
           </div>
-          {renderTable(openSorted, false, loading ? 'Loading…' : scope === 'mine' ? 'No open tasks for you.' : 'No open tasks.')}
+          {renderList(openSorted, false, loading ? 'Loading…' : scope === 'mine' ? 'No open tasks for you.' : 'No open tasks.')}
         </section>
       ) : null}
       {status === 'closed' || (status === 'any' && closedSorted.length > 0) ? (
@@ -144,7 +157,7 @@ export function TasksPage() {
             <div><p className="section-label">Tasks</p><h2>Done tasks · Done / Cancelled ({closedSorted.length})</h2></div>
             <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Done: <strong style={{ color: '#15803d' }}>{closedSorted.filter((t) => t.status === 'done').length}</strong> · Cancelled: <strong style={{ color: '#334155' }}>{closedSorted.filter((t) => t.status === 'cancelled').length}</strong></span>
           </div>
-          {renderTable(closedSorted, true, loading ? 'Loading…' : 'No done or cancelled tasks yet.')}
+          {renderList(closedSorted, true, loading ? 'Loading…' : 'No done or cancelled tasks yet.')}
         </section>
       ) : null}
       </>}
@@ -155,6 +168,27 @@ export function TasksPage() {
       {openId ? <TaskDetail id={openId} users={users} onClose={() => { setOpenId(null); showInAddress(null, true) }} onChanged={load} /> : null}
     </div>
   )
+
+  /** Cards grouped by urgency (open: Overdue, Due today, Upcoming, No date); done / cancelled in one group */
+  function renderCards(rows: Task[], closed: boolean, empty: string) {
+    if (rows.length === 0) return <p className="tc-empty">{empty}</p>
+    const groups: Array<[string, string, Task[]]> = closed
+      ? [['done', 'Done / cancelled', rows]]
+      : (() => {
+        const pick = (f: (t: Task) => boolean) => rows.filter(f)
+        const late = pick(isOverdue)
+        const todays = pick((t) => !isOverdue(t) && Boolean(t.due_at) && dayAndTime(t.due_at as string)[0] === 'Today')
+        const none = pick((t) => !t.due_at)
+        const later = rows.filter((t) => !late.includes(t) && !todays.includes(t) && !none.includes(t))
+        return [['red', 'Overdue', late], ['yellow', 'Due today', todays], ['upcoming', 'Upcoming', later], ['none', 'No date', none]] as Array<[string, string, Task[]]>
+      })()
+    return groups.filter(([, , list]) => list.length).map(([key, label, list]) => (
+      <div key={key} className={`tc-group tc-group--${key}`}>
+        <h3 className="tc-group__head"><span className="tc-group__dot" />{label} <small>({list.length})</small></h3>
+        <div className="tc-grid">{list.map((t) => <TaskCard key={t.id} task={t} closed={closed} ticked={ticks.isTicked(String(t.id))} onOpen={() => openTask(t.id)} />)}</div>
+      </div>
+    ))
+  }
 
   function renderTable(rows: Task[], closed: boolean, empty: string) {
     return (
@@ -184,6 +218,35 @@ export function TasksPage() {
         </div>
     )
   }
+}
+
+/** One task as a card: priority and finish-by on top, the title, one line of remark, then the people, status and files */
+function TaskCard({ task: t, closed, ticked, onOpen }: { task: Task; closed: boolean; ticked: boolean; onOpen: () => void }) {
+  const late = isOverdue(t)
+  const names = (t.assigned_to_name ?? '').split(', ').filter(Boolean)
+  const st = TASK_STATUS[t.status]
+  const when = closed ? (t.done_at ?? t.updated_at) : t.due_at
+  return (
+    <article className={`tc-card tk-card${ticked ? ' is-ticked' : ''}${late ? ' tk-card--late' : ''}`} tabIndex={0} role="button" aria-label={`Open task ${t.title}`}
+      onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}>
+      <div className="tc-head">
+        <PriorityPill priority={t.priority} />
+        <span className={`tc-days${late ? ' tc-days--red' : closed ? ' tc-days--closed' : ''}`}>
+          {when ? <>{closed ? 'Done ' : ''}{dayAndTime(when).join(' ')}</> : 'No date'}{late ? ' · overdue' : ''}
+        </span>
+      </div>
+      <h4 className="tc-title">{t.repeat_id ? <Repeat size={13} aria-label="Repeating task" className="tk-card__repeat" /> : null}{t.title}</h4>
+      {t.details ? <p className="tc-sub">{t.details.split('\n')[0]}</p> : null}
+      <div className="tk-card__foot">
+        <span className="tk-card__people">
+          {names.slice(0, 3).map((n) => <Avatar key={n} name={n} className="tk-card__avatar" />)}
+          <span className="tk-card__names">{names[0] ?? '-'}{names.length > 1 ? ` +${names.length - 1}` : ''}</span>
+        </span>
+        <span className="tk-card__status" style={{ color: st.color }}><i style={{ background: st.color }} />{st.label}</span>
+        {t.files_count ? <span className="task-files"><Paperclip size={12} /> {t.files_count}</span> : null}
+      </div>
+    </article>
+  )
 }
 
 /** The people doing it, one under the other (from the third on as a number), and who gave it */

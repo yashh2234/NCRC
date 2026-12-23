@@ -12,13 +12,16 @@ use Laravel\Sanctum\PersonalAccessToken;
 /** Failed logins, logins from a new device, and signing a user out from elsewhere. */
 class LoginSecurity
 {
-    /** Wrong passwords for one email from one address before it has to wait */
-    private const TRIES = 8;
+    /** Wrong passwords for one login from one address before it has to wait */
+    public const TRIES = 5;
 
-    private const WAIT_SECONDS = 900;
+    /** How long it then waits (an admin can unlock it sooner: Users → Devices) */
+    public const WAIT_SECONDS = 300;
 
-    /** Wrong passwords within the waiting time that the admins are told about */
+    /** The admins are told about this many wrong passwords for one login within ALERT_WINDOW */
     private const ALERT_AT = 5;
+
+    private const ALERT_WINDOW = 900;
 
     /** Seconds to wait, 0 when a try is allowed */
     public function wait(string $email, ?string $ip): int
@@ -31,10 +34,38 @@ class LoginSecurity
         RateLimiter::hit($this->key($email, $ip), self::WAIT_SECONDS);
         FailedLogin::create(['email' => mb_substr($email, 0, 255), 'user_id' => $user?->id, 'ip_address' => $ip, 'user_agent' => mb_substr((string) $agent, 0, 255), 'created_at' => now()]);
 
-        $recent = FailedLogin::query()->where('email', $email)->where('created_at', '>=', now()->subSeconds(self::WAIT_SECONDS))->count();
+        $recent = FailedLogin::query()->where('email', $email)->where('created_at', '>=', now()->subSeconds(self::ALERT_WINDOW))->count();
         if ($user && $recent === self::ALERT_AT) {
-            $this->alertAdmins('Wrong passwords for '.$user->name, self::ALERT_AT." wrong passwords in the last 15 minutes for {$email} · IP {$ip}");
+            $locked = $this->wait($email, $ip) ? ' · locked for 5 minutes (unlock: Users → Devices)' : '';
+            $this->alertAdmins('Wrong passwords for '.$user->name, self::ALERT_AT." wrong passwords in the last 15 minutes for {$email} · IP {$ip}{$locked}");
         }
+    }
+
+    /** Wrong passwords still allowed before the wait */
+    public function triesLeft(string $email, ?string $ip): int
+    {
+        return max(0, self::TRIES - RateLimiter::attempts($this->key($email, $ip)));
+    }
+
+    /** Seconds this user still has to wait on any address (0: not locked) */
+    public function lockedFor(User $user): int
+    {
+        return $this->recentTries($user)->map(fn ($f) => $this->wait((string) $f->email, $f->ip_address))->max() ?? 0;
+    }
+
+    /** An admin lets the user try again at once, on every address */
+    public function unlock(User $user): void
+    {
+        foreach ($this->recentTries($user) as $f) {
+            $this->allowAgain((string) $f->email, $f->ip_address);
+        }
+    }
+
+    /** The logins typed and addresses used in the user's wrong passwords of the waiting time */
+    private function recentTries(User $user): \Illuminate\Support\Collection
+    {
+        return FailedLogin::query()->where('user_id', $user->id)->where('created_at', '>=', now()->subSeconds(self::WAIT_SECONDS + 60))
+            ->select(['email', 'ip_address'])->distinct()->get();
     }
 
     /** After a login: tells the user and the admins when this device was not used before. */

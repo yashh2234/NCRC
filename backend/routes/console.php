@@ -44,8 +44,13 @@ Schedule::command('quotations:remind')->everyTenMinutes()->withoutOverlapping();
 // Meetings: tomorrow's from 17:00, and 15 minutes before one with a time (each once)
 Schedule::command('meetings:remind')->everyFiveMinutes()->withoutOverlapping();
 
-// Morning reminders: follow-ups due, tenders closing, unpaid invoices, pending reports and approvals
+// Morning reminders: follow-ups due, unpaid invoices, pending reports and approvals
 Schedule::command('notify:reminders')->dailyAt('09:30')->timezone('Asia/Kolkata');
+
+// Tenders closing in 4 days or less (also on the day), not submitted: a task for the responsible people and a
+// reminder to them and the admins at 10:00, the reminder again at 15:00. Every day, holidays too.
+Schedule::command('tender:deadlines morning')->dailyAt('10:00')->timezone('Asia/Kolkata')->withoutOverlapping();
+Schedule::command('tender:deadlines afternoon')->dailyAt('15:00')->timezone('Asia/Kolkata')->withoutOverlapping();
 
 // What the proposal AI knows from the company website
 Schedule::command('knowledge:refresh')->weeklyOn(1, '03:30')->withoutOverlapping();

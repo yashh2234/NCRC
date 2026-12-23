@@ -10,7 +10,6 @@ use App\Models\Notification;
 use App\Models\PerformaInvoice;
 use App\Models\Quotation;
 use App\Models\Report;
-use App\Models\Tender;
 use App\Models\User;
 use App\Services\AttendanceBook;
 use App\Services\WorkCalendar;
@@ -20,19 +19,17 @@ use Illuminate\Support\Collection;
 
 /**
  * Morning reminders on working days (bell + phone; each kind has its own switch in Phone alerts):
- * enquiry follow-ups due, tenders closing in 4 days or today (to admins, whoever added it and the responsible people), invoices unpaid 30 / 60 / 90 days after their date,
+ * enquiry follow-ups due (tenders closing soon: see TenderDeadlines, 10:00 and 15:00), invoices unpaid 30 / 60 / 90 days after their date,
  * lab reports pending more than 2 days, approvals waiting more than a day, and equipment calibration due.
  */
 class SendDailyRemindersCommand extends Command
 {
     protected $signature = 'notify:reminders {--force : Also on a holiday or weekly off}';
 
-    protected $description = 'Morning reminders: follow-ups, tenders closing, unpaid invoices, pending reports and approvals';
+    protected $description = 'Morning reminders: follow-ups, unpaid invoices, pending reports and approvals';
 
     /** Enquiries with these are finished: no follow-up */
     private const ENQUIRY_CLOSED = ['won', 'lost'];
-
-    private const TENDER_CLOSED = ['Submitted', 'Won', 'Lost', 'Not Participated'];
 
     private const REPORT_DONE = ['Complete', 'Cancel'];
 
@@ -51,7 +48,6 @@ class SendDailyRemindersCommand extends Command
         $admins = AttendanceBook::admins()->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $this->followUps($admins);
-        $this->tenders($admins);
         $this->invoices($admins);
         $this->reports($admins);
         $this->approvals();
@@ -85,22 +81,6 @@ class SendDailyRemindersCommand extends Command
             }
         }
         $this->send($admins, 'remind_followup', $due->count().' enquiry follow-up'.($due->count() > 1 ? 's' : '').' due', $text($due));
-    }
-
-    /** @param  int[]  $admins */
-    private function tenders(array $admins): void
-    {
-        // 4 days before (the day it turns red on the list) and on the day
-        $in4 = Carbon::parse($this->today)->addDays(4)->toDateString();
-        $closing = Tender::query()->whereIn('closing_date', [$this->today, $in4])
-            ->where(fn ($q) => $q->whereNull('submission_status')->orWhereNotIn('submission_status', self::TENDER_CLOSED))->get();
-        foreach ($closing as $t) {
-            $when = substr((string) $t->closing_date, 0, 10) === $this->today ? 'closes today' : 'closes in 4 days';
-            $time = $t->closing_time ? ' at '.substr((string) $t->closing_time, 0, 5) : '';
-            $to = array_values(array_unique(array_merge($admins, $t->created_by ? [(int) $t->created_by] : [], $t->responsibleUserIds())));
-            $this->send($to, 'remind_tender', 'Tender '.($t->tender_id ?: $t->sr_no)." {$when}{$time}",
-                mb_strimwidth(implode(' · ', array_filter([$t->title, $t->department, $t->submission_status ? "status: {$t->submission_status}" : 'not submitted yet'])), 0, 380, '…'), ['id' => $t->id]);
-        }
     }
 
     /** @param  int[]  $admins */
