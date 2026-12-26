@@ -15,6 +15,7 @@ import { EngineerPicker } from '../components/EngineerPicker'
 import { siteWeather } from '../lib/pmcWeather'
 import { materialsHtml, openMaterialsPrint, type MaterialFilters } from '../lib/pmcMaterialsPrint'
 import { ComboInput } from '../components/ComboInput'
+import { useReasonBox } from '../components/ReasonBox'
 import { moved, usePhotoDrag } from '../lib/usePhotoDrag'
 import { Dropdown } from '../components/Dropdown'
 import { UserMultiSelect } from '../components/UserMultiSelect'
@@ -385,7 +386,6 @@ export function PmcPage() {
     )
   }
 
-  const toCheck = project ? reports.filter((r) => r.status === 'submitted').length : 0
   const mayCheck = project ? canCheck(index.me, project) : false
 
   return (
@@ -485,7 +485,7 @@ export function PmcPage() {
           <div className="surface-heading" style={{ flexWrap: 'wrap', gap: 10 }}>
             <div>
               <p className="section-label">{project.short_name}</p>
-              <h2>Daily Progress Reports ({reports.length}){toCheck && mayCheck ? <span style={{ ...hint, color: '#b45309', fontWeight: 600 }}>{toCheck} to check</span> : null}</h2>
+              <h2>Daily Progress Reports ({reports.length})</h2>
             </div>
             <div className="pmc-new" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <button type="button" data-m-icon="no" className="btn btn-secondary" onClick={() => showKind('schedule')}><CalendarRange size={16} /> Project schedule</button>
@@ -856,6 +856,8 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   }
 
   const up = (fn: (x: PmcData) => PmcData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // Send back / Unapprove: the reason in a small pop-up
+  const [reasonBox, askReason] = useReasonBox()
   // Photos are put in order by dragging a card by its grip
   const drag = usePhotoDrag((from, to) => up((x) => ({ ...x, photos: moved(x.photos, from, to) })), locked || uploading !== null)
   // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
@@ -913,13 +915,14 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     if (!current) return
     if (what === 'approve' && dirty) { window.alert('Save your changes first.'); return }
     let reason = ''
+    const preparer = current.submitted_by_name || current.created_by_name
     if (what === 'back') {
-      reason = (window.prompt('What should the Site Engineer change?') ?? '').trim()
+      reason = (await askReason({ title: preparer ? `Send back to ${preparer}` : 'Send back', note: 'They get a notice with your reason, fix the DPR and send it again.', label: 'What should be changed?', confirm: 'Send back' })) ?? ''
       if (!reason) return
     }
     if (what === 'unapprove') {
       if (dirty) { window.alert('Save or undo your changes first.'); return }
-      reason = (window.prompt('Why unapprove this DPR? The Site Engineer is told, and the client stops seeing it until it is approved again.') ?? '').trim()
+      reason = (await askReason({ title: 'Unapprove DPR', note: `It goes back to checking. ${preparer || 'The Site Engineer'} gets a notice, and the client stops seeing it until it is approved again.`, label: 'Why unapprove it?', confirm: 'Unapprove', danger: true })) ?? ''
       if (!reason) return
     }
     setSaving(true)
@@ -1083,6 +1086,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   return (
     <div style={page} className="pmc-ed">
       <style>{PMC_CSS}</style>
+      {reasonBox}
       <div className="pmc-top" style={{ position: 'sticky', top: 0, zIndex: 3, ...card, padding: '10px 14px', boxShadow: '0 2px 8px rgba(15,23,42,.06)' }}>
         <div className="pmc-back"><button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button></div>
         <div className="pmc-title" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>

@@ -22,6 +22,7 @@ import { addLine, canCheck, card, checkersOf, head, hint, label, page, tone, use
 import { dateTimeOf } from '../lib/time'
 import { useMobileLayout } from '../mobile/useMobile'
 import { showSaved } from '../lib/toast'
+import { useReasonBox } from '../components/ReasonBox'
 
 // ---------------------------------------------------------------- list
 
@@ -60,7 +61,6 @@ export function ScheduleList({ project, me, busy, onOpen, onNew }: {
       window.alert((e as Error).message || 'Could not delete the update')
     }
   }
-  const toCheck = (list ?? []).filter((r) => r.status === 'submitted').length
   const fig = (r: SchedRow) => (r.planned_pct !== null || r.actual_pct !== null ? `${pct(r.planned_pct) || '-'} / ${pct(r.actual_pct) || '-'}` : '-')
 
   return (
@@ -68,7 +68,7 @@ export function ScheduleList({ project, me, busy, onOpen, onNew }: {
       <div className="surface-heading" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div>
           <p className="section-label">{project.short_name}</p>
-          <h2>Project Schedule ({list?.length ?? 0}){toCheck && canCheck(me, project) ? <span style={{ ...hint, color: '#b45309', fontWeight: 600 }}>{toCheck} to check</span> : null}</h2>
+          <h2>Project Schedule ({list?.length ?? 0})</h2>
         </div>
         <button type="button" className="btn btn-primary" disabled={busy || !project.is_active || !list} onClick={() => onNew(list ?? [])}><Plus size={16} /> {list?.length ? 'New weekly update' : 'Make the schedule'}</button>
       </div>
@@ -147,6 +147,8 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
   const locked = status === 'approved' && !checker
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   const up = (fn: (x: SchedData) => SchedData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // Send back: the reason in a small pop-up
+  const [reasonBox, askReason] = useReasonBox()
   // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
   const draft = useFormDraft(`pmc-schedule:${initial?.id ?? `new-${project.id}`}`, { d, date }, (v) => { setD(v.d); setDate(v.date); setDirty(true) }, { dirty })
   const setAct = (i: number, patch: Partial<SchedActivity>) => up((x) => { x.activities[i] = { ...x.activities[i], ...patch }; return x })
@@ -226,7 +228,8 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
     if (what === 'approve' && dirty) { window.alert('Save your changes first.'); return }
     let reason = ''
     if (what === 'back') {
-      reason = (window.prompt('What should the Project Manager change?') ?? '').trim()
+      const preparer = current.submitted_by_name || current.created_by_name
+      reason = (await askReason({ title: preparer ? `Send back to ${preparer}` : 'Send back', note: 'They get a notice with your reason, fix the update and send it again.', label: 'What should be changed?', confirm: 'Send back' })) ?? ''
       if (!reason) return
     }
     setSaving(true)
@@ -288,6 +291,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
   return (
     <div style={page} className="pmc-ed">
       <style>{SCHED_CSS}</style>
+      {reasonBox}
       <div className="pmc-top" style={{ position: 'sticky', top: 0, zIndex: 3, ...card, padding: '10px 14px', boxShadow: '0 2px 8px rgba(15,23,42,.06)' }}>
         <div className="pmc-back"><button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button></div>
         <div className="pmc-title" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>

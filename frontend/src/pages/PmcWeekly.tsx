@@ -15,6 +15,7 @@ import {
 import { openWprPrint, wprPrintInput } from '../lib/pmcWeeklyPrint'
 import { photoBlob } from '../lib/pmc'
 import { moved, usePhotoDrag } from '../lib/usePhotoDrag'
+import { useReasonBox } from '../components/ReasonBox'
 import { DateInput } from '../components/DateInput'
 import { NoLink } from '../components/NoLink'
 import { Pick, StatusChip } from '../components/PmcUi'
@@ -70,14 +71,13 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
   const thisWeek = weekStartOf(todayIso(), project.start_date)
   const prevWeek = addDays(thisWeek, -7)
   const lastWeek = (project.start_date && prevWeek < project.start_date) || (list ?? []).some((r) => r.week_start === prevWeek) ? thisWeek : prevWeek
-  const toCheck = (list ?? []).filter((r) => r.status === 'submitted').length
 
   return (
     <>
       <div className="surface-heading" style={{ flexWrap: 'wrap', gap: 10 }}>
         <div>
           <p className="section-label">{project.short_name}</p>
-          <h2>Weekly Progress Reports ({list?.length ?? 0}){toCheck && canCheck(me, project) ? <span style={{ ...hint, color: '#b45309', fontWeight: 600 }}>{toCheck} to check</span> : null}</h2>
+          <h2>Weekly Progress Reports ({list?.length ?? 0})</h2>
         </div>
         <button type="button" className="btn btn-primary" disabled={busy || !project.is_active || !list} onClick={() => onNew(lastWeek, list ?? [])}><Plus size={16} /> New weekly report</button>
       </div>
@@ -160,6 +160,8 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
   const locked = status === 'approved' && !checker
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   const up = (fn: (x: WprData) => WprData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // Send back: the reason in a small pop-up
+  const [reasonBox, askReason] = useReasonBox()
   // The 4 key photos are put in order by dragging a card by its grip
   const drag = usePhotoDrag((from, to) => up((x) => ({ ...x, photos: moved(x.photos, from, to) })), locked)
   // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
@@ -227,7 +229,8 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
     if (what === 'approve' && dirty) { window.alert('Save your changes first.'); return }
     let reason = ''
     if (what === 'back') {
-      reason = (window.prompt('What should the Project Manager change?') ?? '').trim()
+      const preparer = current.submitted_by_name || current.created_by_name
+      reason = (await askReason({ title: preparer ? `Send back to ${preparer}` : 'Send back', note: 'They get a notice with your reason, fix the report and send it again.', label: 'What should be changed?', confirm: 'Send back' })) ?? ''
       if (!reason) return
     }
     setSaving(true)
@@ -277,6 +280,7 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
   return (
     <div style={page} className="pmc-ed">
       <style>{LINES_CSS}</style>
+      {reasonBox}
       <div className="pmc-top" style={{ position: 'sticky', top: 0, zIndex: 3, ...card, padding: '10px 14px', boxShadow: '0 2px 8px rgba(15,23,42,.06)' }}>
         <div className="pmc-back"><button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button></div>
         <div className="pmc-title" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
