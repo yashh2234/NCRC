@@ -48,7 +48,8 @@ export interface PmcProject {
 }
 export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned' | 'checkers' | 'senior_se'>
 
-export interface TeamRow { position: string; name: string; status: string; in: string; out: string; remarks: string }
+/** `own`: a line added with "Add person" (its id): position and name are typed, not picked from the engineers */
+export interface TeamRow { position: string; name: string; status: string; in: string; out: string; remarks: string; own?: string }
 /**
  * `spec`: area / size / grade written after the unit, like the materials. `act`: the schedule activity (A2 …) the work is
  * for: its qty adds up into that activity's Qty Done in the Weekly Project Schedule
@@ -286,7 +287,6 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
   // The fixed ones in their order (those shown), then the added ones
   const ordered = orderCols(picked)
   const cols = ordered.length ? ordered : DEFAULT_MAN_COLUMNS
-  const one = (position: string) => team.find((t) => t.position === position) ?? base.team.find((t) => t.position === position)!
   const filled = (t: TeamRow) => [t.name, t.status, t.in, t.out, t.remarks].some((v) => v.trim())
   // Before 10 Dec 2026 every DPR had all the project's packages (with `other`): the ones without any work are left out
   const work = arr<WorkRow & { other?: boolean }>(d.work)
@@ -303,7 +303,8 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
     temp_min: String(d.temp_min ?? ''),
     temp_max: String(d.temp_max ?? ''),
     weather_remarks: String(d.weather_remarks ?? ''),
-    team: team.length ? [one(PROJECT_MANAGER), ...team.filter((t) => t.position === SENIOR_SE && filled(t)).slice(0, 1), ...team.filter((t) => t.position === SITE_ENGINEER && filled(t)), one(SENIOR_PM)] : base.team,
+    // Saved lines as they are (any line can be removed, more added); picked engineers without anything written are left out
+    team: Array.isArray(d.team) ? team.filter((t) => t.own || (t.position !== SENIOR_SE && t.position !== SITE_ENGINEER) || filled(t)) : base.team,
     work: work.length ? work : base.work,
     man_cols: cols,
     manpower: [
@@ -514,6 +515,9 @@ export const pmcApi = {
   remove: (id: number) => request<{ message: string }>(`/pmc/reports/${id}`, { method: 'DELETE' }),
   submit: (id: number) => request<{ data: PmcReport }>(`/pmc/reports/${id}/submit`, { method: 'POST' }).then((r) => r.data),
   approve: (id: number) => request<{ data: PmcReport }>(`/pmc/reports/${id}/approve`, { method: 'POST' }).then((r) => r.data),
+  /** Approved → To check again, with a reason (the preparer is told; the client stops seeing it) */
+  unapprove: (id: number, reason: string) =>
+    request<{ data: PmcReport }>(`/pmc/reports/${id}/unapprove`, { method: 'POST', body: JSON.stringify({ reason }) }).then((r) => r.data),
   /** The team answers the client under an approved DPR */
   comment: (id: number, body: string) =>
     request<{ data: PmcReport }>(`/pmc/reports/${id}/comments`, { method: 'POST', body: JSON.stringify({ body }) }).then((r) => r.data),

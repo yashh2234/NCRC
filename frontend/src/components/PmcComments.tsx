@@ -33,7 +33,7 @@ export function PmcComments({ comments, onSend, intro, clientView = false }: {
   }
 
   return (
-    <div className="pmc-comments" style={{ background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 8, padding: 16, marginBottom: 16 }}>
+    <div className="pmc-comments-box" style={{ background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 8, padding: 16, marginBottom: 16 }}>
       <h3 style={{ margin: '0 0 4px', fontSize: '0.98rem', color: '#0b2a63', display: 'flex', alignItems: 'center', gap: 6 }}>
         <MessageSquare size={17} /> Comments{comments.length ? ` (${comments.length})` : ''}
       </h3>

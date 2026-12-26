@@ -58,8 +58,8 @@ const CSS = `
 .cp-card.flush>h3{margin:0;padding:16px 18px 12px}
 .cp-rows.bare{border:0;border-radius:0}
 .cp-rows.bare .cp-r{padding:12px 18px}
-.cp .pmc-comments{border-color:var(--bd)!important;border-radius:16px!important;padding:18px!important}
-.cp .pmc-comments>h3{margin:0 0 14px!important;padding-bottom:12px;border-bottom:1px solid #eef1f5;font-size:.74rem!important;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#64748b!important}
+.cp .pmc-comments-box{border-color:var(--bd)!important;border-radius:16px!important;padding:18px!important}
+.cp .pmc-comments-box>h3{margin:0 0 14px!important;padding-bottom:12px;border-bottom:1px solid #eef1f5;font-size:.74rem!important;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#64748b!important}
 .cp-muted{color:#64748b;font-size:.84rem}
 .cp-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 16px;scrollbar-width:none}
 .cp-chips::-webkit-scrollbar{display:none}

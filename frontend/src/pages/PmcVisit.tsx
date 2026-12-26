@@ -4,7 +4,7 @@
  * latest schedule's % and the open actions of the last visit.
  */
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Camera, Check, ChevronRight, Download, ImagePlus, Pencil, Plus, Printer, Save, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronRight, Download, GripVertical, ImagePlus, Pencil, Plus, Printer, Save, Trash2, X } from 'lucide-react'
 import { WORK_PACKAGES, dmy, pmcApi, stampPhoto, todayIso, visitPhotoBlob, type PmcIndex, type PmcProject } from '../lib/pmc'
 import {
   CHECKED, MET, SITE_CHECK, VISIT_OVERALL, VISIT_PACKAGES, emptyInstruction, emptyPrevious, emptyProgress, emptyQuality, emptySafety, emptyVisit, emptyVisitIssue, emptyVisitPhoto,
@@ -20,6 +20,7 @@ import { TimeWheel } from '../components/TimeWheel'
 import { LINES_CSS, addLine, canCheck, card, head, hint, label, page, tone, useFormBack } from '../lib/pmcUi'
 import { dateTimeOf } from '../lib/time'
 import { showSaved } from '../lib/toast'
+import { moved, usePhotoDrag } from '../lib/usePhotoDrag'
 import { useMobileLayout } from '../mobile/useMobile'
 
 const Chip = ({ status }: { status: VisitRow['status'] }) => (status === 'final' ? <StatusChip status="approved" text="Final" /> : <StatusChip status="draft" />)
@@ -165,6 +166,8 @@ export function VisitEditor({ project, initial, onClose }: { project: PmcProject
   const status = report?.status ?? 'draft'
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   const up = (fn: (x: VisitData) => VisitData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // Photos are put in order by dragging a card by its grip
+  const drag = usePhotoDrag((from, to) => up((x) => ({ ...x, photos: moved(x.photos, from, to) })), uploading !== null)
   const set = <K extends keyof VisitData>(k: K, v: VisitData[K]) => up((x) => ({ ...x, [k]: v }))
   const draft = useFormDraft(ready ? `pmc-visit:${initial?.id ?? `new-${project.id}`}` : null, { d, date }, (v) => { setD(v.d); setDate(v.date); setDirty(true) }, { dirty })
   const packages = [...new Set([...VISIT_PACKAGES, ...(project.work_packages?.length ? project.work_packages : WORK_PACKAGES)])]
@@ -397,8 +400,9 @@ export function VisitEditor({ project, initial, onClose }: { project: PmcProject
           <h3 style={head}>09 · Photographs<span style={hint}>The date and time are written on each photo. Obs. No.: the observation it shows</span></h3>
           <div className="pmc-photos">
             {d.photos.map((p, i) => (
-              <div key={i} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 8 }}>
-                <b style={{ fontSize: '0.82rem' }}>Photo {i + 1}</b>
+              <div key={i} {...drag.card(i)} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 8, ...drag.card(i).style }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}><b style={{ fontSize: '0.82rem' }}>Photo {i + 1}</b>
+                  {d.photos.length > 1 ? <span {...drag.grip(i)}><GripVertical size={16} /></span> : null}</div>
                 <div style={{ margin: '6px 0' }}>
                   {p.file ? <Photo key={p.file} file={p.file} visitId={id} /> : (
                     <div className="pmc-nophoto">

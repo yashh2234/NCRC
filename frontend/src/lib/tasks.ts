@@ -115,7 +115,7 @@ export const PRIORITIES: Record<TaskPriority, { label: string; color: string; ba
 }
 
 export const TASK_STATUS: Record<TaskStatus, { label: string; color: string; background: string }> = {
-  open: { label: 'Open', color: '#1d4ed8', background: '#dbeafe' },
+  open: { label: 'Not started', color: '#1d4ed8', background: '#dbeafe' },
   in_progress: { label: 'In progress', color: '#a16207', background: '#fef3c7' },
   checking: { label: 'Waiting check', color: '#7c3aed', background: '#ede9fe' },
   done: { label: 'Done', color: '#15803d', background: '#dcfce7' },

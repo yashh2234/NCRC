@@ -4,16 +4,17 @@
  */
 import { useFormDraft } from '../components/FormDraft'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Download, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, Check, Download, GripVertical, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import { MACHINES, MAN_CATEGORIES, WORK_PACKAGES, dmy, longDate, todayIso, total, type PmcIndex, type PmcProject } from '../lib/pmc'
 import { PersonCell } from '../components/PmcListCells'
 import {
   DAY_NAMES, IMPACTS, OVERALL, addDays, daysPresent, dprPhotos, emptyBill, emptyIssue, emptyLook, emptyMaterial, emptyMilestone, emptyPhoto,
-  emptyWork, emptyWpr, fillFromDprs, weekDays, weekStartOf, normalizeWpr, observations, variance, weekNo, wprApi,
+  emptyWork, emptyWpr, weekDays, weekStartOf, normalizeWpr, observations, variance, weekNo, wprApi,
   type Mark, type WPhoto, type WeekDprs, type Wpr, type WprData, type WprRow,
 } from '../lib/pmcWeekly'
 import { openWprPrint, wprPrintInput } from '../lib/pmcWeeklyPrint'
 import { photoBlob } from '../lib/pmc'
+import { moved, usePhotoDrag } from '../lib/usePhotoDrag'
 import { DateInput } from '../components/DateInput'
 import { NoLink } from '../components/NoLink'
 import { Pick, StatusChip } from '../components/PmcUi'
@@ -159,18 +160,20 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
   const locked = status === 'approved' && !checker
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   const up = (fn: (x: WprData) => WprData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // The 4 key photos are put in order by dragging a card by its grip
+  const drag = usePhotoDrag((from, to) => up((x) => ({ ...x, photos: moved(x.photos, from, to) })), locked)
   // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
   const draft = useFormDraft(`pmc-wpr:${initial?.id ?? `new-${project.id}`}`, { d, week }, (v) => { setD(v.d); setWeek(v.week); setDirty(true) }, { dirty })
   const set = <K extends keyof WprData>(k: K, v: WprData[K]) => up((x) => ({ ...x, [k]: v }))
   const packages = project.work_packages?.length ? project.work_packages : WORK_PACKAGES
 
   const fill = async (start: string, ask: boolean) => {
-    if (ask && !window.confirm('Fill the header counts, team attendance, day by day, work done, manpower and materials again from this week’s approved DPRs? What you typed in those parts is replaced; the rest stays.')) return
+    if (ask && !window.confirm('Fill the header counts, team attendance, day by day, work done, manpower and materials again from this week’s approved DPRs? What you typed in those parts is replaced.\n\nKey photos, executive summary, issues and look-ahead are filled too, unless you changed them: then they stay as you wrote them.')) return
     setFilling(true)
     try {
-      const w = await wprApi.weekDprs(project.id, start)
+      const { data, week: w } = await wprApi.fill(project.id, start, d)
       setSource(w)
-      setD((x) => fillFromDprs(x, w, project))
+      setD(normalizeWpr(data, project))
       setDirty(true)
       if (!w.dprs.length) {
         if (ask) window.alert(`No approved DPRs in the week ${dmy(w.week_start)} – ${dmy(w.week_end)}.\n\nOnly approved DPRs are used. Change the week above, or approve the week's DPRs first.`)
@@ -498,8 +501,9 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
           <h3 style={head}>12 · Key photographs of the week<span style={hint}>Pick 4 from the photos of the week’s approved DPRs</span></h3>
           <div className="pmc-photos">
             {d.photos.slice(0, 4).map((p, i) => (
-              <div key={i} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 8 }}>
-                <b style={{ fontSize: '0.82rem' }}>Photo {i + 1}</b>
+              <div key={i} {...drag.card(i)} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 8, ...drag.card(i).style }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}><b style={{ fontSize: '0.82rem' }}>Photo {i + 1}</b>
+                  <span {...drag.grip(i)}><GripVertical size={16} /></span></div>
                 <div style={{ margin: '6px 0' }}><Thumb photo={p} /></div>
                 <select className="input" aria-label={`Photo ${i + 1}`} value={p.file ? `${p.report_id}/${p.file}` : ''} onChange={(e) => pickPhoto(i, e.target.value)} style={{ marginBottom: 4 }}>
                   <option value="">{choices.length ? 'Choose a photo' : 'No DPR photos this week'}</option>

@@ -8,13 +8,14 @@ use App\Models\PmcProject;
 use App\Models\PmcReport;
 use App\Models\PmcWeeklyReport;
 use App\Models\User;
+use App\Services\PmcWeeklyFill;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 /**
- * PMC: Weekly Progress Reports (Monday to Sunday). The Project Manager starts one for a week; the page fills it from
- * that week's approved DPRs (weekDprs), and it is sent for checking, approved or sent back like a DPR. Approved ones
+ * PMC: Weekly Progress Reports (7 days from the project start). Made by itself as a Draft when the DPR of the week's last
+ * day is approved (or 2 days after the week, pmc:weekly-auto), filled from the week's approved DPRs (PmcWeeklyFill); the
+ * Project Manager can also start one. It is sent for checking, approved or sent back like a DPR. Approved ones
  * are shown in the client portal. Its photos are picked from the week's DPRs (the DPRs' own files).
  */
 class PmcWeeklyController extends Controller
@@ -36,49 +37,31 @@ class PmcWeeklyController extends Controller
     public function weekDprs(Request $request, PmcProject $pmcProject): JsonResponse
     {
         $this->allowed($request);
-        $start = PmcWeeklyReport::weekStartFor($pmcProject, $request->validate(['week_start' => ['required', 'date']])['week_start']);
-        $end = $start->copy()->addDays(6);
-        $week = PmcReport::query()->where('project_id', $pmcProject->id)->where('status', 'approved')
-            ->whereDate('report_date', '>=', $start->toDateString())->whereDate('report_date', '<=', $end->toDateString())
-            ->orderBy('report_date')->get(['id', 'report_no', 'report_date', 'data']);
+        $date = $request->validate(['week_start' => ['required', 'date']])['week_start'];
 
-        // Added up per package (or material) and unit, names and units compared without case
-        $work = [];
-        $materials = [];
-        $add = function (array &$into, string $name, string $unit, $qty): void {
-            $n = $this->number($qty);
-            if ($name === '' || $n === null) {
-                return;
-            }
-            $key = mb_strtolower(trim($name)).'|'.mb_strtolower(trim($unit));
-            $into[$key] = ($into[$key] ?? 0) + $n;
-        };
-        PmcReport::query()->where('project_id', $pmcProject->id)->where('status', 'approved')
-            ->whereDate('report_date', '<=', $end->toDateString())->select(['id', 'data'])
-            ->chunkById(100, function ($chunk) use (&$work, &$materials, $add): void {
-                foreach ($chunk as $r) {
-                    foreach ((array) ($r->data['work'] ?? []) as $w) {
-                        if (is_array($w)) {
-                            $add($work, (string) ($w['package'] ?? ''), (string) ($w['unit'] ?? ''), $w['qty'] ?? null);
-                        }
-                    }
-                    foreach ((array) ($r->data['materials'] ?? []) as $m) {
-                        if (is_array($m)) {
-                            $add($materials, (string) ($m['material'] ?? ''), (string) ($m['unit'] ?? ''), $m['qty'] ?? null);
-                        }
-                    }
-                }
-            });
+        return response()->json(['data' => $this->weekJson(app(PmcWeeklyFill::class)->week($pmcProject, $date))]);
+    }
 
-        return response()->json(['data' => [
-            'week_start' => $start->toDateString(),
-            'week_end' => $end->toDateString(),
-            'dprs' => $week->map(fn (PmcReport $r): array => [
-                'id' => $r->id, 'report_no' => $r->report_no ?? '', 'report_date' => $r->report_date?->format('Y-m-d') ?? '',
-                'data' => is_array($r->data) ? $r->data : (object) [],
-            ])->values(),
-            'cum' => ['work' => (object) array_map(fn ($n) => round($n, 3), $work), 'materials' => (object) array_map(fn ($n) => round($n, 3), $materials)],
-        ]]);
+    /** "Fill from DPRs": the report's data as on the page, filled from its week's DPRs (as the reports made by themselves) */
+    public function fill(Request $request, PmcProject $pmcProject): JsonResponse
+    {
+        $this->allowed($request);
+        $values = $request->validate(['week_start' => ['required', 'date'], 'data' => ['nullable', 'array']]);
+        abort_if(strlen((string) json_encode($values['data'] ?? [])) > 1_000_000, 422, 'The report is too large.');
+        $filler = app(PmcWeeklyFill::class);
+        $week = $filler->week($pmcProject, $values['week_start']);
+        $data = $filler->fill($values['data'] ?? $filler->emptyData($pmcProject), $week, $pmcProject);
+
+        return response()->json(['data' => ['data' => $data, 'week' => $this->weekJson($week)]]);
+    }
+
+    /** Empty lists and maps go out as JSON objects where the page expects them */
+    private function weekJson(array $week): array
+    {
+        $week['dprs'] = array_map(fn ($r) => ['data' => $r['data'] ?: (object) []] + $r, $week['dprs']);
+        $week['cum'] = ['work' => (object) $week['cum']['work'], 'materials' => (object) $week['cum']['materials']];
+
+        return $week;
     }
 
     public function show(Request $request, PmcWeeklyReport $pmcWeeklyReport): JsonResponse
@@ -218,13 +201,6 @@ class PmcWeeklyController extends Controller
         }
 
         return $values;
-    }
-
-    private function number($v): ?float
-    {
-        $s = str_replace(',', '', trim((string) $v));
-
-        return $s !== '' && is_numeric($s) ? (float) $s : null;
     }
 
     private function notify(int $userId, PmcWeeklyReport $report, string $title, string $message, string $type = 'pmc_wpr'): void

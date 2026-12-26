@@ -566,6 +566,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     // Weekly Progress Reports (Monday to Sunday), filled from the week's approved DPRs
     Route::get('pmc/projects/{pmcProject}/weekly', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'index']);
     Route::get('pmc/projects/{pmcProject}/week-dprs', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'weekDprs']);
+    Route::post('pmc/projects/{pmcProject}/weekly-fill', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'fill']);
     Route::post('pmc/weekly', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'store']);
     Route::get('pmc/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'show']);
     Route::put('pmc/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'update']);
@@ -598,6 +599,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::post('pmc/reports/{pmcReport}/submit', [\App\Http\Controllers\Api\PmcController::class, 'submit']);
     Route::post('pmc/reports/{pmcReport}/approve', [\App\Http\Controllers\Api\PmcController::class, 'approve']);
     Route::post('pmc/reports/{pmcReport}/send-back', [\App\Http\Controllers\Api\PmcController::class, 'sendBack']);
+    Route::post('pmc/reports/{pmcReport}/unapprove', [\App\Http\Controllers\Api\PmcController::class, 'unapprove']);
     Route::post('pmc/reports/{pmcReport}/comments', [\App\Http\Controllers\Api\PmcController::class, 'comment'])->middleware('throttle:30,1');
     // Client portal (job role Client): their PMC projects' approved DPRs
     Route::get('client/home', [\App\Http\Controllers\Api\ClientPortalController::class, 'home']);

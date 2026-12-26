@@ -413,6 +413,29 @@ class PmcController extends Controller
         foreach ($pmcReport->project?->clientUserIds() ?? [] as $client) {
             $this->notify($client, $pmcReport, 'New daily progress report', 'Approved and ready to view.', 'client_dpr');
         }
+        // The week's report: made when this is the week's last day, filled again while it is a Draft / Sent back
+        app(\App\Services\PmcWeeklyFill::class)->afterDprApproved($pmcReport);
+
+        return response()->json(['data' => $this->full($pmcReport)]);
+    }
+
+    /**
+     * Approved → To check again (checkers / admins), with a reason. The client portal and the QR link stop showing it
+     * until it is approved again (only approved DPRs are shown there); the client's comments stay. The Site Engineer who
+     * prepared it is told; the week's report is filled again while it is a Draft.
+     */
+    public function unapprove(Request $request, PmcReport $pmcReport): JsonResponse
+    {
+        $user = $this->allowed($request);
+        abort_unless($this->canCheck($user, $pmcReport->project), 403, 'Only those who check this project\'s DPRs can unapprove it.');
+        abort_unless($pmcReport->status === 'approved', 422, 'Only an approved DPR can be unapproved.');
+        $reason = trim((string) $request->validate(['reason' => ['required', 'string', 'max:1000']])['reason']);
+        $pmcReport->update(['status' => 'submitted', 'approved_by' => null, 'approved_at' => null, 'return_reason' => "Unapproved by {$user->name}: {$reason}", 'updated_by' => $user->id]);
+        $to = (int) ($pmcReport->submitted_by ?: $pmcReport->created_by);
+        if ($to && $to !== $user->id) {
+            $this->notify($to, $pmcReport, 'DPR unapproved', "{$user->name}: {$reason}");
+        }
+        app(\App\Services\PmcWeeklyFill::class)->afterDprApproved($pmcReport, false);
 
         return response()->json(['data' => $this->full($pmcReport)]);
     }

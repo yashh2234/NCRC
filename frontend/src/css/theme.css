@@ -491,14 +491,24 @@ tbody tr:hover { background: #f9fafb; }
   color: var(--gray-500);
 }
 
-/* ===== Login: blue gradient panel ===== */
+/* ===== Login: light panel so the logo shows in its own colours; logo, heading (red line under it) and text in the middle ===== */
 .login-art {
-  background:
-    radial-gradient(circle at 85% 15%, rgba(96, 165, 250, 0.35), transparent 45%),
-    linear-gradient(160deg, #1d4ed8 0%, #1e3a8a 50%, #0f172a 100%);
+  justify-content: center;
+  color: #0b2a63;
+  /* White behind the logo and heading (top left), Namotech navy at the bottom right */
+  background: linear-gradient(135deg, #ffffff 0%, #f5f8fc 30%, #c9d6ea 55%, #3d5a8f 78%, #0b2a63 100%);
 }
-.login-art p { color: #c7d2fe; }
-.login-art__foot { color: #93a3c8; }
+.login-art::before {
+  background-image:
+    linear-gradient(rgba(11, 42, 99, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11, 42, 99, 0.05) 1px, transparent 1px);
+  mask-image: radial-gradient(ellipse at 25% 35%, #000 15%, transparent 60%);
+}
+.login-art__body { display: flex; flex-direction: column; align-items: flex-start; }
+.login-art .login-logo { height: 104px; padding: 0; border-radius: 0; background: none; margin-bottom: 36px; }
+.login-art h1 { margin-bottom: 14px; color: #0b2a63; }
+.login-art h1::after { content: ''; display: block; width: 56px; height: 4px; margin-top: 16px; border-radius: 2px; background: var(--brand-red, #dc2626); }
+.login-art p { color: #475569; font-size: 1.1rem; }
 
 @media (max-width: 1024px) {
   .topbar h1 { font-size: 1.05rem; }
@@ -633,3 +643,7 @@ td .icon-button:disabled, td .icon-btn:disabled { opacity: .4; cursor: not-allow
 }
 .profile-card__user { margin: 2px 0 0; font-size: 0.85rem; color: var(--gray-500); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .profile-username { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+@media (max-width: 900px) {
+  .login-art .login-logo { height: 72px; margin-bottom: 18px; }
+  .login-art h1::after { margin-top: 12px; }
+}

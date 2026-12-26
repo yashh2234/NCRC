@@ -52,6 +52,9 @@ Schedule::command('notify:reminders')->dailyAt('09:30')->timezone('Asia/Kolkata'
 Schedule::command('tender:deadlines morning')->dailyAt('10:00')->timezone('Asia/Kolkata')->withoutOverlapping();
 Schedule::command('tender:deadlines afternoon')->dailyAt('15:00')->timezone('Asia/Kolkata')->withoutOverlapping();
 
+// PMC weekly reports whose last day's DPR was never approved: made 2 days after the week (the approval makes the rest)
+Schedule::command('pmc:weekly-auto')->dailyAt('10:15')->timezone('Asia/Kolkata')->withoutOverlapping();
+
 // What the proposal AI knows from the company website
 Schedule::command('knowledge:refresh')->weeklyOn(1, '03:30')->withoutOverlapping();
 

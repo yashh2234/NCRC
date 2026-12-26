@@ -195,3 +195,57 @@
 .tk-card__names { margin-left: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #334155; }
 .tk-card__status { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; white-space: nowrap; }
 .tk-card__status i { width: 7px; height: 7px; border-radius: 50%; }
+
+/* ===== Tasks: tiles that filter, name chips, done folded away ===== */
+.tk-tiles { margin-bottom: 14px; }
+.tk-tile { font: inherit; text-align: left; cursor: pointer; transition: border-color .12s, box-shadow .12s, background .12s; }
+.tk-tile:hover { border-color: #cbd5e1; }
+.tk-tile.is-on { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 1px #2563eb inset; }
+.tk-tile:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.tk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tk-head h2 small { font-size: .86rem; font-weight: 600; color: #475569; }
+.tk-people { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; margin-bottom: 4px; scrollbar-width: thin; }
+.tk-people button { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 5px 12px 5px 6px; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; color: #334155; font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tk-people button:first-child { padding-left: 12px; }
+.tk-people button b { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: .74rem; text-align: center; }
+.tk-people button:hover { border-color: #cbd5e1; }
+.tk-people button.is-on { border-color: #1d4ed8; background: #1d4ed8; color: #fff; }
+.tk-people button.is-on b { background: rgba(255, 255, 255, .22); color: #fff; }
+.tk-people__av { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: #e0e7ff; color: #1e3a8a; font-size: .62rem; font-weight: 700; line-height: 1; letter-spacing: 0; }
+.tk-people button.is-on .tk-people__av { background: #fff; color: #1d4ed8; }
+.tk-done { margin-top: 16px; }
+.tk-done__toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: #0f172a; font: inherit; font-size: .95rem; font-weight: 700; cursor: pointer; text-align: left; }
+.tk-done__toggle span { margin-left: auto; color: #64748b; font-size: .8rem; font-weight: 500; }
+.tk-done__toggle[aria-expanded="true"] { margin-bottom: 14px; }
+.btn.tk-repeat-on { border-color: #7c3aed; color: #6d28d9; background: #f5f3ff; }
+
+/* ===== Task pop-up: fact tiles, people picker on demand, Activity ===== */
+.task-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.task-fact { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+.task-fact > span { color: #64748b; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.task-fact > b { font-size: .88rem; color: #0f172a; overflow-wrap: anywhere; }
+.task-fact .task-due { font-size: .86rem; font-weight: 700; }
+.task-fact--late { border-color: #fecaca; background: #fef2f2; }
+.task-fact--people { grid-column: span 1; }
+.task-fact__link { margin-left: 6px; padding: 0; border: 0; background: none; color: #2563eb; font: inherit; font-size: .78rem; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.task-people--pick { padding: 10px 12px; border: 1px dashed #cbd5e1; border-radius: 10px; }
+.task-sec { margin: 4px 0 -4px; color: #64748b; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+@media (max-width: 700px) { .task-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ===== Work desk + tasks in one bar ===== */
+.tk-bar { flex-wrap: wrap; row-gap: 10px; }
+.tk-show { display: inline-flex; align-items: center; gap: 8px; color: #64748b; font-size: .84rem; font-weight: 600; }
+.tk-show .input { width: 150px; }
+.wd-newtab { padding-left: 10px !important; padding-right: 10px !important; }
+
+/* ===== Task pop-up: light Edit beside ✕, facts on one line, people as chips ===== */
+.task-edit-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #475569; font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+.task-edit-btn:hover { background: #eff6ff; color: #1d4ed8; }
+.task-meta--top { gap: 10px; }
+.task-meta--top .task-due { font-size: .9rem; font-weight: 600; }
+.task-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.task-who__label { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; color: #64748b; font-size: .84rem; font-weight: 600; }
+.task-who__chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 1px solid #e2e8f0; border-radius: 999px; background: #f8fafc; color: #0f172a; font-size: .86rem; font-weight: 600; }
+.task-who__av { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #e0e7ff; color: #1e3a8a; font-size: .62rem; font-weight: 700; line-height: 1; }
+.task-who__change { padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: #2563eb; font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; }
+.task-who__change:hover { background: #eff6ff; }

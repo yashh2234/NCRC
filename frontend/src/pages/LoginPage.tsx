@@ -42,15 +42,11 @@ export function LoginPage() {
   return (
     <main className="login-screen">
       <section className="login-art">
-        <img className="login-logo" src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech Consultancy" />
         <div className="login-art__body">
-          <h1>NCRC <em>Lab</em> Management</h1>
-          <p>
-            From intake to certified report — registrations, lab observations,
-            approvals, and billing, all in one record per job.
-          </p>
+          <img className="login-logo" src={`${import.meta.env.BASE_URL}letterhead/logo-ncs.svg`} alt="Namotech Consultancy" />
+          <h1>Namotech Software</h1>
+          <p>Everything we do, in one place.</p>
         </div>
-        <span className="login-art__foot">Internal software · Authorized personnel only</span>
       </section>
 
       <form className="auth-panel" onSubmit={handleSubmit}>

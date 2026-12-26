@@ -3,7 +3,7 @@ import { useFormDraft } from '../components/FormDraft'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { UserMultiSelect } from '../components/UserMultiSelect'
 import { useAvailability } from '../lib/availability'
-import { AlertTriangle, CalendarClock, CheckCircle2, Download, FileText, LayoutGrid, Paperclip, Table2, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, Users, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Download, FileText, LayoutGrid, Paperclip, Table2, Pencil, Pause, Play, Plus, Repeat, RotateCcw, Send, Trash2, Users, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Modal } from '../components/Modal'
@@ -19,8 +19,6 @@ import {
   OPEN_TASK_KEY, PRIORITIES, TASK_STATUS, WEEKDAY_SHORT, byUrgency, dayAndTime, dueText, fileSize, hmText, isOpenTask, isOverdue, repeatText, tasksApi,
   type RepeatFrequency, type Task, type TaskEvent, type TaskFile, type TaskInput, type TaskPriority, type TaskRepeat, type TaskStatus,
 } from '../lib/tasks'
-import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
-import { useRowSelection } from '../lib/useRowSelection'
 
 type Scope = 'mine' | 'sent' | 'all' | 'repeats'
 /** The table (default) or cards grouped by urgency, like Tenders; kept on this device */
@@ -53,15 +51,35 @@ export function DueText({ task, stack = false }: { task: Pick<Task, 'due_at' | '
   )
 }
 
-export function TasksPage() {
+/** Quick filters of the open tasks (the tiles); clicking the one on again clears it */
+type Quick = 'overdue' | 'today' | 'urgent' | 'progress'
+const isToday = (t: Task) => !isOverdue(t) && Boolean(t.due_at) && dayAndTime(t.due_at as string)[0] === 'Today'
+const QUICK: Array<[Quick, string, string | undefined, (t: Task) => boolean]> = [
+  ['overdue', 'Overdue', '#b91c1c', isOverdue],
+  ['today', 'Due today', '#1d4ed8', isToday],
+  ['urgent', 'Urgent / high', '#c2410c', (t) => t.priority === 'urgent' || t.priority === 'high'],
+  ['progress', 'In progress', '#a16207', (t) => t.status === 'in_progress'],
+]
+const namesOf = (t: Task) => (t.assigned_to_name ?? '').split(', ').map((n) => n.trim()).filter(Boolean)
+
+/**
+ * Tasks: For me / Given by me / Everyone (admins; others: All of theirs), New task, and Repeating for admins. The tiles
+ * filter the open tasks; the name chips show one person's tasks. Done / cancelled fold under "Show done".
+ */
+/**
+ * `desk`: the Work desk's page tabs, put at the start of this bar (one bar for both); `deskEnd`: its "open in new tab"
+ */
+export function TasksPage({ desk, deskEnd }: { desk?: React.ReactNode; deskEnd?: React.ReactNode } = {}) {
   const { user } = useAuth()
   const isAdmin = Boolean(user?.is_admin)
   const [scope, setScope] = useState<Scope>('all')
-  const [status, setStatus] = useState<'open' | 'closed' | 'any'>('any')
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
+  const [quick, setQuick] = useState<Quick | null>(null)
+  const [person, setPerson] = useState<string | null>(null)
+  const [showDone, setShowDone] = useState(false)
   const [openId, setOpenId] = useState<number | null>(() => {
     const id = Number(sessionStorage.getItem(OPEN_TASK_KEY))
     sessionStorage.removeItem(OPEN_TASK_KEY)
@@ -73,91 +91,97 @@ export function TasksPage() {
   const load = useCallback(() => {
     if (scope === 'repeats') return
     setLoading(true)
-    tasksApi.list(scope, status).then(({ data }) => { setTasks(data); setError('') }).catch((e: Error) => setError(e.message)).finally(() => setLoading(false))
-  }, [scope, status])
+    tasksApi.list(scope, 'any').then(({ data }) => { setTasks(data); setError('') }).catch((e: Error) => setError(e.message)).finally(() => setLoading(false))
+  }, [scope])
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
+  const pickScope = (k: Scope) => { setScope(k); setPerson(null); setQuick(null) }
 
   // An open task has its own address: /tasks/245 (its number). Shown in a pop-up, so Back keeps closing the pop-up
   const showInAddress = useAddressedRecord('tasks', 'task', (found) => setOpenId(found.id), () => setOpenId(null))
   const openTask = (id: number) => { setOpenId(id); showInAddress(String(id), true) }
 
-  // Open tasks by urgency; done / cancelled in their own card below, newest finished first (like Past tenders)
+  // Open tasks by urgency (waiting for the check is still open); done / cancelled newest finished first
   const doneAt = (t: Task) => new Date(t.done_at ?? t.updated_at).getTime()
-  // Waiting for the check is still on the open list
-  const openSorted = useMemo(() => tasks.filter((t) => isOpenTask(t) || t.status === 'checking').sort(byUrgency), [tasks])
-  const closedSorted = useMemo(() => tasks.filter((t) => !isOpenTask(t) && t.status !== 'checking').sort((a, b) => doneAt(b) - doneAt(a)), [tasks])
-  const sorted = useMemo(() => [...openSorted, ...closedSorted], [openSorted, closedSorted])
-  const open = openSorted
-  const counts = {
-    open: open.length,
-    overdue: open.filter(isOverdue).length,
-    urgent: open.filter((t) => t.priority === 'urgent' || t.priority === 'high').length,
-    progress: open.filter((t) => t.status === 'in_progress').length,
-  }
-  // Tick rows to export only those
-  const ticks = useRowSelection(useMemo(() => sorted.map((t) => String(t.id)), [sorted]))
-  // Repeating tasks is a page of its own, without the status filter and export
-  const sideTab = scope === 'repeats'
-  const scopes: [Scope, string][] = [['all', isAdmin ? 'All tasks' : 'All'], ['mine', 'For me'], ['sent', 'Given by me'], ...(isAdmin ? [['repeats', 'Repeating'] as [Scope, string]] : [])]
+  const openAll = useMemo(() => tasks.filter((t) => isOpenTask(t) || t.status === 'checking').sort(byUrgency), [tasks])
+  const closedAll = useMemo(() => tasks.filter((t) => !isOpenTask(t) && t.status !== 'checking').sort((a, b) => doneAt(b) - doneAt(a)), [tasks])
+  const quickTest = quick ? QUICK.find(([k]) => k === quick)![3] : null
+  // Names: who the tasks are for ("For me": all yours, so none)
+  const showPeople = scope !== 'mine'
+  const byPerson = (t: Task) => !person || namesOf(t).includes(person)
+  const afterQuick = useMemo(() => (quickTest ? openAll.filter(quickTest) : openAll), [openAll, quickTest])
+  const people = useMemo(() => {
+    const count = new Map<string, number>()
+    afterQuick.forEach((t) => namesOf(t).forEach((n) => count.set(n, (count.get(n) ?? 0) + 1)))
+    return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  }, [afterQuick])
+  const openShown = afterQuick.filter(byPerson)
+  const closedShown = closedAll.filter(byPerson)
+  const tileCount = (test: (t: Task) => boolean) => openAll.filter(byPerson).filter(test).length
+  const scopes: [Scope, string][] = [['mine', 'For me'], ['sent', 'Given by me'], ['all', isAdmin ? 'Everyone' : 'All']]
   const [repeatsKey, setRepeatsKey] = useState(0)
-  const [view, setViewState] = useState<ViewMode>(() => (localStorage.getItem(VIEW_STORE) === 'cards' ? 'cards' : 'table'))
+  const [view, setViewState] = useState<ViewMode>(() => (localStorage.getItem(VIEW_STORE) === 'table' ? 'table' : 'cards'))
   const setView = (v: ViewMode) => { setViewState(v); localStorage.setItem(VIEW_STORE, v) }
   const renderList = (rows: Task[], closed: boolean, empty: string) => (view === 'cards' ? renderCards(rows, closed, empty) : renderTable(rows, closed, empty))
+  const repeats = scope === 'repeats'
+  const quickLabel = quick ? QUICK.find(([k]) => k === quick)![1].toLowerCase() : ''
 
   return (
     <div className="tasks">
-      <div className="hr-bar">
-        <div className="task-tabs" role="tablist">
-          {scopes.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={scope === key} className={scope === key ? 'on' : ''} onClick={() => setScope(key)}>{label}</button>)}
-        </div>
-        {sideTab ? null : <Select className="input" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} style={{ width: 150 }}>
-          <option value="any">All</option>
-          <option value="open">Open</option>
-          <option value="closed">Done / cancelled</option>
-        </Select>}
+      <div className="hr-bar tk-bar">
+        {desk}
         <span className="hr-bar__grow" />
-        {sideTab ? null : (
+        <label className="tk-show"><span>Show</span>
+          <Select className="input" aria-label="Whose tasks" value={repeats ? 'all' : scope} onChange={(e) => pickScope(e.target.value as Scope)}>
+            {scopes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </Select>
+        </label>
+        {isAdmin ? <button type="button" className={`btn btn-outline${repeats ? ' tk-repeat-on' : ''}`} aria-pressed={repeats} onClick={() => pickScope(repeats ? 'all' : 'repeats')}><Repeat size={15} /> Repeating</button> : null}
+        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New task</button>
+        {deskEnd}
+      </div>
+
+      {repeats ? <RepeatList key={repeatsKey} /> : <>
+      <div className="hr-tiles tk-tiles">
+        {QUICK.map(([key, label, color, test]) => {
+          const n = tileCount(test)
+          return (
+            <button key={key} type="button" className={`hr-tile tk-tile${quick === key ? ' is-on' : ''}`} aria-pressed={quick === key} onClick={() => setQuick(quick === key ? null : key)} title={quick === key ? 'Show all open tasks' : `Show only ${label.toLowerCase()}`}>
+              <span>{label}</span><strong style={{ color: n ? color : undefined }}>{n}</strong>
+            </button>
+          )
+        })}
+      </div>
+      {error ? <p className="hr-error">{error}</p> : null}
+
+      <section className="surface">
+        <div className="surface-heading tk-head">
+          <h2>{quick ? `${QUICK.find(([k]) => k === quick)![1]} tasks` : 'Open tasks'} ({openShown.length})</h2>
           <div className="tv-switch" role="group" aria-label="View">
             <button type="button" className={view === 'cards' ? 'is-on' : undefined} aria-pressed={view === 'cards'} onClick={() => setView('cards')}><LayoutGrid size={15} /> Cards</button>
             <button type="button" className={view === 'table' ? 'is-on' : undefined} aria-pressed={view === 'table'} onClick={() => setView('table')}><Table2 size={15} /> Table</button>
           </div>
-        )}
-        {sideTab ? null : <ExportMenu className="btn btn-outline" title="Tasks" filename="tasks" rows={sorted} rowKey={(t) => String(t.id)} selection={ticks}
-          columns={[
-            { label: 'Priority', value: (t) => PRIORITIES[t.priority]?.label }, { label: 'Task', value: (t) => t.title }, { label: 'Details', value: (t) => t.details },
-            { label: 'From', value: (t) => t.created_by_name }, { label: 'To', value: (t) => t.assigned_to_name },
-            { label: 'Finish by', value: (t) => (t.due_at ? dueText(t.due_at) : '') }, { label: 'Status', value: (t) => TASK_STATUS[t.status]?.label },
-            { label: 'Updated', value: (t) => stamp(t.updated_at) },
-          ]} />}
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={16} /> New task</button>
-      </div>
-
-      {scope === 'repeats' ? <RepeatList key={repeatsKey} /> : <>
-      {status !== 'closed' ? (
-        <div className="hr-tiles">
-          <div className="hr-tile"><span>Open</span><strong>{counts.open}</strong></div>
-          <div className="hr-tile"><span>Overdue</span><strong style={{ color: counts.overdue ? '#b91c1c' : undefined }}>{counts.overdue}</strong></div>
-          <div className="hr-tile"><span>Urgent / high</span><strong style={{ color: counts.urgent ? '#c2410c' : undefined }}>{counts.urgent}</strong></div>
-          <div className="hr-tile"><span>In progress</span><strong style={{ color: '#a16207' }}>{counts.progress}</strong></div>
         </div>
-      ) : null}
-      {error ? <p className="hr-error">{error}</p> : null}
+        {showPeople && people.length ? (
+          <div className="tk-people" role="group" aria-label="Whose tasks to show">
+            <button type="button" className={!person ? 'is-on' : undefined} aria-pressed={!person} onClick={() => setPerson(null)}>All <b>{afterQuick.length}</b></button>
+            {people.map(([name, n]) => (
+              <button key={name} type="button" className={person === name ? 'is-on' : undefined} aria-pressed={person === name} onClick={() => setPerson(person === name ? null : name)}>
+                <Avatar name={name} className="tk-people__av" />{name} <b>{n}</b>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {renderList(openShown, false, loading ? 'Loading…' : quick ? `No ${quickLabel} tasks${person ? ` for ${person}` : ''}.` : person ? `No open tasks for ${person}.` : scope === 'mine' ? 'No open tasks for you.' : 'No open tasks.')}
+      </section>
 
-      {status !== 'closed' ? (
-        <section className="surface">
-          <div className="surface-heading">
-            <div><p className="section-label">Tasks</p><h2>Open tasks ({openSorted.length})</h2></div>
-          </div>
-          {renderList(openSorted, false, loading ? 'Loading…' : scope === 'mine' ? 'No open tasks for you.' : 'No open tasks.')}
-        </section>
-      ) : null}
-      {status === 'closed' || (status === 'any' && closedSorted.length > 0) ? (
-        <section className="surface" style={status === 'closed' ? undefined : { marginTop: 16 }}>
-          <div className="surface-heading">
-            <div><p className="section-label">Tasks</p><h2>Done tasks · Done / Cancelled ({closedSorted.length})</h2></div>
-            <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Done: <strong style={{ color: '#15803d' }}>{closedSorted.filter((t) => t.status === 'done').length}</strong> · Cancelled: <strong style={{ color: '#334155' }}>{closedSorted.filter((t) => t.status === 'cancelled').length}</strong></span>
-          </div>
-          {renderList(closedSorted, true, loading ? 'Loading…' : 'No done or cancelled tasks yet.')}
+      {closedShown.length ? (
+        <section className="surface tk-done">
+          <button type="button" className="tk-done__toggle" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
+            {showDone ? <ChevronDown size={16} /> : <ChevronRight size={16} />} {showDone ? 'Hide done' : 'Show done'} ({closedShown.length})
+            <span>Done {closedShown.filter((t) => t.status === 'done').length} · Cancelled {closedShown.filter((t) => t.status === 'cancelled').length}</span>
+          </button>
+          {showDone ? renderList(closedShown, true, '') : null}
         </section>
       ) : null}
       </>}
@@ -177,7 +201,7 @@ export function TasksPage() {
       : (() => {
         const pick = (f: (t: Task) => boolean) => rows.filter(f)
         const late = pick(isOverdue)
-        const todays = pick((t) => !isOverdue(t) && Boolean(t.due_at) && dayAndTime(t.due_at as string)[0] === 'Today')
+        const todays = pick(isToday)
         const none = pick((t) => !t.due_at)
         const later = rows.filter((t) => !late.includes(t) && !todays.includes(t) && !none.includes(t))
         return [['red', 'Overdue', late], ['yellow', 'Due today', todays], ['upcoming', 'Upcoming', later], ['none', 'No date', none]] as Array<[string, string, Task[]]>
@@ -185,7 +209,7 @@ export function TasksPage() {
     return groups.filter(([, , list]) => list.length).map(([key, label, list]) => (
       <div key={key} className={`tc-group tc-group--${key}`}>
         <h3 className="tc-group__head"><span className="tc-group__dot" />{label} <small>({list.length})</small></h3>
-        <div className="tc-grid">{list.map((t) => <TaskCard key={t.id} task={t} closed={closed} ticked={ticks.isTicked(String(t.id))} onOpen={() => openTask(t.id)} />)}</div>
+        <div className="tc-grid">{list.map((t) => <TaskCard key={t.id} task={t} closed={closed} onOpen={() => openTask(t.id)} />)}</div>
       </div>
     ))
   }
@@ -194,13 +218,12 @@ export function TasksPage() {
     return (
         <div className="hr-scroll">
           <table className="data-table task-table" style={{ minWidth: 880 }}>
-            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'Given by' : 'Assigned to'}</th><th>{closed ? 'Done on' : 'Finish by'}</th><th>Status</th><th>Updated</th></tr></thead>
+            <thead><tr><th>Priority</th><th>Task</th><th>{scope === 'mine' ? 'Given by' : 'Assigned to'}</th><th>{closed ? 'Done on' : 'Finish by'}</th><th>Status</th><th>Updated</th></tr></thead>
             <tbody>
               {rows.length === 0 ? (
-                <tr><td colSpan={7} className="empty-state">{empty}</td></tr>
+                <tr><td colSpan={6} className="empty-state">{empty}</td></tr>
               ) : rows.map((t) => (
-                <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}${ticks.isTicked(String(t.id)) ? ' row-ticked' : ''}`} onClick={() => openTask(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openTask(t.id) }}>
-                  <td className="tick-col" onClick={(e) => e.stopPropagation()}><RowBox selection={ticks} rowKey={String(t.id)} /></td>
+                <tr key={t.id} className={`task-row${isOverdue(t) ? ' task-row--late' : ''}`} onClick={() => openTask(t.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openTask(t.id) }}>
                   <td><PriorityPill priority={t.priority} /></td>
                   <td className="task-table__task" title={t.title}>
                     <strong className="task-title">{t.repeat_id ? <Repeat size={13} aria-label="Repeating task" style={{ display: 'inline-block', marginRight: 5, color: '#7c3aed', verticalAlign: -1 }} /> : null}{t.title}</strong>
@@ -221,13 +244,13 @@ export function TasksPage() {
 }
 
 /** One task as a card: priority and finish-by on top, the title, one line of remark, then the people, status and files */
-function TaskCard({ task: t, closed, ticked, onOpen }: { task: Task; closed: boolean; ticked: boolean; onOpen: () => void }) {
+function TaskCard({ task: t, closed, onOpen }: { task: Task; closed: boolean; onOpen: () => void }) {
   const late = isOverdue(t)
   const names = (t.assigned_to_name ?? '').split(', ').filter(Boolean)
   const st = TASK_STATUS[t.status]
   const when = closed ? (t.done_at ?? t.updated_at) : t.due_at
   return (
-    <article className={`tc-card tk-card${ticked ? ' is-ticked' : ''}${late ? ' tk-card--late' : ''}`} tabIndex={0} role="button" aria-label={`Open task ${t.title}`}
+    <article className={`tc-card tk-card${late ? ' tk-card--late' : ''}`} tabIndex={0} role="button" aria-label={`Open task ${t.title}`}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}>
       <div className="tc-head">
         <PriorityPill priority={t.priority} />
@@ -303,9 +326,11 @@ function FilePicker({ files, onChange }: { files: File[]; onChange: (files: File
 }
 
 /** A new task, or changing one (then without who it is for and without files) */
-function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRepeatSaved }: {
+function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRepeatSaved, onDelete }: {
   users: UserOption[]; myId: number; task?: Task; canRepeat?: boolean; onClose: () => void; onSaved: (t: Task) => void
   onRepeatSaved?: (r: TaskRepeat, madeToday: boolean) => void
+  /** Editing a task: "Delete task" at the bottom left (asks first) */
+  onDelete?: () => void
 }) {
   // Admins: give the same task again and again
   const [repeat, setRepeat] = useState<'' | RepeatFrequency>('')
@@ -359,7 +384,8 @@ function TaskForm({ users, myId, task, canRepeat = false, onClose, onSaved, onRe
   }
 
   return (
-    <Modal title={task ? 'Change task' : 'New task'} size="md" onClose={onClose} onSubmit={save} saving={saving} saveLabel={task ? 'Save' : repeat ? 'Start repeating' : 'Send task'}>
+    <Modal title={task ? 'Edit task' : 'New task'} size="md" onClose={onClose} onSubmit={save} saving={saving} saveLabel={task ? 'Save' : repeat ? 'Start repeating' : 'Send task'}
+      footerLeft={task && onDelete ? <button type="button" className="ghost-button" style={{ color: '#b91c1c' }} disabled={saving} onClick={onDelete}><Trash2 size={14} /> Delete task</button> : undefined}>
       <div className="task-form">
         {draft.banner}
         {error ? <p className="hr-error">{error}</p> : null}
@@ -526,6 +552,8 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
   const [picked, setPicked] = useState<number[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  // The people picker opens from "change" beside the names
+  const [pickPeople, setPickPeople] = useState(false)
 
   useEffect(() => { tasksApi.get(id).then(({ data }) => setTask(data)).catch((e: Error) => setError(e.message)) }, [id])
 
@@ -569,47 +597,47 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
   }
 
   if (editing && task) {
-    return <TaskForm users={users} myId={0} task={task} onClose={() => setEditing(false)} onSaved={(t) => { setTask({ ...task, ...t }); setEditing(false); showSaved('Task changed'); onChanged() }} />
+    return <TaskForm users={users} myId={0} task={task} onClose={() => setEditing(false)} onDelete={() => void remove()} onSaved={(t) => { setTask({ ...task, ...t }); setEditing(false); showSaved('Task saved'); onChanged() }} />
   }
 
   const canWrite = Boolean(body.trim() || files.length)
   return (
-    <Modal title={task ? task.title : 'Task'} subtitle={task ? <>Given by {task.created_by_name}</> : null} size="lg" onClose={onClose} footer={null}>
+    <Modal title={task ? task.title : 'Task'} subtitle={task ? <>Given by {task.created_by_name}</> : null} size="lg" onClose={onClose} footer={null}
+      headerActions={task?.can_manage ? <button type="button" className="task-edit-btn" title="Edit task" onClick={() => setEditing(true)}><Pencil size={15} /> Edit</button> : null}>
       {!task ? <p className="hr-muted">{error || 'Loading…'}</p> : (
         <div className="task-detail">
-          <div className="task-meta">
+          <div className="task-meta task-meta--top">
             <PriorityPill priority={task.priority} />
             <Pill color={TASK_STATUS[task.status].color} background={TASK_STATUS[task.status].background}>{TASK_STATUS[task.status].label}</Pill>
-            <DueText task={task} />
-            <span className="hr-bar__grow" />
-            {task.can_manage ? <>
-              <button type="button" className="ghost-button" onClick={() => setEditing(true)}><Pencil size={14} /> Change</button>
-              <button type="button" className="ghost-button" onClick={() => void remove()} style={{ color: '#b91c1c' }}><Trash2 size={14} /> Delete</button>
-            </> : null}
+            {task.due_at ? <DueText task={task} /> : <span className="hr-muted">No finish date</span>}
           </div>
-          {task.details ? <div className="task-remark">{task.details}</div> : null}
-          {error ? <p className="hr-error">{error}</p> : null}
-
-          <div className="task-people">
-            <span className="task-people__label"><Users size={15} /> Assigned to</span>
-            {task.can_run && isOpenTask(task) ? (
+          {pickPeople && task.can_run && isOpenTask(task) ? null : (
+            <div className="task-who">
+              <span className="task-who__label"><Users size={15} /> Assigned to</span>
+              {(task.assigned_to_name ?? '').split(', ').filter(Boolean).map((n) => <span key={n} className="task-who__chip"><Avatar name={n} className="task-who__av" />{n}</span>)}
+              {task.can_run && isOpenTask(task) ? <button type="button" className="task-who__change" onClick={() => setPickPeople(true)}>Change</button> : null}
+            </div>
+          )}
+          {pickPeople && task.can_run && isOpenTask(task) ? (
+            <div className="task-people task-people--pick">
+              <span className="task-people__label"><Users size={15} /> Assigned to</span>
               <div className="task-people__pick">
                 <UserMultiSelect ariaLabel="Assigned to" placeholder="Choose at least one person" users={users} value={people} onChange={setPicked} disabled={busy}
                   blocked={Object.fromEntries(Object.entries(blocked).filter(([x]) => !current.includes(Number(x))))} canOverride={Boolean(user?.is_admin)} />
               </div>
-            ) : <strong>{task.assigned_to_name}</strong>}
-            {peopleChanged && task.can_run && isOpenTask(task) ? (
               <div className="task-people__save">
                 <span>
                   {added.length ? <span className="is-add">Add: {namesOf(added)}</span> : null}
                   {removed.length ? <span className="is-off">Remove: {namesOf(removed)}</span> : null}
                   {people.length ? null : <span>Choose at least one person.</span>}
                 </span>
-                <button type="button" className="ghost-button" disabled={busy} onClick={() => setPicked(null)}>Undo</button>
-                <button type="button" className="btn btn-primary" disabled={busy || !people.length} onClick={() => void savePeople()}>Save people</button>
+                <button type="button" className="ghost-button" disabled={busy} onClick={() => { setPicked(null); setPickPeople(false) }}>Close</button>
+                <button type="button" className="btn btn-primary" disabled={busy || !people.length || !peopleChanged} onClick={() => void savePeople().then(() => setPickPeople(false))}>Save people</button>
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
+          {task.details ? <div className="task-remark">{task.details}</div> : null}
+          {error ? <p className="hr-error">{error}</p> : null}
 
           {task.checker_id ? (
             <div className="task-people">
@@ -629,6 +657,7 @@ function TaskDetail({ id, users, onClose, onChanged }: { id: number; users: User
             </div>
           ) : null}
 
+          <h4 className="task-sec">Activity</h4>
           <ol className="task-timeline">
             {(task.events ?? []).map((e) => (
               <li key={e.id} className={`task-ev task-ev--${e.type}`}>

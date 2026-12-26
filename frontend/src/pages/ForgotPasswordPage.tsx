@@ -47,12 +47,11 @@ export function ForgotPasswordPage({ onBack }: ForgotPasswordPageProps) {
   return (
     <main className="login-screen">
       <section className="login-art">
-        <img className="login-logo" src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech Consultancy" />
         <div className="login-art__body">
+          <img className="login-logo" src={`${import.meta.env.BASE_URL}letterhead/logo-ncs.svg`} alt="Namotech Consultancy" />
           <h1>Forgot password</h1>
           <p>A 6-digit code is sent to your work email. With it you set a new password.</p>
         </div>
-        <span className="login-art__foot">Internal software · Authorized personnel only</span>
       </section>
 
       {step === 'email' ? (

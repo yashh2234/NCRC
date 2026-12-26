@@ -1,11 +1,12 @@
 /**
- * PMC Weekly Progress Report (WPR, 7 days from the project start date). The Project Manager starts one for a week; most of it is filled
- * from that week's approved DPRs (Fill from DPRs), the rest is typed. Checked like a DPR; approved ones go to the client portal.
+ * PMC Weekly Progress Report (WPR, 7 days from the project start date). Made by itself as a Draft when the DPR of the week's last day
+ * is approved (or 2 days after the week); the Project Manager can also start one. Most of it is filled from the week's approved DPRs
+ * on the server (Fill from DPRs, backend PmcWeeklyFill), the rest is typed. Checked like a DPR; approved ones go to the client portal.
  * Every list starts with 2 empty lines; more are added with "+".
  */
 import { request } from './api'
 import {
-  MACHINES, MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, normalizeData, num, manColumns, orderCols, total, workHours,
+  MACHINES, MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, normalizeData, num, manColumns,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
 
@@ -60,6 +61,8 @@ export interface WprData {
   photos: WPhoto[]
   /** Received by: the client's representative */
   client_rep: string
+  /** What the server last filled in the parts it fills while nobody has typed over them (photos, summary, issues, look-ahead) */
+  auto_last?: Record<string, unknown>
 }
 
 export interface WprRow {
@@ -188,6 +191,7 @@ export function normalizeWpr(raw: Partial<WprData> | null | undefined, project: 
     look: lines(d.look, emptyLook),
     photos: lines(d.photos, emptyPhoto, 4),
     client_rep: d.client_rep === undefined ? base.client_rep : str(d.client_rep),
+    ...(d.auto_last && typeof d.auto_last === 'object' ? { auto_last: d.auto_last } : {}),
   }
 }
 
@@ -225,10 +229,6 @@ export function weekNo(startDate: string, weekStart: string): number | null {
   const b = Date.parse(`${weekStart}T00:00:00Z`)
   return Number.isNaN(a) || Number.isNaN(b) ? null : Math.floor((b - a) / (7 * 86400000)) + 1
 }
-const round = (n: number) => String(Math.round(n * 1000) / 1000)
-const key = (a: string, b: string) => `${a.trim().toLowerCase()}|${b.trim().toLowerCase()}`
-const isNil = (incident: string) => !incident.trim() || /^nil/i.test(incident.trim())
-const MARK: Record<string, Mark> = { present: 'P', absent: 'A', leave: 'L', visited: 'V' }
 
 /** Variance (actual − planned), '' when one is missing */
 export function variance(planned: string, actual: string): string {
@@ -243,114 +243,6 @@ export function dprPhotos(week: WeekDprs, project: PmcProject): WPhoto[] {
     .map((p) => ({ file: p.file, report_id: r.id, date: r.report_date, location: p.location, activity: p.activity })))
 }
 
-/**
- * What comes from the week's approved DPRs: header counts, team attendance, day by day conditions, work done,
- * manpower / machinery and materials. Typed parts (summary, percentages, milestones, QC, bills, issues, look-ahead) are kept;
- * Plan % / Actual % / Status of a work line stay with the same package and unit.
- */
-export function fillFromDprs(cur: WprData, week: WeekDprs, project: PmcProject): WprData {
-  const byDate = new Map(week.dprs.map((r) => [r.report_date, { ...r, d: normalizeData(r.data, project) }]))
-  const dates = DAY_NAMES.map((_, i) => addDays(week.week_start, i))
-  const list = dates.map((dt) => byDate.get(dt) ?? null)
-  const found = list.filter((x): x is NonNullable<typeof x> => x !== null)
-
-  const days: WDay[] = list.map((r) => {
-    if (!r) return emptyDay()
-    const d = r.d
-    return {
-      dpr_no: r.report_no, weather: d.weather.join(', '),
-      temp: d.temp_min || d.temp_max ? `${d.temp_min || '–'} / ${d.temp_max || '–'}` : '',
-      work: d.work_start || d.work_end ? `${d.work_start || '–'} – ${d.work_end || '–'}` : '',
-      hours: workHours(d.work_start, d.work_end), safety: d.safety, incident: d.incident,
-    }
-  })
-
-  // Team: every name in the week's DPRs, in the order PM, Senior SE, Site Engineers, Senior PM
-  const order = [PROJECT_MANAGER, SENIOR_SE, SITE_ENGINEER, SENIOR_PM]
-  const team: WTeam[] = []
-  found.forEach((r) => {
-    const i = dates.indexOf(r.report_date)
-    r.d.team.forEach((t) => {
-      if (!t.name.trim() && t.position !== PROJECT_MANAGER && t.position !== SENIOR_PM) return
-      let line = team.find((x) => x.position === t.position && x.name === t.name)
-      if (!line) { line = teamLine(t.position, t.name); team.push(line) }
-      if (MARK[t.status]) line.days[i] = MARK[t.status]
-      if (t.remarks.trim() && !line.remarks.includes(t.remarks.trim())) line.remarks = [line.remarks, t.remarks.trim()].filter(Boolean).join('; ')
-    })
-  })
-  team.sort((a, b) => order.indexOf(a.position) - order.indexOf(b.position))
-  const keptTeam = team.length ? team : cur.team
-
-  // Work: one line per package and unit
-  const work: WWork[] = []
-  found.forEach((r) => r.d.work.forEach((w) => {
-    if (!w.package.trim() && !w.activity.trim() && !w.qty.trim()) return
-    let line = work.find((x) => key(x.package, x.unit) === key(w.package, w.unit))
-    if (!line) {
-      const was = cur.work.find((x) => key(x.package, x.unit) === key(w.package, w.unit))
-      line = { ...emptyWork(), package: w.package.trim(), unit: w.unit.trim(), plan: was?.plan ?? '', actual: was?.actual ?? '', status: was?.status ?? '' }
-      work.push(line)
-    }
-    const act = [w.activity.trim(), w.location.trim() ? `(${w.location.trim()})` : ''].filter(Boolean).join(' ')
-    if (act && !line.done.split('; ').includes(act)) line.done = [line.done, act].filter(Boolean).join('; ')
-    if (w.qty.trim()) line.qty = round(num(line.qty) + num(w.qty))
-    if (w.status === 'delayed') line.status = 'delayed'
-    else if (w.status === 'on_time' && !line.status) line.status = 'on_time'
-  }))
-  work.forEach((w) => { const c = week.cum.work[key(w.package, w.unit)]; if (c !== undefined) w.cum = round(c) })
-
-  // Manpower columns of the week (all its DPRs'), men per column per day, machines per day
-  const cols = orderCols([...new Set(found.flatMap((r) => r.d.man_cols))])
-  const manCols = cols.length ? cols : cur.man_cols
-  const man: WManDay[] = list.map((r) => {
-    if (!r) return emptyMan(manCols.length)
-    const d = r.d
-    return {
-      men: manCols.map((c) => { const k = d.man_cols.findIndex((x) => x.trim().toLowerCase() === c.trim().toLowerCase()); return k < 0 ? '' : total(d.manpower.map((m) => m.n[k] ?? '')) }),
-      machines: MACHINES.map((name) => d.machinery.find((m) => m.name === name)?.nos ?? ''),
-      hours: total(d.machinery.map((m) => m.hours)),
-    }
-  })
-  const trades = MAN_CATEGORIES.map((cat) => total(found.flatMap((r) => r.d.manpower.find((m) => m.cat === cat)?.n ?? [])))
-
-  // Materials: one line per material and unit
-  const materials: WMaterial[] = []
-  found.forEach((r) => r.d.materials.forEach((m) => {
-    if (!m.material.trim()) return
-    let line = materials.find((x) => key(x.material, x.unit) === key(m.material, m.unit))
-    if (!line) {
-      const was = cur.materials.find((x) => key(x.material, x.unit) === key(m.material, m.unit))
-      line = { ...emptyMaterial(), material: m.material.trim(), unit: m.unit.trim(), balance: was?.balance ?? '' }
-      materials.push(line)
-    }
-    if (m.qty.trim()) line.week = round(num(line.week) + num(m.qty))
-    if (m.cond === 'rejected' && m.qty.trim()) line.rejected = round(num(line.rejected) + num(m.qty))
-    if (!line.by && m.by) line.by = m.by
-  }))
-  materials.forEach((m) => { const c = week.cum.materials[key(m.material, m.unit)]; if (c !== undefined) m.cum = round(c) })
-
-  const pad = <T>(l: T[], make: () => T) => { while (l.length < 2) l.push(make()); return l }
-  const photos = cur.photos.some((p) => p.file) ? cur.photos : (() => {
-    const all = dprPhotos(week, project).slice(0, 4)
-    while (all.length < 4) all.push(emptyPhoto())
-    return all
-  })()
-  const last = found[found.length - 1]
-  return {
-    ...cur,
-    contractor: last?.d.contractor || cur.contractor,
-    dpr_from: found[0]?.report_no ?? '', dpr_to: last?.report_no ?? '',
-    days_worked: String(found.length),
-    incidents: String(found.filter((r) => !isNil(r.d.incident)).length),
-    team: keptTeam,
-    spm_visits: String(keptTeam.filter((t) => t.position === SENIOR_PM).reduce((n, t) => n + t.days.filter((m) => m === 'V').length, 0) || ''),
-    days, man_cols: manCols, man, trades,
-    work: pad(work.length ? work : cur.work, emptyWork),
-    materials: pad(materials.length ? materials : cur.materials, emptyMaterial),
-    photos,
-  }
-}
-
 /** Days present (P or V) of a team line */
 export const daysPresent = (t: WTeam) => t.days.filter((m) => m === 'P' || m === 'V').length
 /** Safety observations other than "All Safe" in the week */
@@ -359,6 +251,8 @@ export const observations = (days: WDay[]) => days.filter((d) => d.safety.trim()
 type Body = { project_id?: number; week_start: string; data: WprData }
 export const wprApi = {
   list: (projectId: number) => request<{ data: WprRow[] }>(`/pmc/projects/${projectId}/weekly`).then((r) => r.data),
+  /** The report filled from its week's approved DPRs on the server (as the reports made by themselves), and the week */
+  fill: (projectId: number, weekStart: string, data: WprData) => request<{ data: { data: Partial<WprData>; week: WeekDprs } }>(`/pmc/projects/${projectId}/weekly-fill`, { method: 'POST', body: JSON.stringify({ week_start: weekStart, data }) }).then((r) => r.data),
   weekDprs: (projectId: number, weekStart: string) => request<{ data: WeekDprs }>(`/pmc/projects/${projectId}/week-dprs?week_start=${weekStart}`).then((r) => r.data),
   get: (id: number) => request<{ data: Wpr }>(`/pmc/weekly/${id}`).then((r) => r.data),
   create: (body: Body) => request<{ data: Wpr }>('/pmc/weekly', { method: 'POST', body: JSON.stringify(body) }).then((r) => r.data),

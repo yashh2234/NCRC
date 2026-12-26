@@ -3,7 +3,7 @@ import { useFormDraft } from '../components/FormDraft'
 import { LoadingScreen } from '../components/LoadingScreen'
 import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
-import { ArrowLeft, CalendarRange, Camera, Check, ChevronRight, ExternalLink, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, CalendarRange, Camera, Check, ChevronRight, ExternalLink, GripVertical, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
   DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, WEATHER, WORK_PACKAGES, dayNo, dmy, longDate, emptyData, emptyMaterial, emptyPhoto, emptyWork,
   NEW_PMC_KEY, coordsIn, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total, workHours, SAFETY_OPTIONS, INCIDENT_OPTIONS,
@@ -15,6 +15,7 @@ import { EngineerPicker } from '../components/EngineerPicker'
 import { siteWeather } from '../lib/pmcWeather'
 import { materialsHtml, openMaterialsPrint, type MaterialFilters } from '../lib/pmcMaterialsPrint'
 import { ComboInput } from '../components/ComboInput'
+import { moved, usePhotoDrag } from '../lib/usePhotoDrag'
 import { Dropdown } from '../components/Dropdown'
 import { UserMultiSelect } from '../components/UserMultiSelect'
 import { NoLink } from '../components/NoLink'
@@ -855,6 +856,8 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   }
 
   const up = (fn: (x: PmcData) => PmcData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
+  // Photos are put in order by dragging a card by its grip
+  const drag = usePhotoDrag((from, to) => up((x) => ({ ...x, photos: moved(x.photos, from, to) })), locked || uploading !== null)
   // What is typed is kept on this device until it is saved (closing the app or Back keeps it)
   // (only once something is typed: the weather filled in on opening is not a draft)
   const draft = useFormDraft(`pmc-dpr:${initial?.id ?? `new-${project.id}`}`, { d, reportDate }, (v) => { setD(v.d); setReportDate(v.reportDate); setDirty(true) }, { dirty })
@@ -904,7 +907,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     }
   }
 
-  const act = async (what: 'submit' | 'approve' | 'back') => {
+  const act = async (what: 'submit' | 'approve' | 'back' | 'unapprove') => {
     let current = report
     if (what === 'submit' && (dirty || !current)) current = await save(true)
     if (!current) return
@@ -914,11 +917,17 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
       reason = (window.prompt('What should the Site Engineer change?') ?? '').trim()
       if (!reason) return
     }
+    if (what === 'unapprove') {
+      if (dirty) { window.alert('Save or undo your changes first.'); return }
+      reason = (window.prompt('Why unapprove this DPR? The Site Engineer is told, and the client stops seeing it until it is approved again.') ?? '').trim()
+      if (!reason) return
+    }
     setSaving(true)
     try {
-      const r = what === 'submit' ? await pmcApi.submit(current.id) : what === 'approve' ? await pmcApi.approve(current.id) : await pmcApi.sendBack(current.id, reason)
+      const r = what === 'submit' ? await pmcApi.submit(current.id) : what === 'approve' ? await pmcApi.approve(current.id)
+        : what === 'unapprove' ? await pmcApi.unapprove(current.id, reason) : await pmcApi.sendBack(current.id, reason)
       setReport(r)
-      showSaved(what === 'submit' ? (checkersOf(project) ? `Sent to ${checkersOf(project)} for checking` : 'Sent for checking') : what === 'approve' ? 'DPR approved' : 'Sent back')
+      showSaved(what === 'submit' ? (checkersOf(project) ? `Sent to ${checkersOf(project)} for checking` : 'Sent for checking') : what === 'approve' ? 'DPR approved' : what === 'unapprove' ? 'DPR unapproved: back to checking' : 'Sent back')
     } catch (e) {
       window.alert((e as Error).message || 'Could not do that')
     } finally {
@@ -960,27 +969,31 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   // Day No.: from the start date, or as typed over it
   const day = d.day_no ? Number(d.day_no) : autoDay
   // Site Engineers of the day: ticked from the people assigned to the project, one attendance line each, between the two managers
-  const engineers = d.team.filter((t) => t.position === SITE_ENGINEER)
-  const senior = d.team.find((t) => t.position === SENIOR_SE)
+  const engineers = d.team.filter((t) => t.position === SITE_ENGINEER && !t.own)
+  const senior = d.team.find((t) => t.position === SENIOR_SE && !t.own)
   const engineerUsers = staff.filter((s) => (project.assigned_ids.includes(s.id) && s.id !== project.project_manager_id) || d.team.some((t) => (t.position === SITE_ENGINEER || t.position === SENIOR_SE) && t.name === s.name))
   const seniorId = senior ? engineerUsers.find((s) => s.name === senior.name)?.id ?? null : null
+  // PM, Senior SE, Site Engineers, lines of other positions (added by hand), Senior PM
+  const KNOWN_POS = [PROJECT_MANAGER, SENIOR_SE, SITE_ENGINEER, SENIOR_PM]
   const order = (team: TeamRow[]) => [
-    ...team.filter((t) => t.position === PROJECT_MANAGER), ...team.filter((t) => t.position === SENIOR_SE).slice(0, 1),
-    ...team.filter((t) => t.position === SITE_ENGINEER), ...team.filter((t) => t.position === SENIOR_PM),
+    ...team.filter((t) => t.position === PROJECT_MANAGER), ...team.filter((t) => t.position === SENIOR_SE),
+    ...team.filter((t) => t.position === SITE_ENGINEER), ...team.filter((t) => !KNOWN_POS.includes(t.position)), ...team.filter((t) => t.position === SENIOR_PM),
   ]
+  // "Add person": a line whose position and name are typed
+  const addPerson = () => up((x) => ({ ...x, team: [...x.team, { ...teamRow(SITE_ENGINEER, ''), own: `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }] }))
   const pickEngineers = (ids: number[]) => up((x) => {
     const sen = x.team.find((t) => t.position === SENIOR_SE)?.name
     const names = engineerUsers.filter((s) => ids.includes(s.id) && s.name !== sen).map((s) => s.name)
     const known = new Set(engineerUsers.map((s) => s.name))
-    const kept = x.team.filter((t) => t.position === SITE_ENGINEER && (names.includes(t.name) || (t.name !== '' && !known.has(t.name))))
+    const kept = x.team.filter((t) => t.position === SITE_ENGINEER && (t.own || names.includes(t.name) || (t.name !== '' && !known.has(t.name))))
     const added = names.filter((n) => !kept.some((t) => t.name === n)).map((n) => teamRow(SITE_ENGINEER, n))
     return { ...x, team: order([...x.team.filter((t) => t.position !== SITE_ENGINEER), ...kept, ...added]) }
   })
   // Senior Site Engineer: one person; picked from the Site Engineers, their line (and what is written on it) moves up
   const pickSenior = (id: string) => up((x) => {
     const name = engineerUsers.find((s) => String(s.id) === id)?.name ?? ''
-    const was = x.team.find((t) => t.position === SENIOR_SE)
-    const rest = x.team.filter((t) => t.position !== SENIOR_SE && !(t.position === SITE_ENGINEER && t.name === name))
+    const was = x.team.find((t) => t.position === SENIOR_SE && !t.own)
+    const rest = x.team.filter((t) => t !== was && !(t.position === SITE_ENGINEER && !t.own && t.name === name))
     const line = name ? { ...(x.team.find((t) => t.position === SITE_ENGINEER && t.name === name) ?? teamRow(SENIOR_SE, name)), position: SENIOR_SE } : null
     return { ...x, team: order([...rest, ...(line ? [line] : []), ...(was && was.name !== name ? [{ ...was, position: SITE_ENGINEER }] : [])]) }
   })
@@ -995,7 +1008,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
       inAt.delete('')
       const mark = (t: TeamRow): TeamRow => (t.name && inAt.has(t.name) && t.position !== SENIOR_PM ? { ...t, status: t.status || 'present', in: t.in || (inAt.get(t.name) ?? '') } : t)
       setD((x) => {
-        const fixed = x.team.filter((t) => t.position !== SITE_ENGINEER)
+        const fixed = x.team.filter((t) => t.position !== SITE_ENGINEER || t.own)
         const engineers = engineerUsers.filter((s) => inAt.has(s.name) && !fixed.some((t) => t.name === s.name))
           .map((s) => x.team.find((t) => t.position === SITE_ENGINEER && t.name === s.name) ?? teamRow(SITE_ENGINEER, s.name))
         return { ...x, team: order([...fixed, ...engineers]).map(mark) }
@@ -1062,6 +1075,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
           <button type="button" className="btn btn-primary" style={{ background: '#047857' }} disabled={saving} onClick={() => void act('approve')}><Check size={16} /> Approve</button>
           <button type="button" data-m-icon="no" className="btn" style={tone.back} disabled={saving} onClick={() => void act('back')}><Undo2 size={16} /> Send back</button>
         </> : null}
+        {status === 'approved' && checker && id ? <button type="button" data-m-icon="no" className="btn" style={tone.back} disabled={saving} onClick={() => void act('unapprove')}><Undo2 size={16} /> Unapprove</button> : null}
         {!locked ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button> : null}
     </>
   )
@@ -1079,6 +1093,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
       </div>
       {draft.banner}
       {status === 'returned' && report?.return_reason ? <p style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}><b>Sent back:</b> {report.return_reason}</p> : null}
+      {status === 'submitted' && report?.return_reason ? <p style={{ ...card, borderColor: '#fde68a', background: '#fffbeb', color: '#92400e' }}>{report.return_reason}</p> : null}
       {status === 'submitted' && !checker ? <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>Waiting for {checkersOf(project) || 'an admin'} to check it.</p> : null}
       {status === 'approved' ? <p style={{ ...card, background: '#ecfdf5', borderColor: '#a7f3d0' }}>Approved by {report?.approved_by_name}{report?.approved_at ? `, ${dateTimeOf(new Date(report.approved_at))}` : ''}. {checker ? 'A change you save puts it back to draft.' : 'Only those who check the DPRs can change it now.'}</p> : null}
 
@@ -1137,12 +1152,13 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
           </div>
           <div className="pmc-grid pmc-team hd"><span className="l">Position</span><span>Name</span><span>Attendance</span><span>In</span><span>Out</span><span>Substitute / Remarks</span></div>
           {d.team.map((t, i) => (
-            <div key={t.position === SITE_ENGINEER || t.position === SENIOR_SE ? `${t.position} ${t.name} ${i}` : t.position} className="pmc-grid pmc-team">
-              <span className="pk">{t.position}</span>
-              {t.position === SITE_ENGINEER || t.position === SENIOR_SE ? (
-                <span className="pk cellx"><span style={{ flex: 1 }}>{t.name}</span>
-                  <button type="button" className="x" title="Remove" aria-label={`Remove ${t.name}`} onClick={() => up((x) => ({ ...x, team: x.team.filter((_, j) => j !== i) }))}><X size={14} /></button></span>
-              ) : <input className="input" placeholder="Name" aria-label={`${t.position} name`} value={t.name} onChange={(e) => setRow('team', i, { name: e.target.value })} />}
+            <div key={t.own || (t.position === SITE_ENGINEER || t.position === SENIOR_SE ? `${t.position} ${t.name} ${i}` : `${t.position} ${i}`)} className="pmc-grid pmc-team">
+              {t.own ? <span className="pk"><ComboInput value={t.position} options={KNOWN_POS} other="Other position" otherPlaceholder="Type the position" placeholder="Position" ariaLabel={`Line ${i + 1} position`} onChange={(v) => setRow('team', i, { position: v })} /></span>
+                : <span className="pk">{t.position}</span>}
+              <span className="pk cellx">
+                {!t.own && (t.position === SITE_ENGINEER || t.position === SENIOR_SE) ? <span style={{ flex: 1 }}>{t.name}</span>
+                  : <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Name" aria-label={`${t.position || `Line ${i + 1}`} name`} value={t.name} onChange={(e) => setRow('team', i, { name: e.target.value })} />}
+                <button type="button" className="x" title="Remove this line" aria-label={`Remove ${t.name || t.position}`} onClick={() => up((x) => ({ ...x, team: x.team.filter((_, j) => j !== i) }))}><X size={14} /></button></span>
               <Pick options={t.position !== SENIOR_PM ? [{ v: 'present', l: 'Present' }, { v: 'absent', l: 'Absent' }, { v: 'leave', l: 'Leave' }] : [{ v: 'visited', l: 'Visited today' }, { v: 'no_visit', l: 'No visit' }]}
                 value={t.status} onChange={(v) => setRow('team', i, { status: v as string })} />
               <TimeWheel pickOnly value={t.in} ariaLabel={`${t.position} in`} placeholder="In" onChange={(v) => setRow('team', i, { in: v })} />
@@ -1150,6 +1166,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
               <input className="input wide" placeholder="Substitute / Remarks" aria-label="Substitute / Remarks" value={t.remarks} onChange={(e) => setRow('team', i, { remarks: e.target.value })} />
             </div>
           ))}
+          <button type="button" className="ghost-button pmc-addline" style={addLine} onClick={addPerson}><Plus size={14} /> Add person</button>
         </div>
 
         <div style={card}>
@@ -1266,10 +1283,11 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
           <h3 style={head}>5 · Site photographs<span style={hint}>At least 4. The date and time are written on each photo. {photosIn} added.</span></h3>
           <div className="pmc-photos">
             {d.photos.map((p, i) => (
-              <div key={i} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 8 }}>
-                <b style={{ fontSize: '0.82rem' }}>Photo {i + 1}</b>
+              <div key={i} {...drag.card(i)} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 8, ...drag.card(i).style }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}><b style={{ fontSize: '0.82rem' }}>Photo {i + 1}</b>
+                  {d.photos.length > 1 ? <span {...drag.grip(i)}><GripVertical size={16} /></span> : null}</div>
                 <div style={{ margin: '6px 0' }}>
-                  {p.file ? <Photo file={p.file} reportId={id} /> : (
+                  {p.file ? <Photo key={p.file} file={p.file} reportId={id} /> : (
                     <div className="pmc-nophoto">
                       {uploading === i ? 'Uploading…' : <>
                         <label className="btn btn-secondary" style={{ cursor: 'pointer' }}><Camera size={15} /> Camera
