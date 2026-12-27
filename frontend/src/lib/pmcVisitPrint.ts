@@ -5,6 +5,7 @@
 import { blobToDataUrl, dmy, visitPhotoBlob, type PmcProject } from './pmc'
 import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter, pmcPublicUrl, withQr } from './pmcPrint'
 import { addPrintBackBar, waitingHtml } from './printBack'
+import { printPoints, printRows } from './pmcBlank'
 import { FONT_URL } from './quotationPrint'
 import { CHECKED, MET, SITE_CHECK, VISIT_OVERALL, emptyVisitPhoto, visitWeek, type Visit, type VisitData, type VisitStatus } from './pmcVisit'
 
@@ -35,11 +36,8 @@ const EXTRA_CSS = `
 `
 const v = (s: string | undefined) => esc(s ?? '')
 const day = (s: string | undefined) => (s ? esc(dmy(s)) : '')
-/** The lines with something in them, or 2 empty ones */
-const rows = <T extends object>(list: T[], make: (x: T | null, i: number) => string) => {
-  const kept = list.filter((x) => Object.values(x).some((y) => String(y ?? '').trim()))
-  return (kept.length ? kept.map((x, i) => make(x, i)) : [make(null, 0), make(null, 1)]).join('')
-}
+/** The lines with something in them, or one "Nil" line */
+const rows = printRows
 const cols = (widths: number[]) => `<colgroup>${widths.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>`
 const ticks = (title: string, all: string[], on: string[]) => `<div class="ticks"><b>${esc(title)}</b>${cbs(all.map((x) => [on.includes(x), x]))}</div>`
 
@@ -54,10 +52,7 @@ function pageOne(r: VisitPrintInput, img: (n: string) => string): string {
 <tr><td class="k">PMC Team Met</td><td colspan="2">${cbs(MET.map((m) => [d.met.includes(m), m]))}</td><td class="k">Client Rep. Met</td><td colspan="2">${v(d.client_met)}</td></tr>
 <tr><td class="k">Contractor Reps Met</td><td colspan="5">${v(d.contractor_met)}</td></tr>
 <tr><td class="k">Overall Assessment</td><td colspan="3">${cbs(VISIT_OVERALL.map((o) => [d.overall === o.v, o.l]))}</td><td class="k">Progress (Plan / Actual)</td><td>${v(d.planned_pct) || '__'} % / ${v(d.actual_pct) || '__'} %</td></tr></table>`
-  const points = (list: string[]) => {
-    const kept = list.filter((x) => x.trim())
-    return (kept.length ? kept : ['', '', '']).map((x, i) => `${i + 1}. ${v(x)}`).join('<br>')
-  }
+  const points = (list: string[]) => printPoints(list, esc)
   const progress = rows(d.progress, (x, i) => `<tr><td class="c">${i + 1}</td><td>${v(x?.package)}</td><td>${v(x?.area)}</td><td>${v(x?.observed)}</td><td>${cbs([[x?.as_per === 'yes', 'Yes'], [x?.as_per === 'no', 'No'], [x?.as_per === 'na', 'NA']])}</td><td>${v(x?.comments)}</td></tr>`)
   const quality = rows(d.quality, (x, i) => `<tr><td class="c">${i + 1}</td><td>${v(x?.location)}</td><td>${v(x?.observation)}</td><td>${cbs([[x?.severity === 'major', 'Major'], [x?.severity === 'minor', 'Minor']]).replace('cbs', 'cbs col')}</td><td>${v(x?.action)}</td><td>${v(x?.by)}</td><td class="c">${day(x?.target)}</td></tr>`)
   return `<div class="body"><div class="in">${header(p, img, TITLE)}

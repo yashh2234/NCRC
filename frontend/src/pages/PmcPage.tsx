@@ -27,6 +27,7 @@ import { TimeWheel } from '../components/TimeWheel'
 import { dateTimeOf } from '../lib/time'
 import { locate } from '../lib/hr'
 import { showSaved } from '../lib/toast'
+import { solid } from '../lib/pmcBlank'
 import { useMobileLayout } from '../mobile/useMobile'
 import { Pick, StatusChip } from '../components/PmcUi'
 import { addLine, canCheck, card, cell, checkersOf, grid, head, hint, label, note, page, tone, useFormBack } from '../lib/pmcUi'
@@ -36,6 +37,10 @@ import { ScheduleEditor, ScheduleList } from './PmcSchedule'
 import { VisitEditor, VisitList } from './PmcVisit'
 import { OPEN_VISIT_KEY, visitApi, type Visit } from '../lib/pmcVisit'
 import { OPEN_SCHEDULE_KEY, newScheduleData, scheduleApi, type SchedData, type SchedUpdate } from '../lib/pmcSchedule'
+import { MonthlyEditor, MonthlyList } from './PmcMonthly'
+import { OPEN_MPR_KEY, mprApi, type Mpr } from '../lib/pmcMonthly'
+import { PourEditor, PourList } from './PmcPour'
+import { OPEN_POUR_KEY, pourApi, type Pour } from '../lib/pmcPour'
 
 const PROJECT_KEY = 'pmc_project'
 
@@ -211,8 +216,8 @@ const PMC_CSS = `
 `
 
 
-const printInput = (project: PmcProject, r: Pick<PmcReport, 'report_no' | 'report_date' | 'status' | 'submitted_by_name' | 'created_by_name' | 'submitted_at' | 'approved_by_name' | 'approved_at' | 'data'> & { public_token?: string | null }) => ({
-  project, public_token: r.public_token ?? null, report_no: r.report_no, report_date: r.report_date, status: r.status, data: r.data,
+const printInput = (project: PmcProject, r: Pick<PmcReport, 'report_no' | 'report_date' | 'status' | 'submitted_by_name' | 'created_by_name' | 'submitted_at' | 'approved_by_name' | 'approved_at' | 'data' | 'pours'> & { public_token?: string | null }) => ({
+  project, public_token: r.public_token ?? null, report_no: r.report_no, report_date: r.report_date, status: r.status, data: r.data, pours: r.pours ?? [],
   prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at,
 })
 
@@ -231,17 +236,21 @@ export function PmcPage() {
   const [materialsOpen, setMaterialsOpen] = useState(false)
   const keyRef = useRef(0)
   // Which reports of the project are listed
-  type Kind = 'daily' | 'weekly' | 'visits' | 'schedule'
+  type Kind = 'daily' | 'weekly' | 'monthly' | 'visits' | 'pours' | 'schedule'
   const [kind, setKind] = useState<Kind>(() => {
     if (sessionStorage.getItem(OPEN_SCHEDULE_KEY)) return 'schedule'
     if (sessionStorage.getItem(OPEN_WPR_KEY)) return 'weekly'
+    if (sessionStorage.getItem(OPEN_MPR_KEY)) return 'monthly'
     if (sessionStorage.getItem(OPEN_VISIT_KEY)) return 'visits'
+    if (sessionStorage.getItem(OPEN_POUR_KEY)) return 'pours'
     const k = localStorage.getItem('pmc_kind')
-    return k === 'weekly' || k === 'visits' || k === 'schedule' ? k : 'daily'
+    return k === 'weekly' || k === 'monthly' || k === 'visits' || k === 'pours' || k === 'schedule' ? k : 'daily'
   })
   const [weekly, setWeekly] = useState<{ report: Wpr | null; week: string; key: number } | null>(null)
   const [sched, setSched] = useState<{ report: SchedUpdate | null; start: SchedData | null; baseline: boolean; key: number } | null>(null)
   const [visit, setVisit] = useState<{ report: Visit | null; key: number } | null>(null)
+  const [monthly, setMonthly] = useState<{ report: Mpr | null; month: number; key: number } | null>(null)
+  const [pour, setPour] = useState<{ report: Pour | null; key: number } | null>(null)
   const showKind = (k: Kind) => { setKind(k); localStorage.setItem('pmc_kind', k) }
 
   const loadIndex = () => pmcApi.index().then((data) => { setIndex(data); setError('') }).catch((e: Error) => setError(e.message || 'Could not load PMC'))
@@ -284,6 +293,18 @@ export function PmcPage() {
         const p = index.projects.find((x) => x.id === r.project_id)
         if (p && canCheck(index.me, p)) setVisit({ report: r, key: ++keyRef.current })
       }).catch(() => window.alert('This site visit report is no longer there.'))
+    }
+    const mpr = Number(sessionStorage.getItem(OPEN_MPR_KEY))
+    sessionStorage.removeItem(OPEN_MPR_KEY)
+    if (mpr) {
+      mprApi.get(mpr).then((r) => { setProjectId(r.project_id); setMonthly({ report: r, month: r.month_no, key: ++keyRef.current }) })
+        .catch(() => window.alert('This monthly report is no longer there.'))
+    }
+    const pc = Number(sessionStorage.getItem(OPEN_POUR_KEY))
+    sessionStorage.removeItem(OPEN_POUR_KEY)
+    if (pc) {
+      pourApi.get(pc).then((r) => { setProjectId(r.project_id); setPour({ report: r, key: ++keyRef.current }) })
+        .catch(() => window.alert('This pour card is no longer there.'))
     }
     const su = Number(sessionStorage.getItem(OPEN_SCHEDULE_KEY))
     sessionStorage.removeItem(OPEN_SCHEDULE_KEY)
@@ -348,6 +369,22 @@ export function PmcPage() {
     return (
       <div><style>{PMC_CSS}</style>
         <WeeklyEditor key={weekly.key} project={project} me={index.me} initial={weekly.report} weekStart={weekly.week} onClose={() => setWeekly(null)} onSaved={() => undefined} />
+      </div>
+    )
+  }
+
+  if (monthly && project) {
+    return (
+      <div><style>{PMC_CSS}</style>
+        <MonthlyEditor key={monthly.key} project={project} me={index.me} initial={monthly.report} monthNo={monthly.month} onClose={() => setMonthly(null)} />
+      </div>
+    )
+  }
+
+  if (pour && project) {
+    return (
+      <div><style>{PMC_CSS}</style>
+        <PourEditor key={pour.key} project={project} me={index.me} initial={pour.report} onClose={() => setPour(null)} />
       </div>
     )
   }
@@ -440,7 +477,9 @@ export function PmcPage() {
         <div className="pmc-seg pmc-kinds" role="tablist" style={{ marginBottom: 10 }}>
           <button type="button" role="tab" aria-pressed={kind === 'daily'} aria-selected={kind === 'daily'} onClick={() => showKind('daily')}>{phone ? 'Daily' : 'Daily reports (DPR)'}</button>
           <button type="button" role="tab" aria-pressed={kind === 'weekly'} aria-selected={kind === 'weekly'} onClick={() => showKind('weekly')}>{phone ? 'Weekly' : 'Weekly reports (WPR)'}</button>
+          <button type="button" role="tab" aria-pressed={kind === 'monthly'} aria-selected={kind === 'monthly'} onClick={() => showKind('monthly')}>{phone ? 'Monthly' : 'Monthly reports (MPR)'}</button>
           <button type="button" role="tab" aria-pressed={kind === 'visits'} aria-selected={kind === 'visits'} onClick={() => showKind('visits')}>{phone ? 'Site visits' : 'Site visit reports (SPM)'}</button>
+          <button type="button" role="tab" aria-pressed={kind === 'pours'} aria-selected={kind === 'pours'} onClick={() => showKind('pours')}>{phone ? 'Pour cards' : 'Concrete pour cards'}</button>
           <button type="button" role="tab" aria-pressed={kind === 'schedule'} aria-selected={kind === 'schedule'} onClick={() => showKind('schedule')}>{phone ? 'Schedule' : 'Project schedule'}</button>
         </div>
       ) : null}
@@ -459,6 +498,22 @@ export function PmcPage() {
               newScheduleData(list).then(({ data, baselineApproved }) => setSched({ report: null, start: data, baseline: baselineApproved, key: ++keyRef.current }))
                 .catch((e: Error) => window.alert(e.message || 'Could not start the update')).finally(() => setBusy(false))
             }} />
+        </section>
+      ) : project && kind === 'monthly' ? (
+        <section className="surface">
+          <MonthlyList key={project.id} project={project} me={index.me} busy={busy}
+            onOpen={(r) => { setBusy(true); mprApi.get(r.id).then((full) => setMonthly({ report: full, month: full.month_no, key: ++keyRef.current })).catch((e: Error) => window.alert(e.message || 'Could not open the report')).finally(() => setBusy(false)) }}
+            onNew={(month, taken) => {
+              const same = taken.find((r) => r.month_no === month)
+              if (same) { window.alert(`There is already a monthly report for month ${month} (${same.report_no}). Open it from the list.`); return }
+              setMonthly({ report: null, month, key: ++keyRef.current })
+            }} />
+        </section>
+      ) : project && kind === 'pours' ? (
+        <section className="surface">
+          <PourList key={project.id} project={project} me={index.me} busy={busy}
+            onOpen={(r) => { setBusy(true); pourApi.get(r.id).then((full) => setPour({ report: full, key: ++keyRef.current })).catch((e: Error) => window.alert(e.message || 'Could not open the card')).finally(() => setBusy(false)) }}
+            onNew={() => setPour({ report: null, key: ++keyRef.current })} />
         </section>
       ) : project && kind === 'visits' ? (
         <section className="surface">
@@ -552,7 +607,7 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
     short_name: '', code: '', project: '', client_name: '', contractor_name: '', pmc_name: 'Namotech Consultancy & Research Centre Pvt. Ltd.', start_date: '',
     site_hours: '9:00 AM – 6:00 PM, 7 days a week', agreement_ref: '', project_manager_id: null, checker_ids: [], assigned_ids: [], senior_se_id: null,
     client_rep: '', work_packages: [], is_active: true, site_lat: null, site_lng: null, site_radius: 200, site_link: '', man_columns: [...DEFAULT_MAN_COLUMNS],
-    client_user_ids: [], client_mobiles: '',
+    client_user_ids: [], client_mobiles: '', pmc_months: null, pmc_optional_months: null,
   })
   const [packages, setPackages] = useState(() => (project?.work_packages ?? WORK_PACKAGES).join('\n'))
   const [saving, setSaving] = useState(false)
@@ -608,6 +663,13 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
               <label><span style={label}>Project code *</span><input className="input" value={f.code} placeholder="KLR" maxLength={8} title="Report numbers read PMC/KLR/DPR/001"
                 onChange={(e) => set('code', e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())} /></label>
               <label><span style={label}>Start date (Day 1)</span><DateInput value={f.start_date} ariaLabel="Start date" onChange={(v) => set('start_date', v)} /></label>
+            </div>
+            <div className="pmc-form-row" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr)' }}>
+              <label><span style={label}>PMC months</span><input className="input" inputMode="numeric" placeholder="3" value={f.pmc_months ?? ''}
+                onChange={(e) => set('pmc_months', Number(e.target.value.replace(/\D/g, '').slice(0, 2)) || null)} /></label>
+              <label><span style={label}>Optional months</span><input className="input" inputMode="numeric" placeholder="2" value={f.pmc_optional_months ?? ''}
+                onChange={(e) => set('pmc_optional_months', Number(e.target.value.replace(/\D/g, '').slice(0, 2)) || null)} /></label>
+              <p style={{ ...note, alignSelf: 'end' }}>Printed on the monthly report: “PMC Month 2 of 3 (+2 optional)”. A PMC month is 4 report weeks.</p>
             </div>
             <label><span style={label}>Project (name and site address) *</span>
               <textarea className="input" rows={2} value={f.project} onChange={(e) => set('project', e.target.value)} /></label>
@@ -848,7 +910,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   const [phone] = useMobileLayout()
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   // Phone: the empty material lines wait behind "Another material"
-  const [materialsOpen, setMaterialsOpen] = useState(1)
+  const [materialsOpen, setMaterialsOpen] = useState(0)
   const materialsShown = phone ? Math.max(materialsOpen, d.materials.findLastIndex((m) => Object.values(m).some(Boolean)) + 1) : d.materials.length
   const addMaterial = () => {
     setMaterialsOpen(materialsShown + 1)
@@ -893,9 +955,12 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     if (status === 'approved' && !window.confirm('This DPR is approved. Saving a change puts it back to draft, and it must be checked again. Go on?')) return null
     setSaving(true)
     try {
-      const body = { project_id: project.id, report_date: reportDate, data: d }
+      // Lines left empty are not saved
+      const data = { ...d, work: solid(d.work), materials: solid(d.materials) }
+      const body = { project_id: project.id, report_date: reportDate, data }
       const saved = id ? await pmcApi.update(id, body) : await pmcApi.create(body)
       setReport(saved)
+      setD(data)
       setDirty(false)
       draft.clear()
       onSaved()
@@ -1066,7 +1131,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   const packages = [...new Set([...project.work_packages, ...(report ? normalizeData(report.data, project).work : []).map((w) => w.package).filter(Boolean)])]
   const removeWork = (i: number) => {
     if (!isBlankWork(d.work[i]) && !window.confirm(`Delete line ${i + 1}${d.work[i].package ? ` (${d.work[i].package})` : ''}?`)) return
-    up((x) => { const work = x.work.filter((_, j) => j !== i); return { ...x, work: work.length ? work : [emptyWork()] } })
+    up((x) => ({ ...x, work: x.work.filter((_, j) => j !== i) }))
   }
   const photosIn = d.photos.filter((p) => p.file).length
   /** Print, send / check and Save: at the top (not on a phone) and at the foot of the form */
@@ -1202,6 +1267,14 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
             </div>
           ))}
           <button type="button" className="ghost-button pmc-addline" style={addLine} onClick={() => up((x) => ({ ...x, work: [...x.work, emptyWork()] }))}><Plus size={14} /> Add work</button>
+          {initial?.pours?.length ? (
+            <div style={{ marginTop: 14, padding: '10px 12px', border: '1px solid #c7d2fe', background: '#eef2ff', borderRadius: 8, fontSize: '.86rem', color: '#1e1b4b' }}>
+              <b>Concrete pours today</b> <span style={{ color: '#64748b' }}>(signed pour cards of this date; printed with the DPR)</span>
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                {initial.pours.map((c) => <li key={c.id}>{[c.report_no, c.element, c.location, c.grade, c.qty ? `${c.qty} cum${c.poured ? '' : ' (est.)'}` : ''].filter(Boolean).join(' · ')}</li>)}
+              </ul>
+            </div>
+          ) : null}
         </div>
 
         <div style={card}>
@@ -1270,7 +1343,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
             <div key={i} className="pmc-grid pmc-mat">
               <span className="wide cellx">
                 <input className="input" placeholder="Material" value={m.material} onChange={(e) => setRow('materials', i, { material: e.target.value })} />
-                {d.materials.length > 4 ? <button type="button" className="x" title="Remove line" onClick={() => up((x) => ({ ...x, materials: x.materials.filter((_, j) => j !== i) }))}><X size={14} /></button> : null}
+                <button type="button" className="x" title="Remove line" onClick={() => { up((x) => ({ ...x, materials: x.materials.filter((_, j) => j !== i) })); setMaterialsOpen((n) => Math.max(0, n - 1)) }}><X size={14} /></button>
               </span>
               <input className="input chal" placeholder="Challan No." value={m.challan} onChange={(e) => setRow('materials', i, { challan: e.target.value })} />
               <input className="input" placeholder="Qty" inputMode="decimal" value={m.qty} onChange={(e) => setRow('materials', i, { qty: e.target.value })} />

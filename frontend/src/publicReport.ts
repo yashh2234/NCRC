@@ -13,6 +13,10 @@ import { normalizeVisit, type Visit } from './lib/pmcVisit'
 import { visitHtml, visitPhotos, visitPrintInput } from './lib/pmcVisitPrint'
 import { normalizeSchedule, type SchedUpdate } from './lib/pmcSchedule'
 import { scheduleHtml } from './lib/pmcSchedulePrint'
+import { normalizeMpr, type Mpr } from './lib/pmcMonthly'
+import { mprHtml, mprPrintInput } from './lib/pmcMonthlyPrint'
+import { normalizePour, type Pour } from './lib/pmcPour'
+import { pourHtml, pourPrintInput } from './lib/pmcPourPrint'
 
 type Rec = Record<string, unknown>
 
@@ -40,7 +44,7 @@ function writePage(html: string, width: number): void {
   document.close()
 }
 
-type Kind = 'd' | 'w' | 'v' | 's'
+type Kind = 'd' | 'w' | 'v' | 's' | 'm' | 'p'
 
 /** A PMC report from its QR: the same sheet as the PDF */
 async function pmc(kind: Kind, token: string): Promise<void> {
@@ -55,7 +59,7 @@ async function pmc(kind: Kind, token: string): Promise<void> {
   if (kind === 'd') {
     const d = r as unknown as PmcReport & { project: PmcProject }
     const data = normalizeData(d.data, d.project)
-    const input = { project: d.project, public_token: d.public_token, report_no: d.report_no, report_date: d.report_date, status: d.status, data, prepared_by: d.submitted_by_name || d.created_by_name, prepared_at: d.submitted_at }
+    const input = { project: d.project, public_token: d.public_token, report_no: d.report_no, report_date: d.report_date, status: d.status, data, prepared_by: d.submitted_by_name || d.created_by_name, prepared_at: d.submitted_at, pours: d.pours ?? [] }
     writePage(pmcReportHtml(input, await pmcPhotos(data, d.id)), 840)
   } else if (kind === 'w') {
     const w = r as unknown as Wpr & { project: PmcProject }
@@ -65,6 +69,12 @@ async function pmc(kind: Kind, token: string): Promise<void> {
     const v = r as unknown as Visit & { project: PmcProject }
     const input = visitPrintInput(v.project, v, normalizeVisit(v.data, v.project))
     writePage(visitHtml(input, await visitPhotos(input)), 840)
+  } else if (kind === 'm') {
+    const m = r as unknown as Mpr & { project: PmcProject }
+    writePage(mprHtml(mprPrintInput(m.project, m, normalizeMpr(m.data, m.project))), 840)
+  } else if (kind === 'p') {
+    const c = r as unknown as Pour & { project: PmcProject }
+    writePage(pourHtml(pourPrintInput(c.project, c, normalizePour(c.data, c.project))), 840)
   } else {
     const s = r as unknown as SchedUpdate & { project: PmcProject }
     writePage(scheduleHtml({ project: s.project, public_token: s.public_token, report_no: s.report_no, data_date: s.data_date, status: s.status, data: normalizeSchedule(s.data) }), 1160)
@@ -73,7 +83,7 @@ async function pmc(kind: Kind, token: string): Promise<void> {
 
 async function main(): Promise<void> {
   const path = window.location.pathname
-  const pm = path.match(/^\/([dwvs])\/([A-Za-z0-9]{16,40})\/?$/)
+  const pm = path.match(/^\/([dwvsmp])\/([A-Za-z0-9]{16,40})\/?$/)
   if (pm) {
     try {
       await pmc(pm[1] as Kind, pm[2])

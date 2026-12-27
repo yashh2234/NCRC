@@ -7,7 +7,7 @@ import { Pick } from './PmcUi'
 
 type Col<T> = { key: keyof T & string; label: string; width: number | string; kind?: 'text' | 'num' | 'date' | 'area' | 'package'; options?: ReadonlyArray<{ v: string; l: string }>; multi?: boolean; placeholder?: string }
 
-/** A list of lines as a table of boxes; "+" adds a line, × takes one off (2 stay) */
+/** A list of lines as a table of boxes: it starts with none, "+" adds a line, × takes one off */
 export function Lines<T extends object>({ rows, cols, onChange, make, addLabel, packages, numbered = true }: {
   rows: T[]; cols: Array<Col<T>>; onChange: (rows: T[]) => void; make: () => T; addLabel: string; packages?: string[]; numbered?: boolean
 }) {
@@ -35,7 +35,7 @@ export function Lines<T extends object>({ rows, cols, onChange, make, addLabel, 
                   if (c.kind === 'area') return <td key={c.key} className={wide} data-label={c.label}><textarea className="input" rows={2} aria-label={aria} placeholder={c.placeholder} value={String(value ?? '')} onChange={(e) => set(i, c.key, e.target.value)} /></td>
                   return <td key={c.key} className={wide} data-label={c.label}><input className="input" aria-label={aria} placeholder={c.placeholder} inputMode={c.kind === 'num' ? 'decimal' : undefined} value={String(value ?? '')} onChange={(e) => set(i, c.key, e.target.value)} /></td>
                 })}
-                <td className="x">{rows.length > 2 ? <button type="button" className="icon-button" title="Remove line" onClick={() => onChange(rows.filter((_, j) => j !== i))}><X size={14} /></button> : null}</td>
+                <td className="x"><button type="button" className="icon-button" title="Remove line" onClick={() => onChange(rows.filter((_, j) => j !== i))}><X size={14} /></button></td>
               </tr>
             ))}
           </tbody>
@@ -46,7 +46,7 @@ export function Lines<T extends object>({ rows, cols, onChange, make, addLabel, 
   )
 }
 
-/** Short points (executive summary): 2 to start, more with "+" */
+/** Short points (executive summary): none to start, more with "+", each can be taken off */
 export function Points({ title, list, onChange }: { title: string; list: string[]; onChange: (l: string[]) => void }) {
   return (
     <div>
@@ -55,7 +55,7 @@ export function Points({ title, list, onChange }: { title: string; list: string[
         <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
           <b style={{ width: 18, color: '#64748b' }}>{i + 1}.</b>
           <input className="input" value={x} aria-label={`${title} ${i + 1}`} onChange={(e) => onChange(list.map((y, j) => (j === i ? e.target.value : y)))} />
-          {list.length > 2 ? <button type="button" className="icon-button" title="Remove" onClick={() => onChange(list.filter((_, j) => j !== i))}><X size={14} /></button> : null}
+          <button type="button" className="icon-button" title="Remove" onClick={() => onChange(list.filter((_, j) => j !== i))}><X size={14} /></button>
         </div>
       ))}
       <button type="button" className="ghost-button" style={{ padding: '2px 8px', fontSize: '.8rem' }} onClick={() => onChange([...list, ''])}><Plus size={13} /> Another point</button>

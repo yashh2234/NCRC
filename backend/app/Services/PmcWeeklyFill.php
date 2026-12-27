@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Notification;
+use App\Models\PmcPourCard;
 use App\Models\PmcProject;
 use App\Models\PmcReport;
 use App\Models\PmcScheduleUpdate;
@@ -43,6 +44,12 @@ class PmcWeeklyFill
     private const SPM = 'Senior Project Manager';
 
     private const MARK = ['present' => 'P', 'absent' => 'A', 'leave' => 'L', 'visited' => 'V'];
+
+    /** The quality control lines of section 08 (as the page's QC_ITEMS); lines 1–4 come from the pour cards */
+    public const QC_ITEMS = [
+        'Inspections / RFIs done', 'Pour cards signed', 'Concrete poured (cum)', 'Cube sets cast', 'Cube results pass / fail',
+        'Material tests done', 'Material tests failed', 'NCRs raised', 'NCRs closed', 'NCRs still open',
+    ];
 
     /** Parts filled while untouched since the last fill */
     private const AUTO_PARTS = ['achievements', 'concerns', 'issues', 'look', 'photos'];
@@ -88,6 +95,7 @@ class PmcWeeklyFill
         return [
             'week_start' => $start->toDateString(),
             'week_end' => $end->toDateString(),
+            'pours' => self::pourCounts($project->id, $start->toDateString(), $end->toDateString()),
             'dprs' => $week->map(fn (PmcReport $r): array => [
                 'id' => $r->id, 'report_no' => $r->report_no ?? '', 'report_date' => $r->report_date?->format('Y-m-d') ?? '',
                 'data' => is_array($r->data) ? $r->data : [],
@@ -275,8 +283,9 @@ class PmcWeeklyFill
             'team' => $keptTeam,
             'spm_visits' => (string) (array_sum(array_map(fn ($t) => $t['position'] === self::SPM ? count(array_keys((array) $t['days'], 'V', true)) : 0, $keptTeam)) ?: ''),
             'days' => $days, 'man_cols' => $manCols, 'man' => $man, 'trades' => $trades,
-            'work' => $this->pad($work ?: $curWork, fn () => ['package' => '', 'done' => '', 'qty' => '', 'unit' => '', 'cum' => '', 'plan' => '', 'actual' => '', 'status' => '']),
-            'materials' => $this->pad($materials ?: $curMat, fn () => ['material' => '', 'unit' => '', 'week' => '', 'cum' => '', 'by' => '', 'rejected' => '', 'balance' => '']),
+            'work' => $work ?: $curWork,
+            'materials' => $materials ?: $curMat,
+            'qc' => $this->qc((array) ($cur['qc'] ?? []), $week['pours'] ?? null),
         ]);
 
         // Parts filled while nobody has typed over them since the last fill
@@ -380,16 +389,15 @@ class PmcWeeklyFill
             array_push($shown, ...(mb_strtolower(trim($c)) === mb_strtolower(self::CIVIL_ROAD) ? ['Civil', 'Road'] : [$c]));
         }
         $cols = $this->orderCols($shown) ?: ['Civil', 'Road', 'Others'];
-        $two = fn (array $line) => [$line, $line];
 
         return [
             'week_no' => '', 'contractor' => (string) ($project->contractor_name ?? ''), 'dpr_from' => '', 'dpr_to' => '', 'days_worked' => '', 'days_lost' => '', 'lost_reason' => '',
             'overall' => '', 'incidents' => '', 'planned_pct' => '', 'actual_pct' => '', 'week_planned_pct' => '', 'week_actual_pct' => '',
-            'achievements' => ['', ''], 'concerns' => ['', ''], 'decisions' => ['', ''],
+            'achievements' => [], 'concerns' => [], 'decisions' => [],
             'team' => [], 'spm_visits' => '', 'spm_visit_ref' => '',
             'days' => array_fill(0, 7, $this->emptyDay()), 'man_cols' => $cols, 'man' => [], 'trades' => array_fill(0, count(self::MAN_CATEGORIES), ''),
-            'work' => [], 'milestones' => $two(['name' => '', 'baseline' => '', 'forecast' => '', 'status' => '', 'reason' => '']), 'materials' => [],
-            'qc' => [], 'bills' => $two(['contractor' => '', 'bill_no' => '', 'submitted' => '', 'claimed' => '', 'verified' => '', 'status' => '', 'remarks' => '']),
+            'work' => [], 'milestones' => [], 'materials' => [],
+            'qc' => [], 'bills' => [],
             'issues' => [], 'look' => [], 'photos' => [], 'client_rep' => (string) ($project->client_rep ?? ''),
         ];
     }
@@ -620,29 +628,72 @@ class PmcWeeklyFill
         return $out;
     }
 
-    /** At least as many lines as the form shows (2, photos 4) */
+    /** The 4 photo places are always there; lists start with no empty lines */
     private function padPart(string $part, array $list): array
     {
-        $empty = match ($part) {
-            'photos' => ['file' => '', 'report_id' => null, 'date' => '', 'location' => '', 'activity' => ''],
-            'issues' => ['issue' => '', 'raised' => '', 'pending_with' => '', 'impact' => [], 'needed_by' => '', 'status' => ''],
-            'look' => ['activity' => '', 'package' => '', 'contractor' => '', 'target' => '', 'hold' => '', 'resources' => ''],
-            default => '',
-        };
-        while (count($list) < ($part === 'photos' ? 4 : 2)) {
-            $list[] = $empty;
+        while ($part === 'photos' && count($list) < 4) {
+            $list[] = ['file' => '', 'report_id' => null, 'date' => '', 'location' => '', 'activity' => ''];
         }
 
         return $list;
     }
 
-    private function pad(array $list, callable $make): array
+    /**
+     * Pour cards of a project (approved to pour, poured or closed) for a period and up to its end: signed cards, concrete
+     * poured (cum), cube sets cast, cube results pass / fail. By the pour date. Null when the project has none yet.
+     *
+     * @return array{period: array, cum: array}|null
+     */
+    public static function pourCounts(int $projectId, string $from, string $to): ?array
     {
-        while (count($list) < 2) {
-            $list[] = $make();
+        $cards = PmcPourCard::query()->where('project_id', $projectId)->whereIn('status', PmcPourCard::SIGNED)
+            ->whereDate('pour_date', '<=', $to)->get(['id', 'status', 'pour_date', 'data']);
+        if ($cards->isEmpty()) {
+            return null;
+        }
+        $count = function ($list): array {
+            $poured = $list->filter(fn (PmcPourCard $c) => in_array($c->status, ['poured', 'closed'], true));
+            $pass = 0;
+            $fail = 0;
+            foreach ($poured as $c) {
+                [$p, $f] = $c->cubeResults();
+                $pass += $p;
+                $fail += $f;
+            }
+
+            return [
+                'signed' => $list->count(), 'poured' => round($poured->sum(fn (PmcPourCard $c) => $c->pouredQty()), 2),
+                'sets' => $poured->sum(fn (PmcPourCard $c) => $c->cubeSets()), 'pass' => $pass, 'fail' => $fail,
+            ];
+        };
+
+        return [
+            'period' => $count($cards->filter(fn (PmcPourCard $c) => $c->pour_date && $c->pour_date->toDateString() >= $from)),
+            'cum' => $count($cards),
+        ];
+    }
+
+    /** Section 08 with the pour card lines filled (the other lines as typed) */
+    private function qc(array $cur, ?array $pours): array
+    {
+        $rows = array_map(function ($item, $i) use ($cur) {
+            $q = is_array($cur[$i] ?? null) ? $cur[$i] : [];
+
+            return ['item' => $item, 'week' => (string) ($q['week'] ?? ''), 'cum' => (string) ($q['cum'] ?? '')];
+        }, self::QC_ITEMS, array_keys(self::QC_ITEMS));
+        if (! $pours) {
+            return $rows;
+        }
+        $n = fn ($v) => $v == (int) $v ? (string) (int) $v : (string) $v;
+        foreach (['week' => 'period', 'cum' => 'cum'] as $col => $part) {
+            $c = $pours[$part];
+            $rows[1][$col] = (string) $c['signed'];
+            $rows[2][$col] = $n($c['poured']);
+            $rows[3][$col] = (string) $c['sets'];
+            $rows[4][$col] = $c['pass'] || $c['fail'] ? "{$c['pass']} / {$c['fail']}" : '';
         }
 
-        return $list;
+        return $rows;
     }
 
     private function emptyDay(): array

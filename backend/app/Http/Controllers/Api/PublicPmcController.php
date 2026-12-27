@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\PmcMonthlyReport;
+use App\Models\PmcPourCard;
 use App\Models\PmcReport;
 use App\Models\PmcScheduleUpdate;
 use App\Models\PmcVisitReport;
@@ -16,17 +18,19 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Public view of an approved PMC report (final site visit report), opened from the QR code on its print:
- * reports.namotech.in/{d|w|v|s}/{token}. No login: the random token is the key. The same data the client portal
+ * reports.namotech.in/{d|w|v|s|m|p}/{token}. No login: the random token is the key. The same data the client portal
  * gives for the print (no comments, nothing about the team's own work), and the photos the sheet uses.
  */
 class PublicPmcController extends Controller
 {
-    /** Link letter => model (d daily, w weekly, v site visit, s schedule update) */
+    /** Link letter => model (d daily, w weekly, v site visit, s schedule update, m monthly, p pour card) */
     private const KINDS = [
         'd' => PmcReport::class,
         'w' => PmcWeeklyReport::class,
         'v' => PmcVisitReport::class,
         's' => PmcScheduleUpdate::class,
+        'm' => PmcMonthlyReport::class,
+        'p' => PmcPourCard::class,
     ];
 
     /** Project fields never shown (other clients' logins and mobiles, the site's location, the team) */
@@ -40,11 +44,15 @@ class PublicPmcController extends Controller
         abort_unless($p, 404, 'Report not found or not valid');
         $names = $this->names([
             $report->submitted_by ?? null, $report->created_by ?? null, $report->approved_by ?? null, $report->finalised_by ?? null,
+            $report->poured_by ?? null, $report->closed_by ?? null,
             ...$p->assignedIds(),
         ]);
         $row = $report->toApi($names);
         unset($row['return_reason'], $row['created_by'], $row['submitted_by']);
         $project = array_diff_key($p->toApi($names), array_flip(self::HIDDEN_PROJECT));
+        if ($report instanceof PmcReport) {
+            $row['pours'] = PmcPourCard::forDay($report->project_id, $report->report_date);
+        }
 
         return response()->json(['data' => $row + ['project' => $project]])
             ->header('Cache-Control', 'no-store')

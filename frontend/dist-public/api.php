@@ -6,7 +6,7 @@
  * pass; any other path is refused here, so this domain exposes nothing else.
  */
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || ! preg_match('#^/api/public/(reports/[A-Za-z0-9]{16,40}|pmc/[dwvs]/[A-Za-z0-9]{16,40}(/files/[A-Za-z0-9]{24}\.(jpg|jpeg|png|webp))?)/?$#', $path)) {
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || ! preg_match('#^/api/public/(reports/[A-Za-z0-9]{16,40}|pmc/[dwvsmp]/[A-Za-z0-9]{16,40}(/files/[A-Za-z0-9]{24}\.(jpg|jpeg|png|webp))?)/?$#', $path)) {
     http_response_code(404);
     header('Content-Type: application/json');
     echo '{"message":"Not found"}';

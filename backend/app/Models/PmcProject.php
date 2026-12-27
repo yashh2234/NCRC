@@ -18,7 +18,7 @@ class PmcProject extends Model
     protected $fillable = [
         'short_name', 'code', 'project', 'client_name', 'contractor_name', 'pmc_name', 'start_date', 'site_hours', 'agreement_ref',
         'project_manager_id', 'checker_ids', 'site_engineer_ids', 'senior_pm_id', 'senior_se_id', 'client_rep', 'work_packages', 'is_active', 'created_by',
-        'site_lat', 'site_lng', 'site_radius', 'site_link', 'man_columns', 'client_mobiles',
+        'site_lat', 'site_lng', 'site_radius', 'site_link', 'man_columns', 'client_mobiles', 'pmc_months', 'pmc_optional_months',
     ];
 
     protected $casts = [
@@ -31,6 +31,8 @@ class PmcProject extends Model
         'site_lat' => 'float',
         'site_lng' => 'float',
         'site_radius' => 'integer',
+        'pmc_months' => 'integer',
+        'pmc_optional_months' => 'integer',
     ];
 
     /** Everyone assigned (those who check the DPRs included) @return int[] */
@@ -144,7 +146,10 @@ class PmcProject extends Model
     }
 
     /** Report kinds and their tables, for the numbers PMC/<code>/<kind>/001 */
-    public const NUMBERED = ['DPR' => 'pmc_reports', 'WPR' => 'pmc_weekly_reports', 'SCH' => 'pmc_schedule_updates', 'SPM' => 'pmc_visit_reports'];
+    public const NUMBERED = [
+        'DPR' => 'pmc_reports', 'WPR' => 'pmc_weekly_reports', 'SCH' => 'pmc_schedule_updates', 'SPM' => 'pmc_visit_reports',
+        'MPR' => 'pmc_monthly_reports', 'PC' => 'pmc_pour_cards',
+    ];
 
     /**
      * The next number of a report kind in a project: PMC/KLR/DPR/001 (DPR/001 while the project has no code).
@@ -220,6 +225,9 @@ class PmcProject extends Model
             // Client portal: logins ticked for the project, and the client mobiles typed on it
             'client_user_ids' => $this->relationLoaded('clients') ? $this->clients->pluck('id')->map(fn ($id) => (int) $id)->values()->all() : [],
             'client_mobiles' => implode(', ', $this->clientMobiles()),
+            // PMC months of the agreement (Monthly report: "PMC Month 2 of 3 (+2 optional)")
+            'pmc_months' => $this->pmc_months ? (int) $this->pmc_months : null,
+            'pmc_optional_months' => $this->pmc_optional_months ? (int) $this->pmc_optional_months : null,
         ];
     }
 }

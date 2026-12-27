@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
+use App\Models\PmcMonthlyReport;
+use App\Models\PmcPourCard;
 use App\Models\PmcProject;
 use App\Models\PmcReport;
 use App\Models\PmcReportComment;
@@ -40,6 +42,10 @@ class ClientPortalController extends Controller
             ->orderByDesc('data_date')->limit(500)->get(['id', 'project_id', 'report_no', 'data_date', 'planned_pct', 'actual_pct', 'approved_at'])->groupBy('project_id');
         $visits = PmcVisitReport::query()->whereIn('project_id', $projects->pluck('id'))->where('status', 'final')
             ->orderByDesc('visit_date')->limit(500)->get(['id', 'project_id', 'report_no', 'visit_date', 'finalised_at'])->groupBy('project_id');
+        $monthly = PmcMonthlyReport::query()->whereIn('project_id', $projects->pluck('id'))->where('status', 'approved')
+            ->orderByDesc('month_no')->limit(200)->get(['id', 'project_id', 'report_no', 'month_no', 'period_start', 'period_end', 'approved_at'])->groupBy('project_id');
+        $pours = PmcPourCard::query()->whereIn('project_id', $projects->pluck('id'))->whereIn('status', PmcPourCard::SIGNED)
+            ->orderByDesc('pour_date')->orderByDesc('id')->limit(500)->get()->groupBy('project_id');
         $names = $this->names($projects->pluck('project_manager_id')->all());
 
         return response()->json(['data' => [
@@ -71,6 +77,16 @@ class ClientPortalController extends Controller
                 'visits' => ($visits->get($p->id) ?? collect())->map(fn (PmcVisitReport $v): array => [
                     'id' => $v->id, 'report_no' => $v->report_no ?? '', 'visit_date' => $v->visit_date?->format('Y-m-d') ?? '',
                     'finalised_at' => $v->finalised_at?->toIso8601String(),
+                ])->values(),
+                // Approved Monthly Progress Reports, newest first
+                'monthly' => ($monthly->get($p->id) ?? collect())->map(fn (PmcMonthlyReport $m): array => [
+                    'id' => $m->id, 'report_no' => $m->report_no ?? '', 'month_no' => (int) $m->month_no,
+                    'period_start' => $m->period_start?->format('Y-m-d') ?? '', 'period_end' => $m->period_end?->format('Y-m-d') ?? '',
+                    'approved_at' => $m->approved_at?->toIso8601String(),
+                ])->values(),
+                // Pour cards approved to pour, poured or closed, newest pour first
+                'pours' => ($pours->get($p->id) ?? collect())->map(fn (PmcPourCard $c): array => $c->summary() + [
+                    'pour_date' => $c->pour_date?->format('Y-m-d') ?? '',
                 ])->values(),
                 // Approved updates of the project schedule, newest first
                 'schedules' => ($schedules->get($p->id) ?? collect())->map(fn (PmcScheduleUpdate $u): array => [
@@ -128,6 +144,43 @@ class ClientPortalController extends Controller
         $project = array_diff_key($p->toApi($names), array_flip(['client_user_ids', 'client_mobiles', 'site_lat', 'site_lng', 'site_link', 'assigned_ids', 'work_packages']));
 
         return response()->json(['data' => $row + ['project' => $project]]);
+    }
+
+    /** One approved Monthly Progress Report with its project header */
+    public function monthly(Request $request, PmcMonthlyReport $pmcMonthlyReport): JsonResponse
+    {
+        $this->client($request);
+        abort_unless(
+            $pmcMonthlyReport->status === 'approved' && PmcProject::forClient($request->user())->whereKey($pmcMonthlyReport->project_id)->exists(),
+            404, 'This report is not available.'
+        );
+
+        return response()->json(['data' => $this->withProject($pmcMonthlyReport, [$pmcMonthlyReport->submitted_by, $pmcMonthlyReport->created_by, $pmcMonthlyReport->approved_by])]);
+    }
+
+    /** One pour card (approved to pour, poured or closed) with its project header */
+    public function pourCard(Request $request, PmcPourCard $pmcPourCard): JsonResponse
+    {
+        $this->client($request);
+        abort_unless(
+            $pmcPourCard->isPublic() && PmcProject::forClient($request->user())->whereKey($pmcPourCard->project_id)->exists(),
+            404, 'This pour card is not available.'
+        );
+
+        return response()->json(['data' => $this->withProject($pmcPourCard, [$pmcPourCard->submitted_by, $pmcPourCard->created_by, $pmcPourCard->approved_by, $pmcPourCard->poured_by, $pmcPourCard->closed_by])]);
+    }
+
+    /** A report as the print needs it, with its project's header (nothing about the team's own work) */
+    private function withProject(PmcMonthlyReport|PmcPourCard $report, array $people): array
+    {
+        $report->loadMissing('project');
+        $p = $report->project;
+        $names = $this->names([...$people, ...$p->assignedIds()]);
+        $row = $report->toApi($names);
+        unset($row['return_reason'], $row['created_by'], $row['submitted_by']);
+        $project = array_diff_key($p->toApi($names), array_flip(['client_user_ids', 'client_mobiles', 'site_lat', 'site_lng', 'site_link', 'assigned_ids', 'work_packages']));
+
+        return $row + ['project' => $project];
     }
 
     /** One final Senior PM Site Visit Report with its project header */
@@ -226,6 +279,7 @@ class ClientPortalController extends Controller
 
         return $row + [
             'project' => $project,
+            'pours' => \App\Models\PmcPourCard::forDay($report->project_id, $report->report_date),
             'comments' => PmcReportComment::query()->with('user')->where('report_id', $report->id)->orderBy('id')->limit(300)->get()
                 ->map(fn (PmcReportComment $c) => $c->toApi())->values(),
         ];

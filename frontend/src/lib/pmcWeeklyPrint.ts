@@ -6,6 +6,7 @@
 import { MACHINES, MAN_CATEGORIES, blobToDataUrl, dmy, num, photoBlob, total, type PmcProject, type ReportStatus } from './pmc'
 import { PMC_FIT, PMC_PRINT_CSS, bar, cbs, esc, header, pmcFooter, pmcPublicUrl, withQr } from './pmcPrint'
 import { addPrintBackBar, waitingHtml } from './printBack'
+import { printPoints, printRows } from './pmcBlank'
 import { FONT_URL } from './quotationPrint'
 import {
   IMPACTS, addDays, weekDays, daysPresent, observations, variance, weekNo,
@@ -47,12 +48,8 @@ const EXTRA_CSS = `
 `
 
 const v = (s: string) => esc(s)
-const filled = (o: object) => Object.values(o).some((x) => (Array.isArray(x) ? x.length : String(x ?? '').trim()))
-/** The typed lines, or 2 empty ones */
-const rows = <T extends object>(list: T[], make: (x: T | null, i: number) => string) => {
-  const kept = list.filter(filled)
-  return (kept.length ? kept.map((x, i) => make(x, i)) : [make(null, 0), make(null, 1)]).join('')
-}
+/** The typed lines, or one "Nil" line */
+const rows = printRows
 const cols = (widths: number[]) => `<colgroup>${widths.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>`
 const date = (iso: string | null) => (iso ? dmy(iso.slice(0, 10)) : '')
 const shortDate = (iso: string) => { const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}` : iso }
@@ -72,10 +69,7 @@ function pageOne(r: WprPrintInput, img: (n: string) => string): string {
 <tr><td class="k">Overall Progress</td><td colspan="3">Planned <span class="pct">${v(d.planned_pct) || '__'} %</span> &nbsp; Actual <span class="pct">${v(d.actual_pct) || '__'} %</span> &nbsp; Variance <span class="pct">${variance(d.planned_pct, d.actual_pct) || '__'} %</span></td>
 <td class="k">This Week</td><td>Planned <span class="pct">${v(d.week_planned_pct) || '__'} %</span> &nbsp; Actual <span class="pct">${v(d.week_actual_pct) || '__'} %</span></td></tr></table>`
 
-  const points = (list: string[]) => {
-    const kept = list.filter((x) => x.trim())
-    return (kept.length ? kept : ['', '']).map((x, i) => `${i + 1}. ${v(x)}`).join('<br>')
-  }
+  const points = (list: string[]) => printPoints(list, esc)
   const summary = `<table class="sum"><tr><td class="k">Key achievements this week</td><td>${points(d.achievements)}</td></tr>
 <tr><td class="k">Main concerns / risks</td><td>${points(d.concerns)}</td></tr>
 <tr><td class="k">Decisions needed from Client</td><td>${points(d.decisions)}</td></tr></table>`

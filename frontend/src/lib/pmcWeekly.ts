@@ -2,9 +2,10 @@
  * PMC Weekly Progress Report (WPR, 7 days from the project start date). Made by itself as a Draft when the DPR of the week's last day
  * is approved (or 2 days after the week); the Project Manager can also start one. Most of it is filled from the week's approved DPRs
  * on the server (Fill from DPRs, backend PmcWeeklyFill), the rest is typed. Checked like a DPR; approved ones go to the client portal.
- * Every list starts with 2 empty lines; more are added with "+".
+ * Every list starts with no lines; "+" adds one, empty lines are not saved or printed (lib/pmcBlank).
  */
 import { request } from './api'
+import { solid } from './pmcBlank'
 import {
   MACHINES, MAN_CATEGORIES, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, normalizeData, num, manColumns,
   type PmcData, type PmcProject, type ReportStatus,
@@ -108,14 +109,13 @@ export const emptyPhoto = (): WPhoto => ({ file: '', report_id: null, date: '', 
 export const emptyDay = (): WDay => ({ dpr_no: '', weather: '', temp: '', work: '', hours: '', safety: '', incident: '' })
 const emptyMan = (cols: number): WManDay => ({ men: Array.from({ length: cols }, () => ''), machines: MACHINES.map(() => ''), hours: '' })
 const teamLine = (position: string, name: string): WTeam => ({ position, name, days: DAY_NAMES.map(() => '' as Mark), remarks: '' })
-const two = <T>(make: () => T): T[] => [make(), make()]
 
 export function emptyWpr(project: PmcProject): WprData {
   const cols = manColumns(project)
   return {
     week_no: '', contractor: project.contractor_name ?? '', dpr_from: '', dpr_to: '', days_worked: '', days_lost: '', lost_reason: '',
     overall: '', incidents: '', planned_pct: '', actual_pct: '', week_planned_pct: '', week_actual_pct: '',
-    achievements: ['', ''], concerns: ['', ''], decisions: ['', ''],
+    achievements: [], concerns: [], decisions: [],
     team: [
       teamLine(PROJECT_MANAGER, project.project_manager),
       ...(project.senior_se && project.senior_se !== project.project_manager ? [teamLine(SENIOR_SE, project.senior_se)] : []),
@@ -127,13 +127,13 @@ export function emptyWpr(project: PmcProject): WprData {
     man_cols: [...cols],
     man: DAY_NAMES.map(() => emptyMan(cols.length)),
     trades: MAN_CATEGORIES.map(() => ''),
-    work: two(emptyWork),
-    milestones: two(emptyMilestone),
-    materials: two(emptyMaterial),
+    work: [],
+    milestones: [],
+    materials: [],
     qc: QC_ITEMS.map((item) => ({ item, week: '', cum: '' })),
-    bills: two(emptyBill),
-    issues: two(emptyIssue),
-    look: two(emptyLook),
+    bills: [],
+    issues: [],
+    look: [],
     photos: [emptyPhoto(), emptyPhoto(), emptyPhoto(), emptyPhoto()],
     client_rep: project.client_rep ?? '',
   }
@@ -142,7 +142,7 @@ export function emptyWpr(project: PmcProject): WprData {
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
 /** Each saved line made whole (missing keys filled from the empty line), at least `min` lines */
-function lines<T extends object>(v: unknown, make: () => T, min = 2): T[] {
+function lines<T extends object>(v: unknown, make: () => T, min = 0): T[] {
   const list = arr<Partial<T>>(v).filter((x) => x && typeof x === 'object').map((x) => {
     const base = make() as Record<string, unknown>
     for (const k of Object.keys(base)) {
@@ -163,7 +163,7 @@ export function normalizeWpr(raw: Partial<WprData> | null | undefined, project: 
   const d = (raw && typeof raw === 'object' ? raw : {}) as Partial<WprData>
   const cols = arr<string>(d.man_cols).map(str).filter(Boolean)
   const manCols = cols.length ? cols : base.man_cols
-  const texts = (v: unknown) => { const l = arr(v).map(str); while (l.length < 2) l.push(''); return l }
+  const texts = (v: unknown) => arr(v).map(str)
   const pick = <T extends string>(v: unknown, ok: readonly T[]): T | '' => (ok.includes(str(v) as T) ? (str(v) as T) : '')
   const team = arr<Partial<WTeam>>(d.team).map((t) => ({ position: str(t.position), name: str(t.name), days: fixed(t.days, 7).map((m) => pick(m, ['P', 'A', 'L', 'V'] as const)), remarks: str(t.remarks) }))
   return {
@@ -230,6 +230,16 @@ export function weekNo(startDate: string, weekStart: string): number | null {
   return Number.isNaN(a) || Number.isNaN(b) ? null : Math.floor((b - a) / (7 * 86400000)) + 1
 }
 
+/** The report weeks of a project from week 1 to the week that has `upto` (at most 200, oldest first) */
+export function projectWeeks(startDate: string, upto: string): Array<{ start: string; end: string; no: number }> {
+  if (!startDate || Number.isNaN(Date.parse(`${startDate}T00:00:00Z`))) return []
+  const last = weekNo(startDate, weekStartOf(upto, startDate)) ?? 0
+  return Array.from({ length: Math.min(200, Math.max(0, last)) }, (_, i) => {
+    const start = addDays(startDate, i * 7)
+    return { start, end: addDays(start, 6), no: i + 1 }
+  })
+}
+
 /** Variance (actual − planned), '' when one is missing */
 export function variance(planned: string, actual: string): string {
   if (!planned.trim() || !actual.trim()) return ''
@@ -241,6 +251,14 @@ export function variance(planned: string, actual: string): string {
 export function dprPhotos(week: WeekDprs, project: PmcProject): WPhoto[] {
   return week.dprs.flatMap((r) => normalizeData(r.data, project).photos.filter((p) => p.file)
     .map((p) => ({ file: p.file, report_id: r.id, date: r.report_date, location: p.location, activity: p.activity })))
+}
+
+/** The report without its empty lines, as it is saved */
+export function cleanWpr(d: WprData): WprData {
+  return {
+    ...d, achievements: solid(d.achievements), concerns: solid(d.concerns), decisions: solid(d.decisions),
+    work: solid(d.work), milestones: solid(d.milestones), materials: solid(d.materials), bills: solid(d.bills), issues: solid(d.issues), look: solid(d.look),
+  }
 }
 
 /** Days present (P or V) of a team line */

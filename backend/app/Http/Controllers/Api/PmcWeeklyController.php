@@ -147,6 +147,8 @@ class PmcWeeklyController extends Controller
         foreach ($pmcWeeklyReport->project?->clientUserIds() ?? [] as $client) {
             $this->notify($client, $pmcWeeklyReport, 'New weekly progress report', 'Approved and ready to view.', 'client_wpr');
         }
+        // The month's report: made when this is the month's last week, filled again while it is a Draft / Sent back
+        app(\App\Services\PmcMonthlyFill::class)->afterWeeklyApproved($pmcWeeklyReport);
 
         return response()->json(['data' => $this->full($pmcWeeklyReport)]);
     }

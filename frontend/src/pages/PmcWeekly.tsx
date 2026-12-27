@@ -1,6 +1,6 @@
 /**
  * PMC Weekly Progress Reports: the list of a project's weekly reports and the form of one (format Rev 1). Most of it is
- * filled from the week's approved DPRs ("Fill from DPRs"), the rest is typed; every list starts with 2 lines, more with "+".
+ * filled from the week's approved DPRs ("Fill from DPRs"), the rest is typed; every list starts empty, lines are added with "+".
  */
 import { useFormDraft } from '../components/FormDraft'
 import { useEffect, useState } from 'react'
@@ -9,7 +9,7 @@ import { MACHINES, MAN_CATEGORIES, WORK_PACKAGES, dmy, longDate, todayIso, total
 import { PersonCell } from '../components/PmcListCells'
 import {
   DAY_NAMES, IMPACTS, OVERALL, addDays, daysPresent, dprPhotos, emptyBill, emptyIssue, emptyLook, emptyMaterial, emptyMilestone, emptyPhoto,
-  emptyWork, emptyWpr, weekDays, weekStartOf, normalizeWpr, observations, variance, weekNo, wprApi,
+  cleanWpr, emptyWork, emptyWpr, projectWeeks, weekDays, weekStartOf, normalizeWpr, observations, variance, weekNo, wprApi,
   type Mark, type WPhoto, type WeekDprs, type Wpr, type WprData, type WprRow,
 } from '../lib/pmcWeekly'
 import { openWprPrint, wprPrintInput } from '../lib/pmcWeeklyPrint'
@@ -17,6 +17,9 @@ import { photoBlob } from '../lib/pmc'
 import { moved, usePhotoDrag } from '../lib/usePhotoDrag'
 import { useReasonBox } from '../components/ReasonBox'
 import { DateInput } from '../components/DateInput'
+import { Dropdown } from '../components/Dropdown'
+import { PeriodStrip } from '../components/PmcPeriods'
+import { spanText } from '../lib/pmcBlank'
 import { NoLink } from '../components/NoLink'
 import { Pick, StatusChip } from '../components/PmcUi'
 import { Lines, Points } from '../components/PmcLines'
@@ -71,6 +74,16 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
   const thisWeek = weekStartOf(todayIso(), project.start_date)
   const prevWeek = addDays(thisWeek, -7)
   const lastWeek = (project.start_date && prevWeek < project.start_date) || (list ?? []).some((r) => r.week_start === prevWeek) ? thisWeek : prevWeek
+  // Week 1, Week 2 … from the start date to this week, newest first: a tile opens its report or starts one
+  const tiles = projectWeeks(project.start_date, todayIso()).reverse().map((w) => ({
+    key: w.start, title: `Week ${w.no}`, dates: spanText(w.start, w.end, false), current: w.start === thisWeek,
+    status: (list ?? []).find((r) => r.week_start === w.start)?.status ?? null,
+  }))
+  const pick = (start: string) => {
+    const r = (list ?? []).find((x) => x.week_start === start)
+    if (r) onOpen(r)
+    else if (project.is_active) onNew(start, list ?? [])
+  }
 
   return (
     <>
@@ -82,6 +95,7 @@ export function WeeklyList({ project, me, busy, onOpen, onNew }: {
         <button type="button" className="btn btn-primary" disabled={busy || !project.is_active || !list} onClick={() => onNew(lastWeek, list ?? [])}><Plus size={16} /> New weekly report</button>
       </div>
       {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
+      {list ? <PeriodStrip tiles={tiles} label="Report weeks" disabled={busy} onPick={pick} /> : null}
       {phone ? (
         <div className="pmc-cards">
           {!list || list.length === 0 ? <p className="empty-state">{!list ? 'Loading…' : 'No weekly reports yet. Tap “New weekly report”.'}</p> : list.map((r) => (
@@ -206,9 +220,11 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
     if (status === 'approved' && !window.confirm('This report is approved. Saving a change puts it back to draft, and it must be checked again. Go on?')) return null
     setSaving(true)
     try {
-      const body = { project_id: project.id, week_start: week, data: d }
+      const data = cleanWpr(d)
+      const body = { project_id: project.id, week_start: week, data }
       const saved = id ? await wprApi.update(id, body) : await wprApi.create(body)
       setReport(saved)
+      setD(data)
       setDirty(false)
       draft.clear()
       onSaved()
@@ -252,6 +268,9 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
     await openWprPrint(wprPrintInput(project, { ...base, week_start: week }, d), target)
   }
 
+  // Week 1 … next week, newest first (and the report's own week when it is later)
+  const upto = [addDays(todayIso(), 7), week].sort()[1]
+  const weekChoices = projectWeeks(project.start_date, upto).reverse()
   const days7 = weekDays(week)
   const rawWeek = weekNo(project.start_date, week)
   // A week before the start date has no number
@@ -297,7 +316,11 @@ export function WeeklyEditor({ project, me, initial, weekStart, onClose, onSaved
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <div style={card}>
           <div className="pmc-wtop">
-            <label style={{ width: 190 }}><span style={label}>Week (7 days from the start date)</span><DateInput value={week} ariaLabel="Week" onChange={changeWeek} /></label>
+            {weekChoices.length ? (
+              <div style={{ width: 260 }}><span style={label}>Week (7 days from the start date)</span>
+                <Dropdown value={week} ariaLabel="Week" onChange={changeWeek}
+                  options={weekChoices.map((w) => ({ value: w.start, label: `Week ${w.no} · ${spanText(w.start, w.end)}` }))} /></div>
+            ) : <label style={{ width: 190 }}><span style={label}>Week (7 days from the start date)</span><DateInput value={week} ariaLabel="Week" onChange={changeWeek} /></label>}
             <label style={{ width: 110 }}><span style={label}>Week No.</span>
               <input className="input" inputMode="numeric" placeholder={autoWeek !== null ? String(autoWeek) : ''} value={d.week_no || (autoWeek !== null ? String(autoWeek) : '')}
                 onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); set('week_no', v === String(autoWeek ?? '') ? '' : v) }} /></label>

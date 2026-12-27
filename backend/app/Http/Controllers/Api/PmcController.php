@@ -140,6 +140,8 @@ class PmcController extends Controller
             'client_user_ids' => ['nullable', 'array', 'max:50'],
             'client_user_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'client_mobiles' => ['nullable', 'string', 'max:500'],
+            'pmc_months' => ['nullable', 'integer', 'between:1,60'],
+            'pmc_optional_months' => ['nullable', 'integer', 'between:0,60'],
         ]);
         $clients = array_key_exists('client_user_ids', $values) ? array_map('intval', $values['client_user_ids'] ?? []) : null;
         unset($values['client_user_ids']);
@@ -174,6 +176,11 @@ class PmcController extends Controller
         // Columns are changed in the DPR (+ / −); a project saved without them keeps its own
         if (array_key_exists('man_columns', $values)) {
             $values['man_columns'] = self::columns($values['man_columns'] ?? []) ?: ($pmcProject?->man_columns ?: PmcProject::MAN_COLUMNS);
+        }
+        foreach (['pmc_months', 'pmc_optional_months'] as $key) {
+            if (array_key_exists($key, $values)) {
+                $values[$key] = (int) ($values[$key] ?? 0) ?: null;
+            }
         }
         $values['site_radius'] = (int) ($values['site_radius'] ?? 200);
         foreach (['site_lat', 'site_lng'] as $key) {
@@ -503,6 +510,8 @@ class PmcController extends Controller
         $report->loadMissing('project');
 
         return $report->toApi($this->names([$report->submitted_by, $report->approved_by, $report->created_by])) + [
+            // The signed pour cards of its date (shown in the DPR and on its print)
+            'pours' => \App\Models\PmcPourCard::forDay($report->project_id, $report->report_date),
             'comments' => PmcReportComment::query()->with('user')->where('report_id', $report->id)->orderBy('id')->limit(300)->get()
                 ->map(fn (PmcReportComment $c) => $c->toApi())->values(),
         ];

@@ -3,6 +3,7 @@
  * with (project, latest schedule %, open actions of the last visit) and the server calls.
  */
 import { request } from './api'
+import { solid } from './pmcBlank'
 import type { PmcProject } from './pmc'
 import { weekNo, weekStartOf } from './pmcWeekly'
 
@@ -106,16 +107,15 @@ export const emptyInstruction = (): VInstruction => ({ text: '', given_to: '', t
 export const emptyVisitIssue = (): VIssue => ({ issue: '', pending_with: '', since: '', recommendation: '', needed_by: '' })
 export const emptyPrevious = (): VPrevious => ({ action: '', responsible: '', status: '', remarks: '' })
 export const emptyVisitPhoto = (): VPhoto => ({ file: '', obs: '', location: '' })
-const two = <T>(make: () => T): T[] => [make(), make()]
 
 export function emptyVisit(project: PmcProject): VisitData {
   return {
     week_no: '', senior_pm: '', arrival: '', departure: '', met: [], client_met: '', contractor_met: '', overall: '', planned_pct: '', actual_pct: '',
-    observations: ['', '', ''], risks: ['', '', ''], decisions: ['', '', ''],
+    observations: [], risks: [], decisions: [],
     progress: VISIT_PACKAGES.map((p) => emptyProgress(p)),
-    quality: two(emptyQuality), checked: [], safety: two(emptySafety), site_check: [],
+    quality: [], checked: [], safety: [], site_check: [],
     review: REVIEW_POINTS.map((point) => ({ point, status: '', remarks: '' })),
-    instructions: two(emptyInstruction), issues: two(emptyVisitIssue), prev_ref: '', previous: two(emptyPrevious), photos: two(emptyVisitPhoto),
+    instructions: [], issues: [], prev_ref: '', previous: [], photos: [],
     pm_name: '', client_rep: project.client_rep ?? '',
   }
 }
@@ -123,14 +123,21 @@ export function emptyVisit(project: PmcProject): VisitData {
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const among = <T extends string>(v: unknown, ok: readonly T[]): T | '' => (ok.includes(str(v) as T) ? (str(v) as T) : '')
-/** Saved lines made whole (every box a text), at least 2 */
+/** Saved lines made whole (every box a text) */
 function lines<T extends object>(v: unknown, make: () => T): T[] {
-  const list = arr(v).filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === 'object')
+  return arr(v).filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === 'object')
     .map((x) => Object.fromEntries(Object.keys(make()).map((k) => [k, str(x[k])])) as T)
-  while (list.length < 2) list.push(make())
-  return list
 }
-const points = (v: unknown) => { const l = arr(v).map(str); while (l.length < 2) l.push(''); return l }
+const points = (v: unknown) => arr(v).map(str)
+
+/** The report without its empty lines, as it is saved (the work progress lines keep their package names) */
+export function cleanVisit(d: VisitData): VisitData {
+  return {
+    ...d, observations: solid(d.observations), risks: solid(d.risks), decisions: solid(d.decisions),
+    quality: solid(d.quality), safety: solid(d.safety), instructions: solid(d.instructions), issues: solid(d.issues), previous: solid(d.previous),
+    photos: d.photos.filter((p) => p.file || p.obs.trim() || p.location.trim()),
+  }
+}
 
 /** A saved report made whole again (the server saves empty boxes as null) */
 export function normalizeVisit(raw: Partial<VisitData> | null | undefined, project: PmcProject): VisitData {
@@ -180,7 +187,6 @@ export function fillVisit(cur: VisitData, start: VisitStart, project: PmcProject
   const ref = start.last?.report_no ?? ''
   if (again || ref !== cur.prev_ref) {
     const list = start.last ? openActions(normalizeVisit(start.last.data, project)) : []
-    while (list.length < 2) list.push(emptyPrevious())
     next.prev_ref = ref
     next.previous = list
   }

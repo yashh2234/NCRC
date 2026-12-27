@@ -83,8 +83,8 @@ Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 // Public report view (QR on the print -> reports.namotech.in/r/{token}); no login, token is the key
 Route::get('/public/reports/{token}', [\App\Http\Controllers\Api\PublicReportController::class, 'show'])->middleware('throttle:60,1');
 // PMC reports from the QR on their print: d daily, w weekly, v site visit, s schedule update
-Route::get('/public/pmc/{kind}/{token}', [\App\Http\Controllers\Api\PublicPmcController::class, 'show'])->where('kind', '[dwvs]')->middleware('throttle:60,1');
-Route::get('/public/pmc/{kind}/{token}/files/{name}', [\App\Http\Controllers\Api\PublicPmcController::class, 'file'])->where('kind', '[dwvs]')->middleware('throttle:240,1');
+Route::get('/public/pmc/{kind}/{token}', [\App\Http\Controllers\Api\PublicPmcController::class, 'show'])->where('kind', '[dwvsmp]')->middleware('throttle:60,1');
+Route::get('/public/pmc/{kind}/{token}/files/{name}', [\App\Http\Controllers\Api\PublicPmcController::class, 'file'])->where('kind', '[dwvsmp]')->middleware('throttle:240,1');
 // Website contact form -> a New enquiry (source Website); the website's server sends the key WEBSITE_ENQUIRY_KEY
 Route::post('/public/enquiries', [\App\Http\Controllers\Api\PublicInquiryController::class, 'store'])->middleware('throttle:10,1');
 
@@ -575,6 +575,24 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::post('pmc/weekly/{pmcWeeklyReport}/approve', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'approve']);
     Route::post('pmc/weekly/{pmcWeeklyReport}/send-back', [\App\Http\Controllers\Api\PmcWeeklyController::class, 'sendBack']);
     // Senior PM Site Visit Reports: made and finalised by those who check the project's reports
+    Route::get('pmc/projects/{pmcProject}/monthly', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'index']);
+    Route::post('pmc/projects/{pmcProject}/monthly-fill', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'fill']);
+    Route::post('pmc/monthly', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'store']);
+    Route::get('pmc/monthly/{pmcMonthlyReport}', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'show']);
+    Route::put('pmc/monthly/{pmcMonthlyReport}', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'update']);
+    Route::delete('pmc/monthly/{pmcMonthlyReport}', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'destroy']);
+    Route::post('pmc/monthly/{pmcMonthlyReport}/submit', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'submit']);
+    Route::post('pmc/monthly/{pmcMonthlyReport}/approve', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'approve']);
+    Route::post('pmc/monthly/{pmcMonthlyReport}/send-back', [\App\Http\Controllers\Api\PmcMonthlyController::class, 'sendBack']);
+    Route::get('pmc/projects/{pmcProject}/pour-cards', [\App\Http\Controllers\Api\PmcPourCardController::class, 'index']);
+    Route::post('pmc/pour-cards', [\App\Http\Controllers\Api\PmcPourCardController::class, 'store']);
+    Route::get('pmc/pour-cards/{pmcPourCard}', [\App\Http\Controllers\Api\PmcPourCardController::class, 'show']);
+    Route::put('pmc/pour-cards/{pmcPourCard}', [\App\Http\Controllers\Api\PmcPourCardController::class, 'update']);
+    Route::delete('pmc/pour-cards/{pmcPourCard}', [\App\Http\Controllers\Api\PmcPourCardController::class, 'destroy']);
+    Route::post('pmc/pour-cards/{pmcPourCard}/submit', [\App\Http\Controllers\Api\PmcPourCardController::class, 'submit']);
+    Route::post('pmc/pour-cards/{pmcPourCard}/decide', [\App\Http\Controllers\Api\PmcPourCardController::class, 'decide']);
+    Route::post('pmc/pour-cards/{pmcPourCard}/poured', [\App\Http\Controllers\Api\PmcPourCardController::class, 'poured']);
+    Route::post('pmc/pour-cards/{pmcPourCard}/close', [\App\Http\Controllers\Api\PmcPourCardController::class, 'close']);
     Route::get('pmc/projects/{pmcProject}/visits', [\App\Http\Controllers\Api\PmcVisitController::class, 'index']);
     Route::get('pmc/projects/{pmcProject}/visit-start', [\App\Http\Controllers\Api\PmcVisitController::class, 'start']);
     Route::post('pmc/visits', [\App\Http\Controllers\Api\PmcVisitController::class, 'store']);
@@ -608,6 +626,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('client/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'weekly']);
     Route::get('client/visits/{pmcVisitReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'visit']);
     Route::get('client/visits/{pmcVisitReport}/files/{name}', [\App\Http\Controllers\Api\ClientPortalController::class, 'visitFile']);
+    Route::get('client/monthly/{pmcMonthlyReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'monthly']);
+    Route::get('client/pour-cards/{pmcPourCard}', [\App\Http\Controllers\Api\ClientPortalController::class, 'pourCard']);
     Route::get('client/schedule/{pmcScheduleUpdate}', [\App\Http\Controllers\Api\ClientPortalController::class, 'schedule']);
     Route::post('client/reports/{pmcReport}/comments', [\App\Http\Controllers\Api\ClientPortalController::class, 'comment'])->middleware('throttle:30,1');
     Route::get('client/reports/{pmcReport}/files/{name}', [\App\Http\Controllers\Api\ClientPortalController::class, 'file']);

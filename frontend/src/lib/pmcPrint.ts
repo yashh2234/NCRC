@@ -4,10 +4,11 @@
  */
 import { qrSvg } from './qrSvg'
 import {
-  SENIOR_PM, workHours, WEATHER, blobToDataUrl, dayNo, dmy, emptyWork, isBlankWork, photoBlob, total,
+  SENIOR_PM, workHours, WEATHER, blobToDataUrl, dayNo, dmy, isBlankWork, photoBlob, total,
   type PmcData, type PmcProject, type ReportStatus,
 } from './pmc'
 import { addPrintBackBar, waitingHtml } from './printBack'
+import type { DayPour } from './pmcPour'
 import { COMPANIES, SERVICES } from './bills'
 import { FONT_URL } from './quotationPrint'
 
@@ -31,6 +32,8 @@ export interface PmcPrintInput {
   prepared_by: string
   prepared_at: string | null
   data: PmcData
+  /** The signed pour cards of its date: a short box under Work Done Today */
+  pours?: DayPour[]
 }
 
 export const PMC_PRINT_CSS = `
@@ -121,9 +124,9 @@ tr.tot td{background:var(--tint);font-weight:700;color:var(--brand)}
 
 /** NCS LLP's header, as on its quotations (no GSTIN / PAN on a site report) */
 const CO = COMPANIES.ncs
-/** Where the QR on an approved PMC print points: the public view on its own domain (d daily, w weekly, v site visit, s schedule) */
+/** Where the QR on an approved PMC print points: the public view on its own domain (d daily, w weekly, v site visit, s schedule, m monthly, p pour card) */
 export const PMC_PUBLIC_BASE = 'https://reports.namotech.in/'
-export const pmcPublicUrl = (kind: 'd' | 'w' | 'v' | 's', token: string | null | undefined) =>
+export const pmcPublicUrl = (kind: 'd' | 'w' | 'v' | 's' | 'm' | 'p', token: string | null | undefined) =>
   token && /^[A-Za-z0-9]{16,40}$/.test(token) ? `${PMC_PUBLIC_BASE}${kind}/${token}` : ''
 
 /** The sign-off box with the QR of the public link at the right edge (approved prints); `center` keeps a narrow box in the middle of the page */
@@ -163,7 +166,7 @@ function pageOne(r: PmcPrintInput): string {
     : cbs([[t.status === 'visited', 'Visited today'], [t.status === 'no_visit', 'No visit']])}</td><td class="c">${esc(t.in)}</td><td class="c">${esc(t.out)}</td><td>${esc(t.remarks)}</td></tr>`).join('')
 
   const done = d.work.filter((w) => !isBlankWork(w))
-  const work = (done.length ? done : [emptyWork()]).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c nw">${esc(w.qty)}</td><td class="c">${unitOf(w.unit, w.spec)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
+  const work = !done.length ? '<tr><td colspan="7" class="c" style="color:#64748b;font-style:italic">Nil</td></tr>' : done.map((w, i) => `<tr><td>${i + 1}</td><td>${esc(w.package)}</td><td>${esc(w.activity)}</td><td>${esc(w.location)}</td><td class="c nw">${esc(w.qty)}</td><td class="c">${unitOf(w.unit, w.spec)}</td><td>${cbs([[w.status === 'on_time', 'On time'], [w.status === 'delayed', 'Delayed']]).replace('cbs', 'cbs col')}</td></tr>`).join('')
 
   const cols = d.man_cols
   const man = d.manpower.map((m) => `<tr><td>${esc(m.cat)}</td>${cols.map((_, k) => `<td class="c">${esc(m.n[k] ?? '')}</td>`).join('')}<td class="c b">${total(m.n)}</td></tr>`).join('')
@@ -177,7 +180,9 @@ function pageOne(r: PmcPrintInput): string {
 
   // Remarks column only when a material has remarks
   const matRem = d.materials.some((m) => (m.remarks ?? '').trim())
-  const mat = d.materials.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="c nw">${esc(m.qty)}</td><td class="c">${unitOf(m.unit, m.spec)}</td><td>${cbs([[m.by === 'client', 'Client'], [m.by === 'contractor', 'Contractor']])}</td><td>${cbs([[m.cond === 'ok', 'OK'], [m.cond === 'rejected', 'Rejected']])}</td>${matRem ? `<td>${esc(m.remarks)}</td>` : ''}</tr>`).join('')
+  const matDone = d.materials.filter((m) => [m.material, m.challan, m.qty, m.unit, m.spec, m.by, m.cond, m.remarks].some((x) => String(x ?? '').trim()))
+  const pours = r.pours?.length ? `<div style="margin-top:1.5mm;padding:1.2mm 2mm;border:1px solid var(--line);background:var(--tint-2);font-size:7.4pt"><b style="color:var(--brand)">Concrete pours today:</b> ${r.pours.map((c) => esc([c.report_no, c.element, c.location, c.grade, c.qty ? `${c.qty} cum${c.poured ? '' : ' (est.)'}` : ''].filter(Boolean).join(' · '))).join(' &nbsp;|&nbsp; ')}</div>` : ''
+  const mat = !matDone.length ? `<tr><td colspan="${matRem ? 7 : 6}" class="c" style="color:#64748b;font-style:italic">Nil</td></tr>` : matDone.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.challan)}</td><td class="c nw">${esc(m.qty)}</td><td class="c">${unitOf(m.unit, m.spec)}</td><td>${cbs([[m.by === 'client', 'Client'], [m.by === 'contractor', 'Contractor']])}</td><td>${cbs([[m.cond === 'ok', 'OK'], [m.cond === 'rejected', 'Rejected']])}</td>${matRem ? `<td>${esc(m.remarks)}</td>` : ''}</tr>`).join('')
 
   return `<div class="body"><div class="in">${header(p, imgOf)}
 ${info}
@@ -186,7 +191,7 @@ ${info}
 <tr><th>Position</th><th>Name</th><th>Attendance</th><th>In</th><th>Out</th><th>Substitute / Remarks</th></tr>${team}</table></div>
 <div class="sec">${bar(2, 'Work Done Today')}
 <table class="w"><colgroup><col style="width:3.5%"><col style="width:25%"><col style="width:29%"><col style="width:13%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:12.5%"></colgroup>
-<tr><th>#</th><th>Work Package</th><th>Activity Done Today</th><th>Location / Grid</th><th>Qty</th><th>Unit</th><th>Status</th></tr>${work}</table></div>
+<tr><th>#</th><th>Work Package</th><th>Activity Done Today</th><th>Location / Grid</th><th>Qty</th><th>Unit</th><th>Status</th></tr>${work}</table>${pours}</div>
 <div class="sec">${bar(3, 'Manpower & Machinery on Site')}
 ${d.machinery_on ? `<div class="two">${manTable}
 <table class="mm"><colgroup><col style="width:56%"><col style="width:22%"><col style="width:22%"></colgroup><tr><th>Machinery</th><th>Nos.</th><th>Hours</th></tr>${mac}${macTotal}</table></div>` : manTable}</div>

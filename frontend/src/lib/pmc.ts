@@ -2,6 +2,7 @@
  * PMC (below Tenders): PMC projects and their Daily Progress Reports (format NCS/PMC/F-01 Rev 0).
  * Types, the empty sheet, server calls and photos (made smaller and date-stamped in the browser).
  */
+import type { DayPour } from './pmcPour'
 import { BASE_URL, getToken, request } from './api'
 
 export type ReportStatus = 'draft' | 'submitted' | 'approved' | 'returned'
@@ -45,6 +46,9 @@ export interface PmcProject {
   client_user_ids: number[]
   /** Client portal: a Client login with one of these mobiles sees the project too (comma separated) */
   client_mobiles: string
+  /** PMC months of the agreement and optional months (Monthly report: "PMC Month 2 of 3 (+2 optional)") */
+  pmc_months?: number | null
+  pmc_optional_months?: number | null
 }
 export type PmcProjectInput = Omit<PmcProject, 'id' | 'project_manager' | 'assigned' | 'checkers' | 'senior_se'>
 
@@ -117,7 +121,12 @@ export interface PmcReportRow {
 }
 /** A comment under an approved DPR: the client asks, the team answers */
 export interface PmcComment { id: number; body: string; user_id: number; name: string; /** Written by a client login */ client: boolean; created_at: string | null }
-export interface PmcReport extends PmcReportRow { data: PmcData; comments?: PmcComment[] }
+export interface PmcReport extends PmcReportRow {
+  data: PmcData
+  comments?: PmcComment[]
+  /** The signed pour cards of its date (from the server; shown in the DPR and on its print) */
+  pours?: DayPour[]
+}
 
 export interface PmcStaff { id: number; name: string; /** Job role PMC */ pmc: boolean; /** Can open PMC (the page is ticked, or job role PMC) */ access: boolean }
 export interface PmcClientLogin { id: number; name: string; phone: string }
@@ -225,12 +234,12 @@ export function emptyData(project: PmcProject): PmcData {
       ...project.assigned.filter((name) => name !== project.project_manager && name !== project.senior_se).map((name) => teamRow(SITE_ENGINEER, name)),
       teamRow(SENIOR_PM, ''),
     ],
-    work: [emptyWork()],
+    work: [],
     man_cols: [...manColumns(project)],
     manpower: MAN_CATEGORIES.map((cat) => ({ cat, n: manColumns(project).map(() => '') })),
     machinery_on: false,
     machinery: MACHINES.map((name) => ({ name, nos: '', hours: '' })),
-    materials: [emptyMaterial(), emptyMaterial(), emptyMaterial(), emptyMaterial()],
+    materials: [],
     photos: [emptyPhoto(), emptyPhoto(), emptyPhoto(), emptyPhoto()],
   }
 }
@@ -323,7 +332,7 @@ export function normalizeData(raw: Partial<PmcData> | null | undefined, project:
     // A DPR with any machine written in shows the box ticked
     machinery_on: d.machinery_on === true || machinery.some((m) => m.nos.trim() || m.hours.trim()),
     machinery,
-    materials: pad(arr<MaterialRow>(d.materials).map((m) => ({ ...emptyMaterial(), ...m })), 4, emptyMaterial),
+    materials: arr<MaterialRow>(d.materials).filter((m) => m && typeof m === 'object').map((m) => ({ ...emptyMaterial(), ...m })),
     photos: pad(arr<PmcPhoto>(d.photos).map((x) => ({ ...emptyPhoto(), ...x })), 4, emptyPhoto),
   }
 }
@@ -414,8 +423,8 @@ export async function stampPhoto(file: File): Promise<Blob> {
 let clientPhotos = false
 export const setClientPhotoSource = () => { clientPhotos = true }
 /** Public report page (reports.namotech.in, from the QR): photos through the report's public link, on that domain (never the software's) */
-let publicPhotos: { kind: 'd' | 'w' | 'v' | 's'; token: string } | null = null
-export const setPublicPhotoSource = (kind: 'd' | 'w' | 'v' | 's', token: string) => { publicPhotos = { kind, token } }
+let publicPhotos: { kind: 'd' | 'w' | 'v' | 's' | 'm' | 'p'; token: string } | null = null
+export const setPublicPhotoSource = (kind: 'd' | 'w' | 'v' | 's' | 'm' | 'p', token: string) => { publicPhotos = { kind, token } }
 const publicPhotoUrl = (file: string, reportId: number | null) => publicPhotos
   ? `/api/public/pmc/${publicPhotos.kind}/${publicPhotos.token}/files/${encodeURIComponent(file)}${reportId && publicPhotos.kind === 'w' ? `?report=${reportId}` : ''}`
   : ''
@@ -550,6 +559,10 @@ export interface ClientProject {
   visits?: Array<{ id: number; report_no: string; visit_date: string; finalised_at: string | null }>
   /** Approved project schedule updates, newest first */
   schedules?: Array<{ id: number; report_no: string; data_date: string; planned_pct: number | null; actual_pct: number | null; approved_at: string | null }>
+  /** Approved Monthly Progress Reports, newest month first */
+  monthly?: Array<{ id: number; report_no: string; month_no: number; period_start: string; period_end: string; approved_at: string | null }>
+  /** Concrete pour cards approved to pour, poured or closed, newest pour first */
+  pours?: Array<DayPour & { pour_date: string }>
 }
 export interface ClientHome { name: string; projects: ClientProject[] }
 export interface ClientPhoto { report_id: number; report_no: string; report_date: string; file: string; location: string; activity: string }

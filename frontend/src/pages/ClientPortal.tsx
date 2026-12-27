@@ -19,6 +19,10 @@ import { clientVisitApi, normalizeVisit, type ClientVisit } from '../lib/pmcVisi
 import { openVisitPrint, visitHtml, visitPhotos, visitPrintInput } from '../lib/pmcVisitPrint'
 import { calcSchedule, clientScheduleApi, normalizeSchedule, overallOf, pct, STATUSES, type ClientSched } from '../lib/pmcSchedule'
 import { openSchedulePrint, scheduleHtml, type SchedPrintInput } from '../lib/pmcSchedulePrint'
+import { clientMprApi, normalizeMpr, type ClientMpr } from '../lib/pmcMonthly'
+import { mprHtml, mprPrintInput, openMprPrint } from '../lib/pmcMonthlyPrint'
+import { CHECKS, clientPourApi, DECISION_LABEL, elementOf, gradeOf, normalizePour, POUR_STATUS, pouredTotal, type ClientPour } from '../lib/pmcPour'
+import { openPourPrint, pourHtml, pourPrintInput } from '../lib/pmcPourPrint'
 
 // Photos of the DPRs come from the client's own address
 setClientPhotoSource()
@@ -28,7 +32,7 @@ const printInput = (r: ClientReport): PmcPrintInput => {
   const data = normalizeData(r.data, r.project)
   return {
     project: r.project, public_token: r.public_token, report_no: r.report_no, report_date: r.report_date, status: r.status, data,
-    prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at,
+    prepared_by: r.submitted_by_name || r.created_by_name, prepared_at: r.submitted_at, pours: r.pours ?? [],
   }
 }
 
@@ -210,7 +214,7 @@ const CSS = `
 `
 
 type Tab = 'home' | 'reports' | 'photos' | 'alerts'
-type Kind = 'daily' | 'weekly' | 'visits' | 'schedule'
+type Kind = 'daily' | 'weekly' | 'monthly' | 'visits' | 'pours' | 'schedule'
 
 const TEAM_STATUS: Record<string, string> = { present: 'Present', absent: 'Absent', leave: 'Leave', visited: 'Visited', no_visit: 'No visit' }
 const OVERALL: Record<string, [string, string]> = { on_track: ['On track', 'ok'], at_risk: ['At risk', 'warn'], delayed: ['Delayed', 'bad'] }
@@ -280,6 +284,8 @@ export function ClientPortal() {
   const [weekly, setWeekly] = useState<ClientWpr | null>(null)
   const [sched, setSched] = useState<ClientSched | null>(null)
   const [visit, setVisit] = useState<ClientVisit | null>(null)
+  const [monthly, setMonthly] = useState<ClientMpr | null>(null)
+  const [pour, setPour] = useState<ClientPour | null>(null)
   const [opening, setOpening] = useState(false)
   const [notifs, setNotifs] = useState<ApiNotification[]>([])
   // On a computer a report opens beside the list (Reports tab), on a phone over it
@@ -310,7 +316,7 @@ export function ClientPortal() {
     return list.find((p) => p.id === projectId) ?? list[0] ?? null
   }, [home, projectId])
 
-  const clearOpen = useCallback(() => { setReport(null); setWeekly(null); setVisit(null); setSched(null) }, [])
+  const clearOpen = useCallback(() => { setReport(null); setWeekly(null); setVisit(null); setSched(null); setMonthly(null); setPour(null) }, [])
   const opened = useCallback(async <T extends { project_id: number }>(get: () => Promise<T>, set: (r: T) => void, missing: string, k: Kind) => {
     setOpening(true)
     try {
@@ -333,6 +339,8 @@ export function ClientPortal() {
   const openWeekly = useCallback((id: number) => opened(() => clientWprApi.get(id), setWeekly, 'This report is not available.', 'weekly'), [opened])
   const openSchedule = useCallback((id: number) => opened(() => clientScheduleApi.get(id), setSched, 'This schedule is not available.', 'schedule'), [opened])
   const openVisit = useCallback((id: number) => opened(() => clientVisitApi.get(id), setVisit, 'This report is not available.', 'visits'), [opened])
+  const openMonthly = useCallback((id: number) => opened(() => clientMprApi.get(id), setMonthly, 'This report is not available.', 'monthly'), [opened])
+  const openPour = useCallback((id: number) => opened(() => clientPourApi.get(id), setPour, 'This pour card is not available.', 'pours'), [opened])
   // Back (the phone's key or the browser's) closes the report
   useEffect(() => {
     window.addEventListener('popstate', clearOpen)
@@ -349,11 +357,15 @@ export function ClientPortal() {
     const week = Number(n.data?.weekly_id)
     const sv = Number(n.data?.visit_id)
     const su = Number(n.data?.schedule_id)
-    if (su) await openSchedule(su)
+    const mo = Number(n.data?.monthly_id)
+    const pc = Number(n.data?.pour_id)
+    if (mo) await openMonthly(mo)
+    else if (pc) await openPour(pc)
+    else if (su) await openSchedule(su)
     else if (sv) await openVisit(sv)
     else if (week) await openWeekly(week)
     else if (id) await openReport(id)
-  }, [openReport, openWeekly, openVisit, openSchedule])
+  }, [openReport, openWeekly, openVisit, openSchedule, openMonthly, openPour])
 
   // Opened from a phone notice (?nid=…), or a notice tapped while the portal is open
   useEffect(() => {
@@ -378,13 +390,15 @@ export function ClientPortal() {
   const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0) }
   const showList = (k: Kind) => { setKind(k); go('reports') }
 
-  const open = sched ? <ScheduleView report={sched} onBack={closeReport} />
+  const open = monthly ? <MonthlyView report={monthly} onBack={closeReport} />
+    : pour ? <PourView report={pour} onBack={closeReport} />
+    : sched ? <ScheduleView report={sched} onBack={closeReport} />
     : visit ? <VisitView report={visit} onBack={closeReport} />
       : weekly ? <WeeklyView report={weekly} onBack={closeReport} />
         : report ? <ReportView report={report} onBack={closeReport} onChange={setReport} /> : null
   // Over the page (a phone): no tabs, Download PDF at the foot
   const detail = Boolean(open) && !wide
-  const openId = kind === 'daily' ? report?.id : kind === 'weekly' ? weekly?.id : kind === 'visits' ? visit?.id : sched?.id
+  const openId = kind === 'daily' ? report?.id : kind === 'weekly' ? weekly?.id : kind === 'visits' ? visit?.id : kind === 'monthly' ? monthly?.id : kind === 'pours' ? pour?.id : sched?.id
   const TABS: Array<[Tab, string, ReactNode]> = [
     ['home', 'Home', <Home key="h" size={21} />],
     ['reports', 'Reports', <ClipboardList key="r" size={21} />],
@@ -416,9 +430,9 @@ export function ClientPortal() {
     body = (
       <>
         {chips}
-        {tab === 'home' ? <HomeTab project={project} opening={opening} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} onList={showList} />
+        {tab === 'home' ? <HomeTab project={project} opening={opening} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} onMonthly={openMonthly} onList={showList} />
           : tab === 'reports' ? (() => {
-            const list = <ReportsTab project={project} kind={kind} onKind={setKind} opening={opening} activeId={wide ? openId : undefined} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} />
+            const list = <ReportsTab project={project} kind={kind} onKind={setKind} opening={opening} activeId={wide ? openId : undefined} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} onMonthly={openMonthly} onPour={openPour} />
             return wide ? (
               <div className="cp-split">
                 <div className="l">{list}</div>
@@ -475,9 +489,11 @@ function Meter({ planned, actual }: { planned: number | null | undefined; actual
   )
 }
 
-function HomeTab({ project, opening, onDaily, onWeekly, onVisit, onSchedule, onList }: {
-  project: ClientProject; opening: boolean; onDaily: (id: number) => void; onWeekly: (id: number) => void; onVisit: (id: number) => void; onSchedule: (id: number) => void; onList: (k: Kind) => void
+function HomeTab({ project, opening, onDaily, onWeekly, onVisit, onSchedule, onMonthly, onList }: {
+  project: ClientProject; opening: boolean; onDaily: (id: number) => void; onWeekly: (id: number) => void; onVisit: (id: number) => void; onSchedule: (id: number) => void
+  onMonthly: (id: number) => void; onList: (k: Kind) => void
 }) {
+  const m = project.monthly?.[0]
   const day = project.start_date ? dayNo(project.start_date, todayIso()) : null
   const s = project.schedules?.[0]
   const w = project.weekly?.[0]
@@ -514,11 +530,12 @@ function HomeTab({ project, opening, onDaily, onWeekly, onVisit, onSchedule, onL
       <div>
       <div className="cp-card flush">
       <h3>Latest reports</h3>
-      {r || w || v ? (
+      {r || w || v || m ? (
         <div className="cp-rows bare">
           {r ? <Row iso={r.report_date} disabled={opening} onClick={() => onDaily(r.id)} title="Daily report" sub={<>{r.report_no} · {partsOf(r.report_date)?.wd ?? dmy(r.report_date)}</>}
             chip={r.comments_count ? <><MessageSquare size={13} /> {r.comments_count}</> : null} /> : null}
           {w ? <Row iso={w.week_start} disabled={opening} onClick={() => onWeekly(w.id)} title="Weekly report" sub={<>{w.report_no} · {weekSpan(w.week_start, w.week_end)}</>} /> : null}
+          {m ? <Row iso={m.period_start} disabled={opening} onClick={() => onMonthly(m.id)} title="Monthly report" sub={<>{m.report_no} · Month {m.month_no} · {weekSpan(m.period_start, m.period_end)}</>} /> : null}
           {v ? <Row iso={v.visit_date} disabled={opening} onClick={() => onVisit(v.id)} title="Site visit report" sub={<>{v.report_no} · {longDate(v.visit_date)}</>} /> : null}
         </div>
       ) : <p className="cp-muted" style={{ margin: 0, padding: '0 18px 18px' }}>No approved daily report yet. You get a notice when one is approved.</p>}
@@ -529,20 +546,26 @@ function HomeTab({ project, opening, onDaily, onWeekly, onVisit, onSchedule, onL
   )
 }
 
-function ReportsTab({ project, kind, onKind, opening, activeId, onDaily, onWeekly, onVisit, onSchedule }: {
+function ReportsTab({ project, kind, onKind, opening, activeId, onDaily, onWeekly, onVisit, onSchedule, onMonthly, onPour }: {
   project: ClientProject; kind: Kind; onKind: (k: Kind) => void; opening: boolean; activeId?: number
   onDaily: (id: number) => void; onWeekly: (id: number) => void; onVisit: (id: number) => void; onSchedule: (id: number) => void
+  onMonthly: (id: number) => void; onPour: (id: number) => void
 }) {
+  const monthly = project.monthly ?? []
+  const pours = project.pours ?? []
   const weekly = project.weekly ?? []
   const visits = project.visits ?? []
   const schedules = project.schedules ?? []
   const empty = (text: string) => <div className="cp-card"><p className="cp-muted" style={{ margin: 0 }}>{text}</p></div>
   const day = (iso: string) => (project.start_date ? dayNo(project.start_date, iso) : null)
-  const KINDS: Array<[Kind, string, number]> = [['daily', 'Daily', project.reports.length], ['weekly', 'Weekly', weekly.length], ['visits', 'Site visits', visits.length], ['schedule', 'Schedule', schedules.length]]
+  const KINDS: Array<[Kind, string, number]> = [['daily', 'Daily', project.reports.length], ['weekly', 'Weekly', weekly.length], ['monthly', 'Monthly', monthly.length],
+    ['visits', 'Site visits', visits.length], ['pours', 'Pour cards', pours.length], ['schedule', 'Schedule', schedules.length]]
+  // Monthly and pour cards only once the project has any; Daily, Weekly, Site visits, Schedule always
+  const shown = KINDS.filter(([k, , n]) => (k !== 'monthly' && k !== 'pours') || n > 0 || kind === k)
   return (
     <>
       <div className="cp-seg" role="tablist" aria-label="Report type">
-        {KINDS.map(([k, label, n]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}>{label}<i>{n}</i></button>)}
+        {shown.map(([k, label, n]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}>{label}<i>{n}</i></button>)}
       </div>
       {kind === 'daily' ? (project.reports.length ? (
         <div className="cp-rows">{project.reports.map((r) => {
@@ -557,6 +580,17 @@ function ReportsTab({ project, kind, onKind, opening, activeId, onDaily, onWeekl
           <Row key={w.id} iso={w.week_start} active={activeId === w.id} disabled={opening} onClick={() => onWeekly(w.id)} title={w.report_no || 'Weekly report'} sub={weekSpan(w.week_start, w.week_end)} />
         ))}</div>
       ) : empty('No approved weekly reports yet.')) : null}
+      {kind === 'monthly' ? (monthly.length ? (
+        <div className="cp-rows">{monthly.map((m) => (
+          <Row key={m.id} iso={m.period_start} active={activeId === m.id} disabled={opening} onClick={() => onMonthly(m.id)} title={m.report_no || 'Monthly report'} sub={`Month ${m.month_no} · ${weekSpan(m.period_start, m.period_end)}`} />
+        ))}</div>
+      ) : empty('No approved monthly reports yet.')) : null}
+      {kind === 'pours' ? (pours.length ? (
+        <div className="cp-rows">{pours.map((c) => (
+          <Row key={c.id} iso={c.pour_date} active={activeId === c.id} disabled={opening} onClick={() => onPour(c.id)} title={c.report_no || 'Pour card'}
+            sub={[c.element, c.location, c.grade].filter(Boolean).join(' · ')} chip={c.qty ? `${c.qty} cum` : null} />
+        ))}</div>
+      ) : empty('No concrete pour cards yet.')) : null}
       {kind === 'visits' ? (visits.length ? (
         <div className="cp-rows">{visits.map((v) => (
           <Row key={v.id} iso={v.visit_date} active={activeId === v.id} disabled={opening} onClick={() => onVisit(v.id)} title={v.report_no || 'Site visit report'} sub={`${partsOf(v.visit_date)?.wd ?? ''} · Senior Project Manager`} />
@@ -835,6 +869,100 @@ function VisitView({ report, onBack }: { report: ClientVisit; onBack: () => void
       <PrintedSheet title={`${report.report_no} ${dmy(report.visit_date)}`} html={html} />
       <ActionBar onPdf={() => void openVisitPrint(input, window.open('', '_blank'))} />
       {shown ? <Lightbox shown={shown} onClose={() => setShown(null)} /> : null}
+    </>
+  )
+}
+
+/** One approved Monthly Progress Report: progress, highlights, packages, quality, safety, next month and the PDF */
+function MonthlyView({ report, onBack }: { report: ClientMpr; onBack: () => void }) {
+  const input = useMemo(() => mprPrintInput(report.project, report, normalizeMpr(report.data, report.project)), [report])
+  const d = input.data
+  const html = useCallback(() => mprHtml(input), [input])
+  const overall = OVERALL[d.overall]
+  const list = (title: string, items: string[]) => (items.filter((x) => x.trim()).length ? (
+    <div className="cp-card"><h3>{title}</h3><ul className="cp-lines">{items.filter((x) => x.trim()).map((x, i) => <li key={i}><span style={{ color: '#0f172a', fontSize: '.9rem' }}>{x}</span></li>)}</ul></div>
+  ) : null)
+  const packages = d.packages.filter((x) => x.package.trim())
+  const plan = d.plan.filter((x) => x.activity.trim())
+  const q = d.quality
+  const s = d.safety
+  const pair = (m: string, t: string) => `${m || '0'} / ${t || '0'}`
+  return (
+    <>
+      <DetailHead onBack={onBack} kind="Monthly report" title={weekSpan(report.period_start, report.period_end)} sub={<>{report.report_no} · Month {report.month_no}</>} />
+      <div className="cp-card">
+        <div className="cp-ch"><h3>Progress</h3>{overall ? <span className={`cp-pill ${overall[1]}`}>{overall[0]}</span> : null}</div>
+        <Meter planned={d.planned_pct ? num(d.planned_pct) : null} actual={d.actual_pct ? num(d.actual_pct) : null} />
+      </div>
+      {list('Achieved this month', d.achieved)}
+      {list('Key concerns', d.concerns)}
+      {list('Decisions needed from you', d.decisions)}
+      {packages.length ? (
+        <div className="cp-card"><h3>Work packages</h3><ul className="cp-lines">{packages.map((x, i) => (
+          <li key={i}><div className="top"><b>{x.package}</b>{x.status ? <span className={`cp-pill ${x.status === 'delayed' ? 'bad' : 'ok'}`}>{x.status === 'delayed' ? 'Delayed' : 'On time'}</span> : null}</div>
+            <span>{[x.planned ? `Planned ${x.planned}%` : '', x.actual ? `Actual ${x.actual}%` : '', x.remarks].filter(Boolean).join(' · ')}</span></li>
+        ))}</ul></div>
+      ) : null}
+      <div className="cp-card">
+        <h3>Quality &amp; safety <span className="cp-muted" style={{ fontWeight: 400, fontSize: '.8rem' }}>(this month / to date)</span></h3>
+        <div className="cp-kv">
+          <div><span>Concrete poured (cum)</span><b>{pair(q.poured_m, q.poured_t)}</b></div>
+          <div><span>Cube tests</span><b>{pair(q.cubes_m, q.cubes_t)}</b></div>
+          <div><span>NCRs raised</span><b>{pair(q.ncr_m, q.ncr_t)}</b></div>
+          <div><span>Accidents</span><b>{pair(s.acc_m, s.acc_t)}</b></div>
+          <div><span>Near misses</span><b>{pair(s.near_m, s.near_t)}</b></div>
+          <div><span>Unsafe acts noted</span><b>{pair(s.unsafe_m, s.unsafe_t)}</b></div>
+        </div>
+      </div>
+      {plan.length ? (
+        <div className="cp-card"><h3>Next month</h3><ul className="cp-lines">{plan.map((x, i) => (
+          <li key={i}><b>{x.activity}</b><span>{[x.by ? `By ${x.by}` : '', x.target ? `Target ${dmy(x.target)}` : ''].filter(Boolean).join(' · ')}</span></li>
+        ))}</ul></div>
+      ) : null}
+      <PrintedSheet title={`${report.report_no} Month ${report.month_no}`} html={html} />
+      <ActionBar onPdf={() => openMprPrint(input, window.open('', '_blank'))} />
+    </>
+  )
+}
+
+/** One concrete pour card: what was poured, the approval to pour, the checks, the cube results and the PDF */
+function PourView({ report, onBack }: { report: ClientPour; onBack: () => void }) {
+  const input = useMemo(() => pourPrintInput(report.project, report, normalizePour(report.data, report.project)), [report])
+  const d = input.data
+  const html = useCallback(() => pourHtml(input), [input])
+  const st = POUR_STATUS[report.status]
+  const qty = pouredTotal(d)
+  const cubes = d.cubes.filter((c) => c.id.trim() || c.d7.trim() || c.d28.trim() || c.result)
+  const no = CHECKS.filter(([k]) => d.checks[k] === 'N')
+  return (
+    <>
+      <DetailHead onBack={onBack} kind="Concrete pour card" title={longDate(report.pour_date)} sub={<>{report.report_no}{st ? ` · ${st.label}` : ''}</>} />
+      <div className="cp-card">
+        <div className="cp-kv">
+          <div><span>Element</span><b>{elementOf(d) || '-'}</b></div>
+          <div><span>Location / grid</span><b>{d.location || '-'}</b></div>
+          <div><span>Grade</span><b>{gradeOf(d) || '-'}</b></div>
+          <div><span>{qty ? 'Poured (cum)' : 'Estimated (cum)'}</span><b>{qty || d.est_qty || '-'}</b></div>
+          {d.pour_start || d.pour_end ? <div><span>Pour time</span><b>{[hm12(d.pour_start), hm12(d.pour_end)].filter(Boolean).join(' – ')}</b></div> : null}
+          {d.contractor ? <div><span>Contractor</span><b>{d.contractor}</b></div> : null}
+        </div>
+      </div>
+      <div className="cp-card">
+        <div className="cp-ch"><h3>Approval to pour</h3>{report.decision ? <span className={`cp-pill ${report.decision === 'not_approved' ? 'bad' : report.decision === 'comments' ? 'warn' : 'ok'}`}>{DECISION_LABEL[report.decision]}</span> : null}</div>
+        <p className="cp-muted" style={{ margin: 0 }}>
+          {report.approved_by_name ? <>By {report.approved_by_name}{report.approved_at ? ` · ${dateTimeOf(report.approved_at)}` : ''}. </> : null}
+          {no.length ? `Not ready: ${no.map(([, l]) => l).join('; ')}.` : 'All pre-pour checks passed.'}
+        </p>
+        {report.decision_note ? <p style={{ margin: '8px 0 0', fontSize: '.9rem' }}>{report.decision_note}</p> : null}
+      </div>
+      {cubes.length ? (
+        <div className="cp-card"><h3>Cube tests (N/mm²)</h3><ul className="cp-lines">{cubes.map((c, i) => (
+          <li key={i}><div className="top"><b>{c.id || `Set ${i + 1}`}</b>{c.result ? <span className={`cp-pill ${c.result === 'pass' ? 'ok' : 'bad'}`}>{c.result === 'pass' ? 'Pass' : 'Fail'}</span> : null}</div>
+            <span>{[c.d7 ? `7 days ${c.d7}` : '7 days awaited', c.d28 ? `28 days ${c.d28}` : '28 days awaited'].join(' · ')}</span></li>
+        ))}</ul></div>
+      ) : null}
+      <PrintedSheet title={`${report.report_no} ${dmy(report.pour_date)}`} html={html} />
+      <ActionBar onPdf={() => openPourPrint(input, window.open('', '_blank'))} />
     </>
   )
 }

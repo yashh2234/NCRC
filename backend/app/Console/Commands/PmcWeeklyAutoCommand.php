@@ -4,11 +4,14 @@ namespace App\Console\Commands;
 
 use App\Models\PmcProject;
 use App\Models\PmcWeeklyReport;
+use App\Services\PmcMonthlyFill;
 use App\Services\PmcWeeklyFill;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
 /**
+ * Monthly reports the same way: 2 days after a PMC month (4 weeks) ended, when it has approved DPRs (PmcMonthlyFill).
+ *
  * Weekly reports the DPR approval did not make (the last day's DPR was never approved): made 2 days after the week
  * ended, when the week has at least one approved DPR. Only weeks that ended in the last 14 days, so old weeks are not
  * filled in all at once.
@@ -17,10 +20,11 @@ class PmcWeeklyAutoCommand extends Command
 {
     protected $signature = 'pmc:weekly-auto';
 
-    protected $description = 'Make the weekly reports of weeks that ended 2+ days ago and have approved DPRs';
+    protected $description = 'Make the weekly (and monthly) reports of weeks (months) that ended 2+ days ago and have approved DPRs';
 
-    public function handle(PmcWeeklyFill $filler): int
+    public function handle(PmcWeeklyFill $filler, PmcMonthlyFill $monthly): int
     {
+        $months = 0;
         $today = Carbon::today('Asia/Kolkata');
         $made = 0;
         $started = microtime(true);
@@ -44,11 +48,17 @@ class PmcWeeklyAutoCommand extends Command
                     report($e);
                 }
             }
+            // The monthly report (4 weeks) after the weekly ones it is filled from
+            try {
+                $months += $monthly->autoMake($project, $today);
+            } catch (\Throwable $e) {
+                report($e);
+            }
             if (microtime(true) - $started > 120) {
                 break;
             }
         }
-        $this->info("{$made} weekly report(s) made");
+        $this->info("{$made} weekly report(s), {$months} monthly report(s) made");
 
         return self::SUCCESS;
     }

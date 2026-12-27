@@ -8,7 +8,7 @@ import { ArrowLeft, Camera, Check, ChevronRight, Download, GripVertical, ImagePl
 import { WORK_PACKAGES, dmy, pmcApi, stampPhoto, todayIso, visitPhotoBlob, type PmcIndex, type PmcProject } from '../lib/pmc'
 import {
   CHECKED, MET, SITE_CHECK, VISIT_OVERALL, VISIT_PACKAGES, emptyInstruction, emptyPrevious, emptyProgress, emptyQuality, emptySafety, emptyVisit, emptyVisitIssue, emptyVisitPhoto,
-  fillVisit, normalizeVisit, visitApi, visitWeek, type VPhoto, type Visit, type VisitData, type VisitRow, type VisitStart,
+  cleanVisit, fillVisit, normalizeVisit, visitApi, visitWeek, type VPhoto, type Visit, type VisitData, type VisitRow, type VisitStart,
 } from '../lib/pmcVisit'
 import { openVisitPrint, visitPrintInput } from '../lib/pmcVisitPrint'
 import { DateInput } from '../components/DateInput'
@@ -205,9 +205,11 @@ export function VisitEditor({ project, initial, onClose }: { project: PmcProject
     if (status === 'final' && !window.confirm('This report is final. Saving a change puts it back to draft: the client does not see it until you finalise it again. Go on?')) return null
     setSaving(true)
     try {
-      const body = { project_id: project.id, visit_date: date, data: d }
+      const data = cleanVisit(d)
+      const body = { project_id: project.id, visit_date: date, data }
       const saved = id ? await visitApi.update(id, body) : await visitApi.create(body)
       setReport(saved)
+      setD(data)
       setDirty(false)
       draft.clear()
       if (!quiet) showSaved('Site visit report saved')
@@ -420,7 +422,7 @@ export function VisitEditor({ project, initial, onClose }: { project: PmcProject
                   <input className="input" placeholder="Location" aria-label={`Photo ${i + 1} location`} value={p.location} onChange={(e) => setPhoto(i, { location: e.target.value })} />
                 </div>
                 {p.file ? <button type="button" data-m-icon="no" className="ghost-button" style={{ marginTop: 4 }} onClick={() => setPhoto(i, { file: '' })}><Trash2 size={14} /> Remove photo</button>
-                  : d.photos.length > 2 ? <button type="button" data-m-icon="no" className="ghost-button" style={{ marginTop: 4 }} disabled={uploading !== null} onClick={() => up((x) => ({ ...x, photos: x.photos.filter((_, j) => j !== i) }))}><X size={14} /> Remove</button> : null}
+                  : <button type="button" data-m-icon="no" className="ghost-button" style={{ marginTop: 4 }} disabled={uploading !== null} onClick={() => up((x) => ({ ...x, photos: x.photos.filter((_, j) => j !== i) }))}><X size={14} /> Remove</button>}
               </div>
             ))}
           </div>
