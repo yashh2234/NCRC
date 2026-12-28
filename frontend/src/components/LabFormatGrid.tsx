@@ -173,7 +173,7 @@ export function LabFormatGrid({ formatKey, label, labData, details, updateLabDat
       </div>
 
       {layoutBlocks(format, values).map((block, b) => (
-        <div key={b} style={{ overflowX: 'auto', marginTop: b ? 28 : 0 }}>
+        <div key={b} style={{ overflowX: 'auto', marginTop: b ? 28 : 0, paddingBottom: 14 }}>
           {block.title ? <div style={{ marginLeft: GUTTER, padding: '14px 12px', fontWeight: 700, textAlign: 'center' }}>{block.title}</div> : null}
           {renderLines(block.before)}
           {block.heading ? <div style={{ marginLeft: GUTTER, padding: '14px 2px 10px', fontWeight: 700 }}>{block.heading}</div> : null}

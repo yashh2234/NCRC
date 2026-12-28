@@ -48,7 +48,7 @@ export function SteelResultsEditor({ templateKey, labData, updateLabData }: {
           <input className="input" value={get(i, f)} onChange={(e) => updateLabData(steelKey(i, f), e.target.value)} style={{ minWidth: 90 }} {...extra} />
         )
         return (
-          <div key={i} style={{ overflowX: 'auto', borderBottom: '1px solid #e2e8f0' }}>
+          <div key={i} style={{ overflowX: 'auto', borderBottom: '1px solid #e2e8f0', paddingBottom: 14 }}>
             <div style={{ padding: '8px 12px', fontWeight: 700, background: '#f8fafc', display: 'flex', alignItems: 'center', gap: 4 }}>
               <button type="button" style={iconButton} title="Delete this sample" aria-label="Delete this sample" onClick={() => deleteSample(i)}><CircleMinus size={17} color="#dc2626" /></button>
               <span style={{ marginLeft: 6 }}>{heading}</span>
