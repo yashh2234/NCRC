@@ -31,10 +31,41 @@ class UserController extends Controller
             ->get();
         $this->clientProjects = DB::table('pmc_project_clients')->whereIn('user_id', $users->filter(fn (User $u) => $u->isClient())->pluck('id'))->get()
             ->groupBy('user_id')->map(fn ($rows) => $rows->pluck('pmc_project_id')->map(fn ($id) => (int) $id)->values()->all())->all();
+        $projects = $this->projectsByUser();
 
         return response()->json([
-            'data' => $users->map(fn (User $user): array => $this->presentUser($user)),
+            'data' => $users->map(fn (User $user): array => $this->presentUser($user) + [
+                // The PMC projects shown in the Clients / PMC lists: ticked for a client, assigned for staff (with their role)
+                'projects' => $user->isClient()
+                    ? array_values(array_filter(array_map(fn ($id) => $projects['all'][$id] ?? null, $this->clientProjects[$user->id] ?? [])))
+                    : ($projects['team'][$user->id] ?? []),
+            ]),
         ]);
+    }
+
+    /** PMC projects (one query): all by id, and each staff member's projects with their role on it */
+    private function projectsByUser(): array
+    {
+        $all = [];
+        $team = [];
+        $list = \App\Models\PmcProject::query()->orderByDesc('is_active')->orderBy('short_name')
+            ->get(['id', 'short_name', 'project', 'is_active', 'project_manager_id', 'checker_ids', 'site_engineer_ids', 'senior_pm_id', 'senior_se_id']);
+        foreach ($list as $p) {
+            $base = ['id' => $p->id, 'short_name' => $p->short_name ?? '', 'project' => $p->project ?? '', 'is_active' => (bool) $p->is_active];
+            $all[$p->id] = $base;
+            $checkers = array_map('intval', $p->checker_ids ?? []);
+            $pm = (int) ($p->project_manager_id ?: ($checkers[0] ?? 0));
+            // The highest role wins when a person has more than one on the same project
+            $roles = [];
+            foreach (array_map('intval', $p->site_engineer_ids ?? []) as $id) $roles[$id] = 'Site Engineer';
+            foreach ($checkers as $id) $roles[$id] = 'Checks DPRs';
+            if ($p->senior_se_id) $roles[(int) $p->senior_se_id] = 'Senior Site Engineer';
+            if ($pm) $roles[$pm] = 'Project Manager';
+            if ($p->senior_pm_id) $roles[(int) $p->senior_pm_id] = 'Senior PM';
+            foreach ($roles as $id => $role) if ($id) $team[$id][] = $base + ['role' => $role];
+        }
+
+        return ['all' => $all, 'team' => $team];
     }
 
     /** Job role Client: the PMC projects to tick for them in the user form */

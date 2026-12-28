@@ -6,7 +6,7 @@ import { DateInput } from '../components/DateInput'
 import { SearchableSelect } from '../components/SearchableSelect'
 import { EXCEL_TEMPLATE_OPTIONS, ExcelLabReportEditor } from '../components/ExcelLabReportEditor'
 import { LabHeaderFields } from '../components/LabHeaderFields'
-import { CUBE_MATERIALS, LAB_FORMATS, cubeMaterialPatch, cubeSetsFromGrid, effectiveValues, fullUlr } from '../lib/labFormats'
+import { CUBE_MATERIALS, LAB_FORMATS, cubeMaterialPatch, cubeSetsFromGrid, effectiveValues, fullUlr, materialText } from '../lib/labFormats'
 import { shownCounts } from '../lib/labRows'
 import { Select } from '../components/Select'
 import { ComboInput } from '../components/ComboInput'
@@ -76,7 +76,7 @@ export function ReportCreatePage({ types, defaultType, onBack, onCreated }: {
   // Step 2: same fields as the edit screen
   const [linkedUlrs, setLinkedUlrs] = useState<string[]>([])
   const [form, setForm] = useState({
-    ulr_no: '', customer_details: '', agency_name: '', reference_no: '', material_details: isCube ? CUBE_MATERIALS[0] : '',
+    ulr_no: '', customer_details: '', agency_name: '', reference_no: '', material_details: isCube ? CUBE_MATERIALS[0] : materialText(format),
     source_location: '', work_order_no: '', sample_date: '', sample_tested_date: '',
     sampled_by: SAMPLED_BY[0], environment_condition: DEFAULT_ENVIRONMENT, dispatch_date: '',
   })
@@ -93,6 +93,19 @@ export function ReportCreatePage({ types, defaultType, onBack, onCreated }: {
   const update = (field: keyof typeof form, value: string) => setForm((f) => ({ ...f, [field]: value }))
   const templateKey = format
 
+  /**
+   * Material Identification starts with the format's Excel wording. It is replaced (another format, another pipe
+   * diameter) only while it is still that wording or empty: what was typed in it stays.
+   */
+  const autoMaterial = (current: string, before: string) => !current.trim() || current === before || CUBE_MATERIALS.includes(current)
+  const pipeMaterial = materialText(format, labData)
+  const lastPipeMaterial = useRef(pipeMaterial)
+  useEffect(() => {
+    const before = lastPipeMaterial.current
+    lastPipeMaterial.current = pipeMaterial
+    if (before !== pipeMaterial && !isCube) setForm((f) => (autoMaterial(f.material_details, before) ? { ...f, material_details: pipeMaterial } : f))
+  }, [pipeMaterial, isCube])
+
   // UID suggestions while typing
   useEffect(() => {
     const q = uid.trim()
@@ -106,10 +119,12 @@ export function ReportCreatePage({ types, defaultType, onBack, onCreated }: {
   const changeFormat = (next: string) => {
     setFormat(next)
     setLabData({ ...LAB_FORMATS[next]?.initial })
-    // CC Cube: one of its two materials; other formats: typed
+    // CC Cube: one of its two materials; other formats: the Excel wording, unless something else was typed
     const nextCube = (FORMAT_TYPE[next] ?? GENERAL_TYPE) === 'cc_cube'
-    if (nextCube) update('material_details', CUBE_MATERIALS[0])
-    else if (CUBE_MATERIALS.includes(form.material_details)) update('material_details', '')
+    const before = materialText(format, labData)
+    const text = nextCube ? CUBE_MATERIALS[0] : materialText(next, LAB_FORMATS[next]?.initial)
+    lastPipeMaterial.current = text
+    if (nextCube || autoMaterial(form.material_details, before)) update('material_details', text)
   }
 
   // Our own searchable dropdown (type to filter, short scrolling list) instead of the browser's long list

@@ -6,6 +6,8 @@
  *    of a row stay under its own id, so deleting row 2 never moves the results of row 3.
  *  - Fixed test lists (water, cement, mix designs…) keep their Excel rows; "_del_<table>" lists the rows
  *    taken out and "_add_<table>" the rows put in ("number@row it follows").
+ *  - Deleted rows are remembered ("<key>_gone" / "_gone_<table>"): adding a row brings the last one deleted back
+ *    with its values (a deleted row's values are never cleared); with none deleted, the new row starts empty.
  *  - "_merge_<table>" lists the rows whose test name is joined with the row above: one name cell and one S.No
  *    for the group, the S.No after it running on without gaps.
  */
@@ -35,22 +37,27 @@ export const defaultIds = (v: Values, key: string, n = MAX_LIST_ROWS) => [...new
 
 const saveIds = (key: string, ids: number[], last: number): Values => ({ [key]: String(ids.length), [`${key}_ids`]: ids.join(','), [`${key}_last`]: String(last) })
 
-/** A new row never reuses the id of a deleted one, so it always starts empty */
+/** A brand-new row never reuses the id of a deleted one, so it starts empty */
 const lastId = (v: Values, key: string, ids: number[], fallback: number) => Math.max(fallback, Number(v[`${key}_last`]) || 0, ...ids)
 
+/** Adds a row under row `id`: the last deleted row comes back (with its values), else a new empty one */
 export function addListRow(v: Values, { key, id, fallback }: ListRef): Values {
   const ids = rowIds(v, key, fallback)
   if (ids.length >= MAX_LIST_ROWS) return {}
-  const next = lastId(v, key, ids, fallback) + 1
+  const gone = ints(v[`${key}_gone`]).filter((x) => !ids.includes(x))
+  const back = gone.at(-1)
+  const last = lastId(v, key, ids, fallback)
+  const next = back ?? last + 1
   const at = ids.indexOf(id) + 1 || ids.length
-  return saveIds(key, [...ids.slice(0, at), next, ...ids.slice(at)], next)
+  return { ...saveIds(key, [...ids.slice(0, at), next, ...ids.slice(at)], Math.max(last, next)), [`${key}_gone`]: gone.slice(0, -1).join(',') }
 }
 
-/** Deleting the only row left puts an empty one in its place */
+/** Deleting the only row left puts an empty one in its place. The row is remembered, to come back on the next add */
 export function removeListRow(v: Values, { key, id, fallback }: ListRef): Values {
   const ids = rowIds(v, key, fallback)
   const last = lastId(v, key, ids, fallback)
-  return ids.length > 1 ? saveIds(key, ids.filter((x) => x !== id), last) : saveIds(key, [last + 1], last + 1)
+  const gone = { [`${key}_gone`]: [...ints(v[`${key}_gone`]).filter((x) => x !== id), id].join(',') }
+  return { ...(ids.length > 1 ? saveIds(key, ids.filter((x) => x !== id), last) : saveIds(key, [last + 1], last + 1)), ...gone }
 }
 
 // ---------------------------------------------------------------- fixed tables
@@ -77,17 +84,29 @@ const parseAdded = (s: string | null | undefined): Added[] => split(s).map((x) =
 }).filter((a) => a.n > 0)
 const saveAdded = (list: Added[]) => list.map((a) => `${a.n}@${a.after}`).join('|')
 
+/**
+ * Adds a row after row `after`. The last deleted row comes back with its values: an Excel row in its own place,
+ * an added row where it is added now. None deleted: a new empty row.
+ */
 export function addTableRow(v: Values, table: string, after: string): Values {
   const list = parseAdded(v[`_add_${table}`])
-  const n = Math.max(0, Number(v[`_last_${table}`]) || 0, ...list.map((a) => a.n)) + 1
-  return { [`_add_${table}`]: saveAdded([{ n, after }, ...list]), [`_last_${table}`]: String(n) }
+  const deleted = split(v[`_del_${table}`])
+  // Still out of the table (a Restore may have brought Excel rows back already)
+  const gone = split(v[`_gone_${table}`]).filter((x) => (x.startsWith('+') ? !list.some((a) => `+${a.n}` === x) : deleted.includes(x)))
+  const back = gone.at(-1)
+  const rest = { [`_gone_${table}`]: gone.slice(0, -1).join('|') }
+  if (back && !back.startsWith('+')) return { [`_del_${table}`]: deleted.filter((x) => x !== back).join('|'), ...rest }
+  const last = Math.max(0, Number(v[`_last_${table}`]) || 0, ...list.map((a) => a.n))
+  const n = back ? Number(back.slice(1)) : last + 1
+  return { [`_add_${table}`]: saveAdded([{ n, after }, ...list]), [`_last_${table}`]: String(Math.max(last, n)), ...rest }
 }
 
 export function removeTableRow(v: Values, table: string, token: string): Values {
-  if (!token.startsWith('+')) return { [`_del_${table}`]: [...new Set([...split(v[`_del_${table}`]), token])].join('|') }
+  const gone = { [`_gone_${table}`]: [...split(v[`_gone_${table}`]).filter((x) => x !== token), token].join('|') }
+  if (!token.startsWith('+')) return { [`_del_${table}`]: [...new Set([...split(v[`_del_${table}`]), token])].join('|'), ...gone }
   const list = parseAdded(v[`_add_${table}`])
-  const gone = list.find((a) => `+${a.n}` === token)
-  return { [`_add_${table}`]: saveAdded(list.filter((a) => a !== gone).map((a) => (a.after === token ? { ...a, after: gone?.after ?? '' } : a))) }
+  const removed = list.find((a) => `+${a.n}` === token)
+  return { [`_add_${table}`]: saveAdded(list.filter((a) => a !== removed).map((a) => (a.after === token ? { ...a, after: removed?.after ?? '' } : a))), ...gone }
 }
 
 export const deletedCount = (v: Values, table: string) => split(v[`_del_${table}`]).length

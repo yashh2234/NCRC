@@ -1361,6 +1361,10 @@
 .ud-role { background: #f1f5f9; color: #0f172a; font-weight: 600; }
 .ud-super { background: #fef3c7; color: #92400e; font-weight: 700; }
 .ud-access { font-size: 0.8rem; color: #475569; }
+/* Clients / PMC lists: each project's name on its own line, centred */
+.ud-projects { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 0.8rem; }
+.ud-projects b { color: #0f172a; font-weight: 600; line-height: 1.3; }
+.ud-projects .is-closed { opacity: 0.6; }
 
 /* ===== PMC report lists (daily, weekly, schedule): number left, date / no. / status / actions centred ===== */
 .pmc-table th:nth-child(2), .pmc-table td:nth-child(2),

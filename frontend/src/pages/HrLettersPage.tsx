@@ -45,9 +45,8 @@ const FIELDS: Record<LetterType, FieldDef[]> = {
     { key: 'reason', label: 'Reason (optional)', placeholder: 'e.g. personal reasons', wide: true },
   ],
   relieving: [
-    { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' },
-    { key: 'joining_date', label: 'Joining date', type: 'date' }, { key: 'resignation_date', label: 'Resignation dated', type: 'date' },
-    { key: 'last_working_day', label: 'Last working day', type: 'date' }, { key: 'settlement', label: 'Settlement note (optional)', placeholder: 'e.g. full and final settlement done on 30.11.2026' },
+    { key: 'designation', label: 'Designation' }, { key: 'employee_id', label: 'Employee ID (if any)', placeholder: 'Empty = not printed' },
+    { key: 'joining_date', label: 'Joining date', type: 'date' }, { key: 'last_working_day', label: 'Last working day', type: 'date' },
   ],
   offer: [
     { key: 'designation', label: 'Position (optional)', placeholder: 'Empty = "a position as decided by the company"' },
@@ -152,6 +151,9 @@ export function HrLettersPage() {
     if (from) {
       Object.entries(from.fields ?? {}).forEach(([k, v]) => { if (k !== 'body' && v) f[k] = v })
       if (type === 'experience' && from.fields?.last_working_day) f.leaving_date = from.fields.last_working_day
+      // From a resignation: the joining date of the employee (first attendance), when it was not typed
+      const first = people.find((pp) => pp.id === from.user_id)?.first_day
+      if (first && !f.joining_date && FIELDS[type].some((d) => d.key === 'joining_date')) f.joining_date = first
     }
     setForm({ id: null, edited: false, data: { type, user_id: from?.user_id ?? null, person_name: from?.person_name ?? '', issued_on: type === 'resignation' && from ? from.issued_on : today(), status: type === 'resignation' ? 'accepted' : null, fields: f } })
   }

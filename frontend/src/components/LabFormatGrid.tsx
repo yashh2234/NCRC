@@ -33,7 +33,7 @@ export function LabFormatGrid({ formatKey, label, labData, details, updateLabDat
     const typed = own
       ? Object.entries(labData).some(([k, x]) => k.startsWith(own) && x)
       : row.some((c) => 'in' in c && !(c.rs && c.rs > 1) && labData[c.in])
-    if (typed && !window.confirm('Delete this row and the values typed in it?')) return
+    if (typed && !window.confirm('Delete this row? Adding a row brings it back with its values.')) return
     patch('list' in ref ? removeListRow(values, ref.list) : removeTableRow(labData, ref.table, ref.token))
   }
   /** "+ Add" below a table: a new row after its last one (cubes: a new set; cubes have their own buttons) */

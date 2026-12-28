@@ -16,7 +16,7 @@ export type Values = Record<string, string>
 
 export type Cell =
   | { text: string; rs?: number; cs?: number; left?: boolean; bold?: boolean; nm?: boolean }
-  | { in: string; rs?: number; cs?: number; left?: boolean; wide?: boolean; prefix?: string; options?: string[]; nm?: boolean }
+  | { in: string; rs?: number; cs?: number; left?: boolean; wide?: boolean; prefix?: string; options?: string[]; nm?: boolean; center?: boolean; bold?: boolean }
   | { calc: string; rs?: number; cs?: number }
 
 export type Row = Cell[]
@@ -25,6 +25,8 @@ export interface Block {
   title?: string
   /** Section heading printed left-aligned above the table, e.g. "(A) Property of Aggregate" */
   heading?: string
+  /** The heading printed as the table's first row, across all its columns (pipe formats, as the Excel) */
+  headingRow?: boolean
   head?: Row[]
   rows?: Row[]
   /** Printed column widths in % (as on the lab's Excel sheet); left out, the browser sizes them */
@@ -120,7 +122,8 @@ export const ENV_DEFAULTS: Values = { h_temperature: '27°C', h_humidity: '65%' 
 // ---------------------------------------------------------------- helpers
 
 const t = (text: string, o: Partial<{ rs: number; cs: number; left: boolean; bold: boolean }> = {}): Cell => ({ text, ...o })
-const i = (key: string, o: Partial<{ rs: number; cs: number; left: boolean; wide: boolean; prefix: string; options: string[] }> = {}): Cell => ({ in: key, ...o })
+/** center: printed centred (a wide box on the screen); with bold, a centred bold group line */
+const i = (key: string, o: Partial<{ rs: number; cs: number; left: boolean; wide: boolean; prefix: string; options: string[]; center: boolean; bold: boolean }> = {}): Cell => ({ in: key, ...o })
 /** Full-width group line, e.g. "(A) CC : Compressive Strength" */
 const group = (key: string, cs: number, n = 1): Cell => i(key, { cs, left: true, wide: true, prefix: `(${letter(n)}) ` })
 const c = (key: string, o: Partial<{ rs: number; cs: number }> = {}): Cell => ({ calc: key, ...o })
@@ -1311,24 +1314,50 @@ const manhole = coverFormat('main_hole_cover_hd20', 'TEST RESULTS (As per IS : 1
 
 /**
  * Precast concrete pipes NP2 / NP3 / NP4 (IS 458), as on the lab's pipe report sheets (NCS 103029, 103193, 103453).
- * Code values exactly as in "Pipe Report data.xlsx": [dia mm, tolerance ± mm, length m, kN / linear m, required load kN].
+ * kN / linear m (load to produce the 0.25 mm crack) for every size, from the lab's "NP Pipe load.xlsx": [dia, NP2, NP3, NP4].
  */
-type PipeCode = [string, string, string, string, string]
-const PIPE_CODES: Record<'NP2' | 'NP3' | 'NP4', PipeCode[]> = {
-  NP2: [['200', '3', '2.5', '11.77', '29.43'], ['250', '3', '2.5', '12.55', '31.3'], ['300', '3', '2.5', '13.48', '33.7'], ['450', '5', '3', '16.18', '48.54'], ['600', '5', '3', '18.88', '56.64']],
-  NP3: [['200', '3', '2.5', '14.5', '36.25'], ['300', '3', '3', '15.5', '38.75'], ['450', '5', '3', '21.56', '53.9'], ['600', '5', '3', '28.74', '86.22'], ['1000', '10', '3', '47.9', '143.7']],
-  NP4: [['200', '3', '1.25', '26.4', '33'], ['300', '3', '3', '26.4', '79.2'], ['450', '5', '3', '36.9', '110.7'], ['600', '5', '3', '46.3', '138.9'], ['900', '10', '1.25', '66.3', '82.87']],
+const PIPE_LOADS: Array<[string, string, string, string]> = [
+  ['80', '10.05', '13', '22.1'], ['100', '10.05', '13', '22.1'], ['150', '10.79', '13.7', '23.3'], ['200', '11.77', '14.5', '24.6'],
+  ['225', '12.26', '14.8', '25.2'], ['250', '12.55', '15', '25.5'], ['300', '13.48', '15.5', '26.4'], ['350', '14.46', '16.77', '29.8'],
+  ['400', '15.45', '19.16', '33.9'], ['450', '16.18', '21.56', '36.9'], ['500', '17.16', '23.95', '40'], ['600', '18.88', '28.74', '46.3'],
+  ['700', '20.35', '33.53', '52.2'], ['800', '21.57', '38.32', '59.3'], ['900', '22.8', '43.11', '66.3'], ['1000', '24.27', '47.9', '72.6'],
+  ['1100', '25.5', '52.69', '80.4'], ['1200', '26.97', '57.48', '88.3'], ['1400', '29.42', '67.06', '99.1'], ['1600', '32.12', '76.64', '109.9'],
+  ['1800', '35.06', '86.22', '120.7'], ['2000', '37.76', '95.8', '131.5'], ['2200', '40.21', '105.38', '142.2'], ['2400', '', '114.96', '155'],
+  ['2600', '', '124.54', '166.7'],
+]
+/** Lengths (m) used on the lab's earlier reports; other sizes: 2.5 m below 450 mm, 3 m from 450 mm */
+const PIPE_LENGTHS: Record<'NP2' | 'NP3' | 'NP4', Record<string, string>> = {
+  NP2: { 200: '2.5', 250: '2.5', 300: '2.5', 450: '3', 600: '3' },
+  NP3: { 200: '2.5', 300: '3', 450: '3', 600: '3', 1000: '3' },
+  NP4: { 200: '1.25', 300: '3', 450: '3', 600: '3', 900: '1.25' },
 }
+type PipeClass = keyof typeof PIPE_LENGTHS
+/** [dia mm, tolerance ± mm, length m, kN / linear m] of each size of a class */
+type PipeCode = [string, string, string, string]
+const pipeCodes = (cls: PipeClass, legacy: boolean): PipeCode[] => PIPE_LOADS
+  .map(([dia, ...kn]): PipeCode => {
+    const d = Number(dia)
+    const tol = d <= 300 ? '3' : d <= 600 ? '5' : '10'
+    // Reports made before the load sheet: NP4 200 mm with 26.4 kN/m, as on NCS 103193
+    const load = legacy && cls === 'NP4' && dia === '200' ? '26.4' : kn[['NP2', 'NP3', 'NP4'].indexOf(cls)]
+    return [dia, tol, PIPE_LENGTHS[cls][dia] ?? (d < 450 ? '2.5' : '3'), load]
+  })
+  .filter((r) => r[3] !== '')
+/** New pipe reports carry this, so the older ones keep the values they were made with */
+const PIPE_VERSION = '2'
 const PIPE_OTHER = 'other'
-/** Required load = length × kN / linear m, cut to 2 decimals (2.5 × 11.77 = 29.42) */
-const pipeLoad = (len: number, kn: number) => String(Math.floor(len * kn * 100 + 1e-6) / 100)
+/** Required load = length × kN / linear m, cut to 2 decimals (2.5 × 11.77 = 29.42); at least one decimal, as the Excel (33.0) */
+const pipeLoad = (len: number, kn: number) => {
+  const s = String(Math.floor(len * kn * 100 + 1e-6) / 100)
+  return s.includes('.') ? s : `${s}.0`
+}
 
 /**
  * The code values of the picked size; another size: what was typed. Length and kN / linear m are typed (filled from
  * the code for a size in the list, kept per size); the required load is always length × kN / linear m.
  */
-function pipeCode(cls: keyof typeof PIPE_CODES, v: Values) {
-  const row = PIPE_CODES[cls].find((r) => r[0] === (v.pipe_dia || PIPE_CODES[cls][0][0]))
+function pipeCode(cls: PipeClass, v: Values) {
+  const row = pipeCodes(cls, v.pipe_v !== PIPE_VERSION).find((r) => r[0] === (v.pipe_dia || PIPE_DEFAULT_DIA))
   const lenKey = row ? `len_${row[0]}` : 'o_len'
   const knKey = row ? `kn_${row[0]}` : 'o_kn'
   const lenText = v[lenKey] ?? row?.[2] ?? ''
@@ -1343,7 +1372,11 @@ function pipeCode(cls: keyof typeof PIPE_CODES, v: Values) {
   return { table: false, dia: v.o_dia ?? '', tol: v.o_tol ?? '', len: lenText, kn: knText, load, lenKey, knKey, lenDefault: '', knDefault: '', ...typed, diaDefault: '', codeDefault: '' }
 }
 
-function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
+const PIPE_DEFAULT_DIA = '200'
+
+function pipeFormat(cls: PipeClass): LabFormat {
+  // Load test rows of a new report: 1 (A) on the NP2 / NP4 sheets, 3 (a, b, c) on the NP3 sheet; older reports had 3
+  const loadRows = cls === 'NP3' ? 3 : 1
   const remarks = (v: Values): Values => {
     const code = pipeCode(cls, v)
     const out: Values = {}
@@ -1370,46 +1403,54 @@ function pipeFormat(cls: keyof typeof PIPE_CODES): LabFormat {
     return out
   }
   const letters = (k: number) => String.fromCharCode(97 + k)
+  // Load rows: A, B… on the NP2 / NP4 sheets
+  const loadLetters = (k: number) => (cls === 'NP3' ? letters(k) : letters(k).toUpperCase())
   return {
     key: `pipe_${cls.toLowerCase()}`,
     name: () => `Pipe ${cls}`,
+    initial: { pipe_v: PIPE_VERSION, ...(loadRows !== 3 ? { l_n: String(loadRows) } : {}) },
     labels: {
       customer_details: 'Name of Client', agency_name: 'Name of Dept.', reference_no: 'Reference No.', material_details: 'Material Identification Details',
       source_location: 'Source/Location', work_order_no: 'Work Order No', sample_date: 'Date of sample receipt', sample_tested_date: 'Date of sample tested',
       sampled_by: 'Sampled by/Condition of Sample',
     },
-    selects: [{ key: 'pipe_dia', label: `Pipe diameter (${cls})`, options: [...PIPE_CODES[cls].map((r): [string, string] => [r[0], `${r[0]} mm  (± ${r[1]} mm, ${r[2]} m, ${r[3]} kN/m → ${r[4]} kN)`]), [PIPE_OTHER, 'Other size (type the code values)']] }],
-    defaults: (v) => ({ pipe_dia: PIPE_CODES[cls][0][0], ...remarks(v) }),
+    selects: [{ key: 'pipe_dia', label: `Pipe diameter (${cls})`, options: [...pipeCodes(cls, false).map((r): [string, string] => [r[0], `${r[0]} mm  (± ${r[1]} mm, ${r[2]} m, ${r[3]} kN/m → ${pipeLoad(Number(r[2]), Number(r[3]))} kN)`]), [PIPE_OTHER, 'Other size (type the code values)']] }],
+    defaults: (v) => ({ pipe_dia: PIPE_DEFAULT_DIA, ...remarks(v) }),
     blocks: (v) => {
       const code = pipeCode(cls, v)
       const dIds = rowIds(v, 'd_n', 3)
       const lIds = rowIds(v, 'l_n', 3)
       const diaCell = code.table ? i(code.diaKey, { rs: dIds.length }) : i('o_dia', { rs: dIds.length })
       const tolCell = code.table ? i(code.codeKey, { rs: dIds.length }) : i('o_tol', { rs: dIds.length, prefix: '± ' })
-      // The title line (size and class) is typed as well, printed bold like a group line
-      const titleRow = (): Row => [i(code.titleKey, { cs: 5, left: true, wide: true })]
+      // The title line (size and class) is typed as well, printed bold: centred across (A); in (B) on the left over
+      // the first 4 columns, the Remark column its own empty box (as the Excel)
+      const titleA: Row = [i(code.titleKey, { cs: 5, wide: true, center: true, bold: true })]
+      const titleB: Row = [i(code.titleKey, { cs: 4, left: true, wide: true }), t('')]
       const lenCell = i(code.lenKey, { rs: lIds.length })
       const knCell = i(code.knKey, { rs: lIds.length })
       return [
         {
           title: 'Test Results as per IS Code :  458-2021',
           heading: '( A )  Dimension : Diameter',
+          headingRow: true,
           widths: [8, 18, 24, 22, 28],
           head: [[t('S.No'), t('Diameter    (mm)'), t('As Per Code'), t('Finding  (mm)'), t('Remark')]],
           refs: [null, ...listRefs(dIds, 'd_n', 3)],
           rows: [
-            titleRow(),
+            titleA,
             ...dIds.map((id, k): Row => [t(letters(k)), ...(k === 0 ? [diaCell, tolCell] : []), i(`d${id}`), ...(k === 0 ? [i('d_rem', { rs: dIds.length })] : [])]),
           ],
         },
         {
           heading: '( B )  Load Test : To Produce 0.25mm Crack',
+          headingRow: true,
           widths: [8, 18, 24, 22, 28],
           head: [[t('S.No'), t('Length (meter)'), t('As Per Code  (in kN/Linear mtr)'), t('Crack Observed at Load (kN)'), t('Remark')]],
           refs: [null, ...listRefs(lIds, 'l_n', 3)],
           rows: [
-            titleRow(),
-            ...lIds.map((id, k): Row => [t(letters(k)), ...(k === 0 ? [lenCell, knCell] : []), i(`l${id}`), ...(k === 0 ? [i('l_rem', { rs: lIds.length, wide: true })] : [])]),
+            titleB,
+            // Remark centred and wrapped, not bold (as the Excel)
+            ...lIds.map((id, k): Row => [t(loadLetters(k)), ...(k === 0 ? [lenCell, knCell] : []), i(`l${id}`), ...(k === 0 ? [i('l_rem', { rs: lIds.length, wide: true, center: true })] : [])]),
           ],
           after: code.table ? [] : [() => (code.load ? `Required load = ${code.kn} kN/m × ${code.len} m = ${code.load} kN` : 'Type the length and kN / linear m of this size.')],
         },
@@ -1511,4 +1552,52 @@ export function fullUlr(ulr: unknown, date?: unknown): string {
   if (!/^\d+[A-Z]*$/i.test(no)) return no
   const year = str(date).match(/\d{4}/)?.[0]
   return `NCS/LAB/${year && year !== '0000' ? year : new Date().getFullYear()}/${no}`
+}
+
+/**
+ * Material Identification Details a new report starts with, worded as on the lab's Excel sheets (Downloads, 28 Dec 2026),
+ * without brands (typed per sample). Formats without a sheet follow the same pattern. Always editable on the report.
+ */
+const MATERIAL_TEXT: Record<string, string> = {
+  acc_block: 'AAC Block Sample , Size (600X230X230,115)',
+  bitumen_sample_dbm_bc: 'Bitumen Sample (2 Nos) (BC & DBM)',
+  dbm_bc_density: 'Bitumen Sample (3 Core)',
+  bm_ii_mix: 'Aggregate: 20mm (50 kg.)',
+  m30_mix: 'Aggregate: 20mm (50 kg.)',
+  gsb_iii_mix: 'Aggregate: 40mm (50 kg.)',
+  wmm_mix: 'Aggregate: 40mm (50 kg.)',
+  cc_core: 'Concrete Core (3 Nos)',
+  cc_cube: CUBE_MATERIALS[0],
+  cement_ppc: 'Cement PPC (1 Bag)',
+  cement_opc_33: 'Cement OPC-33 (1 Bag)',
+  cement_opc_43: 'Cement OPC-43 (1 Bag)',
+  cement_opc_53: 'Cement OPC-53 (1 Bag)',
+  chequered_tile_22mm: 'Chequered Precast Tiles (250mm X 250mm X 22mm)',
+  clay_bricks: 'Clay Bricks (20 Nos.)',
+  flyash_bricks: 'Fly Ash Bricks (20 Nos.)',
+  fcdc_ferro_cover: 'Ferro Cover (FCDC) (1 Set)',
+  grit_10mm: 'Agg. 10mm (1 Bag)',
+  grit_20mm: 'Agg. 20mm (1 Bag)',
+  interlocking_60mm: 'Interlocking Tiles (60mm)',
+  interlocking_80mm: 'Interlocking Tiles (80mm)',
+  interlocking_100mm: 'Interlocking Tiles (100mm)',
+  kerb_stone: 'Kerb Stone (6 Nos.)',
+  main_hole_cover_hd20: 'SFRC Main Hole Cover (HD-20)',
+  hdpe_pipe: 'HDPE Pipe PN-6, PE-80 (Dia 110mm)',
+  sand: 'Sand (1 Bag)',
+  soil_omc_mdd_cbr: 'SOIL (3 Bag)',
+  verified_floor_tile: 'Vertified Tiles (600mm X 600mm)',
+  water: 'Const. Water Sample (5 ltr)',
+}
+
+/** The Material Identification text of a format; pipes follow the picked diameter ("RCC Pipe (300 mm Dia) NP-3") */
+export function materialText(key: string, labData: Values = {}): string {
+  const pipe = key.match(/^pipe_np([234])$/)
+  if (pipe) {
+    const dia = labData.pipe_dia === PIPE_OTHER ? str(labData.o_dia) : labData.pipe_dia || PIPE_DEFAULT_DIA
+    return dia ? `RCC Pipe (${dia} mm Dia) NP-${pipe[1]}` : `RCC Pipe NP-${pipe[1]}`
+  }
+  const steel = key.match(/^steel_fe(\d+)(d?)$/)
+  if (steel) return `Steel Fe-${steel[1]}${steel[2].toUpperCase()} (8mm)`
+  return MATERIAL_TEXT[key] ?? ''
 }

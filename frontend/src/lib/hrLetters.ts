@@ -66,7 +66,7 @@ export const LETTER_TYPES: Record<LetterType, { label: string; short: string; he
   internship_offer: { label: 'Internship Offer Letter', short: 'Internship offer', help: 'Offer to a student: college, period, department, stipend.' },
   internship_certificate: { label: 'Internship Certificate', short: 'Internship certificate', help: 'Given when the internship is completed.' },
   resignation: { label: 'Resignation (record & acceptance letter)', short: 'Resignation', help: 'Record an employee’s resignation and print the acceptance letter.' },
-  relieving: { label: 'Relieving Letter', short: 'Relieving', help: 'Given on the last working day, after the resignation is accepted.' },
+  relieving: { label: 'Relieving Letter', short: 'Relieving', help: 'Accepts the resignation and relieves the employee from the last working day.' },
   offer: { label: 'Offer Letter', short: 'Offer', help: 'Role, CTC breakdown, joining date, probation, notice, place of posting; the candidate signs to accept.' },
   appointment: { label: 'Appointment Letter', short: 'Appointment', help: 'Issued on joining: terms of employment, confidentiality and conduct.' },
   salary_certificate: { label: 'Salary / Income Certificate', short: 'Salary certificate', help: 'For a loan, visa or rented house: designation, joining date and salary.' },
@@ -144,12 +144,15 @@ export function letterText(type: LetterType, name: string, f: Record<string, str
         `We thank you for your contribution and wish you success in the future.`,
       ].filter(Boolean).join('\n\n')
     case 'relieving':
+      // The company's relieving letter format (Relieving_Letter_Format.docx)
       return [
-        `Dear ${blank(name)},`,
-        `This is with reference to your resignation dated ${longDate(f.resignation_date)}. We confirm that you are relieved from the services of ${company} at the close of working hours on ${longDate(f.last_working_day)}.`,
-        `You worked with us as ${blank(f.designation)}${f.department ? ` in the ${f.department} department` : ''} from ${longDate(f.joining_date)} to ${longDate(f.last_working_day)}. You have handed over your charge and there are no dues pending against you${f.settlement?.trim() ? `; ${f.settlement.trim()}` : ''}.`,
-        `We thank you for your services and wish you all the best in your future endeavours.`,
-      ].filter(Boolean).join('\n\n')
+        `Dear ${who},`,
+        `This letter is issued to formally confirm that we have received your resignation and the same has been accepted by the management of ${company}.`,
+        `This is to confirm that you were employed with the Company from ${longDate(f.joining_date)}. Pursuant to the acceptance of your resignation, you are hereby relieved from all your duties and responsibilities with effect from the close of business hours on ${longDate(f.last_working_day)}.`,
+        `We acknowledge and appreciate the services and contributions made by you during your tenure with the Company.`,
+        `We further confirm that you have completed the necessary handover of your duties and the applicable exit formalities, including the return of Company assets, wherever applicable.`,
+        `We wish you every success and all the very best in your future career and endeavours.`,
+      ].join('\n\n')
     case 'offer':
       // The company's offer letter format (Offer_Letter.docx)
       return [
@@ -335,6 +338,15 @@ const CSS = `
   .sign { position: relative; margin-top: auto; padding-top: 18px; }
   .sign .for { font-weight: bold; color: #092765; }
   .sign .gap { height: 64px; }
+  .sign .gap-s { height: 26px; }
+  .sign .sl { margin-top: 8px; }
+  /* Offer / relieving: the signature is written on a line, so the stamp goes to the right of the lines */
+  .sign.side .stamp { left: 360px; top: 30px; }
+  .facts > div { margin-bottom: 6px; }
+  .facts { margin-bottom: 14px; }
+  table.slip.salary { width: 86%; margin-left: auto !important; margin-right: auto !important; }
+  table.slip.salary tr:first-child th { background: #1F4E79; border-color: #1F4E79; }
+  table.slip.salary tr:last-child th { background: #D9EAF7; color: #000; }
   .accept { margin-top: 18px; padding-top: 10px; border-top: 1px dashed #777; font-size: 14px; }
   .accept .acc-h { font-weight: 700; color: #092765; letter-spacing: .06em; margin-bottom: 6px; }
   .accept .acc-row { display: flex; justify-content: space-between; gap: 16px; margin-top: 22px; }
@@ -437,7 +449,7 @@ function docHtml(title: string, pages: string[], stamp: boolean, toolbar: boolea
   const img = (name: string) => `${window.location.origin}/letterhead/${name}`
   const chrome = `<img class="hdr" src="${img('header.jpg')}" alt=""><img class="wm" src="${img('watermark.jpg')}" alt=""><img class="ftr" src="${img('footer.jpg')}" alt="">`
   // The stamp goes once, beside the signature (not on every page)
-  const signed = (p: string) => (stamp ? p.replace('<div class="sign">', `<div class="sign"><img class="stamp" src="${img('stamp.png')}" alt="">`) : p)
+  const signed = (p: string) => (stamp ? p.replace(/<div class="sign( [^"]*)?">/, (m) => `${m}<img class="stamp" src="${img('stamp.png')}" alt="">`) : p)
   const bar = `<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button>
     <span class="seg"><b>Pages:</b><button type="button" data-pages="auto" onclick="setPages('auto')">Auto</button><button type="button" data-pages="1" onclick="setPages('1')">Fit on 1 page</button><button type="button" data-pages="2" onclick="setPages('2')">2 pages</button></span>
     <span id="pcount"></span><span>A4, margins: none.</span></div>`
@@ -490,13 +502,15 @@ function salaryTable(f: Record<string, string | null | undefined>): string {
   const amt = (pct: number) => (gross ? `₹${money2(Math.round(gross * pct) / 100)}` : '₹__________')
   const basic = gross ? Math.round(gross * s.basic) / 100 : 0
   const hra = gross ? Math.round(gross * s.hra) / 100 : 0
-  return `<table class="slip" style="margin:0 0 12px"><tr><th>Salary Components</th><th class="r">Monthly Amount</th></tr>
+  return `<table class="slip salary" style="margin:0 0 12px"><tr><th>Salary Components</th><th class="r">Monthly Amount</th></tr>
     <tr><td>Basic Salary (${s.basic}%)</td><td class="r">${amt(s.basic)}</td></tr>
     <tr><td>HRA (${s.hra}%)</td><td class="r">${amt(s.hra)}</td></tr>
     <tr><td>Variable Pay (${s.variable}%)</td><td class="r">${gross ? `₹${money2(Math.round((gross - basic - hra) * 100) / 100)}` : '₹__________'}</td></tr>
     <tr><th>Total Gross Monthly Salary</th><th class="r">${gross ? `₹${money2(gross)}` : '₹__________'}</th></tr></table>`
 }
 const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
+/** The company's formats write the date as 28/12/2026 */
+const slashDate = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
 
 /** Full & final: what is paid and what is recovered */
 function settlementTable(f: Record<string, string | null | undefined>): string {
@@ -522,37 +536,76 @@ export function printLetters(letters: HrLetter[], company: string, stamp: boolea
       : `<div class="title" style="text-decoration:none;font-size:14.5px;margin-bottom:10px">TO WHOMSOEVER IT MAY CONCERN</div>`
     const acceptText: Partial<Record<LetterType, string>> = {
       internship_offer: 'I accept the internship on the terms above.',
-      offer: 'I accept this offer on the terms above and will join on the date given.',
-      appointment: 'I have read and understood the terms of this appointment and accept them.',
       warning: 'I have received this letter.',
       settlement: 'I have received the amount above in full and final settlement, and have no further claim on the company.',
     }
     const who = `${f.title ? `${f.title} ` : ''}${l.person_name}`
-    // Offer / appointment: the company's format (Subject line, EMPLOYEE ACCEPTANCE block, Jaipur under the signatory)
-    const format = l.type === 'offer' || l.type === 'appointment'
-    const accept = format
-      ? `<div class="accept"><div class="acc-h">EMPLOYEE ACCEPTANCE</div>
-          I, ${esc(who)}, hereby ${l.type === 'offer' ? 'confirm' : 'acknowledge'} that I have read, understood and accepted all the terms and conditions mentioned in this ${l.type === 'offer' ? 'offer' : 'appointment'} letter.
-          ${l.type === 'appointment'
-            ? `<div class="acc-lines"><span>Employee's Signature: ______________________________</span><span>Name: ${esc(who)}</span><span>Date: ______________________________</span></div>`
-            : '<div class="acc-row"><span>Employee Signature: ______________________</span><span>Date: ______________</span></div>'}</div>`
-      : acceptText[l.type]
-        ? `<div class="accept">${esc(acceptText[l.type])}<br><br>Name: ${esc(l.person_name)} &nbsp;&nbsp; Signature: ____________________ &nbsp;&nbsp; Date: ______________</div>` : ''
     const heading = l.type === 'warning' && (f.letter_kind ?? '').toLowerCase().includes('show') ? 'SHOW-CAUSE NOTICE'
       : l.type === 'increment' ? ((f.change ?? '').toLowerCase().includes('promotion') ? ((f.change ?? '').toLowerCase().includes('increment') ? 'PROMOTION & SALARY REVISION LETTER' : 'PROMOTION LETTER') : 'SALARY INCREMENT LETTER')
       : LETTER_HEADINGS[l.type]
-    const meta = `<div class="meta"><span>${format ? 'Letter No.' : 'Ref. No.'}: <b>${esc(l.ref_no ?? '')}</b></span><span>Date: <b>${esc(dmy(l.issued_on))}</b></span></div>`
-    const toBlock = format
-      ? `<div class="to">To,<br><b>${esc(who)}</b>${f.address?.trim() ? `<br>Address: ${esc(f.address).replace(/\n/g, '<br>')}` : l.type === 'appointment' ? '<br>Address: ______________________________________' : ''}</div>
-        <p class="subject">Subject: ${l.type === 'offer' ? 'Offer of Employment' : 'Appointment Letter'}</p>`
-      : to
-    const signer = `<b>${esc(f.signatory_name?.trim() || 'Authorised Signatory')}</b>${f.signatory_designation?.trim() ? `<br>${esc(f.signatory_designation)}` : ''}`
-    return `${format ? `<div class="title">${heading}</div>${meta}` : `${meta}<div class="title">${heading}</div>`}
-      ${toBlock}
+    const signName = f.signatory_name?.trim() ?? ''
+    const signDesig = f.signatory_designation?.trim() ?? ''
+    const forCo = `<div class="for">For ${esc(company.toUpperCase())}</div>`
+    const date = esc(slashDate(l.issued_on))
+
+    // Offer, appointment and relieving letters: the company's own formats (the Word files), line for line
+    if (l.type === 'offer') {
+      const bodyHtml = paras(body, f)
+        .replace(`Dear ${esc(who)},`, `Dear <b>${esc(who)},</b>`)
+        .replace(`${esc(company)}, Jaipur`, `<b>${esc(company)}, Jaipur</b>`)
+      return `<div class="title">${heading}</div>
+        <div class="meta"><span><b>Date:</b> ${date}</span></div>
+        <div class="to"><b>To,</b><br><b>${esc(who)}</b>${f.address?.trim() ? `<br>${esc(f.address).replace(/\n/g, '<br>')}` : ''}</div>
+        <p class="subject">Subject: Offer of Employment</p>
+        ${bodyHtml}
+        <div class="sign side">${forCo}<div class="gap-s"></div>
+          <div>Authorized Signature: ______________________</div>
+          <div class="sl">${esc(signName || '______________________')}</div>
+          ${signDesig ? `<div>${esc(signDesig)}</div>` : ''}<div>Jaipur, Rajasthan</div></div>
+        <div class="accept"><div class="acc-h">EMPLOYEE ACCEPTANCE</div>
+          I, ${esc(who)}, hereby confirm that I have read, understood and accepted all the terms and conditions mentioned in this offer letter.
+          <div class="acc-lines"><span>Employee Signature: ______________________</span><span>Date: ______________________</span></div></div>`
+    }
+    if (l.type === 'appointment') {
+      return `<div class="title">${heading}</div>
+        <div class="meta"><span><b>Letter No.:</b> ${esc(l.ref_no ?? '')}</span><span><b>Date:</b> ${date}</span></div>
+        <div class="to">To,<br><b>${esc(who)}</b><br>Address: ${f.address?.trim() ? esc(f.address).replace(/\n/g, '<br>') : '______________________________________'}</div>
+        <p class="subject">Subject: Appointment Letter</p>
+        ${paras(body, f)}
+        <div class="sign">${forCo}<div>Jaipur, Rajasthan</div><div class="gap"></div>
+          <div>Authorized Signatory</div><div><b>${esc(signName || '______________________')}</b></div>${signDesig ? `<div>${esc(signDesig)}</div>` : ''}</div>
+        <div class="accept"><div class="acc-h">EMPLOYEE ACCEPTANCE</div>
+          I, ${esc(who)}, hereby acknowledge that I have read, understood and accepted all the terms and conditions mentioned in this appointment letter.
+          <div class="acc-lines"><span>Employee's Signature: ______________________________</span><span>Name: ${esc(who)}</span><span>Date: ______________________________</span></div></div>`
+    }
+    if (l.type === 'relieving') {
+      return `<div class="title">${heading}</div>
+        <div class="facts">
+          <div><b>Date:</b> ${date}</div>
+          <div><b>Employee Name:</b> ${esc(who)}</div>
+          <div><b>Designation:</b> ${esc(blank(f.designation))}</div>
+          ${f.employee_id?.trim() ? `<div><b>Employee ID:</b> ${esc(f.employee_id.trim())}</div>` : ''}
+          <div><b>Subject:</b> Acceptance of Resignation and Relieving from Services</div>
+        </div>
+        ${paras(body, f)}
+        <div class="sign side"><div>Yours sincerely,</div><div class="for" style="margin-top:12px">For ${esc(company.toUpperCase())}</div>
+          <div>Authorized Signatory</div>
+          <div class="sl">Name: ${esc(signName || '__________________________')}</div>
+          <div class="sl">Designation: ${esc(signDesig || '_____________________')}</div>
+          <div class="sl">Signature: _______________________</div>
+          ${stamp ? '' : '<div class="sl">Company Seal</div>'}</div>`
+    }
+
+    const accept = acceptText[l.type]
+      ? `<div class="accept">${esc(acceptText[l.type])}<br><br>Name: ${esc(l.person_name)} &nbsp;&nbsp; Signature: ____________________ &nbsp;&nbsp; Date: ______________</div>` : ''
+    const meta = `<div class="meta"><span>Ref. No.: <b>${esc(l.ref_no ?? '')}</b></span><span>Date: <b>${esc(dmy(l.issued_on))}</b></span></div>`
+    const signer = `<b>${esc(signName || 'Authorised Signatory')}</b>${signDesig ? `<br>${esc(signDesig)}` : ''}`
+    return `${meta}<div class="title">${heading}</div>
+      ${to}
       ${paras(body, f)}
       ${l.type === 'settlement' ? settlementTable(f) : ''}
-      <div class="sign"><div class="for">For ${esc(format ? company.toUpperCase() : company)}</div><div class="gap"></div>
-        <div>${signer}${format ? '<br>Jaipur, Rajasthan' : ''}</div></div>
+      <div class="sign"><div class="for">For ${esc(company)}</div><div class="gap"></div>
+        <div>${signer}</div></div>
       ${accept}`
   })
   openPrint(letters.length === 1 ? `${LETTER_HEADINGS[letters[0].type]} – ${letters[0].person_name}` : 'HR Letters', pages, stamp)

@@ -22,7 +22,7 @@ export function SteelResultsEditor({ templateKey, labData, updateLabData }: {
   const patch = (p: Record<string, string>) => Object.entries(p).forEach(([key, value]) => updateLabData(key, value))
   const deleteSample = (id: number) => {
     const typed = Object.entries(labData).some(([k, x]) => k.startsWith(`s${id}_`) && x)
-    if (typed && !window.confirm('Delete this sample and the values typed in it?')) return
+    if (typed && !window.confirm('Delete this sample? Adding a sample brings it back with its values.')) return
     patch(removeListRow(labData, { key: 'steel_count', id, fallback: 1 }))
   }
   const brand = labData.steel_brand ?? ''

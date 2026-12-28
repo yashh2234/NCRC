@@ -97,6 +97,8 @@ export interface UserRecord {
   id: number
   /** Job role Client: their PMC projects (client portal) */
   pmc_project_ids?: number[]
+  /** In the list: a client's ticked PMC projects, or the projects a staff member is assigned to (with their role) */
+  projects?: Array<{ id: number; short_name: string; project: string; is_active: boolean; role?: string }>
   /** User 1: listed only for full admins; always a full admin, active, never deleted */
   is_super_admin?: boolean
   username: string

@@ -44,7 +44,7 @@ function table(block: Block, values: Values, calc: Values, ulrLabel = ''): strin
   const svg = chart ? chartSvg(chart) : ''
   const post = (svg ? `<div class="chart">${svg}</div>` : '') + lines(block.after, values, calc)
   const pre = (block.pageBreak ? `<div class="pg-break"></div><div class="pg-ulr">${ulrLabel}</div>` : '')
-    + (block.title ? `<div class="blk-title">${esc(block.title)}</div>` : '') + lines(block.before, values, calc) + (block.heading ? `<div class="blk-head">${esc(block.heading)}</div>` : '')
+    + (block.title ? `<div class="blk-title">${esc(block.title)}</div>` : '') + lines(block.before, values, calc) + (block.heading && !block.headingRow ? `<div class="blk-head">${esc(block.heading)}</div>` : '')
   if (!rows.length) return pre + post
   const cols = (block.head?.[0] ?? rows[0] ?? []).reduce((n, c) => n + (c.cs ?? 1), 0)
   const cell = (c: Cell, tag: 'td' | 'th') => {
@@ -54,12 +54,15 @@ function table(block: Block, values: Values, calc: Values, ulrLabel = ''): strin
       return `<${tag}${attrs}${cls ? ` class="${cls}"` : ''}>${esc(c.text)}</${tag}>`
     }
     if ('calc' in c) return `<td${attrs}>${text(calc[c.calc])}</td>`
-    const cls = c.wide ? ' class="grp"' : c.left ? ' class="l"' : ''
+    const name = c.center ? (c.bold ? 'grp c' : '') : c.wide ? 'grp' : c.left ? 'l' : ''
+    const cls = name ? ` class="${name}"` : ''
     return `<td${attrs}${cls}>${c.prefix ? esc(c.prefix) : ''}${text(values[c.in], !c.prefix)}</td>`
   }
   const widths = block.widths?.length === cols ? `<colgroup>${block.widths.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>` : ''
   let html = pre + `<table class="res${widths ? ' fixed' : ''}">${widths}`
-  for (const row of block.head ?? []) html += `<tr>${row.map((c) => cell(c, 'th')).join('')}</tr>`
+  // Head rows (class hd) are printed again at the top of a page the table runs on to
+  if (block.heading && block.headingRow) html += `<tr class="hd"><th colspan="${cols}" class="l hrow">${esc(block.heading)}</th></tr>`
+  for (const row of block.head ?? []) html += `<tr class="hd">${row.map((c) => cell(c, 'th')).join('')}</tr>`
   for (const row of rows) html += `<tr>${row.map((c) => cell(c, 'td')).join('')}</tr>`
   if (block.footKey && str(values[block.footKey])) html += `<tr><td colspan="${cols}" class="grp">${text(values[block.footKey])}</td></tr>`
   return html + '</table>' + post
@@ -109,41 +112,205 @@ function qrBlock(report: Rec): string {
 }
 
 /**
- * Runs inside the report page (its source text is written there): one A4 page per report. When the sheet is taller than
- * the printable area it is shrunk (CSS zoom, used when printing and in the PDF) until it fits. Mix designs, which are
- * several pages in the Excel too, keep their pages.
+ * Runs inside the report page (its source text is written there): puts the report on A4 letterhead pages, never cutting
+ * a row. auto: one page if it fits, else on to more pages, made up to 10 % smaller when that saves a page; '1': all on
+ * one page, made smaller to fit; '2': two pages at the best break. A table that runs on to the next page has its head
+ * rows printed again there, under the ULR No. and "Page No 2 of 2". Mix designs keep their own page breaks (auto).
  */
-function fitOnePage(): void {
+function layoutReport(mode: string): void {
   const doc = document
-  const fit = () => {
-    const root = doc.documentElement
-    const sheet = doc.querySelector('.sheet') as HTMLElement | null
-    root.style.removeProperty('--fit')
-    if (!sheet || doc.querySelector('.pg-break')) return
-    // Measured at the print width (168 mm, like the Excel sheet), as the print lays it out
-    const keep = sheet.getAttribute('style')
-    sheet.style.cssText += ';width:168mm;max-width:none;padding:0;margin:0;box-shadow:none'
-    const mm = 96 / 25.4
-    const height = sheet.getBoundingClientRect().height
-    if (keep === null) sheet.removeAttribute('style'); else sheet.setAttribute('style', keep)
-    // A4 less the letterhead header (44 mm with its gap), footer (26 mm) and its print lift (6 mm): keep in step with LETTERHEAD_MM, PRINT_LIFT_MM
-    const room = (297 - 44 - 26 - 6 - 2) * mm
-    if (height > room) root.style.setProperty('--fit', String(Math.max(0.5, Math.floor((room / height) * 1000) / 1000)))
+  const src = doc.getElementById('src') as HTMLElement
+  const out = doc.getElementById('pages') as HTMLElement
+  const chrome = (doc.getElementById('chrome') as HTMLTemplateElement).innerHTML
+  const sheet = src.querySelector('.sheet') as HTMLElement
+  const inner = sheet.querySelector('.doc-in') as HTMLElement
+  // Room between the letterhead header and footer: keep in step with BODY_MM
+  const avail = 220 * (96 / 25.4)
+  const ulr = src.getAttribute('data-ulr') || ''
+  type Unit = { start: Element; el: Element; table?: HTMLTableElement; head?: HTMLTableRowElement[]; rows?: HTMLTableRowElement[]; first?: boolean; h: number; glue: boolean; brk: boolean }
+  const units: Unit[] = []
+  let brk = false
+  for (const child of Array.from(inner.children)) {
+    if (child.classList.contains('pg-break')) { brk = true; continue }
+    if (child.classList.contains('pg-ulr')) continue
+    if (child.tagName === 'TABLE' && child.classList.contains('res')) {
+      const table = child as HTMLTableElement
+      const all = Array.from(table.rows)
+      const head = all.filter((tr) => tr.classList.contains('hd'))
+      const body = all.filter((tr) => !tr.classList.contains('hd'))
+      if (!body.length) { units.push({ start: table, el: table, h: 0, glue: false, brk }); brk = false; continue }
+      // Rows joined by a cell spanning down stay together
+      let r = 0
+      while (r < body.length) {
+        let end = r + 1
+        for (let k = r; k < end && k < body.length; k++) for (const c of Array.from(body[k].cells)) end = Math.max(end, k + c.rowSpan)
+        end = Math.min(end, body.length)
+        const rows = body.slice(r, end)
+        const first = r === 0
+        // A line across the whole table (group title) and the first rows stay with the rows after them
+        const line = rows.length === 1 && rows[0].cells.length === 1
+        units.push({ start: first ? table : rows[0], el: rows[0], table, head, rows, first, h: 0, glue: (first || line) && end < body.length, brk })
+        brk = false
+        r = end
+      }
+      continue
+    }
+    units.push({ start: child, el: child, h: 0, glue: /\bblk-(title|head)\b/.test(child.className), brk })
+    brk = false
   }
-  fit()
-  window.addEventListener('load', fit)
-  window.addEventListener('beforeprint', fit)
+  const n = units.length
+  const top = (el: Element) => el.getBoundingClientRect().top
+  const innerRect = inner.getBoundingClientRect()
+  units.forEach((u, k) => { u.h = (k + 1 < n ? top(units[k + 1].start) : innerRect.bottom) - top(u.start) })
+  const frame = sheet.getBoundingClientRect().height - innerRect.height
+  const extraLine = (html: string) => {
+    inner.insertAdjacentHTML('beforeend', html)
+    const el = inner.lastElementChild as HTMLElement
+    const h = el.getBoundingClientRect().height
+    el.remove()
+    return h
+  }
+  const topH = extraLine('<div class="pg-top"><span>ULR</span><span>Page No 1 of 1</span></div>')
+  const noH = extraLine('<div class="pg-no">Page No 1 of 1</div>')
+  const headH = (u: Unit) => (u.table && u.rows && !u.first ? top(u.table.rows[u.head?.length ?? 0] ?? u.rows[0]) - top(u.table) : 0)
+
+  /** Height of units a … b-1 on one page */
+  const need = (a: number, b: number) => {
+    let h = frame + (a > 0 ? topH + headH(units[a]) : 0) + (b < n ? noH : 0)
+    for (let k = a; k < b; k++) h += units[k].h
+    return h
+  }
+  const canEnd = (b: number) => b >= n || !units[b - 1].glue
+  const pack = (cap: number): Array<[number, number]> => {
+    const groups: Array<[number, number]> = []
+    let a = 0
+    while (a < n) {
+      // Mix designs: a page of their own where the Excel starts one
+      const stop = units.findIndex((u, k) => k > a && u.brk)
+      const last = stop === -1 ? n : stop
+      // As much as fits; when even the first rows that may stand alone do not fit, those (made smaller)
+      let best = -1
+      for (let e = a + 1; e <= last; e++) {
+        if (!canEnd(e)) continue
+        if (need(a, e) <= cap) best = e
+        else { if (best === -1) best = e; break }
+      }
+      const b = best === -1 ? last : best
+      groups.push([a, b])
+      a = b
+    }
+    return groups
+  }
+  let groups: Array<[number, number]>
+  if (mode === '1' || n < 2) groups = [[0, n]]
+  else if (mode === '2') {
+    let best = -1
+    let bestMax = Infinity
+    for (let b = 1; b < n; b++) {
+      if (!canEnd(b)) continue
+      const m = Math.max(need(0, b), need(b, n))
+      if (m < bestMax) { bestMax = m; best = b }
+    }
+    groups = best === -1 ? [[0, n]] : [[0, best], [best, n]]
+  } else {
+    groups = pack(avail)
+    // A page saved by printing a little smaller (to 90 %)
+    const tighter = pack(avail / 0.9)
+    if (tighter.length < groups.length) groups = tighter
+  }
+  const total = groups.length
+  const most = Math.max(...groups.map(([a, b]) => need(a, b)))
+  const scale = most > avail ? Math.floor((avail / most) * 1000) / 1000 : 1
+
+  // Tables split over pages keep the column widths they have in one piece
+  const split = new Set<HTMLTableElement>()
+  groups.forEach(([a]) => { const u = units[a]; if (a > 0 && u.table && !u.first) split.add(u.table) })
+  const widths = (table: HTMLTableElement): number[] | null => {
+    const cols: number[] = []
+    const busy: number[] = []
+    for (const tr of Array.from(table.rows)) {
+      let c = 0
+      for (const cell of Array.from(tr.cells)) {
+        while ((busy[c] ?? 0) > 0) c++
+        if (cell.colSpan === 1 && cols[c] === undefined) cols[c] = cell.getBoundingClientRect().width
+        for (let x = 0; x < cell.colSpan; x++) busy[c + x] = cell.rowSpan
+        c += cell.colSpan
+      }
+      for (let x = 0; x < busy.length; x++) if ((busy[x] ?? 0) > 0) busy[x] -= 1
+    }
+    const count = busy.length
+    for (let x = 0; x < count; x++) if (cols[x] === undefined) return null
+    return cols.slice(0, count)
+  }
+
+  out.innerHTML = ''
+  groups.forEach(([a, b], p) => {
+    const pg = doc.createElement('div')
+    pg.className = 'page'
+    pg.innerHTML = `${chrome}<div class="p-body${total === 1 ? ' one' : ''}"><div class="sheet"><div class="doc"><div class="doc-in"></div></div></div></div>`
+    const box = pg.querySelector('.doc-in') as HTMLElement
+    const line = (cls: string, left: string, right: string) => {
+      const div = doc.createElement('div')
+      div.className = cls
+      div.innerHTML = '<span></span><span></span>'
+      ;(div.firstChild as HTMLElement).textContent = left
+      ;(div.lastChild as HTMLElement).textContent = right
+      box.appendChild(div)
+    }
+    if (p > 0) line('pg-top', ulr, `Page No ${p + 1} of ${total}`)
+    let from: HTMLTableElement | null = null
+    let into: HTMLTableElement | null = null
+    for (let k = a; k < b; k++) {
+      const u = units[k]
+      if (u.table && u.rows) {
+        if (from !== u.table || !into) {
+          from = u.table
+          into = u.table.cloneNode(false) as HTMLTableElement
+          const cg = u.table.querySelector('colgroup')
+          const ws = !cg && split.has(u.table) ? widths(u.table) : null
+          if (cg) into.appendChild(cg.cloneNode(true))
+          else if (ws) {
+            into.style.tableLayout = 'fixed'
+            into.insertAdjacentHTML('afterbegin', `<colgroup>${ws.map((w) => `<col style="width:${w}px">`).join('')}</colgroup>`)
+          }
+          for (const tr of u.head ?? []) into.appendChild(tr.cloneNode(true))
+          box.appendChild(into)
+        }
+        for (const tr of u.rows) into.appendChild(tr.cloneNode(true))
+      } else {
+        from = null
+        into = null
+        box.appendChild(u.el.cloneNode(true))
+      }
+    }
+    if (b < n) line('pg-no', '', `Page No ${p + 1} of ${total}`)
+    const no = box.querySelector('.page-no')
+    if (no) no.textContent = `Page No ${p + 1} of ${total}`
+    if (scale < 1) (pg.querySelector('.p-body > .sheet') as HTMLElement).style.setProperty('zoom', String(scale))
+    out.appendChild(pg)
+  })
+  const count = doc.getElementById('pcount')
+  if (count) count.textContent = `${total} page${total === 1 ? '' : 's'}`
+  doc.querySelectorAll<HTMLElement>('[data-pages]').forEach((el) => el.classList.toggle('on', el.dataset.pages === mode))
 }
 
-/** Space the letterhead takes on every page, in mm (A4 wide images): header 41 (red line at its foot) + 3 gap; footer 25 with its blue line 2 mm from its top, + 1 gap, so the report sits 3 mm inside each line and centred between them */
+/** Space the letterhead takes on every page, in mm (A4 wide images): header 41 (red line at its foot) + 3 gap; footer 25 with its blue line 2 mm from its top, + 1 gap */
 export const LETTERHEAD_MM = { top: 44, bottom: 26 }
 
 /** In print the footer sits this far above the paper edge: printers cannot print the last few mm and cut the address line */
 const PRINT_LIFT_MM = 6
 
-const DRAFT_CSS = '.draft{position:fixed;left:0;right:0;top:42%;z-index:9;text-align:center;transform:rotate(-32deg);font-size:120pt;font-weight:800;letter-spacing:14px;color:rgba(200,0,0,.13);pointer-events:none}'
+/** Height of the report on a page, between header and footer (A4 less the letterhead, the print lift and 1 mm): layoutReport uses it */
+const BODY_MM = 297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - PRINT_LIFT_MM - 1
 
-export function buildReportHtml(type: string, report: Rec, details: Rec[], opts: { qr?: boolean; sign?: boolean } = {}): string {
+const DRAFT_CSS = '.draft{position:absolute;left:0;right:0;top:42%;z-index:9;text-align:center;transform:rotate(-32deg);font-size:120pt;font-weight:800;letter-spacing:14px;color:rgba(200,0,0,.13);pointer-events:none}'
+
+/** Print bar of the print tab (not in the preview, PDF or QR view): Print, and Pages as on the HR letters */
+const TOOLBAR = `<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button>
+<span class="seg"><b>Pages:</b><button type="button" data-pages="auto" onclick="setPages('auto')">Auto</button><button type="button" data-pages="1" onclick="setPages('1')">Fit on 1 page</button><button type="button" data-pages="2" onclick="setPages('2')">2 pages</button></span>
+<span id="pcount"></span><span class="hint">A4, margins: none.</span></div>`
+
+export function buildReportHtml(type: string, report: Rec, details: Rec[], opts: { qr?: boolean; sign?: boolean; toolbar?: boolean } = {}): string {
   const lab = (report.lab_data ?? {}) as Values
   const material = str(report.material_details)
   const key = str(lab._template) || resolveExcelTemplateKey(type, material)
@@ -188,9 +355,6 @@ export function buildReportHtml(type: string, report: Rec, details: Rec[], opts:
 
   const date = showDate(report.dispatch_date) || showDate(report.create_date)
   const label = format?.name?.(values) ?? EXCEL_TEMPLATE_OPTIONS.find(([k]) => k === key)?.[1] ?? ''
-
-  // Mix designs run over several pages (their own page breaks); the rest is one page, "Page No 1 of 1" like the Excel
-  const pages = (results.match(/class="pg-break"/g) ?? []).length + 1
 
   // Not approved yet: DRAFT across every page (fixed boxes repeat on each printed page)
   const draft = str(report.status) !== 'Complete'
@@ -247,19 +411,27 @@ table + table tr:first-child>*{border-top:0}
 .qr{text-align:center;font-size:6pt;line-height:1.2}.qr svg{display:block;margin:0 auto 1px}
 .notes{font-size:6.1pt;margin-top:2pt}.notes p{margin:0 0 9pt}.notes .note-h{font-size:9.2pt;margin:0 0 6pt}
 .end{text-align:center;font-weight:bold;font-size:8.4pt;margin-top:-2pt}
-/* The letterhead N in the middle of the page behind the report, as on the letter pad (fixed in print: on every page) */
-.wm{position:absolute;left:27%;top:50%;width:49%;transform:translateY(-50%);z-index:0;pointer-events:none}.lh-page{position:relative}.lh{position:relative;z-index:1}
-/* Letterhead: header repeats at the top of each page (table head), footer fixed at the foot of each page */
-.lh{width:100%;border-collapse:collapse}.lh>*>tr>td{border:0;padding:0}
-.lh-hdr img,.lh-ftr img{display:block;width:100%}
-.lh-hdr{height:${LETTERHEAD_MM.top}mm;vertical-align:top}.lh-sp{height:${LETTERHEAD_MM.bottom + PRINT_LIFT_MM}mm}
-/* The report in the middle of the letterhead: across, and down between header and footer */
-.lh-body>td{padding:0!important;vertical-align:middle}.sheet{margin:0 auto}
-@media print{.wm{position:fixed;top:34%;transform:none}.sheet{zoom:var(--fit,1)}.lh-ftr{position:fixed;left:0;right:0;bottom:${PRINT_LIFT_MM}mm}.lh-body>td{height:${297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - PRINT_LIFT_MM - 1}mm}}
-@media screen{body{background:#e5e7eb;padding:16px}.lh-page{max-width:210mm;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
-.lh-sp{display:none}.lh-hdr{height:auto;padding-bottom:3mm!important}.lh-body>td{padding:0 0 3mm!important}}
-${draft ? DRAFT_CSS : ''}</style></head><body>${draft ? '<div class="draft" aria-hidden="true">DRAFT</div>' : ''}<div class="lh-page"><img class="wm" src="${letterWatermark}" alt=""><table class="lh"><thead><tr><td class="lh-hdr"><img src="${letterHeader}" alt="Namotech Consultancy"></td></tr></thead>
-<tfoot><tr><td><div class="lh-sp"></div></td></tr></tfoot><tbody><tr class="lh-body"><td>
+/* A4 pages on the letterhead (laid out by layoutReport): header, the N behind the report, footer; the report between */
+#src{position:absolute;left:-10000px;top:0;width:168mm;visibility:hidden}
+.page{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff;break-after:page;page-break-after:always}
+.page:last-child{break-after:auto;page-break-after:auto}
+.p-hdr,.p-ftr{position:absolute;left:0;width:100%;display:block}.p-hdr{top:0}.p-ftr{bottom:0}
+.p-wm{position:absolute;left:27%;top:34%;width:49%;z-index:0;pointer-events:none}
+.p-body{position:absolute;top:${LETTERHEAD_MM.top}mm;left:21mm;width:168mm;height:${BODY_MM}mm;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.p-body.one{justify-content:center}
+.pg-top,.pg-no{display:flex;justify-content:space-between;font-weight:bold;font-size:7.7pt;padding:3px}
+.res th.hrow{height:auto;text-align:left;font-size:8.4pt;padding:4px 3px 3px}
+.res td.grp.c{text-align:center}
+.toolbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
+.toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
+.toolbar span{opacity:.85}.toolbar .seg{display:inline-flex;align-items:center;opacity:1}.toolbar .seg b{font-weight:600;margin-right:8px}
+.toolbar .seg button{background:#334155;border-radius:0;padding:8px 12px}.toolbar .seg button:first-of-type{border-radius:6px 0 0 6px}.toolbar .seg button:last-of-type{border-radius:0 6px 6px 0}
+.toolbar .seg button.on{background:#fff;color:#092765}
+@media screen{body{background:#e5e7eb}.page{margin:16px auto;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
+@media print{.toolbar,#src{display:none}.p-ftr{bottom:${PRINT_LIFT_MM}mm}}
+${draft ? DRAFT_CSS : ''}</style></head><body>${opts.toolbar ? TOOLBAR : ''}
+<template id="chrome"><img class="p-hdr" src="${letterHeader}" alt="Namotech Consultancy"><img class="p-wm" src="${letterWatermark}" alt=""><img class="p-ftr" src="${letterFooter}" alt="">${draft ? '<div class="draft" aria-hidden="true">DRAFT</div>' : ''}</template>
+<div id="src" data-ulr="${esc(fullUlr(report.ulr_no, ulrDate) + (format?.ulrSuffix && str(report.ulr_no) ? format.ulrSuffix : ''))}">
 <div class="sheet"><div class="doc"><div class="doc-in">
 <table class="info">
 <tr><td colspan="2" class="title">TEST REPORT${format?.subtitle ? `<div class="subtitle">${esc(format.subtitle(values))}</div>` : ''}</td></tr>
@@ -274,16 +446,24 @@ ${results}
 <div class="sign-name">Omendra Gupta-Managing Director</div>
 <div class="sign-as">Authorized Signatory</div>
 </div>${opts.qr === false ? '' : qrBlock(report)}</div>
-<div class="notes"><div class="note-row"><p class="b note-h">Note:</p>${pages === 1 ? '<span class="page-no">Page No 1 of 1</span>' : ''}</div>
+<div class="notes"><div class="note-row"><p class="b note-h">Note:</p><span class="page-no">Page No 1 of 1</span></div>
 <p>1. ${esc(format?.note1 ?? 'Results related only to the sample (s) under test in as received condition and applicable parameter(s).')}</p>
 <p>2. This Test Report shall not reproduce wholly or in part and cannot be used as evidence in the court of law without written approval of Namotech Consultancy LLP.</p>
 <p>3. The sample will be stored up to one month from the date of issue of Test Report unless otherwise specified.</p></div>
 <div class="end">***End of Report***</div>
 </div></div></div></div>
-</td></tr></tbody></table><div class="lh-ftr"><img src="${letterFooter}" alt=""></div></div><script>(${fitOnePage.toString()})()</script></body></html>`
+</div><div id="pages"></div>
+<script>var layoutReport = ${layoutReport.toString()};
+var pagesMode = 'auto';
+function setPages(m) { pagesMode = m; layoutReport(m); }
+layoutReport(pagesMode);
+window.addEventListener('load', function () { layoutReport(pagesMode); });</script></body></html>`
 }
 
-/** Opens the report print in a new tab and shows the print dialog; sign: the NCS seal and signature over the signatory lines */
+/**
+ * Opens the report print in a new tab with the Print bar (Pages: Auto / Fit on 1 page / 2 pages), as the HR letters;
+ * sign: the NCS seal and signature over the signatory lines
+ */
 export async function openReportPrint(load: () => Promise<{ report: unknown; details: unknown[] }>, type: string, sign = false): Promise<void> {
   // Open the tab during the click so pop-up blockers allow it, then fill it
   const win = window.open('', '_blank')
@@ -291,11 +471,10 @@ export async function openReportPrint(load: () => Promise<{ report: unknown; det
     const { report, details } = await load()
     if (!win) throw new Error('Allow pop-ups for this site to print reports')
     win.document.open()
-    win.document.write(buildReportHtml(type, report as Rec, details as Rec[], { sign }))
+    win.document.write(buildReportHtml(type, report as Rec, details as Rec[], { sign, toolbar: true }))
     win.document.close()
     addPrintBackBar(win)
     win.focus()
-    win.setTimeout(() => win.print(), 400)
   } catch (err) {
     win?.close()
     throw err

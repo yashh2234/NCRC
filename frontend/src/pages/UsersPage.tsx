@@ -250,7 +250,7 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
           columns={[
             { key: 'name', label: 'Name', align: 'left', headAlign: 'center' }, { key: 'contact', label: 'Phone / email', align: 'center' },
             ...(kind === 'users' ? [{ key: 'group', label: 'Job role', align: 'center' as const }] : []),
-            { key: 'access', label: kind === 'clients' ? 'Projects' : 'Access', align: 'center' }, { key: 'is_active', label: 'Status', align: 'center' },
+            { key: 'access', label: kind === 'users' ? 'Access' : 'Projects', align: 'center' }, { key: 'is_active', label: 'Status', align: 'center' },
             { key: 'actions', label: '', sortable: false, align: 'center' },
           ]}
           rows={shown.map((record) => ({
@@ -274,7 +274,16 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
             })(),
             access: record.is_admin
               ? <span className="badge ud-super">Super admin</span>
-              : <span className="ud-access">{accessSummary(record)}</span>,
+              : kind !== 'users'
+                // Clients: the projects ticked for the portal; PMC: the projects they are assigned to, with their role
+                ? (record.projects?.length
+                  ? <span className="ud-projects">{record.projects.map((p) => (
+                    <span key={p.id} className={p.is_active ? undefined : 'is-closed'} title={[p.project, p.role, p.is_active ? '' : 'closed'].filter(Boolean).join(' · ')}>
+                      <b>{p.short_name || p.project}</b>
+                    </span>
+                  ))}</span>
+                  : <span className="ud-access">{kind === 'clients' ? 'No project ticked' : 'Not assigned to a project'}</span>)
+                : <span className="ud-access">{accessSummary(record)}</span>,
             is_active: record.is_active !== false ? <span className="badge badge-success">Active</span> : <span className="badge badge-danger">Inactive</span>,
             actions: <div className="row-actions-inline" onClick={(e) => e.stopPropagation()}>
               {/* Only a super admin changes a super admin */}
