@@ -1,6 +1,6 @@
 /**
  * Concrete Pour Card printed like Concrete_Pour_Card Rev 2: one A4 page in the PMC look. Header boxes, Part A (8 checks,
- * signatures), Part B (truck by truck, totals), Part C (cube results, curing), the closing signatures.
+ * pour approval and its signatures, printed as on the format to sign by hand), Part B (truck by truck, totals), Part C (cube results, curing), the closing signatures.
  * The card is also the site's paper copy: before the pour, Part B and C print empty lines to write in (6 trucks, 3 cube
  * sets), as on the format. Not poured yet → DRAFT across it; poured or closed → QR of its public link.
  */
@@ -82,8 +82,11 @@ function page(r: PourPrintInput, img: (n: string) => string): string {
   const left = CHECKS.slice(0, 4)
   const right = CHECKS.slice(4)
   const checks = left.map(([k, l], i) => `<tr><td>${label(k, l)}</td><td class="s">${yn(k)}</td><td>${label(right[i][0], right[i][1])}</td><td class="s">${yn(right[i][0])}</td></tr>`).join('')
-  // No pour approval (removed 28 Dec 2026): Part A is signed by the contractor engineer and the PMC site engineer who filled it
-  const signs = `<table class="signs" style="border-top:0">${cols([50, 50])}<tr><td>Contractor Engineer<br><br>Sign: ${blank(d.contractor_engineer, 30)}</td><td>PMC Site Engineer<br><br>Sign: ${blank(r.submitted_by_name || r.poured_by_name, 30)}</td></tr></table>`
+  // Exactly as Concrete_Pour_Card Rev 2. The software has no pour approval step (28 Dec 2026): on new cards the approval
+  // row and its signatures print empty, to be filled by hand; cards approved before show their decision
+  const decision = `<tr class="appr"><td colspan="4">POUR APPROVAL: &nbsp; ${cbs([[r.decision === 'approved', 'Approved']])} &nbsp; ${cbs([[r.decision === 'comments', 'Approved with comments:']])} ${blank(r.decision === 'comments' ? r.decision_note : '', 60)} &nbsp; ${cbs([[r.decision === 'not_approved', 'Not approved – re-inspect']])}</td></tr>`
+  const approvedTime = r.approved_at ? `<u>${esc(hrs(r.approved_at).replace(' hrs', '').replace(':', ' : '))}</u>` : '<span class="ln" style="width:6mm"></span> : <span class="ln" style="width:6mm"></span>'
+  const signs = `<table class="signs" style="border-top:0">${cols([25, 25, 28, 22])}<tr><td>Contractor Engineer<br><br>Sign: ${blank(d.contractor_engineer, 22)}</td><td>PMC Site Engineer<br><br>Sign: ${blank(r.submitted_by_name, 22)}</td><td>PMC Project Manager<br><br>Sign: ${blank(r.approved_by_name, 22)}</td><td>Time of approval<br><br>${approvedTime} hrs</td></tr></table>`
 
   const truck = (x: PourTruck | null, i: number) => `<tr><td class="c">${i + 1}</td><td>${v(x?.truck)}</td><td>${v(x?.challan)}</td><td class="c">${v(x?.qty)}</td><td class="c">${v(x?.batch_time)}</td><td class="c">${v(x?.arrival)}</td><td class="c">${v(x?.slump)}</td><td class="c">${cbs([[x?.accepted === 'Y', 'Y'], [x?.accepted === 'N', 'N']])}</td><td>${v(x?.remarks)}</td></tr>`
   const trucks = lines(d.trucks, 6, truck)
@@ -107,9 +110,10 @@ ${trucks}<tr class="tot"><td></td><td>TOTAL</td><td></td><td class="c">${esc(tot
 <tr><td>Name / Sign / Date: <b>${v(d.close_contractor)}</b></td><td>Name / Sign / Date: <b>${v(r.poured_by_name)}</b>${r.poured_at ? ` · ${esc(dmy(r.poured_at.slice(0, 10)))}` : ''}</td><td>Name / Sign / Date: <b>${v(r.closed_by_name)}</b>${r.closed_at ? ` · ${esc(at(r.closed_at))}` : ''}</td></tr></table>`
 
   return `<div class="body"><div class="in">${header(p, img, 'CONCRETE POUR CARD')}
+<p class="hold"><b>Hold point:</b> <i>No concrete is poured until Part A is complete and the PMC signs the approval (PMC Agreement Cl. 6.5). Contractor raises the card at least 24 hours before the pour; one card per pour.</i></p>
 ${info}
-<div class="sec">${bar(1, 'Part A – Pre-pour Inspection', '8 key checks')}
-<table class="chk">${cols([38, 12, 38, 12])}<tr><th>Formwork & Reinforcement</th><th class="s">Status</th><th>Embedments & Readiness</th><th class="s">Status</th></tr>${checks}</table>${signs}</div>
+<div class="sec">${bar(1, 'Part A – Pre-pour Inspection', "8 key checks – any 'No' must be closed before approval")}
+<table class="chk">${cols([38, 12, 38, 12])}<tr><th>Formwork & Reinforcement</th><th class="s">Status</th><th>Embedments & Readiness</th><th class="s">Status</th></tr>${checks}${decision}</table>${signs}</div>
 <div class="sec">${bar(2, 'Part B – Pour Record', 'Check every truck / batch before discharge')}${record}</div>
 <div class="sec">${bar(3, 'Part C – Cube Results & Curing', 'Fill when results come; attach lab reports')}<div class="pc">${cubes}${curing}</div></div>
 <div class="sec">${withQr(close, pmcPublicUrl('p', r.public_token))}</div></div></div>`

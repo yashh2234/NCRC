@@ -80,7 +80,6 @@ export function PourList({ project, me, busy, onOpen, onNew }: {
         </div>
         <button type="button" className="btn btn-primary" disabled={busy || !project.is_active || !list} onClick={onNew}><Plus size={16} /> New pour card</button>
       </div>
-      <p style={{ margin: '0 0 12px', fontSize: '.84rem', color: '#64748b' }}>One card per pour: the header and Part A before it, Part B on pour day, then Mark poured; Part C when the cube results come.</p>
       {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
       {phone ? (
         <div className="pmc-cards">
