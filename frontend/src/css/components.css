@@ -681,9 +681,15 @@ tbody tr:hover {
   position: relative;
   display: inline-flex;
   align-items: center;
-  flex: 0 0 150px;
+  /* Not a flex-basis: in a field that stacks label over box it would become the box's height */
+  flex: 0 1 auto;
   width: 150px;
   min-width: 0;
+}
+/* In a form field (label over the box): as wide and as tall as the other boxes */
+label .date-input, .form-field .date-input, .form-group .date-input, .ss-field .date-input { width: 100%; }
+label .date-input > input, .form-field .date-input > input, .form-group .date-input > input, .ss-field .date-input > input {
+  min-height: 40px; padding: 8px 34px 8px 12px; font-size: 0.875rem;
 }
 .date-input > input {
   width: 100%;

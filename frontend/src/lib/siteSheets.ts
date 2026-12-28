@@ -148,8 +148,8 @@ body{font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:9.4pt;color:#1F2937
 .details span{display:block;font-size:7.4pt;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.8px;margin-bottom:1mm}
 .details b{font-size:10pt;font-weight:600;color:#111827}
 table.grid{width:100%;border-collapse:collapse;table-layout:fixed}
-table.grid th{background:var(--brand);color:#fff;font-weight:600;font-size:7.4pt;text-transform:uppercase;letter-spacing:.2px;line-height:1.25;padding:2mm 1.2mm;border:1px solid var(--brand);border-left-color:rgba(255,255,255,.45);text-align:center;white-space:normal;overflow-wrap:break-word;hyphens:auto}
-table.grid th:first-child{border-left-color:var(--brand)}
+table.grid th{background:var(--brand);color:#fff;font-weight:600;font-size:7.4pt;text-transform:uppercase;letter-spacing:.2px;line-height:1.25;padding:2mm 1.2mm;border:1px solid var(--brand);border-left-color:rgba(255,255,255,.55);border-right-color:rgba(255,255,255,.55);text-align:center;white-space:normal;overflow-wrap:break-word;hyphens:auto}
+table.grid th:first-child{border-left-color:var(--brand)}table.grid th:last-child{border-right-color:var(--brand)}
 /* Rebound Number: 9 boxes side by side in the cell */
 table.grid td.rd-cell{padding:0}
 .rd{display:grid;grid-template-columns:repeat(9,1fr);height:100%;min-height:10.2mm}
