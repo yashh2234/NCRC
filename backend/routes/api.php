@@ -640,6 +640,8 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::post('ndt-reports/files', [\App\Http\Controllers\Api\NdtReportController::class, 'upload'])->middleware('throttle:60,1');
     Route::get('ndt-reports/files/{name}', [\App\Http\Controllers\Api\NdtReportController::class, 'file']);
     Route::get('ndt-chapters', [\App\Http\Controllers\Api\NdtReportController::class, 'chapters']);
+    // Reports → Site Data: saved Rebound Hammer / UPV site data sheets (same access as NDT Reports)
+    Route::apiResource('site-sheets', \App\Http\Controllers\Api\SiteSheetController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::post('ndt-chapters', [\App\Http\Controllers\Api\NdtReportController::class, 'saveChapter']);
     Route::put('ndt-chapters/{ndtChapter}', [\App\Http\Controllers\Api\NdtReportController::class, 'saveChapter']);
     Route::delete('ndt-chapters/{ndtChapter}', [\App\Http\Controllers\Api\NdtReportController::class, 'deleteChapter']);
