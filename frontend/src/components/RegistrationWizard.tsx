@@ -47,7 +47,7 @@ const TABS = [
 const emptyForm: RegistrationFormData = {
   uid_no: '', received_date: new Date().toISOString().slice(0, 10),
   agency_name: '', reporting_address: '', mobile_no: '', client_email: '',
-  name_of_work: '', work_order_no: '', reference: '', work: '', report_status: '',
+  name_of_work: '', work_order_no: '', reference: '', client_reference: '', work: '', report_status: '',
   sample_details: '', sample_details_1: '', sample_details_2: '', sample_details_3: '', sample_details_4: '',
   sample_items: '',
   new_back: '', new_back_1: '', new_back_2: '', new_back_3: '', new_back_4: '',
@@ -712,30 +712,37 @@ export function RegistrationWizard({
                   placeholder="e.g. WO-2026-88"
                 />
               </FormField>
-              <FormField label="Reference No. / Client Ref">
-                <input
-                  value={form.reference ?? ''}
-                  onChange={(e) => update({ reference: e.target.value })}
-                  placeholder="e.g. Letter no. 452"
-                />
-              </FormField>
-            </div>
-
-            <div className="field-row">
               <FormField label="Work Category">
                 <Select value={form.work ?? ''} onChange={(e) => update({ work: e.target.value })}>
                   {WORK_TYPES.map((w) => <option key={w} value={w}>{w || 'Select Work Category'}</option>)}
                 </Select>
               </FormField>
+            </div>
 
-              <FormField label="Report Status / Remarks">
+            <div className="field-row">
+              <FormField label="Reference No." description="Shown on the lab report">
                 <input
-                  value={form.report_status ?? ''}
-                  onChange={(e) => update({ report_status: e.target.value })}
-                  placeholder="e.g. In lab testing / Urgent report needed"
+                  value={form.reference ?? ''}
+                  onChange={(e) => update({ reference: e.target.value })}
+                  placeholder="e.g. REF-2026-12"
+                />
+              </FormField>
+              <FormField label="Client Reference">
+                <input
+                  value={form.client_reference ?? ''}
+                  onChange={(e) => update({ client_reference: e.target.value })}
+                  placeholder="e.g. Letter no. 452"
                 />
               </FormField>
             </div>
+
+            <FormField label="Report Status / Remarks">
+              <input
+                value={form.report_status ?? ''}
+                onChange={(e) => update({ report_status: e.target.value })}
+                placeholder="e.g. In lab testing / Urgent report needed"
+              />
+            </FormField>
           </div>
         ) : null}
 

@@ -159,6 +159,7 @@ export interface Registration {
   name_of_work: string
   work_order_no?: string
   reference?: string
+  client_reference?: string
   work?: string
   report_status?: string
   sample_details: string
@@ -229,6 +230,7 @@ export interface RegistrationFormData {
   name_of_work: string
   work_order_no?: string
   reference?: string
+  client_reference?: string
   work?: string
   report_status?: string
   sample_details: string

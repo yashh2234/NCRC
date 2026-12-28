@@ -29,6 +29,8 @@ export interface HrPerson {
   designation: string | null
   department: string | null
   first_day: string | null
+  /** This month's salary and its split (only sent to salary approvers) */
+  salary?: { monthly: number; basic_pct: number; hra_pct: number; variable_pct: number } | null
 }
 
 export interface SalarySlip {
@@ -148,32 +150,43 @@ export function letterText(type: LetterType, name: string, f: Record<string, str
         `You worked with us as ${blank(f.designation)}${f.department ? ` in the ${f.department} department` : ''} from ${longDate(f.joining_date)} to ${longDate(f.last_working_day)}. You have handed over your charge and there are no dues pending against you${f.settlement?.trim() ? `; ${f.settlement.trim()}` : ''}.`,
         `We thank you for your services and wish you all the best in your future endeavours.`,
       ].filter(Boolean).join('\n\n')
-    case 'offer': {
-      const ctc = annualCtc(f)
+    case 'offer':
+      // The company's offer letter format (Offer_Letter.docx)
       return [
-        `Dear ${blank(name)},`,
-        `With reference to your application and the interview you had with us, we are pleased to offer you the position of ${blank(f.designation)}${f.department ? ` in the ${f.department} department` : ''} with ${company}.`,
-        `Your place of posting will be ${blank(f.location)}${f.reporting_to ? `, and you will report to ${f.reporting_to}` : ''}. You are expected to join on or before ${longDate(f.joining_date)}.`,
-        `Your total cost to company (CTC) will be ₹${ctc ? money2(ctc) : '__________'} per annum${ctc ? ` (${amountWords(ctc)})` : ''}. The break-up is given below.`,
-        `You will be on probation for ${blank(f.probation, 'six months')} from the date of joining. After confirmation, either side may end the employment with ${blank(f.notice_period, 'one month')}'s notice in writing, or salary in lieu of notice.`,
-        `This offer is subject to the verification of your documents and references. Please sign and return a copy of this letter as your acceptance${f.accept_by ? ` by ${longDate(f.accept_by)}` : ''}. A detailed appointment letter will be given on joining.`,
-        `We look forward to having you with us.`,
+        `Dear ${who},`,
+        `We are pleased to inform you that ${company}, Jaipur, is offering you an opportunity to join our organization.`,
+        `Your employment shall be subject to the following terms and conditions:`,
+        `1. Designation and Responsibilities: You will be appointed to ${f.designation?.trim() ? `the position of ${f.designation.trim()}` : 'a position as decided by the company'}. You will be responsible for performing all duties and responsibilities assigned to you with honesty, dedication and professional efficiency.`,
+        `2. Salary and Allowances: The detailed structure of your salary and allowances will be mentioned in your Appointment Letter. All applicable statutory deductions shall be made in accordance with prevailing government rules and regulations.`,
+        `3. Provident Fund (PF) and Employee State Insurance (ESI): You shall be provided with PF and ESI benefits, subject to applicable statutory provisions and eligibility. Employee contributions shall be deducted as per applicable rules.`,
+        `4. Working Hours: The company's daily working hours shall be ${blank(f.working_hours, '08 (Eight) hours')} per day. You are required to follow the office timings, attendance rules and all work-related instructions prescribed by the company.`,
+        `5. Leave and Holidays: You shall be entitled to leave and holidays in accordance with the company's leave policy and applicable labour laws.`,
+        `6. Confidentiality and Discipline: You shall maintain strict confidentiality regarding all company documents, client information, technical details and other business-related information. You must follow all company policies, rules and disciplinary guidelines.`,
+        `7. Performance and Responsibilities: Your work and performance shall be reviewed periodically by the management. You may also be assigned additional duties and responsibilities as per the company's requirements.`,
+        `8. Termination of Employment: Either party may terminate the employment by providing ${blank(f.notice_period, 'one month')}'s prior written notice or payment in lieu of the notice period, subject to company policy and applicable laws.`,
+        `9. Acceptance of Offer: You are requested to carefully read the terms and conditions of this offer letter and return a duly signed copy${f.accept_by ? ` by ${longDate(f.accept_by)}` : ''} as confirmation of your acceptance.`,
+        `We believe that your dedication, hard work and professional skills will contribute positively to the growth of our organization.`,
+        `We wish you a successful and rewarding career with ${company}.`,
       ].join('\n\n')
-    }
     case 'appointment': {
-      const ctc = annualCtc(f)
+      // The company's appointment letter format (Appointment_Letter.docx); [Salary table] is printed as the table
+      const gross = monthlySalary(f)
       return [
-        `Dear ${blank(name)},`,
-        `We are pleased to appoint you as ${blank(f.designation)}${f.department ? ` in the ${f.department} department` : ''} of ${company} with effect from ${longDate(f.joining_date)}, on the following terms and conditions.`,
-        `1. Place of posting: ${blank(f.location)}. You may be transferred to any office, laboratory or project site of the company as needed.`,
-        `2. Salary: your total cost to company (CTC) will be ₹${ctc ? money2(ctc) : '__________'} per annum, paid monthly after the deductions required by law.`,
-        `3. Probation: you will be on probation for ${blank(f.probation, 'six months')}, which may be extended. Your confirmation will be given in writing.`,
-        `4. Working hours: ${blank(f.working_hours, '10:00 am to 6:00 pm, Monday to Saturday')}, and as the work at a site may need.`,
-        `5. Notice: after confirmation either side may end this employment with ${blank(f.notice_period, 'one month')}'s notice in writing, or salary in lieu of notice. During probation the notice is ${blank(f.probation_notice, 'fifteen days')}.`,
-        `6. Confidentiality: you will keep all information about the company, its clients, test results, reports, prices and methods confidential, during and after your employment, and will not share them with anyone without written permission.`,
-        `7. Conduct: you will follow the rules and policies of the company, work honestly and with care, take care of company property and equipment, and not take up any other work or business while employed with us.`,
-        `8. Company property: on leaving you will return all company property, documents, data and equipment with you.`,
-        `Please sign the duplicate copy of this letter as your acceptance of these terms. We welcome you to ${company}.`,
+        `Dear ${who},`,
+        `We are pleased to inform you that, following your successful selection, you are hereby appointed as ${blank(f.designation)} at ${company}, subject to the terms and conditions mentioned below.`,
+        `1. Appointment & Joining\nYour appointment shall be effective from ${longDate(f.joining_date)}. You shall be responsible for performing all duties and responsibilities assigned to you with honesty, dedication, professionalism and efficiency.`,
+        `2. Salary & Remuneration\nYour gross monthly salary shall be ₹${gross ? money2(gross) : '__________'} (${gross ? amountWords(gross) : 'Rupees __________ Only'}). The salary structure is as follows:`,
+        SALARY_TABLE,
+        `Variable Pay shall be payable in accordance with the company's policies, performance evaluation and applicable conditions.`,
+        `3. Provident Fund (PF) & Employee State Insurance (ESI)\nEPF and ESI deductions shall be made from the employee's salary in accordance with applicable labour laws and statutory provisions. Both employee and employer contributions towards EPF and ESI shall be governed by the applicable statutory rules.`,
+        `4. Working Hours\nThe normal working hours of the company shall be ${blank(f.working_hours, '08 hours')} per day. You shall be required to follow the working schedule, attendance rules and workplace instructions prescribed by the company.`,
+        `5. Probation Period\nThe initial ${blank(f.probation, '03 months')} of your employment shall be considered a probation period. During this period, your performance, conduct and work efficiency will be evaluated. Your employment shall be confirmed by the company based on satisfactory performance.`,
+        `6. Leave & Attendance\nYou shall be entitled to leave in accordance with the company's leave policy and applicable labour laws. Compliance with attendance rules, punctuality and working hours shall be mandatory.`,
+        `7. Confidentiality & Company Property\nYou shall maintain strict confidentiality regarding all business information, company documents, client details and other confidential information. You shall not disclose or misuse any confidential information or company property without proper authorization.`,
+        `8. Notice Period & Termination\nIn case of resignation or termination of employment, either party shall provide ${blank(f.notice_period, 'one month')}'s prior written notice or payment in lieu of the notice period, in accordance with company policy and applicable laws.`,
+        `9. Company Rules & Discipline\nYou shall comply with all rules, regulations, policies, instructions and the code of conduct issued by the company from time to time. Any misconduct, negligence or violation of company policies may result in appropriate disciplinary action.`,
+        `We expect you to perform your duties with utmost sincerity, dedication and commitment and contribute positively towards the growth and success of the organization.`,
+        `We wish you a successful and rewarding career with ${company}.`,
       ].join('\n\n')
     }
     case 'salary_certificate': {
@@ -237,6 +250,23 @@ export function annualCtc(f: Record<string, string | null | undefined>): number 
   return n(f.ctc) || (n(f.basic) + n(f.hra) + n(f.allowances)) * 12
 }
 
+/** A paragraph that is only this is printed as the appointment letter's salary table */
+export const SALARY_TABLE = '[Salary table]'
+
+/** Appointment letter: the gross monthly salary (older letters kept a yearly CTC) */
+export function monthlySalary(f: Record<string, string | null | undefined>): number {
+  const n = (v: string | null | undefined) => Number(String(v ?? '').replace(/[^0-9.]/g, '')) || 0
+  return n(f.monthly_salary) || Math.round(n(f.ctc) / 12 * 100) / 100
+}
+
+/** "40 / 20" → Basic 40 %, HRA 20 %, the rest variable pay */
+function salarySplit(f: Record<string, string | null | undefined>): { basic: number; hra: number; variable: number } {
+  const [b, h] = String(f.basic_pct ?? '').split('/').map((x) => Number(x.replace(/[^0-9.]/g, '')))
+  const basic = b > 0 && b <= 100 ? b : 40
+  const hra = h >= 0 && h <= 100 - basic && String(f.basic_pct ?? '').includes('/') ? h : 20
+  return { basic, hra, variable: Math.max(0, 100 - basic - hra) }
+}
+
 /** "Salary for December: 15000" lines → items with amounts */
 export function settlementLines(text: string | null | undefined): Array<{ label: string; amount: number }> {
   return String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -276,38 +306,154 @@ const CSS = `
   .toolbar { position: sticky; top: 0; z-index: 5; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 10px; background: #1e293b; color: #fff; font: 14px system-ui, sans-serif; }
   .toolbar button { font: 600 14px system-ui, sans-serif; padding: 8px 18px; border-radius: 6px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
   .toolbar span { opacity: .8; }
+  .toolbar .seg { display: inline-flex; gap: 0; align-items: center; margin-left: 8px; }
+  .toolbar .seg b { font-weight: 600; margin-right: 8px; opacity: .85; }
+  .toolbar .seg button { background: #334155; border-radius: 0; padding: 8px 12px; }
+  .toolbar .seg button:first-of-type { border-radius: 6px 0 0 6px; }
+  .toolbar .seg button:last-of-type { border-radius: 0 6px 6px 0; }
+  .toolbar .seg button.on { background: #fff; color: #092765; }
+  #src { display: none; }
   .page { position: relative; width: 210mm; height: 297mm; margin: 16px auto; background: #fff; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.18); page-break-after: always; break-after: page; }
   .page:last-child { page-break-after: auto; break-after: auto; }
   .hdr { position: absolute; top: 0; left: 0; width: 100%; }
   .wm { position: absolute; left: 27%; top: 34%; width: 49%; z-index: 0; }
   .ftr { position: absolute; bottom: 0; left: 0; width: 100%; }
-  .stamp { position: absolute; left: 96px; bottom: 150px; width: 130px; z-index: 2; opacity: .92; }
-  .content { position: absolute; top: 180px; left: 96px; right: 96px; bottom: 150px; z-index: 1; display: flex; flex-direction: column; }
-  .meta { display: flex; justify-content: space-between; margin-bottom: 26px; }
-  .title { text-align: center; font-weight: bold; text-decoration: underline; letter-spacing: .04em; margin: 0 0 22px; }
-  .to { margin-bottom: 18px; }
-  p { margin: 0 0 14px; text-align: justify; }
-  .sign { margin-top: auto; padding-top: 18px; }
-  .sign .for { font-weight: bold; }
+  .stamp { position: absolute; left: 150px; top: 34px; width: 112px; z-index: 2; opacity: .92; pointer-events: none; }
+  .content { position: absolute; top: 180px; left: 96px; right: 96px; bottom: 150px; z-index: 1; }
+  .in { display: flex; flex-direction: column; height: 100%; }
+  .measuring .in { height: auto; }
+  .measuring .sign { margin-top: 0 !important; }
+  .pno { position: absolute; right: 96px; bottom: 128px; font-size: 11px; color: #6A7889; z-index: 1; }
+  .meta { display: flex; justify-content: space-between; margin-bottom: 22px; color: #14213D; }
+  .title { text-align: center; font-weight: 700; color: #092765; letter-spacing: .08em; margin: 0 0 22px; font-size: 16px; }
+  .title::after { content: ''; display: block; width: 56px; height: 3px; background: #D30202; margin: 6px auto 0; border-radius: 2px; }
+  .to { margin-bottom: 14px; }
+  .subject { font-weight: 700; color: #092765; }
+  p { margin: 0 0 12px; text-align: justify; }
+  .clause { display: block; font-weight: 700; color: #092765; text-align: left; }
+  b.lead { color: #092765; }
+  .sign { position: relative; margin-top: auto; padding-top: 18px; }
+  .sign .for { font-weight: bold; color: #092765; }
   .sign .gap { height: 64px; }
   .accept { margin-top: 18px; padding-top: 10px; border-top: 1px dashed #777; font-size: 14px; }
+  .accept .acc-h { font-weight: 700; color: #092765; letter-spacing: .06em; margin-bottom: 6px; }
+  .accept .acc-row { display: flex; justify-content: space-between; gap: 16px; margin-top: 22px; }
+  .accept .acc-lines { margin-top: 18px; display: grid; gap: 10px; }
   table.slip { width: 100%; border-collapse: collapse; font-size: 14px; }
-  table.slip td, table.slip th { border: 1px solid #555; padding: 5px 8px; }
-  table.slip th { background: #eef2f7; text-align: left; }
+  table.slip td, table.slip th { border: 1px solid #D5DCE4; padding: 5px 8px; }
+  table.slip th { background: #F1F4F8; color: #092765; text-align: left; }
+  table.slip tr:first-child th { background: #092765; color: #fff; border-color: #092765; }
   table.slip td.r, table.slip th.r { text-align: right; }
   .slip-info td:nth-child(odd) { width: 22%; background: #f6f7f9; font-weight: bold; }
   .net { margin-top: 12px; padding: 8px 10px; border: 1.5px solid #000; font-size: 15px; }
   .note { margin-top: 16px; font-size: 12.5px; color: #333; text-align: center; }
-  @media print { html, body { background: #fff; } .toolbar { display: none; } .page { margin: 0; box-shadow: none; } }
+  @media print { html, body { background: #fff; } .toolbar { display: none; } .page { margin: 0; box-shadow: none; } .pno { color: #6A7889; } }
 `
+
+/**
+ * Runs in the print window: puts each letter's blocks on A4 letterhead pages, so nothing is cut off.
+ * auto: one page if it fits, else as many as needed (a block is never split); '1': all on one page, made
+ * smaller when it does not fit; '2': spread over two pages at the best break, made smaller if needed.
+ * Every page has the full letterhead, and "Page 1 of 2" when a letter has more than one.
+ */
+function layoutPages(mode: string): void {
+  const out = document.getElementById('pages') as HTMLElement
+  const chrome = (document.getElementById('chrome') as HTMLTemplateElement).innerHTML
+  out.innerHTML = ''
+  let total = 0
+  const makePage = () => {
+    const pg = document.createElement('div')
+    pg.className = 'page'
+    pg.innerHTML = `${chrome}<div class="content"><div class="in"></div></div><div class="pno"></div>`
+    out.appendChild(pg)
+    return pg
+  }
+  document.querySelectorAll<HTMLElement>('#src > .letter').forEach((letter) => {
+    const blocks = Array.from(letter.children) as HTMLElement[]
+    // Measure every block at full size on a page of its own
+    const probe = makePage()
+    probe.classList.add('measuring')
+    const avail = (probe.querySelector('.content') as HTMLElement).clientHeight
+    const box = probe.querySelector('.in') as HTMLElement
+    const hs = blocks.map((b) => {
+      const c = b.cloneNode(true) as HTMLElement
+      box.appendChild(c)
+      const cs = getComputedStyle(c)
+      const h = c.getBoundingClientRect().height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0)
+      box.removeChild(c)
+      return h
+    })
+    out.removeChild(probe)
+    const sum = (a: number, b: number) => hs.slice(a, b).reduce((t, h) => t + h, 0)
+    let groups: Array<[number, number]> = []
+    if (mode === '1' || blocks.length < 2) groups = [[0, blocks.length]]
+    else if (mode === '2') {
+      let best = 1
+      let bestMax = Infinity
+      for (let k = 1; k < blocks.length; k++) {
+        const m = Math.max(sum(0, k), sum(k, blocks.length))
+        if (m < bestMax) { bestMax = m; best = k }
+      }
+      groups = [[0, best], [best, blocks.length]]
+    } else {
+      const pack = (cap: number) => {
+        const gs: Array<[number, number]> = []
+        let start = 0
+        let used = 0
+        hs.forEach((h, i) => {
+          if (i > start && used + h > cap) { gs.push([start, i]); start = i; used = 0 }
+          used += h
+        })
+        gs.push([start, blocks.length])
+        return gs
+      }
+      groups = pack(avail)
+      // A page saved by making the text a little smaller (to 90 %): e.g. only the signature left for the last page
+      const tighter = pack(avail / 0.9)
+      if (tighter.length < groups.length) groups = tighter
+    }
+    // '2' and a letter of more than one page in auto: the same size on every page
+    const need = Math.max(...groups.map(([a, b]) => sum(a, b)))
+    const scale = need > avail ? (avail / need) * 0.99 : 1
+    groups.forEach(([a, b], i) => {
+      const pg = makePage()
+      const inner = pg.querySelector('.in') as HTMLElement
+      blocks.slice(a, b).forEach((bl) => inner.appendChild(bl.cloneNode(true)))
+      if (scale < 1) {
+        inner.style.setProperty('zoom', String(scale))
+        inner.style.height = `${avail / scale}px`
+      }
+      if (groups.length > 1) (pg.querySelector('.pno') as HTMLElement).textContent = `Page ${i + 1} of ${groups.length}`
+    })
+    total += groups.length
+  })
+  const count = document.getElementById('pcount')
+  if (count) count.textContent = `${total} page${total === 1 ? '' : 's'}`
+  document.querySelectorAll<HTMLElement>('[data-pages]').forEach((b) => b.classList.toggle('on', b.dataset.pages === mode))
+}
 
 /** The pages on the letterhead as one HTML document; `toolbar`: the Print bar (not in an in-app preview) */
 function docHtml(title: string, pages: string[], stamp: boolean, toolbar: boolean) {
   const img = (name: string) => `${window.location.origin}/letterhead/${name}`
-  const chrome = `<img class="hdr" src="${img('header.jpg')}" alt=""><img class="wm" src="${img('watermark.jpg')}" alt="">${stamp ? `<img class="stamp" src="${img('stamp.png')}" alt="">` : ''}<img class="ftr" src="${img('footer.jpg')}" alt="">`
+  const chrome = `<img class="hdr" src="${img('header.jpg')}" alt=""><img class="wm" src="${img('watermark.jpg')}" alt=""><img class="ftr" src="${img('footer.jpg')}" alt="">`
+  // The stamp goes once, beside the signature (not on every page)
+  const signed = (p: string) => (stamp ? p.replace('<div class="sign">', `<div class="sign"><img class="stamp" src="${img('stamp.png')}" alt="">`) : p)
+  const bar = `<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button>
+    <span class="seg"><b>Pages:</b><button type="button" data-pages="auto" onclick="setPages('auto')">Auto</button><button type="button" data-pages="1" onclick="setPages('1')">Fit on 1 page</button><button type="button" data-pages="2" onclick="setPages('2')">2 pages</button></span>
+    <span id="pcount"></span><span>A4, margins: none.</span></div>`
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>${INTER_LINK}<style>${CSS}</style></head><body>
-    ${toolbar ? '<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button><span>Paper: A4, margins: none. Choose “Save as PDF” to get a PDF.</span></div>' : ''}
-    ${pages.map((p) => `<div class="page">${chrome}<div class="content">${p}</div></div>`).join('')}
+    ${toolbar ? bar : ''}
+    <template id="chrome">${chrome}</template>
+    <div id="src">${pages.map((p) => `<div class="letter">${signed(p)}</div>`).join('')}</div>
+    <div id="pages"></div>
+    <script>
+      var layoutPages = ${layoutPages.toString()};
+      var pagesMode = 'auto';
+      function setPages(m) { pagesMode = m; layoutPages(m); }
+      layoutPages(pagesMode);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { layoutPages(pagesMode); });
+      window.addEventListener('load', function () { layoutPages(pagesMode); });
+    </script>
   </body></html>`
 }
 
@@ -320,19 +466,37 @@ function openPrint(title: string, pages: string[], stamp: boolean) {
   addPrintBackBar(w)
 }
 
-const paras = (text: string) => text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean).map((t) => `<p>${esc(t).replace(/\n/g, '<br>')}</p>`).join('')
-const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
-
-/** Offer letter: monthly and yearly CTC break-up */
-function ctcTable(f: Record<string, string | null | undefined>): string {
-  const n = (v: string | null | undefined) => Number(String(v ?? '').replace(/[^0-9.]/g, '')) || 0
-  const rows: Array<[string, number]> = [['Basic', n(f.basic)], ['HRA', n(f.hra)], ['Other allowances', n(f.allowances)]].filter(([, v]) => v) as Array<[string, number]>
-  if (!rows.length) return ''
-  const month = rows.reduce((t, [, v]) => t + v, 0)
-  return `<table class="slip" style="margin:0 0 14px"><tr><th>Component</th><th class="r">Per month (₹)</th><th class="r">Per year (₹)</th></tr>
-    ${rows.map(([k, v]) => `<tr><td>${k}</td><td class="r">${money2(v)}</td><td class="r">${money2(v * 12)}</td></tr>`).join('')}
-    <tr><th>Total (CTC)</th><th class="r">${money2(month)}</th><th class="r">${money2(month * 12)}</th></tr></table>`
+/**
+ * The letter text as paragraphs. "1. Heading" on its own line above the text is printed as a bold heading,
+ * "1. Heading: text" with the heading in bold, and a [Salary table] paragraph as the appointment salary table.
+ */
+function paras(text: string, f: Record<string, string | null | undefined> = {}): string {
+  return text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean).map((t) => {
+    if (t === SALARY_TABLE) return salaryTable(f)
+    const lines = t.split('\n')
+    if (/^\d+\.\s/.test(lines[0]) && lines.length > 1 && lines[0].length <= 80) {
+      return `<p><span class="clause">${esc(lines[0])}</span>${lines.slice(1).map(esc).join('<br>')}</p>`
+    }
+    const lead = /^(\d+\.\s[^:\n]{3,70}:)\s*/.exec(t)
+    if (lead) return `<p><b class="lead">${esc(lead[1])}</b> ${esc(t.slice(lead[0].length)).replace(/\n/g, '<br>')}</p>`
+    return `<p>${esc(t).replace(/\n/g, '<br>')}</p>`
+  }).join('')
 }
+
+/** Appointment letter: the gross monthly salary split into Basic, HRA and Variable Pay */
+function salaryTable(f: Record<string, string | null | undefined>): string {
+  const gross = monthlySalary(f)
+  const s = salarySplit(f)
+  const amt = (pct: number) => (gross ? `₹${money2(Math.round(gross * pct) / 100)}` : '₹__________')
+  const basic = gross ? Math.round(gross * s.basic) / 100 : 0
+  const hra = gross ? Math.round(gross * s.hra) / 100 : 0
+  return `<table class="slip" style="margin:0 0 12px"><tr><th>Salary Components</th><th class="r">Monthly Amount</th></tr>
+    <tr><td>Basic Salary (${s.basic}%)</td><td class="r">${amt(s.basic)}</td></tr>
+    <tr><td>HRA (${s.hra}%)</td><td class="r">${amt(s.hra)}</td></tr>
+    <tr><td>Variable Pay (${s.variable}%)</td><td class="r">${gross ? `₹${money2(Math.round((gross - basic - hra) * 100) / 100)}` : '₹__________'}</td></tr>
+    <tr><th>Total Gross Monthly Salary</th><th class="r">${gross ? `₹${money2(gross)}` : '₹__________'}</th></tr></table>`
+}
+const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
 
 /** Full & final: what is paid and what is recovered */
 function settlementTable(f: Record<string, string | null | undefined>): string {
@@ -363,19 +527,32 @@ export function printLetters(letters: HrLetter[], company: string, stamp: boolea
       warning: 'I have received this letter.',
       settlement: 'I have received the amount above in full and final settlement, and have no further claim on the company.',
     }
-    const accept = acceptText[l.type]
-      ? `<div class="accept">${esc(acceptText[l.type])}<br><br>Name: ${esc(l.person_name)} &nbsp;&nbsp; Signature: ____________________ &nbsp;&nbsp; Date: ______________</div>` : ''
+    const who = `${f.title ? `${f.title} ` : ''}${l.person_name}`
+    // Offer / appointment: the company's format (Subject line, EMPLOYEE ACCEPTANCE block, Jaipur under the signatory)
+    const format = l.type === 'offer' || l.type === 'appointment'
+    const accept = format
+      ? `<div class="accept"><div class="acc-h">EMPLOYEE ACCEPTANCE</div>
+          I, ${esc(who)}, hereby ${l.type === 'offer' ? 'confirm' : 'acknowledge'} that I have read, understood and accepted all the terms and conditions mentioned in this ${l.type === 'offer' ? 'offer' : 'appointment'} letter.
+          ${l.type === 'appointment'
+            ? `<div class="acc-lines"><span>Employee's Signature: ______________________________</span><span>Name: ${esc(who)}</span><span>Date: ______________________________</span></div>`
+            : '<div class="acc-row"><span>Employee Signature: ______________________</span><span>Date: ______________</span></div>'}</div>`
+      : acceptText[l.type]
+        ? `<div class="accept">${esc(acceptText[l.type])}<br><br>Name: ${esc(l.person_name)} &nbsp;&nbsp; Signature: ____________________ &nbsp;&nbsp; Date: ______________</div>` : ''
     const heading = l.type === 'warning' && (f.letter_kind ?? '').toLowerCase().includes('show') ? 'SHOW-CAUSE NOTICE'
       : l.type === 'increment' ? ((f.change ?? '').toLowerCase().includes('promotion') ? ((f.change ?? '').toLowerCase().includes('increment') ? 'PROMOTION & SALARY REVISION LETTER' : 'PROMOTION LETTER') : 'SALARY INCREMENT LETTER')
       : LETTER_HEADINGS[l.type]
-    return `<div class="meta"><span>Ref. No.: <b>${esc(l.ref_no ?? '')}</b></span><span>Date: <b>${esc(dmy(l.issued_on))}</b></span></div>
-      <div class="title">${heading}</div>
-      ${to}
-      ${paras(body)}
-      ${l.type === 'offer' ? ctcTable(f) : ''}
+    const meta = `<div class="meta"><span>${format ? 'Letter No.' : 'Ref. No.'}: <b>${esc(l.ref_no ?? '')}</b></span><span>Date: <b>${esc(dmy(l.issued_on))}</b></span></div>`
+    const toBlock = format
+      ? `<div class="to">To,<br><b>${esc(who)}</b>${f.address?.trim() ? `<br>Address: ${esc(f.address).replace(/\n/g, '<br>')}` : l.type === 'appointment' ? '<br>Address: ______________________________________' : ''}</div>
+        <p class="subject">Subject: ${l.type === 'offer' ? 'Offer of Employment' : 'Appointment Letter'}</p>`
+      : to
+    const signer = `<b>${esc(f.signatory_name?.trim() || 'Authorised Signatory')}</b>${f.signatory_designation?.trim() ? `<br>${esc(f.signatory_designation)}` : ''}`
+    return `${format ? `<div class="title">${heading}</div>${meta}` : `${meta}<div class="title">${heading}</div>`}
+      ${toBlock}
+      ${paras(body, f)}
       ${l.type === 'settlement' ? settlementTable(f) : ''}
-      <div class="sign"><div class="for">For ${esc(company)}</div><div class="gap"></div>
-        <div><b>${esc(f.signatory_name?.trim() || 'Authorised Signatory')}</b>${f.signatory_designation?.trim() ? `<br>${esc(f.signatory_designation)}` : ''}</div></div>
+      <div class="sign"><div class="for">For ${esc(format ? company.toUpperCase() : company)}</div><div class="gap"></div>
+        <div>${signer}${format ? '<br>Jaipur, Rajasthan' : ''}</div></div>
       ${accept}`
   })
   openPrint(letters.length === 1 ? `${LETTER_HEADINGS[letters[0].type]} – ${letters[0].person_name}` : 'HR Letters', pages, stamp)

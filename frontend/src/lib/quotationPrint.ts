@@ -236,7 +236,7 @@ function sourceHtml(q: QuotationInput): string {
           </div>
         </div>` : ''
   const commercial: [string, string][] = [
-    ['GSTIN', co.gstin], ['PAN', co.pan], ['Payment Terms', q.payment_terms.trim()],
+    ['GSTIN', co.gstin], ['PAN', co.pan], ['Payment Terms', q.payment_terms.trim()], ['Notes', (q.notes ?? '').trim()],
   ]
   const commercialRows = commercial.filter(([, v]) => v).map(([k, v]) => `<tr><td class="k">${k}</td><td class="v text">${esc(v)}</td></tr>`).join('')
   const terms = `

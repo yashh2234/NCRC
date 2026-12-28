@@ -50,21 +50,18 @@ const FIELDS: Record<LetterType, FieldDef[]> = {
     { key: 'last_working_day', label: 'Last working day', type: 'date' }, { key: 'settlement', label: 'Settlement note (optional)', placeholder: 'e.g. full and final settlement done on 30.11.2026' },
   ],
   offer: [
-    { key: 'designation', label: 'Role / designation' }, { key: 'department', label: 'Department' },
-    { key: 'location', label: 'Place of posting', placeholder: 'e.g. Jaipur laboratory / Sojat site' }, { key: 'reporting_to', label: 'Reports to (optional)' },
-    { key: 'joining_date', label: 'Joining date', type: 'date' }, { key: 'accept_by', label: 'Accept by (optional)', type: 'date' },
-    { key: 'basic', label: 'Basic per month (₹)' }, { key: 'hra', label: 'HRA per month (₹)' },
-    { key: 'allowances', label: 'Other allowances per month (₹)' }, { key: 'ctc', label: 'CTC per year (₹)', placeholder: 'Empty = the monthly parts × 12' },
-    { key: 'probation', label: 'Probation', placeholder: 'e.g. six months' }, { key: 'notice_period', label: 'Notice period', placeholder: 'e.g. one month' },
+    { key: 'designation', label: 'Position (optional)', placeholder: 'Empty = "a position as decided by the company"' },
+    { key: 'working_hours', label: 'Working hours a day', placeholder: '08 (Eight) hours' },
+    { key: 'notice_period', label: 'Notice period', placeholder: 'one month' }, { key: 'accept_by', label: 'Return signed copy by (optional)', type: 'date' },
     { key: 'address', label: 'Address of the candidate (optional)', type: 'area', wide: true },
   ],
   appointment: [
-    { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' },
-    { key: 'location', label: 'Place of posting' }, { key: 'joining_date', label: 'Joining date', type: 'date' },
-    { key: 'ctc', label: 'CTC per year (₹)' }, { key: 'working_hours', label: 'Working hours', placeholder: 'e.g. 10:00 am to 6:00 pm, Monday to Saturday' },
-    { key: 'probation', label: 'Probation', placeholder: 'e.g. six months' }, { key: 'probation_notice', label: 'Notice during probation', placeholder: 'e.g. fifteen days' },
-    { key: 'notice_period', label: 'Notice after confirmation', placeholder: 'e.g. one month' },
-    { key: 'address', label: 'Address of the employee (optional)', type: 'area', wide: true },
+    { key: 'designation', label: 'Designation' }, { key: 'joining_date', label: 'Joining date', type: 'date' },
+    { key: 'monthly_salary', label: 'Gross salary per month (₹)', placeholder: 'Filled from HR salary when the employee is picked' },
+    { key: 'basic_pct', label: 'Basic / HRA % (rest is variable pay)', placeholder: '40 / 20' },
+    { key: 'working_hours', label: 'Working hours a day', placeholder: '08 hours' }, { key: 'probation', label: 'Probation', placeholder: '03 months' },
+    { key: 'notice_period', label: 'Notice period', placeholder: 'one month' },
+    { key: 'address', label: 'Address of the employee', type: 'area', wide: true },
   ],
   salary_certificate: [
     { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' },
@@ -96,6 +93,9 @@ const FIELDS: Record<LetterType, FieldDef[]> = {
     { key: 'paid_by', label: 'How paid (optional)', wide: true, placeholder: 'e.g. paid by bank transfer on 31.12.2026' },
   ],
 }
+
+/** Kinds no longer made from a card (old ones are still listed and printed) */
+const NO_NEW_CARD: LetterType[] = ['resignation', 'salary_certificate', 'settlement']
 
 const TITLES = ['Mr.', 'Ms.', 'Mrs.', '']
 const today = () => new Date().toISOString().slice(0, 10)
@@ -146,6 +146,9 @@ export function HrLettersPage() {
 
   const startNew = (type: LetterType, from?: HrLetter) => {
     const f: Record<string, string> = { title: 'Mr.', signatory_name: '', signatory_designation: '' }
+    // The signatory of the company's offer / appointment letter format (can be changed)
+    if (type === 'offer') Object.assign(f, { signatory_name: 'Omendra Gupta', signatory_designation: 'Partner / Authorized Signatory' })
+    if (type === 'appointment') Object.assign(f, { signatory_name: 'Omendra Gupta', signatory_designation: 'Managing Director' })
     if (from) {
       Object.entries(from.fields ?? {}).forEach(([k, v]) => { if (k !== 'body' && v) f[k] = v })
       if (type === 'experience' && from.fields?.last_working_day) f.leaving_date = from.fields.last_working_day
@@ -161,6 +164,11 @@ export function HrLettersPage() {
     if (p.designation && !fields.designation) fields.designation = p.designation
     if (p.department && !fields.department) fields.department = p.department
     if (p.first_day && !fields.joining_date && FIELDS[x.data.type].some((d) => d.key === 'joining_date')) fields.joining_date = p.first_day
+    // Appointment letter: the monthly salary and its split from HR salary (still editable)
+    if (x.data.type === 'appointment' && p.salary) {
+      if (!fields.monthly_salary) fields.monthly_salary = String(p.salary.monthly)
+      if (!fields.basic_pct) fields.basic_pct = `${Number(p.salary.basic_pct)} / ${Number(p.salary.hra_pct)}`
+    }
     return { ...x, data: { ...x.data, user_id: p.id, person_name: p.name, fields } }
   })
 
@@ -206,7 +214,7 @@ export function HrLettersPage() {
       {tab === 'slips' && canSalary ? <SalarySlips company={company} stamp={stamp} setStamp={setStamp} /> : (
         <>
           <div className="hr-new-grid">
-            {(Object.keys(LETTER_TYPES) as LetterType[]).map((t) => (
+            {(Object.keys(LETTER_TYPES) as LetterType[]).filter((t) => !NO_NEW_CARD.includes(t)).map((t) => (
               <button key={t} type="button" className="hr-new-card" onClick={() => startNew(t)}>
                 <Plus size={16} /><strong>{LETTER_TYPES[t].label}</strong><small>{LETTER_TYPES[t].help}</small>
               </button>

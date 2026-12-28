@@ -74,7 +74,10 @@ export interface QuotationInput {
   sections: QuotationSection[]
   signatory_name: string
   signatory_designation: string
+  /** Printed: Notes, under Payment Terms */
   notes: string
+  /** For the office only, never printed */
+  office_remark: string
   /** An admin's remark on a box of the form; the user who prepared it is told. Not printed */
   remarks: QuotationRemarks
 }
@@ -84,13 +87,15 @@ export type RemarkBox = 'quotation' | 'client' | 'subject' | 'items' | 'amounts'
 export type QuotationRemarks = Partial<Record<RemarkBox, string>>
 
 type NullableText = 'valid_until' | 'client_address' | 'client_gstin' | 'contact_person' | 'mobile_no' | 'email' | 'location'
-  | 'ref_no' | 'ref_date' | 'prepared_by' | 'subject' | 'intro' | 'payment_terms' | 'signatory_name' | 'signatory_designation' | 'notes'
+  | 'ref_no' | 'ref_date' | 'prepared_by' | 'subject' | 'intro' | 'payment_terms' | 'signatory_name' | 'signatory_designation' | 'notes' | 'office_remark'
 
 /** approved · pending = waiting for approval · returned = sent back with a remark */
 export type QuotationApproval = 'approved' | 'pending' | 'returned'
 
 /** What prints, as the server compares it */
-export interface QuotationContent extends Record<'company' | 'quotation_no' | 'date' | 'gst_mode' | 'client_name', string>, Record<Exclude<NullableText, 'notes'>, string | null> {
+export interface QuotationContent extends Record<'company' | 'quotation_no' | 'date' | 'gst_mode' | 'client_name', string>, Record<Exclude<NullableText, 'notes' | 'office_remark'>, string | null> {
+  /** Only when written */
+  notes?: string
   discount: number
   transport: number
   transport_gst: boolean
@@ -153,7 +158,7 @@ export function emptyQuotation(company: BillCompany): QuotationInput {
     payment_terms: DEFAULT_PAYMENT_TERMS,
     sections: [],
     signatory_name: company === 'ncs' ? 'Omendra Gupta' : '', signatory_designation: company === 'ncs' ? 'Director' : '',
-    notes: '', remarks: {},
+    notes: '', office_remark: '', remarks: {},
   }
 }
 
@@ -216,7 +221,7 @@ export function quotationToInput(q: Quotation): QuotationInput {
     payment_terms: s(q.payment_terms),
     sections: q.sections.map((sec) => ({ ...sec })),
     signatory_name: s(q.signatory_name), signatory_designation: s(q.signatory_designation),
-    notes: s(q.notes), remarks: { ...(q.remarks ?? {}) },
+    notes: s(q.notes), office_remark: s(q.office_remark), remarks: { ...(q.remarks ?? {}) },
   }
 }
 

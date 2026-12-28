@@ -202,6 +202,7 @@ class QuotationController extends Controller
             'signatory_name' => ['nullable', 'string', 'max:222'],
             'signatory_designation' => ['nullable', 'string', 'max:222'],
             'notes' => ['nullable', 'string', 'max:3000'],
+            'office_remark' => ['nullable', 'string', 'max:3000'],
             'remarks' => ['nullable', 'array'],
             'remarks.*' => ['nullable', 'string', 'max:3000'],
             'items.*.remark' => ['nullable', 'string', 'max:3000'],
@@ -315,7 +316,7 @@ class QuotationController extends Controller
 
         $data = [];
         foreach (['client_name', 'client_address', 'client_gstin', 'contact_person', 'mobile_no', 'email', 'location',
-            'ref_no', 'prepared_by', 'subject', 'intro', 'payment_terms', 'signatory_name', 'signatory_designation', 'notes'] as $key) {
+            'ref_no', 'prepared_by', 'subject', 'intro', 'payment_terms', 'signatory_name', 'signatory_designation', 'notes', 'office_remark'] as $key) {
             $value = trim((string) ($v[$key] ?? ''));
             $data[$key] = $value === '' ? null : $value;
         }

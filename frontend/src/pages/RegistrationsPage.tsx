@@ -184,6 +184,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
       name_of_work: reg.name_of_work,
       work_order_no: reg.work_order_no ?? '',
       reference: reg.reference ?? '',
+      client_reference: reg.client_reference ?? '',
       work: reg.work ?? '',
       report_status: reg.report_status ?? '',
       sample_details: reg.sample_details,

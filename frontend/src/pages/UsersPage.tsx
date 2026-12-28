@@ -57,6 +57,20 @@ interface SalaryForm { ctc: string; from_month: string; note: string; account_no
 const emptySalary: SalaryForm = { ctc: '', from_month: '', note: '', account_no: '', ifsc: '', bank_name: '' }
 interface SalaryNow { salary: CtcRow | null; can_change: boolean; is_super: boolean; pending: CtcRequest | null; bank: Bank }
 
+/** The three lists of the Users tab: staff users, client portal logins and PMC (site) people */
+type Kind = 'users' | 'clients' | 'pmc'
+const KINDS: Array<{ key: Kind; label: string; add: string; noun: string }> = [
+  { key: 'users', label: 'Users', add: 'Add user', noun: 'user' },
+  { key: 'clients', label: 'Clients', add: 'Add client', noun: 'client' },
+  { key: 'pmc', label: 'PMC', add: 'Add PMC', noun: 'PMC' },
+]
+const kindOf = (record: UserRecord): Kind => {
+  const role = record.job_role || record.tracker_role
+  return role === CLIENT_ROLE ? 'clients' : role === PMC_ROLE ? 'pmc' : 'users'
+}
+/** Job roles of the Users list (Client and PMC have their own lists) */
+const USER_JOB_ROLES = JOB_ROLES.filter((r) => r.key !== CLIENT_ROLE && r.key !== PMC_ROLE)
+
 function jobRoleOf(record: UserRecord): UserFormData['tracker_role'] {
   // The role set in the form, else the one from their old group; never "admin" or "staff" (= no job role)
   const role = record.job_role || record.tracker_role
@@ -80,6 +94,9 @@ function accessSummary(record: UserRecord): string {
  * In Administration it is the Users tab (embedded: no page heading of its own). */
 export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<Kind>('users')
+  /** The list the open form belongs to (a client gets the short form, PMC no job role or ticks) */
+  const [formKind, setFormKind] = useState<Kind>('users')
   const [roleFilter, setRoleFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'super'>('all')
   const { user: me, users: userRecords, refresh, setStatus, error, clearError } = useAuth()
@@ -96,12 +113,15 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
 
   const displayError = error || localError
   const beginCreate = () => {
-    setEditingId(null); setForm({ ...emptyUserForm }); setSalary(emptySalary); setSalaryNow(null)
+    setEditingId(null); setFormKind(kind)
+    setForm({ ...emptyUserForm, tracker_role: kind === 'clients' ? CLIENT_ROLE : kind === 'pmc' ? PMC_ROLE : '' })
+    setSalary(emptySalary); setSalaryNow(null)
     clearError(); setLocalError(''); setStatus('Creating user'); setShowForm(true)
   }
 
   const beginEdit = (record: UserRecord) => {
     const jobRole = jobRoleOf(record)
+    setFormKind(record.is_super_admin ? 'users' : kindOf(record))
     setSalary(emptySalary); setSalaryNow(null)
     setEditingId(record.id); setForm({
       username: record.username, email: record.email ?? '', password: '', password_confirmation: '',
@@ -126,11 +146,16 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setLocalError(''); setStatus(editingId ? 'Updating user' : 'Creating user')
     try {
-      const payload = { ...form, gender: Number(form.gender), is_active: form.is_active === '1', tracker_role: editingSuper ? null : form.tracker_role || null }
+      // Client (short form): logs in with the mobile; the username is made from it on a new client
+      const client = formKind === 'clients'
+      const mobile = form.phone.replace(/\D/g, '').slice(-10)
+      if (client && mobile.length !== 10) throw new Error('Enter the 10 digit mobile number of the client (used to log in).')
+      const base = client ? { ...form, username: editingId ? form.username : `c${mobile}`, tracker_role: CLIENT_ROLE as UserFormData['tracker_role'] } : form
+      const payload = { ...base, gender: Number(base.gender), is_active: base.is_active === '1', tracker_role: editingSuper ? null : base.tracker_role || null }
       const bank = { account_no: salary.account_no.trim() || null, ifsc: salary.ifsc.trim() || null, bank_name: salary.bank_name.trim() || null }
       if (editingId) {
         await api.updateUser(editingId, payload)
-        if (fullAdmin && !editingSuper) {
+        if (fullAdmin && !editingSuper && !client) {
           const ctc = Number(salary.ctc)
           if (ctc > 0 && (!salaryNow?.salary || salaryNow.can_change)) {
             await salaryApi.setCtc(editingId, { ctc, from_month: salaryNow?.salary ? salary.from_month || null : null, note: salary.note.trim() || null })
@@ -138,10 +163,11 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
           await salaryApi.saveBank(editingId, bank)
         }
       } else {
-        await api.createUser({ ...payload, ...(fullAdmin ? { ctc: Number(salary.ctc) || null, ...bank } : {}) })
+        await api.createUser({ ...payload, ...(fullAdmin && !client ? { ctc: Number(salary.ctc) || null, ...bank } : {}) })
       }
       setForm({ ...emptyUserForm }); setEditingId(null); setShowForm(false)
-      showSaved(editingId ? 'User updated' : 'User created')
+      const noun = KINDS.find((k) => k.key === formKind)?.noun ?? 'user'
+      showSaved(`${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${editingId ? 'updated' : 'created'}`)
       await refresh(); setStatus(editingId ? 'User updated' : 'User created')
     } catch (e) { setLocalError(e instanceof Error ? e.message : 'Unable to save user'); setStatus('Needs attention') }
   }
@@ -158,12 +184,15 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
 
   const q = query.trim().toLowerCase()
   const digits = q.replace(/\D/g, '')
+  const counts = { users: 0, clients: 0, pmc: 0 }
+  userRecords.forEach((u) => { counts[kindOf(u)] += 1 })
   const shown = userRecords.filter((u) => {
+    if (kindOf(u) !== kind) return false
     const active = u.is_active !== false
     if (statusFilter === 'active' && !active) return false
     if (statusFilter === 'inactive' && active) return false
     if (statusFilter === 'super' && !u.is_admin) return false
-    if (roleFilter && (roleFilter === 'none' ? jobRoleOf(u) !== '' : jobRoleOf(u) !== roleFilter)) return false
+    if (kind === 'users' && roleFilter && (roleFilter === 'none' ? jobRoleOf(u) !== '' : jobRoleOf(u) !== roleFilter)) return false
     if (!q) return true
     return `${u.name} ${u.username} ${u.email ?? ''}`.toLowerCase().includes(q) || (digits.length >= 3 && (u.phone ?? '').replace(/\D/g, '').includes(digits))
   })
@@ -180,24 +209,34 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
         </div>
       )}
 
+      {/* Users · Clients · PMC: each its own list and Add button */}
+      <div className="ud-kinds" role="tablist" aria-label="Kind of login">
+        {KINDS.map((k) => (
+          <button key={k.key} type="button" role="tab" aria-selected={kind === k.key} className={kind === k.key ? 'on' : ''}
+            onClick={() => { setKind(k.key); setRoleFilter('') }}>
+            {k.label}<span>{counts[k.key]}</span>
+          </button>
+        ))}
+      </div>
+
       {/* Search, filters and Add user on the page, above the table box */}
       <div className="ud-bar">
               <div className="search-field dt-search">
                 <Search size={15} />
                 <input type="search" placeholder="Search name, phone, email…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search users" />
               </div>
-              <Select className="input" aria-label="Job role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} style={{ width: 170 }}>
+              {kind === 'users' ? <Select className="input" aria-label="Job role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} style={{ width: 170 }}>
                 <option value="">All job roles</option>
-                {JOB_ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                {USER_JOB_ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
                 <option value="none">No job role</option>
-              </Select>
+              </Select> : null}
               <Select className="input" aria-label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} searchable={false} style={{ width: 140 }}>
                 <option value="all">Everyone</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
-                <option value="super">Super admins</option>
+                {kind === 'users' ? <option value="super">Super admins</option> : null}
               </Select>
-              <button className="btn btn-primary ud-bar__add" data-m-fab onClick={beginCreate} type="button"><UserPlus size={16} /> Add user</button>
+              <button className="btn btn-primary ud-bar__add" data-m-fab onClick={beginCreate} type="button"><UserPlus size={16} /> {KINDS.find((k) => k.key === kind)?.add}</button>
       </div>
 
       <div className="table-card ud-table">
@@ -205,12 +244,13 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
           searchable={false}
           exportable={false}
           showHeader={false}
-          resetPageKey={`${q}|${roleFilter}|${statusFilter}`}
-          emptyText={userRecords.length ? 'No user matches the search or filters.' : 'No users yet.'}
+          resetPageKey={`${kind}|${q}|${roleFilter}|${statusFilter}`}
+          emptyText={counts[kind] ? 'Nothing matches the search or filters.' : kind === 'clients' ? 'No clients yet. Add client gives a client a login to the client portal.' : kind === 'pmc' ? 'No PMC people yet.' : 'No users yet.'}
           onRowClick={(row) => { const u = userRecords.find((x) => String(x.id) === String(row.id)); if (u && canEdit(u)) beginEdit(u) }}
           columns={[
             { key: 'name', label: 'Name', align: 'left', headAlign: 'center' }, { key: 'contact', label: 'Phone / email', align: 'center' },
-            { key: 'group', label: 'Job role', align: 'center' }, { key: 'access', label: 'Access', align: 'center' }, { key: 'is_active', label: 'Status', align: 'center' },
+            ...(kind === 'users' ? [{ key: 'group', label: 'Job role', align: 'center' as const }] : []),
+            { key: 'access', label: kind === 'clients' ? 'Projects' : 'Access', align: 'center' }, { key: 'is_active', label: 'Status', align: 'center' },
             { key: 'actions', label: '', sortable: false, align: 'center' },
           ]}
           rows={shown.map((record) => ({
@@ -254,8 +294,18 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
       ) : null}
 
       {showForm && (
-        <Modal title={editingId ? 'Edit user' : 'New user'} subtitle={editingId ? 'Update' : 'Create'} onClose={() => setShowForm(false)} onSubmit={handleSubmit} saveLabel={editingId ? 'Update User' : 'Create User'}>
-              <div className="form-grid-2">
+        <Modal title={`${editingId ? 'Edit' : 'New'} ${KINDS.find((k) => k.key === formKind)?.noun ?? 'user'}`} subtitle={formKind === 'clients' ? 'Login to the client portal' : formKind === 'pmc' ? 'PMC (site): Dashboard, Tasks and PMC' : editingId ? 'Update' : 'Create'}
+          onClose={() => setShowForm(false)} onSubmit={handleSubmit} saveLabel={editingId ? 'Update' : 'Create'}>
+              {formKind === 'clients' ? (<>
+                {/* Client: the short form; the username is made from the mobile, and the job role is Client */}
+                <div className="form-grid-2">
+                  <label className="form-field"><span>First name<Req /></span><input value={form.firstname} placeholder="Client / contact person" onChange={(e) => setForm((c) => ({ ...c, firstname: e.target.value }))} /></label>
+                  <label className="form-field"><span>Last name (optional)</span><input value={form.lastname} onChange={(e) => setForm((c) => ({ ...c, lastname: e.target.value }))} /></label>
+                  <label className="form-field"><span>Mobile<Req /></span><input inputMode="numeric" placeholder="10 digit mobile, used to log in" value={form.phone} onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))} /></label>
+                  <label className="form-field"><span>Email (optional)</span><input type="email" value={form.email} onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))} /></label>
+                </div>
+                <p style={{ fontSize: '0.78rem', color: '#64748b', margin: '8px 0 0' }}>Not staff. Logs in with this mobile and the password below, and sees only the approved reports of the PMC projects ticked here, with photos, PDF and comments to the team.</p>
+              </>) : <div className="form-grid-2">
                 <label className="form-field"><span>Username<Req /></span><input value={form.username} onChange={(e) => setForm((c) => ({ ...c, username: e.target.value }))} /></label>
                 <label className="form-field"><span>Email</span><input type="email" placeholder="Optional if the phone is given" value={form.email} onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))} /></label>
                 <label className="form-field"><span>First name<Req /></span><input value={form.firstname} onChange={(e) => setForm((c) => ({ ...c, firstname: e.target.value }))} /></label>
@@ -265,31 +315,30 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
                   <Select value={form.gender} onChange={(e) => setForm((c) => ({ ...c, gender: e.target.value }))}><option value="1">Male</option><option value="2">Female</option></Select>
                 </label>
                 <label className="form-field"><span>Date of birth</span><DateInput value={form.date_of_birth} onChange={(date_of_birth) => setForm((c) => ({ ...c, date_of_birth }))} /></label>
-              </div>
-              {editingSuper ? null : <label className="form-field" style={{ marginTop: 12 }}>
+              </div>}
+              {formKind === 'pmc' && !editingSuper ? (
+                <p style={{ fontSize: '0.78rem', color: '#64748b', margin: '12px 0 0' }}>PMC can open only the Dashboard, Tasks and PMC. They check in and out from any place, with the location; each day they check in is a full paid day, without late, half day or approval. An admin adds their leave in Edit Attendance.</p>
+              ) : null}
+              {editingSuper || formKind !== 'users' ? null : <label className="form-field" style={{ marginTop: 12 }}>
                 <span>Job role</span>
                 <Select value={form.tracker_role} onChange={(e) => setForm((c) => ({ ...c, tracker_role: e.target.value as UserFormData['tracker_role'] }))}>
                   <option value="">No job role</option>
-                  {JOB_ROLES.map((role) => <option key={role.key} value={role.key}>{role.label}</option>)}
+                  {USER_JOB_ROLES.map((role) => <option key={role.key} value={role.key}>{role.label}</option>)}
                 </Select>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 4, display: 'block' }}>
                   {form.tracker_role === STAFF_ROLE
                     ? 'Staff can open only My Attendance, Leave and the Holiday Calendar. No other page or approval can be given.'
-                    : form.tracker_role === CLIENT_ROLE
-                    ? 'Client: not staff. Logs in with the mobile number (Phone) and the password you set here, and sees only the approved Daily Progress Reports of the PMC projects linked below, with photos, PDF and comments to the team. No attendance, tasks or other pages.'
-                    : form.tracker_role === PMC_ROLE
-                    ? 'PMC can open only the Dashboard, Tasks and PMC. They check in and out from any place, with the location; each day they check in is a full paid day, without late, half day or approval. An admin adds their leave in Edit Attendance.'
                     : form.tracker_role === 'office_admin'
                       ? 'Admin gets every page and every approval by itself (nothing to tick), except Administration (users and access) and Salary. Their attendance is kept like everyone else’s: check in / out, leave and salary sheet. Only a Super admin manages users and sees salary.'
                       : 'A label shown with their name. It does not change which pages they can open: tick those below.'}
                 </span>
               </label>}
 
-              {form.tracker_role === CLIENT_ROLE && !editingSuper ? (
+              {formKind === 'clients' && !editingSuper ? (
                 <ClientProjectsField value={form.pmc_project_ids ?? []} onChange={(ids) => setForm((c) => ({ ...c, pmc_project_ids: ids }))} />
               ) : null}
 
-              {fullAdmin && !editingSuper && form.tracker_role !== CLIENT_ROLE ? (
+              {fullAdmin && !editingSuper && formKind !== 'clients' ? (
                 <SalaryFields userId={editingId} value={salary} onChange={setSalary} now={salaryNow} onLoaded={(now) => {
                   setSalaryNow(now)
                   setSalary((c) => ({ ...c, account_no: now.bank.account_no ?? '', ifsc: now.bank.ifsc ?? '', bank_name: now.bank.bank_name ?? '' }))

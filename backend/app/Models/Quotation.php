@@ -28,7 +28,7 @@ class Quotation extends Model
         'total_amount', 'discount', 'gst_mode', 'tax_amount', 'transport', 'transport_gst', 'net_amount',
         'group_totals', 'payment_terms', 'sections', 'signatory_name', 'signatory_designation',
         'terms_and_conditions', 'status', 'sent_via', 'sent_at',
-        'accepted_at', 'notes', 'remarks', 'created_by', 'updated_by',
+        'accepted_at', 'notes', 'office_remark', 'remarks', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
@@ -101,6 +101,10 @@ class Quotation extends Model
         // Only when chosen: quotations approved before it existed still read the same
         if ($this->group_totals) {
             $content['group_totals'] = true;
+        }
+        // Notes print under Payment Terms (only when written, so older approvals still read the same)
+        if (trim((string) $this->notes) !== '') {
+            $content['notes'] = trim((string) $this->notes);
         }
         // The remarks of the admins do not print
         $content['items'] = array_map(fn (array $it) => array_diff_key($it, ['remark' => true]), $content['items']);

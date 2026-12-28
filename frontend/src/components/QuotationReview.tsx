@@ -12,7 +12,7 @@ const LABELS: Partial<Record<keyof QuotationContent, string>> = {
   quotation_no: 'Quotation No.', date: 'Date', valid_until: 'Valid Till', client_name: 'Client Name', client_address: 'Address', client_gstin: 'Client GSTIN',
   contact_person: 'Contact Person', mobile_no: 'Phone', email: 'Email', location: 'Site / Location', ref_no: 'Client Ref. No.', ref_date: 'Ref. Dated',
   prepared_by: 'Prepared By', subject: 'Subject', intro: 'Introduction', discount: 'Discount', transport: 'Transportation', transport_gst: 'GST on transportation',
-  payment_terms: 'Payment Terms', signatory_name: 'Signatory Name', signatory_designation: 'Designation', gst_mode: 'GST', net_amount: 'Total', group_totals: 'Total of each group',
+  payment_terms: 'Payment Terms', notes: 'Notes', signatory_name: 'Signatory Name', signatory_designation: 'Designation', gst_mode: 'GST', net_amount: 'Total', group_totals: 'Total of each group',
 }
 const DATES = ['date', 'valid_until', 'ref_date']
 const MONEY = ['discount', 'transport', 'net_amount']

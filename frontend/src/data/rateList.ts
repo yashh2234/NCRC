@@ -256,6 +256,7 @@ export const RATE_LIST: RateListCategory[] = [
   { category: 'Project Management (PMC)', items: [] },
   { category: 'Electrical Resistivity Test (ERT)', items: [] },
   { category: 'Soil Resistivity (4-pin)', items: [] },
+  { category: 'Survey', items: [] },
   { category: 'Total Station Survey', items: [] },
   { category: 'DGPS Survey', items: [] },
   { category: 'Drone / UAV Survey', items: [] },

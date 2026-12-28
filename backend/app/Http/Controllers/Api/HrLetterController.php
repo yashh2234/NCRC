@@ -29,6 +29,19 @@ class HrLetterController extends Controller
             ->orderByDesc('issued_on')->orderByDesc('id')->get();
 
         $designations = SalaryStructure::query()->pluck('designation', 'user_id');
+        // The monthly salary (this month's CTC) and its split, for the appointment letter: only for salary approvers
+        $canSalary = $by->canApproveSalary();
+        $salaries = [];
+        if ($canSalary) {
+            $payroll = app(Payroll::class);
+            $changes = \App\Models\SalaryCtcChange::query()->orderBy('from_month')->orderBy('id')->get()->groupBy('user_id');
+            foreach (SalaryStructure::query()->get() as $s) {
+                $salaries[$s->user_id] = [
+                    'monthly' => $payroll->ctcFor($s, $changes->get($s->user_id), now()->format('Y-m')),
+                    'basic_pct' => $s->basic_pct, 'hra_pct' => $s->hra_pct, 'variable_pct' => $s->variable_pct,
+                ];
+            }
+        }
         $firstDay = DB::table('attendances')->selectRaw('user_id, MIN(date) AS first')->groupBy('user_id')->pluck('first', 'user_id');
         $people = User::query()->staff()->with(['designationRef', 'departmentRef'])->get()
             ->map(fn (User $u) => [
@@ -40,6 +53,7 @@ class HrLetterController extends Controller
                 'department' => $u->departmentRef?->name,
                 // A hint for the joining date: the first attendance, else when the login was made
                 'first_day' => $firstDay[$u->id] ?? optional($u->created_at)->format('Y-m-d'),
+                'salary' => $salaries[$u->id] ?? null,
             ])->sortBy('name')->values();
 
         $company = Company::query()->first();
@@ -52,7 +66,7 @@ class HrLetterController extends Controller
                 'address' => $company?->address,
                 'phone' => $company?->phone,
             ],
-            'can_salary' => $by->canApproveSalary(),
+            'can_salary' => $canSalary,
         ]);
     }
 

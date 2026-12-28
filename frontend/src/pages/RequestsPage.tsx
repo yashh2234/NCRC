@@ -317,7 +317,7 @@ function RequestForm({ users, onClose, onSaved }: { users: UserOption[]; onClose
       {draft.banner}
       {error ? <p className="hr-error">{error}</p> : null}
       <div className="rq-form">
-        <label className="wide">What do you need?<Req />
+        <label className="wide"><span>What do you need?<Req /></span>
           <input className="input" autoFocus maxLength={255} value={form.title} placeholder="e.g. 2 new cube moulds for the lab" onChange={(e) => set({ title: e.target.value })} />
         </label>
         <div className="rq-field wide">Kind
@@ -333,7 +333,7 @@ function RequestForm({ users, onClose, onSaved }: { users: UserOption[]; onClose
             })}
           </div>
         </div>
-        <div className="rq-field">Send to<Req />
+        <div className="rq-field"><span>Send to<Req /></span>
           <Dropdown value={toKnown ? String(form.assigned_to) : ''} options={people} searchable required ariaLabel="Send to" placeholder="Choose the manager / person"
             onChange={(v) => set({ assigned_to: v ? Number(v) : null })} />
         </div>

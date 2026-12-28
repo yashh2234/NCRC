@@ -1245,6 +1245,16 @@
 /* Quotation form: the yellow remark buttons of an approver, outside each box at its right edge */
 .q-editor--remarks { padding-right: 50px; }
 .q-remark-slot { position: absolute; top: 0; left: calc(100% + 10px); }
+/* Quotation: Print / Mail side by side, then Save across the full width */
+.q-actions { display: grid; gap: 14px; border-color: #c7d2fe !important; background: #fafbff !important; }
+.q-actions__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.q-actions__group { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.q-actions__head { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 0.9rem; color: #0f172a; }
+.q-actions__head svg { color: var(--color-primary, #2563eb); }
+.q-actions__btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.q-actions__btns .btn { justify-content: center; }
+.q-actions__note { margin: 0; font-size: 0.8rem; color: #92400e; }
+.q-actions__save { justify-content: center; width: 100%; min-height: 44px; font-size: 0.95rem; }
 .q-remark.icon-button { color: #a16207; background: #fef9c3; border-color: #fde047; }
 .q-remark.icon-button:hover { background: #fef08a; border-color: #facc15; }
 .q-remark--has.icon-button, .q-remark--has.icon-button:hover { color: #fff; background: #f59e0b; border-color: #f59e0b; }
@@ -1331,6 +1341,12 @@
 .adm-tabs::-webkit-scrollbar { display: none; }
 .adm-tabs button { white-space: nowrap; }
 .ud-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+/* Users · Clients · PMC switch above the bar */
+.ud-kinds { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 12px; background: #eef2f7; border-radius: 12px; }
+.ud-kinds button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border: 0; border-radius: 9px; background: transparent; font: 600 0.88rem/1.2 inherit; font-family: inherit; color: #475569; cursor: pointer; }
+.ud-kinds button span { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #dbe3ee; color: #334155; font-size: 0.74rem; text-align: center; }
+.ud-kinds button.on { background: #fff; color: #0f172a; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+.ud-kinds button.on span { background: var(--color-primary, #2563eb); color: #fff; }
 .ud-bar .dt-search { flex: 1 1 280px; max-width: 520px; }
 .ud-bar__add { margin-left: auto; }
 .ud-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }

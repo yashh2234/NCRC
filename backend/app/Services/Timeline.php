@@ -41,7 +41,7 @@ class Timeline
         ]],
         'Quotation' => ['module' => 'quotations', 'name' => 'Quotation', 'no' => 'quotation_no', 'fields' => [
             'quotation_no' => 'Quotation No.', 'date' => 'Date', 'valid_until' => 'Valid till', 'client_name' => 'Client', 'subject' => 'Subject',
-            'discount' => 'Discount', 'transport' => 'Transport', 'group_totals' => 'Group totals', 'net_amount' => 'Total', 'payment_terms' => 'Payment terms', 'status' => 'Status',
+            'discount' => 'Discount', 'transport' => 'Transport', 'group_totals' => 'Group totals', 'net_amount' => 'Total', 'payment_terms' => 'Payment terms', 'notes' => 'Notes', 'office_remark' => 'Office remark', 'status' => 'Status',
             'sections' => 'Terms / sections', 'approval' => 'Approval', 'remarks' => 'Remarks',
         ]],
         'Tender' => ['module' => 'tenders', 'name' => 'Tender', 'no' => 'sr_no', 'fields' => [
@@ -73,7 +73,7 @@ class Timeline
         ]],
         'Registration' => ['module' => 'registrations', 'name' => 'Registration', 'no' => 'uid_no', 'fields' => [
             'uid_no' => 'UID', 'received_date' => 'Received', 'agency_name' => 'Agency', 'mobile_no' => 'Mobile', 'name_of_work' => 'Name of work',
-            'work_order_no' => 'Work order', 'sample_details' => 'Sample details', 'qty' => 'Qty', 'total_payment' => 'Total payment',
+            'work_order_no' => 'Work order', 'reference' => 'Reference No.', 'client_reference' => 'Client reference', 'sample_details' => 'Sample details', 'qty' => 'Qty', 'total_payment' => 'Total payment',
             'advance_payment' => 'Advance', 'balance_dues' => 'Dues', 'mode_of_payment' => 'Payment mode', 'payment_status' => 'Payment status',
             'report_status' => 'Report status', 'current_stage' => 'Stage', 'currently_with' => 'With', 'priority' => 'Priority',
             'target_date' => 'Target date', 'dispatch_date' => 'Dispatch date', 'remark' => 'Remark',
