@@ -91,7 +91,7 @@ export function SiteDataPage() {
     return <span className={`sd-kind sd-kind--${k}`}><Icon size={13} /> {SHORT[k]}</span>
   }
 
-  const empty = loading ? 'Loading…' : sheets.length ? 'No sheet matches the search or filters.' : 'No sheets yet. New sheet types one in; Print blank gives a sheet to fill in by hand.'
+  const empty = loading ? 'Loading…' : sheets.length ? 'No sheet matches the search or filters.' : 'No sheets yet. Click New sheet to fill one in.'
 
   return (
     <div className="sd-page">
@@ -106,8 +106,8 @@ export function SiteDataPage() {
         })}
       </div>
 
-      <section className="surface">
-        <div className="sd-bar">
+      {/* Search, filter, view and New sheet on the page, above the list box */}
+      <div className="sd-bar">
           <div className="search-field dt-search sd-bar__search">
             <Search size={15} />
             <input type="search" placeholder="Search Lab Job No., location, names…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search sheets" />
@@ -122,12 +122,12 @@ export function SiteDataPage() {
               <button type="button" className={view === 'cards' ? 'is-on' : undefined} aria-pressed={view === 'cards'} onClick={() => pickView('cards')}><LayoutGrid size={15} /> Cards</button>
               <button type="button" className={view === 'table' ? 'is-on' : undefined} aria-pressed={view === 'table'} onClick={() => pickView('table')}><Table2 size={15} /> Table</button>
             </div>
-            <MenuButton label="Print blank" icon={<Printer size={16} />} className="btn btn-outline"
-              items={SITE_SHEETS.map((s) => [s.short, () => openSheetPrint(s)])} />
             <MenuButton label="New sheet" icon={<Plus size={16} />} className="btn btn-primary"
               items={SITE_SHEETS.map((s) => [s.short, () => setEditing({ id: null, kind: s.key, fill: emptyFill(s) })])} />
           </span>
-        </div>
+      </div>
+
+      <section className="surface">
         {error ? <p className="hr-error">{error}</p> : null}
 
         {view === 'table' ? (

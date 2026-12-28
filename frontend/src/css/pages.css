@@ -1402,7 +1402,7 @@
 .sd-tile { text-align: left; font: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 .sd-tile:hover { border-color: #cbd5e1; box-shadow: 0 2px 8px rgba(15, 23, 42, .06); }
 .sd-tile.is-on { border-color: var(--color-primary, #2563eb); box-shadow: 0 0 0 1px var(--color-primary, #2563eb); }
-.sd-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.sd-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sd-bar__search { flex: 1 1 260px; max-width: 420px; }
 .sd-bar__end { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sd-menu { position: relative; display: inline-flex; }
