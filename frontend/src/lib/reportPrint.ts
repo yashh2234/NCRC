@@ -85,7 +85,7 @@ function steelTables(key: string, lab: Values): string {
   if (str(lab.steel_note)) rows.push([{ text: `*** ${str(lab.steel_note)}`, cs: 8, left: true, bold: true }])
   return table({
     title: `Test Results ( ${STEEL_STANDARD} )`,
-    head: [['S.no', 'Particulars of Test', 'Weight/mtr. (kg)', 'Ultimate Tensile Stress (MPa)', '0.2% Proof Stress (MPa)', 'Elongation %', 'Bend test', 'Re-Bend Test'].map((h) => ({ text: h }))],
+    head: [['S. No.', 'Particulars of Test', 'Weight/mtr. (kg)', 'Ultimate Tensile Stress (MPa)', '0.2% Proof Stress (MPa)', 'Elongation %', 'Bend test', 'Re-Bend Test'].map((h) => ({ text: h }))],
     rows,
   }, {}, {})
 }
@@ -147,9 +147,11 @@ function layoutReport(mode: string): void {
         end = Math.min(end, body.length)
         const rows = body.slice(r, end)
         const first = r === 0
-        // A line across the whole table (group title) and the first rows stay with the rows after them
-        const line = rows.length === 1 && rows[0].cells.length === 1
-        units.push({ start: first ? table : rows[0], el: rows[0], table, head, rows, first, h: 0, glue: (first || line) && end < body.length, brk })
+        // A line across the whole table (group title) stays with the rows after it. Otherwise the rows continue
+        // straight under what is above them; rows joined by a merged box that do not fit go on to the next page whole
+        // (a title row: one cell across, or a title with only empty cells beside it, e.g. "(1) Precast Concrete Pipes" | Remark)
+        const line = rows.length === 1 && Array.from(rows[0].cells).every((cell, x) => (x === 0 ? cell.colSpan > 1 || rows[0].cells.length === 1 : !(cell.textContent || '').trim()))
+        units.push({ start: first ? table : rows[0], el: rows[0], table, head, rows, first, h: 0, glue: line && end < body.length, brk })
         brk = false
         r = end
       }
@@ -204,14 +206,11 @@ function layoutReport(mode: string): void {
   let groups: Array<[number, number]>
   if (mode === '1' || n < 2) groups = [[0, n]]
   else if (mode === '2') {
-    let best = -1
-    let bestMax = Infinity
-    for (let b = 1; b < n; b++) {
-      if (!canEnd(b)) continue
-      const m = Math.max(need(0, b), need(b, n))
-      if (m < bestMax) { bestMax = m; best = b }
-    }
-    groups = best === -1 ? [[0, n]] : [[0, best], [best, n]]
+    // Page 1 filled first, as on Auto; made smaller only as far as it takes to end on page 2
+    let f = 1
+    groups = pack(avail)
+    while (groups.length > 2 && f > 0.3) { f -= 0.02; groups = pack(avail / f) }
+    if (groups.length > 2) groups = [groups[0], [groups[1][0], n]]
   } else {
     groups = pack(avail)
     // A page saved by printing a little smaller (to 90 %)
@@ -247,15 +246,15 @@ function layoutReport(mode: string): void {
   groups.forEach(([a, b], p) => {
     const pg = doc.createElement('div')
     pg.className = 'page'
-    pg.innerHTML = `${chrome}<div class="p-body${total === 1 ? ' one' : ''}"><div class="sheet"><div class="doc"><div class="doc-in"></div></div></div></div>`
+    pg.innerHTML = `${chrome}<div class="p-body${p === total - 1 ? ' one' : ''}"><div class="sheet"><div class="doc"><div class="doc-in"></div></div></div></div>`
     const box = pg.querySelector('.doc-in') as HTMLElement
-    const line = (cls: string, left: string, right: string) => {
+    const line = (cls: string, left: string, right: string, into: HTMLElement = box) => {
       const div = doc.createElement('div')
       div.className = cls
       div.innerHTML = '<span></span><span></span>'
       ;(div.firstChild as HTMLElement).textContent = left
       ;(div.lastChild as HTMLElement).textContent = right
-      box.appendChild(div)
+      into.appendChild(div)
     }
     if (p > 0) line('pg-top', ulr, `Page No ${p + 1} of ${total}`)
     let from: HTMLTableElement | null = null
@@ -283,7 +282,8 @@ function layoutReport(mode: string): void {
         box.appendChild(u.el.cloneNode(true))
       }
     }
-    if (b < n) line('pg-no', '', `Page No ${p + 1} of ${total}`)
+    // Below the report's box, not inside it
+    if (b < n) line('pg-no', '', `Page No ${p + 1} of ${total}`, pg.querySelector('.p-body > .sheet') as HTMLElement)
     const no = box.querySelector('.page-no')
     if (no) no.textContent = `Page No ${p + 1} of ${total}`
     if (scale < 1) (pg.querySelector('.p-body > .sheet') as HTMLElement).style.setProperty('zoom', String(scale))
@@ -387,7 +387,7 @@ td,th{border:1px solid #000;padding:2px 3px;vertical-align:middle;word-wrap:brea
 .blk-title{font-weight:bold;text-align:center;padding:4px 3px 3px;font-size:8.4pt;border-top:1px solid #000}
 /* Straight after a table its bottom line is already there: a second line would print as one dark 2 px line */
 table + .blk-title,table + .blk-head{border-top:0}
-table + table tr:first-child>*{border-top:0}
+table + table tr:first-of-type>*{border-top:0}
 .blk-head{font-weight:bold;padding:4px 3px 2px;font-size:7.7pt}
 .para{margin:2px 3px;font-size:7.7pt;line-height:1.3}
 .blk-head,.blk-title{break-after:avoid;page-break-after:avoid}
@@ -405,7 +405,7 @@ table + table tr:first-child>*{border-top:0}
 /* Like the Excel: the three signature lines right under the table, the QR beside them, Page No on the Note: line */
 .foot-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 /* Printed with sign: the seal stamped over the middle of the three lines, the text showing through it like ink */
-.sign-box{position:relative}.sign{position:absolute;left:8mm;top:50%;height:14mm;transform:translateY(-50%);mix-blend-mode:multiply;opacity:.9;pointer-events:none}.sign-for{font-weight:bold}.sign-name{margin-top:4mm}.sign-as{font-weight:bold;margin-top:1.5mm}
+.sign-box{position:relative}.sign{position:absolute;left:6mm;top:calc(50% + 3mm);height:18mm;transform:translateY(-50%);mix-blend-mode:multiply;opacity:.9;pointer-events:none}.sign-for{font-weight:bold}.sign-name{margin-top:4mm}.sign-as{font-weight:bold;margin-top:1.5mm}
 .note-row{display:flex;justify-content:space-between;align-items:baseline}
 .page-no{font-weight:bold;font-size:7.7pt;padding-right:2pt}
 .qr{text-align:center;font-size:6pt;line-height:1.2}.qr svg{display:block;margin:0 auto 1px}
@@ -420,6 +420,10 @@ table + table tr:first-child>*{border-top:0}
 .p-body{position:absolute;top:${LETTERHEAD_MM.top}mm;left:21mm;width:168mm;height:${BODY_MM}mm;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
 .p-body.one{justify-content:center}
 .pg-top,.pg-no{display:flex;justify-content:space-between;font-weight:bold;font-size:7.7pt;padding:3px}
+/* Page No under the box of a page that goes on: centred, a little below the box */
+.pg-no{justify-content:center;padding:3mm 0 0}.pg-no span:first-child{display:none}
+/* A table at the foot of a page: its bottom line and the box's line drawn as one (two would print as one dark line) */
+.doc-in > table:last-child{margin-bottom:-1px}
 .res th.hrow{height:auto;text-align:left;font-size:8.4pt;padding:4px 3px 3px}
 .res td.grp.c{text-align:center}
 .toolbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}

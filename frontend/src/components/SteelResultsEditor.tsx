@@ -56,7 +56,7 @@ export function SteelResultsEditor({ templateKey, labData, updateLabData }: {
             <table style={{ width: '100%', minWidth: 980, borderCollapse: 'collapse', fontSize: '0.82rem' }}>
               <thead>
                 <tr>
-                  {['S.No', 'Particulars of Test', 'Weight/mtr. (kg)', 'Ultimate Tensile Stress (MPa)', '0.2% Proof Stress (MPa)', 'Elongation %', 'Bend Test', 'Re-Bend Test'].map((h) => <th key={h} style={headerStyle}>{h}</th>)}
+                  {['S. No.', 'Particulars of Test', 'Weight/mtr. (kg)', 'Ultimate Tensile Stress (MPa)', '0.2% Proof Stress (MPa)', 'Elongation %', 'Bend Test', 'Re-Bend Test'].map((h) => <th key={h} style={headerStyle}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>

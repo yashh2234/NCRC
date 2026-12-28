@@ -288,7 +288,7 @@ const cube: LabFormat = {
     title: CUBE_KINDS[cubeKind(v)].title,
     // Column widths of the Excel report (S. N … As per IS Code)
     widths: [5, 12, 6.2, 6.2, 6.7, 10.7, 10.5, 7.5, 6.2, 8.4, 8.1, 12.7],
-    head: [[t('S. N'), t('Sample Identification Mark'), t('Size of cubes', { cs: 2 }), t('Area of cubes mm2'), t('Date of Casting'), t('Date of testing'), t('Weight of Cube in gm'), t('Load (KN)'), t('Comp. Strength (N/mm2)'), t('Avg. comp. strength (N/mm2)'), t('As per IS Code comp. strength (N/mm2)')]],
+    head: [[t('S. No.'), t('Sample Identification Mark'), t('Size of cubes', { cs: 2 }), t('Area of cubes mm2'), t('Date of Casting'), t('Date of testing'), t('Weight of Cube in gm'), t('Load (KN)'), t('Comp. Strength (N/mm2)'), t('Avg. comp. strength (N/mm2)'), t('As per IS Code comp. strength (N/mm2)')]],
     refs: rowIds(v, 'n_sets', 1).flatMap((s): RowRef[] => [{ list: { key: 'n_sets', id: s, fallback: 1 } }, ...listRefs(cubeIds(v, s), `s${s}_n`, 3)]),
     rows: rowIds(v, 'n_sets', 1).flatMap((s, n) => [
       [group(`s${s}_group`, 12, n + 1)],
@@ -395,7 +395,7 @@ const bricks: LabFormat = {
     return [
       {
         title: `Test Results (As per-IS 3495 ( Parts 1 to 4 ) : ${code.std})`,
-        head: [[t('S.no.'), t('Name of Test'), t('Method of Test'), t('Result'), t('Unit'), t('Limit')]],
+        head: [[t('S. No.'), t('Name of Test'), t('Method of Test'), t('Result'), t('Unit'), t('Limit')]],
         rows: [
           [t('1', { rs: 4 }), t('Dimension & Tolerance', { left: true }), t(code.dim, { rs: 4 }), t(''), t(''), t('')],
           [t('(i) Length', { left: true }), i('dim_l'), t('mm'), i('lim_l')],
@@ -482,7 +482,7 @@ const interlockingFormat = (mm: string): LabFormat => {
     title: 'TEST RESULTS : Compressive Strength of Inter locking Tiles as per IS:15658-2006',
     groupText: (v) => `Compressive Strength of Inter locking Tiles ${thickness(v)} mm Thickness.`, location: (v) => `Inter Locking Tile(${thickness(v)}mm)`,
     area: '', iscode: '30 (For M-30)', n: 8, factor: (v) => tileFactor(thickness(v)),
-    head: ['S.No', 'Shape & Location', 'Size/Area of tiles mm2', 'Date of Testing', 'Crushing Load (KN)', 'Corrected Comp. Strength (N/mm2)', 'Ave. Corrected Comp. Strength (N/mm2)', 'As per IS Code 28 days comp. strength (N/mm2)'],
+    head: ['S. No.', 'Shape & Location', 'Size/Area of tiles mm2', 'Date of Testing', 'Crushing Load (KN)', 'Corrected Comp. Strength (N/mm2)', 'Ave. Corrected Comp. Strength (N/mm2)', 'As per IS Code 28 days comp. strength (N/mm2)'],
     withCollection: false, labels: { customer_details: 'Name of Department', source_location: 'Name of Work' },
   })
   return {
@@ -505,7 +505,7 @@ const [interlocking60, interlocking80, interlocking100] = ['60', '80', '100'].ma
 
 const kerb = crushFormat('kerb_stone', {
   title: 'TEST RESULTS', groupText: () => 'C.C : Compressive Strength', location: () => 'Kerb Stone', area: '22500', iscode: '20 (for CC M-20)', n: 6, factor: () => 1,
-  head: ['S. N', 'Location', 'Size of cubes mm2', 'Date of Collection', 'Date of testing', 'Load (KN)', 'Comp. Strength (N/mm2)', 'Avg. comp. strength (N/mm2)', 'As per IS Code 28 days comp. strength (N/mm2)'],
+  head: ['S. No.', 'Location', 'Size of cubes mm2', 'Date of Collection', 'Date of testing', 'Load (KN)', 'Comp. Strength (N/mm2)', 'Avg. comp. strength (N/mm2)', 'As per IS Code 28 days comp. strength (N/mm2)'],
   withCollection: true,
 })
 
@@ -533,7 +533,7 @@ function gritFormat(key: string, size: string, sieves: Array<[string, string]>, 
     blocks: (v) => [
       {
         title: 'TEST RESULTS',
-        head: [[t('S.No.'), t('Name Of Test'), t('Test Method'), t('Result'), t('Unit')]],
+        head: [[t('S. No.'), t('Name Of Test'), t('Test Method'), t('Result'), t('Unit')]],
         rows: [[t('1'), t(`Impact value (${size} nominal Size)`, { left: true }), t('IS 2386 part 4:1963'), i('impact'), t('%')]],
       },
       gradationBlock(gradTitle, v, 'g', sieves, 'g_total', 'Table-7'),
@@ -588,7 +588,7 @@ const WATER_TESTS: Array<[string, string, string, string, string]> = [
 const water = testListFormat('water', {
   title: 'TEST RESULTS',
   labels: { material_details: 'Material Identification', source_location: 'Source / Location', sampled_by: 'Sampled by /Condition' },
-  head: ['S.No.', 'Name of Test', 'Method of Test', 'Test Results', 'Unit', 'Specification IS 456 : 2000'],
+  head: ['S. No.', 'Name of Test', 'Method of Test', 'Test Results', 'Unit', 'Specification IS 456 : 2000'],
   order: ['no', 'name', 'method', 'result', 'unit', 'limit'],
   tests: WATER_TESTS.map(([name, method, unit, limit], k) => ({ no: String(k + 1), name, method, unit, limit, key: `w${k + 1}` })),
   defaults: { conclusion: 'The above sample confirm as per IS Specification 456-2000{Clause:5.4}' },
@@ -618,7 +618,7 @@ const CEMENT_TYPES: Array<{ key: string; code: string; fineness: string; cs: [st
 const cements = CEMENT_TYPES.map(({ key, code, fineness, cs }) => testListFormat(key, {
   title: `TEST RESULTS ( As per ${code})`,
   labels: { material_details: 'Material Identification', source_location: 'Name of Work' },
-  head: ['S.No.', 'Name Of Test', 'Method of test', 'Result', 'Unit', 'Limit As per Specification'],
+  head: ['S. No.', 'Name Of Test', 'Method of test', 'Result', 'Unit', 'Limit As per Specification'],
   order: ['no', 'name', 'method', 'result', 'unit', 'limit'],
   tests: [
     { no: '1', name: 'Consistency', method: 'IS:4031(Part-4):1988', key: 'consistency', unit: '%', limit: '--' },
@@ -659,7 +659,7 @@ function tileFormat(key: string, specimens: number, tests: Array<[string, string
     blocks: () => [{
       title: 'Test Results',
       head: [
-        [t('Sr. No', { rs: 2 }), t('Parameter', { rs: 2 }), t('Dimension', { cs: specimens }), t('Permitted Variation', { rs: 2 }), t('Remarks', { rs: 2 })],
+        [t('S. No.', { rs: 2 }), t('Parameter', { rs: 2 }), t('Dimension', { cs: specimens }), t('Permitted Variation', { rs: 2 }), t('Remarks', { rs: 2 })],
         roman.slice(0, specimens).map((r) => t(r)),
       ],
       rows: tests.map(([name, limit, single], k): Row => [
@@ -738,7 +738,7 @@ function gradingBlocks(v: Values, o: { aggs: Array<[string, string]>; sieves: Ar
     {
       heading: o.combined,
       head: [
-        [t('S.No', { rs: 2 }), t('Sieve Size mm', { rs: 2 }), ...o.aggs.map(([, n]) => t(n)), t('Combined Grading', { rs: 2 }), t(o.limitHead, { cs: 2 })],
+        [t('S. No.', { rs: 2 }), t('Sieve Size mm', { rs: 2 }), ...o.aggs.map(([, n]) => t(n)), t('Combined Grading', { rs: 2 }), t(o.limitHead, { cs: 2 })],
         [...o.aggs.map(() => t('Proportion (%)')), t('Lower'), t('Upper')],
       ],
       chart: (x, k) => gradingChart('Combined % Passing', sieves, (n) => k[`cg${n}`])?.(x, k) ?? null,
@@ -862,12 +862,12 @@ const wmm: LabFormat = {
     {
       pageBreak: true,
       heading: '(D) Moisture Content & Density of WMM',
-      head: [[t('S.No'), t('Particulars'), t('Result')]],
+      head: [[t('S. No.'), t('Particulars'), t('Result')]],
       rows: [[t('1'), t('Optimum Moisture Content %', { left: true }), c('omc')], [t('2'), t('Density (gm/cc)', { left: true }), c('mdd')]],
     },
     {
       heading: "(E) Atterberg's limits of WMM",
-      head: [[t('S.No'), t('Code no of sample'), t('L.L (%)'), t('P.L (%)'), t('P.I (%)')]],
+      head: [[t('S. No.'), t('Code no of sample'), t('L.L (%)'), t('P.L (%)'), t('P.I (%)')]],
       rows: [[t('1'), i('att_code'), i('att_ll'), i('att_pl'), i('att_pi')]],
     },
   ],
@@ -903,7 +903,7 @@ const bm2: LabFormat = {
       title: 'Mix Design of Bituminous Macadam',
       before: ['INTRODUCTION', 'Mix design Procedure for Bitumen Macadam (BM) is largely a Matter of Selecting and Proportioning Materials to obtain the desired Properties in the Finished Construction. Method of Mix Design is adopted for achieving the above objective.'],
       heading: '(A) Grading Composition of Bituminous Macadam: (grading-2) as per MoRTH',
-      head: [[t('S.No.'), t('Sieve Size'), t('As per MORTH specification Cumulative % by Weight of total aggregate passing Table 500-7')]],
+      head: [[t('S. No.'), t('Sieve Size'), t('As per MORTH specification Cumulative % by Weight of total aggregate passing Table 500-7')]],
       refs: sieveRefs(v, 'ig', BM_SIEVES),
       rows: sieveList(v, 'ig', BM_SIEVES).map((s, k) => [t(String(k + 1)), s.sizeCell, t(s.lo === s.hi ? s.lo : `${s.lo}-${s.hi}`)]),
     },
@@ -920,7 +920,7 @@ const bm2: LabFormat = {
     {
       pageBreak: true,
       heading: `(B.1) Bitumen (${v.bit_type || 'VG-30'}) Test Result`,
-      head: [[t('S.No'), t('Name of Test'), t('Observation'), t('Requirement As per IS: 73')]],
+      head: [[t('S. No.'), t('Name of Test'), t('Observation'), t('Requirement As per IS: 73')]],
       rows: propRows([
         P('(a)', 'Penetration Value in mm', 'b_pen', 'Min 45'), P('(b)', 'Specific Gravity', 'b_sg', '--'), P('(c)', 'Ductility, Value in mm', 'b_duct', 'Min. 40'),
         P('(d)', 'Softening Point, Value in ºC', 'b_soft', 'Min. 47'), P('(e)', '(a) Kinematic Viscosity (cSt)', 'b_kin', 'Min. 350'), P('', '(b) Absolute Viscosity (Poise)', 'b_abs', '2400-3600'),
@@ -943,7 +943,7 @@ const bm2: LabFormat = {
     },
     {
       heading: '(G) CDM of Bituminous Macadam',
-      head: [[t('S.No.'), t(`CDM At ${v.ap_bit || '—'} % (Bitumen ${v.bit_type || 'VG-30'}) (gm/cc)`), t('Avg. Density (gm/cc)')]],
+      head: [[t('S. No.'), t(`CDM At ${v.ap_bit || '—'} % (Bitumen ${v.bit_type || 'VG-30'}) (gm/cc)`), t('Avg. Density (gm/cc)')]],
       refs: listRefs(rowIds(v, 'n_cdm', 4), 'n_cdm', 4),
       rows: rowIds(v, 'n_cdm', 4).map((k, at, all) => [t(String(at + 1)), i(`cdm${k}`), ...(at === 0 ? [c('cdm_avg', { rs: all.length })] : [])]),
     },
@@ -1048,7 +1048,7 @@ const m30: LabFormat = {
     const grade = v.grade || 'M-30'
     const two = (label: string, cell: Cell, unit = ''): Row => [t(label, { left: true }), cell, t(unit)]
     const trialHead = (title: string): Row[] => [
-      [t('Sr. No.', { rs: 2 }), t(title, { cs: 7 }), t('7/28 days compressive strength (N/mm²)', { cs: 3 }), t('Avg. 7/28 days comp. Str. (N/mm²)', { rs: 2 })],
+      [t('S. No.', { rs: 2 }), t(title, { cs: 7 }), t('7/28 days compressive strength (N/mm²)', { cs: 3 }), t('Avg. 7/28 days comp. Str. (N/mm²)', { rs: 2 })],
       [t('Water (liter)'), t('Cement (Kg)'), t('M-Sand (Kg)'), t('10 mm (kg)'), t('20mm (Kg)'), t(`Admixture @ ${v.adm_pct || '—'} % Wt. of Cement (Lit)`), t('Slump'), t('1'), t('2'), t('3')],
     ]
     const trialRows = (p: string): Row[] => [
@@ -1085,7 +1085,7 @@ const m30: LabFormat = {
       {
         pageBreak: true,
         heading: `1. Cement : ${v.cement_brand || ''} — TEST RESULTS ( As per IS 8112:2013)`,
-        head: [[t('S.No.'), t('Name Of Test'), t('Method of test'), t('Result'), t('Unit'), t('Limit As per Specification')]],
+        head: [[t('S. No.'), t('Name Of Test'), t('Method of test'), t('Result'), t('Unit'), t('Limit As per Specification')]],
         rows: [
           [t('1'), t('Specific Gravity', { left: true }), t('IS:4031(Part-11):1988'), i('c_sg'), t('-'), t('-')],
           [t('2'), t('Consistency', { left: true }), t('IS:4031(Part-4):1988'), i('c_cons'), t('%'), t('-')],
@@ -1102,7 +1102,7 @@ const m30: LabFormat = {
       },
       {
         heading: '2. PHYSICAL PROPERTIES OF AGGREGATES (COARSE/FINE)',
-        head: [[t('S.No.'), t('Name Of Test'), t('Method of test'), t('20mm'), t('10mm'), t('M- Sand'), t('Requirement')]],
+        head: [[t('S. No.'), t('Name Of Test'), t('Method of test'), t('20mm'), t('10mm'), t('M- Sand'), t('Requirement')]],
         rows: [
           [t('a'), t('Specific Gravity', { left: true }), t('As Per IS :2386 pt-3'), i('sg20'), i('sg10'), i('sgfa'), t('')],
           [t('b'), t('Impact Value (%)', { left: true }), t('As Per IS :2386 pt-4'), i('imp20'), i('imp10'), i('imp_fa'), t('Max. 30')],
@@ -1291,7 +1291,7 @@ function coverFormat(key: string, title: string, groupText: string, location: st
     },
     blocks: (v) => [{
       title,
-      head: [[t('S. N'), t('Location'), t('Dia of Plat mm'), t('Date of Sample Collection'), t('Date of testing'), t('Applying of Load (KN)'), t('Observation'), t('Remark')]],
+      head: [[t('S. No.'), t('Location'), t('Dia of Plat mm'), t('Date of Sample Collection'), t('Date of testing'), t('Applying of Load (KN)'), t('Observation'), t('Remark')]],
       refs: [null, ...listRefs(rowIds(v, 'n_rows', 1), 'n_rows', 1)],
       rows: [
         [group('group', 8)],
@@ -1434,7 +1434,7 @@ function pipeFormat(cls: PipeClass): LabFormat {
           heading: '( A )  Dimension : Diameter',
           headingRow: true,
           widths: [8, 18, 24, 22, 28],
-          head: [[t('S.No'), t('Diameter    (mm)'), t('As Per Code'), t('Finding  (mm)'), t('Remark')]],
+          head: [[t('S. No.'), t('Diameter    (mm)'), t('As Per Code'), t('Finding  (mm)'), t('Remark')]],
           refs: [null, ...listRefs(dIds, 'd_n', 3)],
           rows: [
             titleA,
@@ -1445,7 +1445,7 @@ function pipeFormat(cls: PipeClass): LabFormat {
           heading: '( B )  Load Test : To Produce 0.25mm Crack',
           headingRow: true,
           widths: [8, 18, 24, 22, 28],
-          head: [[t('S.No'), t('Length (meter)'), t('As Per Code  (in kN/Linear mtr)'), t('Crack Observed at Load (kN)'), t('Remark')]],
+          head: [[t('S. No.'), t('Length (meter)'), t('As Per Code  (in kN/Linear mtr)'), t('Crack Observed at Load (kN)'), t('Remark')]],
           refs: [null, ...listRefs(lIds, 'l_n', 3)],
           rows: [
             titleB,
@@ -1484,7 +1484,7 @@ const hdpePipe: LabFormat = {
     return [{
       title: 'TEST RESULTS (As Per IS-4984: 2016)',
       widths: [7, 27, 18, 14, 10, 24],
-      head: [[t('S. N'), t('Name of Test'), t('Method of Test '), t('Test Results'), t('Unit'), t('Limits as Per Specification')]],
+      head: [[t('S. No.'), t('Name of Test'), t('Method of Test '), t('Test Results'), t('Unit'), t('Limits as Per Specification')]],
       refs: listRefs(ids, 'h_n', HDPE_TESTS.length),
       rows: ids.map((id, k): Row => [t(String(k + 1)), i(`h${id}_name`, { left: true }), i(`h${id}_method`), i(`h${id}_result`), i(`h${id}_unit`), i(`h${id}_limit`)]),
     }]
