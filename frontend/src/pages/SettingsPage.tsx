@@ -3,6 +3,7 @@ import { PasswordInput } from '../components/PasswordInput'
 import { Save, Lock } from 'lucide-react'
 import { api, request } from '../lib/api'
 import { showSaved } from '../lib/toast'
+import { useFormDraft } from '../components/FormDraft'
 
 interface CompanyData {
   id: number
@@ -28,6 +29,8 @@ export function SettingsPage() {
   const [pwForm, setPwForm] = useState({ current_password: '', new_password: '', new_password_confirmation: '' })
   const [pwSaving, setPwSaving] = useState(false)
   const [pwMessage, setPwMessage] = useState('')
+  // Company details typed are kept on this device until saved (once loaded); passwords are not kept
+  const draft = useFormDraft(!loading && company !== null && 'company-settings', company, setCompany)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -52,6 +55,7 @@ export function SettingsPage() {
         method: 'PUT',
         body: JSON.stringify(company),
       })
+      draft.clear()
       setMessage('')
       showSaved('Settings saved')
     } catch {
@@ -108,6 +112,7 @@ export function SettingsPage() {
         </div>
 
         {message ? <div className="error-banner" style={{ marginBottom: 16 }}>{message}</div> : null}
+        {draft.banner}
 
         {company ? (
           <div className="settings-section">

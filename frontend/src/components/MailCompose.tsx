@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useFormDraft } from './FormDraft'
 import { EmailChips } from './EmailChips'
 import { MailTexts } from './MailTexts'
 import { Loader2, Maximize2, Minimize2, Minus, Paperclip, Save, Send, Trash2, X } from 'lucide-react'
@@ -86,7 +87,18 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty, busy])
 
-  const touch = () => { changes.current += 1; setDirty(true); setNotice('') }
+  /** The text as typed, for the copy kept on this device; a restored copy opens the editor again with it */
+  const [html, setHtml] = useState(draft.html)
+  const [editorKey, setEditorKey] = useState(0)
+  const touch = () => { changes.current += 1; setDirty(true); setNotice(''); setHtml(editor.current?.getHtml() ?? '') }
+  // Besides the Drafts folder on the mail server (saved by itself while writing): a copy on this device, for when the
+  // server could not be reached or the app was closed before it saved. Files are not kept in it.
+  const local = useFormDraft(`mail:${draft.draftUid ?? 'new'}`, { form, html }, (v) => {
+    setForm(v.form); setHtml(v.html); setEditorKey((k) => k + 1)
+    if (v.form.cc) setShowCc(true)
+    if (v.form.bcc) setShowBcc(true)
+    changes.current += 1; setDirty(true)
+  })
   const set = (key: keyof typeof form, value: string) => { setForm((f) => ({ ...f, [key]: value })); touch() }
 
   const addFiles = (added: File[]) => {
@@ -157,7 +169,7 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
         setKept(saved.attachments.map((a) => ({ ...a, folder: saved.folder, uid })))
         setFiles((now) => now.filter((f) => !uploaded.includes(f)))
       }
-      if (changes.current === atStart) setDirty(false)
+      if (changes.current === atStart) { setDirty(false); local.clear() }
       setNotice('Draft saved.')
       if (auto) draftsStale.current = true
       else { draftsStale.current = false; onDraftSaved() }
@@ -196,7 +208,9 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
     setError('')
     const written: MailDraft = { ...draft, ...form, html: editor.current?.getHtml() ?? '', files, kept, draftUid, draftFolder, unsaved: true }
     try {
-      onQueued(await mailApi.send(payload(), setProgress), written)
+      const queued = await mailApi.send(payload(), setProgress)
+      local.clear()
+      onQueued(queued, written)
     } catch (err) {
       setError((err as Error).message)
       setBusy('')
@@ -234,13 +248,14 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
   const discard = async () => {
     if (busy) return
     if (!draftUid || !draftFolder) {
-      if (!dirty || window.confirm('Discard this mail?')) leave()
+      if (!dirty || window.confirm('Discard this mail?')) { local.clear(); leave() }
       return
     }
     if (!window.confirm('Discard this mail? Its draft goes to Trash.')) return
     setBusy('draft')
     try {
       await mailApi.remove(draftFolder, draftUid)
+      local.clear()
       onDraftSaved()
       onClose()
     } catch (err) {
@@ -275,6 +290,7 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
 
         <div className="gm-compose__body">
           {error ? <p className="gm-compose__error" role="alert">{error}</p> : null}
+          {local.banner}
           <div className="gm-compose__field gm-compose__field--from"><label>From</label><span>{from}</span></div>
           {field('to', 'To', { required: true, placeholder: 'Recipients', autoFocus: !draft.to }, (
             <span className="gm-compose__toggles">
@@ -288,7 +304,7 @@ export function MailCompose({ draft, from, onClose, onQueued, onDraftSaved }: Ma
             <input aria-label="Subject" placeholder="Subject" value={form.subject} onChange={(e) => set('subject', e.target.value)} />
           </div>
           <div className="gm-compose__editor">
-            <MailEditor ref={editor} initialHtml={draft.html} autoFocus={Boolean(draft.to)} onChange={touch} />
+            <MailEditor key={editorKey} ref={editor} initialHtml={html} autoFocus={Boolean(draft.to)} onChange={touch} />
           </div>
           {files.length || kept.length ? (
             <div className="gm-compose__files">

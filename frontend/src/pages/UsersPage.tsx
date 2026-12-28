@@ -16,6 +16,7 @@ import { Modal } from '../components/Modal'
 import { DateInput } from '../components/DateInput'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { useFormDraft } from '../components/FormDraft'
 
 const emptyUserForm: UserFormData = {
   username: '', email: '', password: '', password_confirmation: '',
@@ -112,6 +113,13 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [devicesOf, setDevicesOf] = useState<UserRecord | null>(null)
 
   const displayError = error || localError
+  // What is typed is kept on this device until saved (passwords are not kept). Editing with the salary part: once its
+  // CTC and bank details have loaded, so the loaded values are the starting point.
+  const salaryShown = fullAdmin && !editingSuper && formKind !== 'clients'
+  const draft = useFormDraft(showForm && (!editingId || !salaryShown || salaryNow !== null) && `user:${editingId ?? `new-${formKind}`}`,
+    { form: { ...form, password: '', password_confirmation: '' }, salary }, (v) => {
+      setForm((c) => ({ ...v.form, password: c.password, password_confirmation: c.password_confirmation })); setSalary(v.salary)
+    })
   const beginCreate = () => {
     setEditingId(null); setFormKind(kind)
     setForm({ ...emptyUserForm, tracker_role: kind === 'clients' ? CLIENT_ROLE : kind === 'pmc' ? PMC_ROLE : '' })
@@ -165,6 +173,7 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
       } else {
         await api.createUser({ ...payload, ...(fullAdmin && !client ? { ctc: Number(salary.ctc) || null, ...bank } : {}) })
       }
+      draft.clear()
       setForm({ ...emptyUserForm }); setEditingId(null); setShowForm(false)
       const noun = KINDS.find((k) => k.key === formKind)?.noun ?? 'user'
       showSaved(`${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${editingId ? 'updated' : 'created'}`)
@@ -305,6 +314,7 @@ export function UsersPage({ embedded = false }: { embedded?: boolean } = {}) {
       {showForm && (
         <Modal title={`${editingId ? 'Edit' : 'New'} ${KINDS.find((k) => k.key === formKind)?.noun ?? 'user'}`} subtitle={formKind === 'clients' ? 'Login to the client portal' : formKind === 'pmc' ? 'PMC (site): Dashboard, Tasks and PMC' : editingId ? 'Update' : 'Create'}
           onClose={() => setShowForm(false)} onSubmit={handleSubmit} saveLabel={editingId ? 'Update' : 'Create'}>
+              {draft.banner}
               {formKind === 'clients' ? (<>
                 {/* Client: the short form; the username is made from the mobile, and the job role is Client */}
                 <div className="form-grid-2">

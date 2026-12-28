@@ -9,6 +9,7 @@ import { Avatar } from '../components/Avatar'
 import { DateInput } from '../components/DateInput'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { useFormDraft } from '../components/FormDraft'
 
 const monthName = (ym: string) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
@@ -33,6 +34,8 @@ export function ProfilePage() {
   const [pwSaving, setPwSaving] = useState(false)
   const [pwError, setPwError] = useState('')
   const [info, setInfo] = useState<MyProfile | null>(null)
+  // My details typed are kept on this device until saved; passwords are not kept
+  const draft = useFormDraft('my-profile', form, setForm)
 
   // Opening the page: one request, no timers
   useEffect(() => {
@@ -46,6 +49,7 @@ export function ProfilePage() {
     setSaving(true); setError('')
     try {
       const res = await api.updateProfile({ ...form, gender: Number(form.gender) })
+      draft.clear()
       setMe(res.user)
       showSaved('Profile saved')
     } catch (err) {
@@ -112,6 +116,7 @@ export function ProfilePage() {
           <button type="submit" disabled={saving}><Save size={18} />{saving ? 'Saving...' : 'Save'}</button>
         </div>
         {error ? <div className="error-banner" style={{ marginBottom: 16 }}>{error}</div> : null}
+        {draft.banner}
         <div className="settings-section">
           <div className="setting-row">
             <span className="setting-label">First name</span>

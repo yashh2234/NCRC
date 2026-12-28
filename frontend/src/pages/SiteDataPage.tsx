@@ -4,6 +4,7 @@ import { Modal } from '../components/Modal'
 import { Select } from '../components/Select'
 import { useAuth } from '../lib/auth'
 import { showSaved } from '../lib/toast'
+import { useFormDraft } from '../components/FormDraft'
 import { dmy, type Grade } from '../lib/ndt'
 import {
   SITE_SHEETS, cellValue, emptyFill, fillOf, openSheetPrint, sheetOf, siteSheetsApi,
@@ -218,6 +219,8 @@ function FillSheet({ id, kind, initial, onKind, onClose, onSaved }: {
   const sheet: SiteSheet = sheetOf(kind)
   const [fill, setFill] = useState(initial)
   const [saving, setSaving] = useState(false)
+  // What is typed is kept on this device until saved (Back, closing the app or the window keeps it)
+  const draft = useFormDraft(`site-sheet:${id ?? `new-${kind}`}`, fill, setFill)
   const patch = (p: Partial<SheetFill>) => setFill((f) => ({ ...f, ...p }))
   const setCell = (r: number, c: number, v: string) => setFill((f) => ({ ...f, rows: f.rows.map((row, i) => i === r ? row.map((x, j) => j === c ? v : x) : row) }))
   const hasAuto = sheet.columns.some((c) => c.auto)
@@ -234,6 +237,7 @@ function FillSheet({ id, kind, initial, onKind, onClose, onSaved }: {
     try {
       const { data } = id === null ? await siteSheetsApi.create(kind, fill) : await siteSheetsApi.update(id, kind, fill)
       if (andPrint) openSheetPrint(sheet, fill, tab ?? null)
+      draft.clear()
       onSaved(data)
     } catch (e) {
       tab?.close()
@@ -253,6 +257,7 @@ function FillSheet({ id, kind, initial, onKind, onClose, onSaved }: {
           <button type="button" className="btn btn-primary" onClick={() => void save(true)} disabled={saving}><Printer size={16} /> Save &amp; print</button>
         </div>
       )}>
+      {draft.banner}
       {onKind ? (
         <div className="sd-kinds" role="group" aria-label="Test">
           {SITE_SHEETS.map((s) => {

@@ -9,6 +9,7 @@ import {
   type AdvanceRow, type Bank, type CtcList, type CtcRequest, type CtcRow, type CutRow, type PayCode, type SalaryDay, type SalaryMonth, type SalaryRow,
 } from '../lib/salary'
 import { showSaved } from '../lib/toast'
+import { useFormDraft } from '../components/FormDraft'
 
 export type SalaryView = 'salary' | 'salary_advances' | 'salary_ctc'
 
@@ -264,16 +265,19 @@ function SendBackModal({ month, onClose, onSaved }: { month: string; onClose: ()
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // Kept on this device until saved
+  const draft = useFormDraft(`salary-send-back:${month}`, note, setNote)
 
   const save = () => {
     setSaving(true)
     salaryApi.sendBack(month, note.trim())
-      .then(() => { showSaved('Sent back'); onSaved() })
+      .then(() => { draft.clear(); showSaved('Sent back'); onSaved() })
       .catch((e: Error) => { setError(e.message); setSaving(false) })
   }
 
   return (
     <Modal title="Send back for change" subtitle={monthName(month)} onClose={onClose} size="sm" onSave={save} saving={saving} saveDisabled={!note.trim()} saveLabel="Send back">
+      {draft.banner}
       <p className="hr-muted" style={{ marginTop: 0 }}>The full admins are told. The month opens again for changes and needs approval again.</p>
       <label className="form-label" htmlFor="send-back-note">What should be changed?</label>
       <textarea id="send-back-note" className="input" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
@@ -287,16 +291,18 @@ function CutModal({ row, month, onClose, onSaved }: { row: SalaryRow; month: str
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const available = row.advance_left + row.advance_cut
+  const draft = useFormDraft(`salary-cut:${month}-${row.user_id}`, amount, setAmount)
 
   const save = () => {
     setSaving(true)
     salaryApi.setCut({ user_id: row.user_id, month, amount: Number(amount) || 0 })
-      .then(() => { showSaved(); onSaved() })
+      .then(() => { draft.clear(); showSaved(); onSaved() })
       .catch((e: Error) => { setError(e.message); setSaving(false) })
   }
 
   return (
     <Modal title={`Advance cut · ${row.name}`} subtitle={monthName(month)} onClose={onClose} size="sm" onSave={save} saving={saving}>
+      {draft.banner}
       <p className="hr-muted" style={{ marginTop: 0 }}>Advance still to take back: <b>{rupees(available, 2)}</b>. Earned this month: <b>{rupees(row.earned)}</b>. Leave empty or 0 to take nothing back this month.</p>
       <label className="form-label" htmlFor="cut-amount">Take back from this month (₹)</label>
       <input id="cut-amount" className="input" type="number" min={0} step="1" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
@@ -392,17 +398,19 @@ function AddAdvance({ people, onClose, onSaved }: { people: Array<{ user_id: num
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const draft = useFormDraft('salary-advance:new', { userId, date, amount, note }, (v) => { setUserId(v.userId); setDate(v.date); setAmount(v.amount); setNote(v.note) })
 
   const save = () => {
     if (!userId || !(Number(amount) > 0)) { setError('Choose the person and enter the amount.'); return }
     setSaving(true)
     salaryApi.addAdvance({ user_id: Number(userId), date, amount: Number(amount), note: note.trim() || null })
-      .then(() => { showSaved(); onSaved() })
+      .then(() => { draft.clear(); showSaved(); onSaved() })
       .catch((e: Error) => { setError(e.message); setSaving(false) })
   }
 
   return (
     <Modal title="Advance given" onClose={onClose} size="sm" onSave={save} saving={saving}>
+      {draft.banner}
       <div className="form-group">
         <label className="form-label" htmlFor="adv-user">Person</label>
         <select id="adv-user" className="input" value={userId} onChange={(e) => setUserId(e.target.value)}>
@@ -585,15 +593,17 @@ function CtcModal({ target, direct, onClose, onSaved }: { target: { user_id: num
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const draft = useFormDraft(`salary-ctc:${target.user_id}`, { ctc, from, note }, (v) => { setCtc(v.ctc); setFrom(v.from); setNote(v.note) })
   const save = () => {
     if (!(Number(ctc) > 0)) { setError('Enter the monthly CTC.'); return }
     setSaving(true)
     salaryApi.setCtc(target.user_id, { ctc: Number(ctc), from_month: first ? null : from, note: note.trim() || null })
-      .then((res) => { showSaved(res.pending ? 'Sent to the super admin for approval' : 'CTC saved'); onSaved() })
+      .then((res) => { draft.clear(); showSaved(res.pending ? 'Sent to the super admin for approval' : 'CTC saved'); onSaved() })
       .catch((e: Error) => { setError(e.message); setSaving(false) })
   }
   return (
     <Modal title={`${first ? 'Set CTC' : 'Change CTC'} · ${target.name}`} subtitle={first ? undefined : `Now ${rupees(target.row?.ctc)} / month`} onClose={onClose} size="sm" onSave={save} saving={saving} saveLabel={direct ? 'Save' : 'Send for approval'}>
+      {draft.banner}
       <div className="form-group">
         <label className="form-label" htmlFor="ctc-amount">CTC / month (₹)</label>
         <input id="ctc-amount" className="input" type="number" min={1} value={ctc} onChange={(e) => setCtc(e.target.value)} autoFocus />
@@ -620,6 +630,7 @@ function BankModal({ row, onClose, onSaved }: { row: BankTarget; onClose: () => 
   const [bank, setBank] = useState<Bank>(row.bank)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const draft = useFormDraft(`salary-bank:${row.user_id}`, bank, setBank)
   const field = (key: keyof Bank, label: string) => (
     <div className="form-group">
       <label className="form-label" htmlFor={`bank-${key}`}>{label}</label>
@@ -628,11 +639,12 @@ function BankModal({ row, onClose, onSaved }: { row: BankTarget; onClose: () => 
   )
   const save = () => {
     setSaving(true)
-    salaryApi.saveBank(row.user_id, { account_no: bank.account_no?.trim() || null, ifsc: bank.ifsc?.trim() || null, bank_name: bank.bank_name?.trim() || null }).then(() => { showSaved(); onSaved() }).catch((e: Error) => { setError(e.message); setSaving(false) })
+    salaryApi.saveBank(row.user_id, { account_no: bank.account_no?.trim() || null, ifsc: bank.ifsc?.trim() || null, bank_name: bank.bank_name?.trim() || null }).then(() => { draft.clear(); showSaved(); onSaved() }).catch((e: Error) => { setError(e.message); setSaving(false) })
   }
 
   return (
     <Modal title={`Bank details · ${row.name}`} onClose={onClose} size="sm" onSave={save} saving={saving}>
+      {draft.banner}
       {field('account_no', 'Account number')}
       {field('ifsc', 'IFSC')}
       {field('bank_name', 'Bank name')}

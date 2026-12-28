@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { showSaved } from '../lib/toast'
+import { useFormDraft } from '../components/FormDraft'
 
 interface Store {
     id: number
@@ -16,6 +17,8 @@ export function StoresPage() {
     const [editingId, setEditingId] = useState<number | null>(null)
     const [name, setName] = useState('')
     const [error, setError] = useState('')
+    // Kept on this device until saved
+    const draft = useFormDraft(view === 'form' && `store:${editingId ?? 'new'}`, name, setName)
 
     const load = useCallback(async () => {
         setLoading(true)
@@ -33,6 +36,7 @@ export function StoresPage() {
         try {
             if (editingId) { await api.updateStore(editingId, { name, active: 1 }) }
             else { await api.createStore({ name }) }
+            draft.clear()
             setView('list'); void load()
             showSaved('Saved store')
         } catch { setError('Failed to save') }
@@ -41,6 +45,7 @@ export function StoresPage() {
     if (view === 'form') return (
         <div className="surface" style={{ padding: 24 }}>
             <h2 style={{ marginBottom: 16 }}>{editingId ? 'Edit' : 'Create'} Store</h2>
+            {draft.banner}
             {error ? <p style={{ color: '#c44a5a' }}>{error}</p> : null}
             <div className="form-grid-2">
                 <label className="form-field"><span>Store Name *</span><input value={name} onChange={e => setName(e.target.value)} /></label>

@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { LabHeaderFields } from './LabHeaderFields'
 import { ExcelLabReportEditor, resolveExcelTemplateKey } from './ExcelLabReportEditor'
 import { showSaved } from '../lib/toast'
+import { useFormDraft } from './FormDraft'
 
 interface DetailRow {
   set_count?: number
@@ -38,6 +39,10 @@ export function TestingScreen({ reportId, reportType, uid_no, agencyName, onClos
   const [material, setMaterial] = useState('')
   const [labData, setLabData] = useState<Record<string, string>>({})
   const [templateKey, setTemplateKey] = useState('')
+  // What is typed is kept on this device until saved (once the report has loaded)
+  const draft = useFormDraft(!loading && `lab-testing:${reportType}-${reportId}`, { details, labData, templateKey }, (v) => {
+    setDetails(v.details); setLabData(v.labData); setTemplateKey(v.templateKey)
+  })
 
   const loadDetails = useCallback(async () => {
     try {
@@ -73,6 +78,7 @@ export function TestingScreen({ reportId, reportType, uid_no, agencyName, onClos
       }
       await api.updateReport(reportType, reportId, { lab_data: { ...labData, _template: templateKey } })
       await api.saveObservations(reportType, reportId, payload as any)
+      draft.clear()
       showSaved(markComplete ? 'Report generated' : 'Draft saved')
       if (markComplete) onComplete()
       else onClose()
@@ -107,6 +113,7 @@ export function TestingScreen({ reportId, reportType, uid_no, agencyName, onClos
           <p style={{ textAlign: 'center', padding: 32, color: '#64748b' }}>Loading details...</p>
         ) : (
           <>
+            {draft.banner}
             <div style={{ display: 'grid', gap: 10 }}>
               <LabHeaderFields formatKey={templateKey} labData={labData} details={details as unknown as Array<Record<string, unknown>>} updateLabData={(field, value) => setLabData((previous) => ({ ...previous, [field]: value }))} />
             </div>

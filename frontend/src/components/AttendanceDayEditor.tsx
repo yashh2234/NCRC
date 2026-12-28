@@ -5,6 +5,7 @@ import { clock, clock24, dmy, stamp, weekday } from '../lib/hr'
 import { PAY_CODES, attendanceEditApi, codeStyle, type EditHistory, type PayCode, type SalaryDay } from '../lib/salary'
 import { showSaved } from '../lib/toast'
 import { TimeWheel } from './TimeWheel'
+import { useFormDraft } from './FormDraft'
 
 type Mode = 'mark' | 'leave' | 'history'
 
@@ -34,6 +35,10 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [history, setHistory] = useState<EditHistory[] | null>(null)
+  // Kept on this device until saved
+  const draft = useFormDraft(`attendance-day:${userId}-${day.date}`, { mode: mode === 'history' ? 'mark' : mode, code, checkIn, checkOut, typeId, to, half, reason }, (v) => {
+    setMode(v.mode); setCode(v.code); setCheckIn(v.checkIn); setCheckOut(v.checkOut); setTypeId(v.typeId); setTo(v.to); setHalf(v.half); setReason(v.reason)
+  })
 
   useEffect(() => {
     if (mode !== 'history' || history) return
@@ -59,7 +64,7 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
       call = attendanceEditApi.leave(userId, { leave_type_id: Number(typeId), from_date: day.date, to_date: half ? day.date : to, half: half || null, reason: reason.trim() })
     }
     setSaving(true)
-    call.then(() => { showSaved(); onSaved() }).catch((e: Error) => { setError(e.message); setSaving(false) })
+    call.then(() => { draft.clear(); showSaved(); onSaved() }).catch((e: Error) => { setError(e.message); setSaving(false) })
   }
 
   const s = codeStyle(day.code)
@@ -73,6 +78,7 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
       saving={saving}
       footer={mode === 'history' ? null : undefined}
     >
+      {draft.banner}
       <p className="hr-muted" style={{ marginTop: 0 }}>
         Now <b style={{ color: s.color, background: s.background, padding: '1px 6px', borderRadius: 5 }}>{day.code ?? '·'}</b>
         {day.marked ? ` marked by hand (${day.marked.reason})` : ' worked out by the app'}
