@@ -1,10 +1,10 @@
 /**
- * PMC Concrete Pour Card (Concrete_Pour_Card Rev 2), one per pour, in 3 stages as on the card:
- * 1. header + Part A (pre-pour inspection, 8 checks) → sent for pour approval (the hold point);
- * 2. the checker decides: Approved / Approved with comments / Not approved – re-inspect;
- * 3. Part B (pour record, truck by truck) → Poured; Part C (cube results, curing) → the Project Manager closes the card.
- * Cube test reminders (7 and 28 days) are tasks made by the server. Signed cards (approved, poured, closed) show on the
- * DPR of the pour date, fill the weekly / monthly QC and appear in the client portal.
+ * PMC Concrete Pour Card (Concrete_Pour_Card Rev 2), one per pour (no pour approval, 28 Dec 2026):
+ * 1. header + Part A (pre-pour inspection, 8 checks) and Part B (pour record, truck by truck) → Mark poured;
+ * 2. Part C (cube results, curing) → the Project Manager closes the card.
+ * Cube test reminders (7 and 28 days) are tasks made by the server. Poured and closed cards (and older approved ones)
+ * show on the DPR of the pour date, fill the weekly / monthly QC and appear in the client portal.
+ * 'submitted' / 'rejected' / decisions are from the approval step that was removed; no card has them any more.
  */
 import { request } from './api'
 import { num, type PmcProject } from './pmc'
@@ -172,8 +172,6 @@ export const pourApi = {
   create: (body: Body) => request<{ data: Pour }>('/pmc/pour-cards', { method: 'POST', body: JSON.stringify(body) }).then((r) => r.data),
   update: (id: number, body: Body) => request<{ data: Pour }>(`/pmc/pour-cards/${id}`, { method: 'PUT', body: JSON.stringify(body) }).then((r) => r.data),
   remove: (id: number) => request<{ message: string }>(`/pmc/pour-cards/${id}`, { method: 'DELETE' }),
-  submit: (id: number) => request<{ data: Pour }>(`/pmc/pour-cards/${id}/submit`, { method: 'POST' }).then((r) => r.data),
-  decide: (id: number, decision: Exclude<PourDecision, ''>, note: string) => request<{ data: Pour }>(`/pmc/pour-cards/${id}/decide`, { method: 'POST', body: JSON.stringify({ decision, note }) }).then((r) => r.data),
   poured: (id: number) => request<{ data: Pour }>(`/pmc/pour-cards/${id}/poured`, { method: 'POST' }).then((r) => r.data),
   close: (id: number) => request<{ data: Pour }>(`/pmc/pour-cards/${id}/close`, { method: 'POST' }).then((r) => r.data),
 }

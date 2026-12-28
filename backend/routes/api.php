@@ -590,8 +590,6 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('pmc/pour-cards/{pmcPourCard}', [\App\Http\Controllers\Api\PmcPourCardController::class, 'show']);
     Route::put('pmc/pour-cards/{pmcPourCard}', [\App\Http\Controllers\Api\PmcPourCardController::class, 'update']);
     Route::delete('pmc/pour-cards/{pmcPourCard}', [\App\Http\Controllers\Api\PmcPourCardController::class, 'destroy']);
-    Route::post('pmc/pour-cards/{pmcPourCard}/submit', [\App\Http\Controllers\Api\PmcPourCardController::class, 'submit']);
-    Route::post('pmc/pour-cards/{pmcPourCard}/decide', [\App\Http\Controllers\Api\PmcPourCardController::class, 'decide']);
     Route::post('pmc/pour-cards/{pmcPourCard}/poured', [\App\Http\Controllers\Api\PmcPourCardController::class, 'poured']);
     Route::post('pmc/pour-cards/{pmcPourCard}/close', [\App\Http\Controllers\Api\PmcPourCardController::class, 'close']);
     Route::get('pmc/projects/{pmcProject}/visits', [\App\Http\Controllers\Api\PmcVisitController::class, 'index']);

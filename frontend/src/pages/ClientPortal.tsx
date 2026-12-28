@@ -21,7 +21,7 @@ import { calcSchedule, clientScheduleApi, normalizeSchedule, overallOf, pct, STA
 import { openSchedulePrint, scheduleHtml, type SchedPrintInput } from '../lib/pmcSchedulePrint'
 import { clientMprApi, normalizeMpr, type ClientMpr } from '../lib/pmcMonthly'
 import { mprHtml, mprPrintInput, openMprPrint } from '../lib/pmcMonthlyPrint'
-import { CHECKS, clientPourApi, DECISION_LABEL, elementOf, gradeOf, normalizePour, POUR_STATUS, pouredTotal, type ClientPour } from '../lib/pmcPour'
+import { CHECKS, clientPourApi, elementOf, gradeOf, normalizePour, POUR_STATUS, pouredTotal, type ClientPour } from '../lib/pmcPour'
 import { openPourPrint, pourHtml, pourPrintInput } from '../lib/pmcPourPrint'
 
 // Photos of the DPRs come from the client's own address
@@ -925,7 +925,7 @@ function MonthlyView({ report, onBack }: { report: ClientMpr; onBack: () => void
   )
 }
 
-/** One concrete pour card: what was poured, the approval to pour, the checks, the cube results and the PDF */
+/** One concrete pour card: what was poured, the pre-pour checks, the cube results and the PDF */
 function PourView({ report, onBack }: { report: ClientPour; onBack: () => void }) {
   const input = useMemo(() => pourPrintInput(report.project, report, normalizePour(report.data, report.project)), [report])
   const d = input.data
@@ -948,12 +948,8 @@ function PourView({ report, onBack }: { report: ClientPour; onBack: () => void }
         </div>
       </div>
       <div className="cp-card">
-        <div className="cp-ch"><h3>Approval to pour</h3>{report.decision ? <span className={`cp-pill ${report.decision === 'not_approved' ? 'bad' : report.decision === 'comments' ? 'warn' : 'ok'}`}>{DECISION_LABEL[report.decision]}</span> : null}</div>
-        <p className="cp-muted" style={{ margin: 0 }}>
-          {report.approved_by_name ? <>By {report.approved_by_name}{report.approved_at ? ` · ${dateTimeOf(report.approved_at)}` : ''}. </> : null}
-          {no.length ? `Not ready: ${no.map(([, l]) => l).join('; ')}.` : 'All pre-pour checks passed.'}
-        </p>
-        {report.decision_note ? <p style={{ margin: '8px 0 0', fontSize: '.9rem' }}>{report.decision_note}</p> : null}
+        <h3>Pre-pour checks</h3>
+        <p className="cp-muted" style={{ margin: 0 }}>{no.length ? `Not ready: ${no.map(([, l]) => l).join('; ')}.` : 'All pre-pour checks passed.'}</p>
       </div>
       {cubes.length ? (
         <div className="cp-card"><h3>Cube tests (N/mm²)</h3><ul className="cp-lines">{cubes.map((c, i) => (

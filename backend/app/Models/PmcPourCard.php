@@ -7,13 +7,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * PMC: one Concrete Pour Card (format Concrete_Pour_Card Rev 2), one per pour. Part A (pre-pour inspection) is sent for
- * pour approval: the hold point, no concrete before the PMC approves. Then Part B (pour record, truck by truck) is filled
- * and the card is marked Poured; Part C (cube results, curing) is filled when the results come and the Project Manager
- * closes the card. The sheet lives in `data`.
+ * PMC: one Concrete Pour Card (format Concrete_Pour_Card Rev 2), one per pour. The header, Part A (pre-pour inspection)
+ * and Part B (pour record, truck by truck) are filled and the card is marked Poured; Part C (cube results, curing) is
+ * filled when the results come and the Project Manager closes the card. The sheet lives in `data`.
  *
- * Status: draft → submitted (waiting for approval) → approved (approved to pour) or rejected (not approved, re-inspect,
- * then sent again) → poured → closed.
+ * Status: draft → poured → closed. The pour approval step was removed (28 Dec 2026): 'approved' cards are from before
+ * (counted as signed, still to be marked poured); 'submitted' / 'rejected' are no longer used.
  */
 class PmcPourCard extends Model
 {

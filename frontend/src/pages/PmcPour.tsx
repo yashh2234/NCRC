@@ -1,25 +1,24 @@
 /**
- * PMC Concrete Pour Cards: the list of a project's cards and the form of one, in the card's 3 stages (lib/pmcPour):
- * header + Part A → pour approval → Part B (poured) → Part C → closed. A part opens only at its stage; the others show
+ * PMC Concrete Pour Cards: the list of a project's cards and the form of one, in its stages (lib/pmcPour):
+ * header + Part A + Part B → Mark poured → Part C → closed (no pour approval). A part opens only at its stage; the others show
  * what was written. Every list starts empty, lines are added with "+".
  */
 import { useFormDraft } from '../components/FormDraft'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, CheckCheck, ChevronRight, Lock, MessageSquareWarning, Pencil, Plus, Printer, Save, Send, Trash2, Truck, Undo2 } from 'lucide-react'
+import { ArrowLeft, CheckCheck, ChevronRight, Lock, Pencil, Plus, Printer, Save, Trash2, Truck } from 'lucide-react'
 import { dmy, longDate, todayIso, type PmcIndex, type PmcProject } from '../lib/pmc'
 import { PersonCell } from '../components/PmcListCells'
 import {
-  CHECKS, DECISION_LABEL, ELEMENTS, GRADES, POUR_STATUS, cleanPour, emptyCube, emptyPour, emptyTruck, gradeOf, hrs, normalizePour, pourApi, pouredTotal, trucksTotal,
+  CHECKS, ELEMENTS, GRADES, POUR_STATUS, cleanPour, emptyCube, emptyPour, emptyTruck, gradeOf, normalizePour, pourApi, pouredTotal, trucksTotal,
   type Pour, type PourData, type PourRow, type PourStatus,
 } from '../lib/pmcPour'
 import { openPourPrint, pourPrintInput } from '../lib/pmcPourPrint'
 import { addDays } from '../lib/pmcWeekly'
-import { useReasonBox } from '../components/ReasonBox'
 import { DateInput } from '../components/DateInput'
 import { NoLink } from '../components/NoLink'
 import { Pick } from '../components/PmcUi'
 import { Lines } from '../components/PmcLines'
-import { LINES_CSS, canCheck, card, checkersOf, head, hint, label, page, tone, useFormBack } from '../lib/pmcUi'
+import { LINES_CSS, canCheck, card, head, hint, label, page, tone, useFormBack } from '../lib/pmcUi'
 import { dateTimeOf } from '../lib/time'
 import { useMobileLayout } from '../mobile/useMobile'
 import { showSaved } from '../lib/toast'
@@ -70,8 +69,7 @@ export function PourList({ project, me, busy, onOpen, onNew }: {
       window.alert((e as Error).message || 'Could not delete the card')
     }
   }
-  const mayDelete = (r: PourRow) => me.is_admin || ['draft', 'rejected', 'submitted'].includes(r.status)
-  const waiting = (list ?? []).filter((r) => r.status === 'submitted').length
+  const mayDelete = (r: PourRow) => me.is_admin || ['draft', 'approved'].includes(r.status)
 
   return (
     <>
@@ -82,7 +80,7 @@ export function PourList({ project, me, busy, onOpen, onNew }: {
         </div>
         <button type="button" className="btn btn-primary" disabled={busy || !project.is_active || !list} onClick={onNew}><Plus size={16} /> New pour card</button>
       </div>
-      <p style={{ margin: '0 0 12px', fontSize: '.84rem', color: '#64748b' }}>One card per pour, raised at least 24 hours before it. No concrete is poured until Part A is complete and the pour is approved.{waiting && canCheck(me, project) ? <b style={{ color: '#b45309' }}> {waiting} waiting for your approval.</b> : null}</p>
+      <p style={{ margin: '0 0 12px', fontSize: '.84rem', color: '#64748b' }}>One card per pour: the header and Part A before it, Part B on pour day, then Mark poured; Part C when the cube results come.</p>
       {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
       {phone ? (
         <div className="pmc-cards">
@@ -93,7 +91,6 @@ export function PourList({ project, me, busy, onOpen, onNew }: {
                 <span style={{ justifySelf: 'end' }}><PourChip status={r.status} /></span>
                 <small>{what(r)}{r.grade ? ` · ${r.grade}` : ''}{r.qty ? ` · ${r.qty} cum` : ''}{cubesText(r) ? <><br />Cubes {cubesText(r)}</> : null}</small>
                 <ChevronRight size={17} color="#94a3b8" style={{ justifySelf: 'end' }} />
-                {r.status === 'rejected' && r.decision_note ? <small className="why">Not approved: {r.decision_note}</small> : null}
               </button>
               <div className="pmc-card__acts">
                 <button type="button" data-m-icon="no" disabled={busy} onClick={() => onOpen(r)}><Pencil size={16} /> Open</button>
@@ -116,7 +113,7 @@ export function PourList({ project, me, busy, onOpen, onNew }: {
                 <td>{what(r)}</td>
                 <td>{r.grade || '-'}</td>
                 <td>{r.qty || '-'}</td>
-                <td><PourChip status={r.status} />{r.status === 'rejected' && r.decision_note ? <div className="pmc-reason">{r.decision_note}</div> : null}</td>
+                <td><PourChip status={r.status} /></td>
                 <td style={{ whiteSpace: 'nowrap' }}>{cubesText(r) || <span className="pmc-muted">-</span>}</td>
                 <td><PersonCell name={r.submitted_by_name || r.created_by_name} /></td>
                 <td style={{ whiteSpace: 'nowrap' }}><span className="pmc-actions">
@@ -154,14 +151,13 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
   const id = card_?.id ?? null
   const status: PourStatus = card_?.status ?? 'draft'
   const checker = canCheck(me, project)
-  // What can be changed at this stage
-  const editA = status === 'draft' || status === 'rejected'
-  const editB = status === 'approved' || status === 'poured' || (status === 'closed' && checker)
+  // What can be changed at this stage: the header, Part A and Part B until poured (no pour approval any more)
+  const editA = status === 'draft' || status === 'approved'
+  const editB = editA || status === 'poured' || (status === 'closed' && checker)
   const editC = status === 'poured' || (status === 'closed' && checker)
   const back = useFormBack(() => !dirty || window.confirm('Leave without saving your changes?'), onClose)
   const up = (fn: (x: PourData) => PourData) => { setD((x) => fn(structuredClone(x))); setDirty(true) }
   const set = <K extends keyof PourData>(k: K, v: PourData[K]) => up((x) => ({ ...x, [k]: v }))
-  const [reasonBox, askReason] = useReasonBox()
   const draft = useFormDraft(`pmc-pour:${initial?.id ?? `new-${project.id}`}`, { d, date }, (v) => { setD(v.d); setDate(v.date); setDirty(true) }, { dirty })
 
   const save = async (quiet = false): Promise<Pour | null> => {
@@ -201,26 +197,11 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
     }
   }
 
-  const submit = () => {
-    const no = CHECKS.filter(([k]) => d.checks[k] === 'N').map(([, l]) => l)
-    if (no.length && !window.confirm(`These checks are “No”:\n\n• ${no.join('\n• ')}\n\nA “No” must be closed before the pour can be approved. Send it anyway?`)) return
-    void run((c) => pourApi.submit(c.id), checkersOf(project) ? `Sent to ${checkersOf(project)} for pour approval` : 'Sent for pour approval')
-  }
-  const decide = async (decision: 'approved' | 'comments' | 'not_approved') => {
-    if (dirty) { window.alert('Save your changes first.'); return }
-    let note = ''
-    if (decision !== 'approved') {
-      const by = card_?.submitted_by_name
-      note = (await askReason(decision === 'comments'
-        ? { title: 'Approve with comments', note: `${by || 'The site engineer'} sees your comments; they are printed on the card.`, label: 'Comments', confirm: 'Approve' }
-        : { title: by ? `Not approved – back to ${by}` : 'Not approved – re-inspect', note: 'They get a notice with your reason, fix Part A and send it again.', label: 'What must be fixed before the re-inspection?', confirm: 'Not approved' })) ?? ''
-      if (!note) return
-    }
-    void run((c) => pourApi.decide(c.id, decision, note), decision === 'not_approved' ? 'Sent back for re-inspection' : 'Pour approved', false)
-  }
   const poured = () => {
     if (!pouredTotal(d)) { window.alert('Fill Part B first: the trucks with their quantity, or the total poured (cum).'); return }
-    if (!window.confirm(`Mark the card poured (${pouredTotal(d)} cum)? Cube test tasks follow 7 and 28 days after ${dmy(date)}.`)) return
+    const no = CHECKS.filter(([k]) => d.checks[k] === 'N').map(([, l]) => l)
+    const warn = no.length ? `These Part A checks are “No”:\n• ${no.join('\n• ')}\n\n` : ''
+    if (!window.confirm(`${warn}Mark the card poured (${pouredTotal(d)} cum)? The header, Part A and Part B are then locked; cube test tasks follow 7 and 28 days after ${dmy(date)}.`)) return
     void run((c) => pourApi.poured(c.id), 'Marked poured')
   }
   const close = () => {
@@ -238,28 +219,18 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
   const actions = (
     <>
       <button type="button" data-m-icon="no" className="btn" style={tone.print} onClick={print}><Printer size={16} /> Print / PDF</button>
-      {editA ? <button type="button" data-m-icon="no" className="btn" style={tone.send} disabled={saving} onClick={submit}><Send size={16} /> Send for pour approval</button> : null}
-      {status === 'submitted' && checker ? <>
-        <button type="button" className="btn btn-primary" style={{ background: '#047857' }} disabled={saving} onClick={() => void decide('approved')}><Check size={16} /> Approve</button>
-        <button type="button" data-m-icon="no" className="btn" style={tone.send} disabled={saving} onClick={() => void decide('comments')}><MessageSquareWarning size={16} /> Approve with comments</button>
-        <button type="button" data-m-icon="no" className="btn" style={tone.back} disabled={saving} onClick={() => void decide('not_approved')}><Undo2 size={16} /> Not approved</button>
-      </> : null}
-      {status === 'approved' ? <button type="button" data-m-icon="no" className="btn" style={tone.send} disabled={saving} onClick={poured}><Truck size={16} /> Mark poured</button> : null}
+      {editA ? <button type="button" data-m-icon="no" className="btn" style={tone.send} disabled={saving} onClick={poured}><Truck size={16} /> Mark poured</button> : null}
       {status === 'poured' && checker ? <button type="button" className="btn btn-primary" style={{ background: '#047857' }} disabled={saving} onClick={close}><CheckCheck size={16} /> Close card</button> : null}
       {mayEdit ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button> : null}
     </>
   )
 
   const banner = (() => {
-    const note = card_?.decision_note
-    if (status === 'rejected') return <p style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c' }}><b>Not approved – re-inspect:</b> {note} <span style={{ color: '#7f1d1d' }}>Fix Part A and send it again.</span></p>
-    if (status === 'submitted') return <p style={{ ...card, background: '#fffbeb', borderColor: '#fde68a' }}>{checker ? 'Check Part A and decide: the concrete is not poured until you approve.' : `Waiting for ${checkersOf(project) || 'an admin'} to approve the pour. No concrete before the approval.`}</p>
-    if (status === 'approved' || status === 'poured' || status === 'closed') {
-      const by = card_?.approved_by_name
+    if (status === 'poured' || status === 'closed') {
       return (
         <p style={{ ...card, background: '#ecfdf5', borderColor: '#a7f3d0' }}>
-          <b>{card_?.decision ? DECISION_LABEL[card_.decision as keyof typeof DECISION_LABEL] : 'Approved'}</b>{by ? ` by ${by}` : ''}{card_?.approved_at ? `, ${dateTimeOf(new Date(card_.approved_at))}` : ''}{note ? `: ${note}` : '.'}
-          {status === 'approved' ? ' Fill Part B on pour day, then Mark poured.' : status === 'poured' ? ` Poured${card_?.poured_by_name ? ` (${card_.poured_by_name})` : ''}. Fill Part C when the cube results come${checker ? ', then Close card.' : '; the Project Manager closes the card.'}` : ` Closed${card_?.closed_by_name ? ` by ${card_.closed_by_name}` : ''}${card_?.closed_at ? `, ${dateTimeOf(new Date(card_.closed_at))}` : ''}. The client sees it in the client portal.`}
+          {status === 'poured' ? <><b>Poured</b>{card_?.poured_by_name ? ` (${card_.poured_by_name})` : ''}{card_?.poured_at ? `, ${dateTimeOf(new Date(card_.poured_at))}` : ''}. Fill Part C when the cube results come{checker ? ', then Close card.' : '; the Project Manager closes the card.'}</>
+            : <><b>Closed</b>{card_?.closed_by_name ? ` by ${card_.closed_by_name}` : ''}{card_?.closed_at ? `, ${dateTimeOf(new Date(card_.closed_at))}` : ''}. The client sees it in the client portal.</>}
         </p>
       )
     }
@@ -276,7 +247,6 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
 .pmc-chk .pmc-seg button{min-width:44px}
 .pmc-off{opacity:.62}
 @media (max-width:768px){.pmc-chk>div{flex-wrap:wrap}.pmc-chk .pmc-seg{width:100%}.pmc-chk .pmc-seg button{flex:1;min-height:42px}}`}</style>
-      {reasonBox}
       <div className="pmc-top" style={{ position: 'sticky', top: 0, zIndex: 3, ...card, padding: '10px 14px', boxShadow: '0 2px 8px rgba(15,23,42,.06)' }}>
         <div className="pmc-back"><button type="button" className="ghost-button" onClick={back}><ArrowLeft size={16} /> Back</button></div>
         <div className="pmc-title" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
@@ -289,8 +259,7 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
       {banner}
 
       <div style={card}>
-        <p style={{ margin: '0 0 12px', fontSize: '.82rem', color: '#475569' }}><b style={{ color: '#b91c1c' }}>Hold point:</b> <i>No concrete is poured until Part A is complete and the PMC signs the approval. Contractor raises the card at least 24 hours before the pour; one card per pour.</i></p>
-        {!editA ? <Closed why="Header and Part A are locked once sent for pour approval." /> : null}
+        {!editA ? <Closed why="Header and Part A are locked once the card is marked poured." /> : null}
         <fieldset disabled={!editA} className={editA ? undefined : 'pmc-off'} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div className="pmc-wgrid">
             <label><span style={label}>Date of pour *</span><DateInput value={date} ariaLabel="Date of pour" onChange={(v) => { setDate(v); setDirty(true) }} /></label>
@@ -322,7 +291,7 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
       </div>
 
       <div style={card} className={editA ? undefined : 'pmc-off'}>
-        <h3 style={head}>01 · Part A – Pre-pour inspection<span style={hint}>8 key checks – any “No” must be closed before approval</span></h3>
+        <h3 style={head}>01 · Part A – Pre-pour inspection<span style={hint}>8 key checks</span></h3>
         <fieldset disabled={!editA} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div className="pmc-chk">
             {CHECKS.map(([k, l]) => (
@@ -334,15 +303,11 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
           </div>
           <label style={{ display: 'block', maxWidth: 320, marginTop: 14 }}><span style={label}>Contractor engineer (signs Part A)</span><input className="input" value={d.contractor_engineer} onChange={(e) => set('contractor_engineer', e.target.value)} /></label>
         </fieldset>
-        <p style={{ margin: '12px 0 0', fontSize: '.82rem', color: '#475569' }}>
-          <b>Pour approval:</b> {card_?.decision ? DECISION_LABEL[card_.decision as keyof typeof DECISION_LABEL] : status === 'submitted' ? 'waiting' : 'not asked yet'}
-          {card_?.submitted_by_name ? ` · PMC Site Engineer: ${card_.submitted_by_name}` : ''}{card_?.approved_by_name ? ` · PMC Project Manager: ${card_.approved_by_name}` : ''}{card_?.approved_at ? ` · Time of approval: ${hrs(card_.approved_at)}` : ''}
-        </p>
       </div>
 
       <div style={card} className={editB ? undefined : 'pmc-off'}>
         <h3 style={head}>02 · Part B – Pour record<span style={hint}>Check every truck / batch before discharge</span></h3>
-        {!editB ? <Closed why={status === 'closed' ? 'The card is closed.' : 'Opens once the pour is approved (the hold point).'} /> : null}
+        {!editB ? <Closed why="The card is closed." /> : null}
         <fieldset disabled={!editB} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <Lines rows={d.trucks} onChange={(l) => set('trucks', l)} make={emptyTruck} addLabel="Another truck / batch"
             cols={[
