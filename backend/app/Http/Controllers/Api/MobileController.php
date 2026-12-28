@@ -123,6 +123,25 @@ class MobileController extends Controller
         return response()->json(['data' => ['tabs' => $user->app_prefs['tabs']]]);
     }
 
+    /** Sidebar (computer): the user's own order of the blocks below Dashboard and Work Desk; [] = the normal order */
+    public function saveMenu(Request $request): JsonResponse
+    {
+        $values = $request->validate([
+            'order' => ['present', 'array', 'max:30'],
+            'order.*' => ['string', 'max:60', 'distinct'],
+        ]);
+        $user = $request->user();
+        $prefs = $user->app_prefs ?? [];
+        if ($values['order'] === []) {
+            unset($prefs['menu']);
+        } else {
+            $prefs['menu'] = array_values($values['order']);
+        }
+        $user->forceFill(['app_prefs' => $prefs])->save();
+
+        return response()->json(['data' => ['order' => $prefs['menu'] ?? null]]);
+    }
+
     private function item(string $kind, int $id, string $module, string $title, string $detail, $since, bool $quick = false): array
     {
         return [

@@ -185,7 +185,6 @@
 .tc-group--upcoming .tc-group__dot { background: #2563eb; }
 .tc-group--done .tc-group__dot { background: #16a34a; }
 .tk-card { gap: 8px; }
-.tk-card--late { border-color: #fecaca; }
 .tk-card .tc-head .tc-days { font-weight: 600; }
 .tk-card .tc-sub { margin: -4px 0 0; }
 .tk-card__repeat { display: inline-block; margin-right: 5px; color: #7c3aed; vertical-align: -1px; }
@@ -202,9 +201,10 @@
 .tk-tile:hover { border-color: #cbd5e1; }
 .tk-tile.is-on { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 1px #2563eb inset; }
 .tk-tile:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.surface-heading.tk-head { margin-bottom: 14px; }
 .tk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .tk-head h2 small { font-size: .86rem; font-weight: 600; color: #475569; }
-.tk-people { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; margin-bottom: 4px; scrollbar-width: thin; }
+.tk-people { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 2px; margin: -4px 0 16px; scrollbar-width: thin; }
 .tk-people button { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 5px 12px 5px 6px; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; color: #334155; font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tk-people button:first-child { padding-left: 12px; }
 .tk-people button b { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: .74rem; text-align: center; }

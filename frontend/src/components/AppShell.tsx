@@ -5,7 +5,7 @@ import { roleLabelOf } from '../lib/profile'
 import { Avatar } from './Avatar'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { api } from '../lib/api'
+import { api, request } from '../lib/api'
 import { loadNotificationFeed, loadNotificationFeedIfChanged } from '../lib/notificationFeed'
 import { PunchButton } from './PunchButton'
 import { openCheckIn } from '../lib/attendanceStatus'
@@ -84,7 +84,7 @@ const STANDALONE_TITLES: Record<string, string> = {
 }
 
 export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebsiteCms, onOpenMail, onOpenAnalysis, activeModule, onModuleChange, children }: AppShellProps) {
-  const { user, logout, error } = useAuth()
+  const { user, logout, error, setMe } = useAuth()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
   const staff = isStaffUser(user)
@@ -158,6 +158,36 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
       localStorage.setItem('nav_expanded_v2', JSON.stringify([...next]))
       return next
     })
+  }
+
+  // Sidebar blocks below Dashboard and Work Desk (Tenders, PMC and the groups): dragged into the user's own order,
+  // saved to the login (app_prefs.menu) so it follows them to any computer
+  const menuOrder = user?.menu_order ?? null
+  const [dragKey, setDragKey] = useState<string | null>(null)
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null)
+  const saveMenu = (order: string[] | null) => {
+    if (!user) return
+    setMe({ ...user, menu_order: order })
+    request('/me/menu-order', { method: 'PUT', body: JSON.stringify({ order: order ?? [] }) })
+      .catch(() => { setMe({ ...user, menu_order: menuOrder }); showSaved('Could not save the menu order') })
+  }
+  /** While dragging: the dragged block takes the place of the one under the pointer (above it in its top half) */
+  const moveOver = (overKey: string, e: React.DragEvent<HTMLDivElement>) => {
+    if (!dragKey || !dragOrder || overKey === dragKey) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const after = e.clientY > box.top + box.height / 2
+    const rest = dragOrder.filter((k) => k !== dragKey)
+    const at = rest.indexOf(overKey) + (after ? 1 : 0)
+    const next = [...rest.slice(0, at), dragKey, ...rest.slice(at)]
+    if (next.join('|') !== dragOrder.join('|')) setDragOrder(next)
+  }
+  const finishDrag = (save: boolean) => {
+    if (save && dragOrder && dragKey) {
+      const normal = defaultBlocks.join('|')
+      saveMenu(dragOrder.join('|') === normal ? null : dragOrder)
+    }
+    setDragKey(null)
+    setDragOrder(null)
   }
 
   /** `fresh` after marking something: do not reuse a request that was already on its way */
@@ -262,6 +292,81 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
     } catch { }
   }
 
+  const renderGroup = (group: NavGroup) => {
+    const isExpanded = expandedGroups.has(group.label)
+    const GroupIcon = group.icon
+
+    // Single-item groups render as a direct nav button (no dropdown)
+    if (group.items.length === 1) {
+      const item = group.items[0]
+      const Icon = iconMap[item.key] || LayoutDashboard
+      return (
+        <button
+          key={group.label}
+          className={activeModule === item.key ? 'active' : ''}
+          onClick={() => navigate(item.key)}
+          type="button"
+          aria-label={group.label}
+          title={mini ? group.label : undefined}
+        >
+          <Icon size={17} />
+          {group.label}
+        </button>
+      )
+    }
+
+    return (
+      <div key={group.label} className={group.items.some((item) => item.key === activeModule) ? 'nav-group nav-group--current' : 'nav-group'}
+        onMouseEnter={mini ? (e) => openFly(group, e.currentTarget) : undefined} onMouseLeave={mini ? dropFly : undefined}>
+        <button
+          className="nav-group-header"
+          onClick={(e) => (mini ? openFly(group, e.currentTarget) : toggleGroup(group.label))}
+          type="button"
+          aria-label={group.label}
+          aria-haspopup={mini ? 'menu' : undefined}
+        >
+          <GroupIcon size={15} />
+          <span>{group.label}</span>
+          {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        </button>
+        {isExpanded ? group.items.map((item) => {
+          const Icon = iconMap[item.key] || LayoutDashboard
+          return (
+            <button
+              className={activeModule === item.key ? 'active nav-child' : 'nav-child'}
+              key={item.key}
+              onClick={() => navigate(item.key)}
+              type="button"
+            >
+              <Icon size={15} />
+              {item.label}
+            </button>
+          )
+        }) : null}
+      </div>
+    )
+  }
+  const blockList: Array<[string, React.ReactNode]> = [
+    ...(showTenders ? [['tenders', (
+      <button className={activeModule === 'tenders' ? 'active' : ''} onClick={() => navigate('tenders')} type="button">
+        <FileText size={17} />
+        Tenders
+      </button>
+    )] as [string, React.ReactNode]] : []),
+    ...(showPmc ? [['pmc', (
+      <button className={activeModule === 'pmc' ? 'active' : ''} onClick={() => navigate('pmc')} type="button">
+        <HardHat size={17} />
+        PMC
+      </button>
+    )] as [string, React.ReactNode]] : []),
+    ...groups.map((group) => [`g:${group.label}`, renderGroup(group)] as [string, React.ReactNode]),
+  ]
+  const defaultBlocks = blockList.map(([k]) => k)
+  // Saved order first; a block not in it (new, or newly allowed) keeps its normal place after them
+  const wanted = dragOrder ?? menuOrder ?? defaultBlocks
+  const rank = (k: string) => { const i = wanted.indexOf(k); return i < 0 ? wanted.length + defaultBlocks.indexOf(k) : i }
+  const orderedBlocks = [...blockList].sort((a, b) => rank(a[0]) - rank(b[0]))
+
   return (
     <main className={`app-shell ${drawerOpen ? 'drawer-open' : 'drawer-closed'}`}>
       <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
@@ -304,81 +409,16 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
               </button>
             </>
           )}
-          {showTenders ? (
-            <button
-              className={activeModule === 'tenders' ? 'active' : ''}
-              onClick={() => navigate('tenders')}
-              type="button"
-            >
-              <FileText size={17} />
-              Tenders
-            </button>
-          ) : null}
-          {showPmc ? (
-            <button
-              className={activeModule === 'pmc' ? 'active' : ''}
-              onClick={() => navigate('pmc')}
-              type="button"
-            >
-              <HardHat size={17} />
-              PMC
-            </button>
-          ) : null}
-
-          {groups.map((group) => {
-            const isExpanded = expandedGroups.has(group.label)
-            const GroupIcon = group.icon
-
-            // Single-item groups render as a direct nav button (no dropdown)
-            if (group.items.length === 1) {
-              const item = group.items[0]
-              const Icon = iconMap[item.key] || LayoutDashboard
-              return (
-                <button
-                  key={group.label}
-                  className={activeModule === item.key ? 'active' : ''}
-                  onClick={() => navigate(item.key)}
-                  type="button"
-                  aria-label={group.label}
-                  title={mini ? group.label : undefined}
-                >
-                  <Icon size={17} />
-                  {group.label}
-                </button>
-              )
-            }
-
-            return (
-              <div key={group.label} className={group.items.some((item) => item.key === activeModule) ? 'nav-group nav-group--current' : 'nav-group'}
-                onMouseEnter={mini ? (e) => openFly(group, e.currentTarget) : undefined} onMouseLeave={mini ? dropFly : undefined}>
-                <button
-                  className="nav-group-header"
-                  onClick={(e) => (mini ? openFly(group, e.currentTarget) : toggleGroup(group.label))}
-                  type="button"
-                  aria-label={group.label}
-                  aria-haspopup={mini ? 'menu' : undefined}
-                >
-                  <GroupIcon size={15} />
-                  <span>{group.label}</span>
-                  {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                </button>
-                {isExpanded ? group.items.map((item) => {
-                  const Icon = iconMap[item.key] || LayoutDashboard
-                  return (
-                    <button
-                      className={activeModule === item.key ? 'active nav-child' : 'nav-child'}
-                      key={item.key}
-                      onClick={() => navigate(item.key)}
-                      type="button"
-                    >
-                      <Icon size={15} />
-                      {item.label}
-                    </button>
-                  )
-                }) : null}
-              </div>
-            )
-          })}
+          {orderedBlocks.map(([key, node]) => (
+            <div key={key} className={`nav-block${dragKey === key ? ' is-dragging' : ''}`} draggable
+              onDragStart={(e) => { setFly(null); setDragKey(key); setDragOrder(orderedBlocks.map(([k]) => k)); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', key) }}
+              onDragOver={(e) => { if (!dragKey) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; moveOver(key, e) }}
+              onDrop={(e) => { e.preventDefault(); finishDrag(true) }}
+              onDragEnd={() => finishDrag(false)}>
+              {node}
+            </div>
+          ))}
+          {menuOrder && !mini ? <button type="button" className="nav-reset" onClick={() => saveMenu(null)} title="Put the menu back in the normal order">Reset menu order</button> : null}
         </nav>
       </aside>
       {mini && fly ? createPortal(

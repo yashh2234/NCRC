@@ -457,7 +457,7 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
               {text('Designation', 'signatory_designation')}
             </div>
           ) : null}
-          <label style={{ ...lbl, marginTop: 12 }}>Notes <span style={{ fontWeight: 400, color: '#64748b' }}>(printed under Payment Terms)</span>
+          <label style={{ ...lbl, marginTop: 12 }}><span style={{ whiteSpace: 'nowrap' }}>Notes <span style={{ fontWeight: 400, color: '#64748b' }}>(printed under Payment Terms)</span></span>
             <textarea className="input" rows={2} value={form.notes} placeholder="e.g. Rates valid for 30 days. Sampling by the client." onChange={(e) => patch({ notes: e.target.value })} style={area} />
           </label>
         </div>
@@ -473,13 +473,6 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
 
       <div className="q-actions" style={card}>
         <div className="q-actions__grid">
-          <div className="q-actions__group">
-            <div className="q-actions__head"><Printer size={15} /> Print / PDF</div>
-            <div className="q-actions__btns">
-              {COMPANIES[form.company].seal ? <button type="button" className="btn btn-outline" disabled={saving || locked} onClick={() => void saveAndPrint(true)}><Stamp size={16} /> With Sign</button> : null}
-              <button type="button" className="btn btn-outline" disabled={saving || locked} onClick={() => void saveAndPrint(false)}><Printer size={16} /> {COMPANIES[form.company].seal ? 'Without Sign' : 'Print'}</button>
-            </div>
-          </div>
           {canMail ? (
             <div className="q-actions__group">
               <div className="q-actions__head"><Mail size={15} /> Mail PDF</div>
@@ -489,6 +482,13 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
               </div>
             </div>
           ) : null}
+          <div className="q-actions__group">
+            <div className="q-actions__head"><Printer size={15} /> Print / PDF</div>
+            <div className="q-actions__btns">
+              {COMPANIES[form.company].seal ? <button type="button" className="btn btn-outline" disabled={saving || locked} onClick={() => void saveAndPrint(true)}><Stamp size={16} /> With Sign</button> : null}
+              <button type="button" className="btn btn-outline" disabled={saving || locked} onClick={() => void saveAndPrint(false)}><Printer size={16} /> {COMPANIES[form.company].seal ? 'Without Sign' : 'Print'}</button>
+            </div>
+          </div>
         </div>
         {locked ? <p className="q-actions__note">{approval === 'approved' ? 'Save the changes first. After approval it can be printed and mailed.' : 'It can be printed and mailed after approval.'}</p> : null}
         <button type="button" className="btn btn-primary q-actions__save" disabled={saving} onClick={() => void saveAndClose()}>

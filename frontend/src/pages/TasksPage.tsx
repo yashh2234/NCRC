@@ -250,7 +250,7 @@ function TaskCard({ task: t, closed, onOpen }: { task: Task; closed: boolean; on
   const st = TASK_STATUS[t.status]
   const when = closed ? (t.done_at ?? t.updated_at) : t.due_at
   return (
-    <article className={`tc-card tk-card${late ? ' tk-card--late' : ''}`} tabIndex={0} role="button" aria-label={`Open task ${t.title}`}
+    <article className="tc-card tk-card" tabIndex={0} role="button" aria-label={`Open task ${t.title}`}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}>
       <div className="tc-head">
         <PriorityPill priority={t.priority} />

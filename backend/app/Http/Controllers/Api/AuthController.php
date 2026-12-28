@@ -338,6 +338,8 @@ class AuthController extends Controller
                 'group_name' => $group->group_name,
             ])->values()->all(),
             'permissions' => $user->groups->flatMap(fn (LegacyGroup $group): array => $group->permissions)->unique()->values()->all(),
+            // The user's own order of the sidebar blocks (Tenders, PMC, Business …); null = the normal order
+            'menu_order' => is_array($user->app_prefs['menu'] ?? null) ? $user->app_prefs['menu'] : null,
         ];
     }
 

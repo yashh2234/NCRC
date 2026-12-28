@@ -305,7 +305,8 @@ export function defaultFeaturesForRole(role: TrackerRole): string[] {
 export function canUserAccess(user: AccessUser | null | undefined, requestedKey: string): boolean {
   if (!user) return false
   // Credit notes come from cancelled invoices: same access as Invoice. So have performa invoices
-  const moduleKey = requestedKey === 'credit_notes' || requestedKey === 'performa' ? 'billing' : requestedKey
+  // Site Data (the NDT site sheets): same access as NDT Reports
+  const moduleKey = requestedKey === 'credit_notes' || requestedKey === 'performa' ? 'billing' : requestedKey === 'site_data' ? 'ndt_reports' : requestedKey
   if (moduleKey === 'my_attendance' && user.is_super_admin) return false
   if (isStaffUser(user)) return (STAFF_PAGES as readonly string[]).includes(moduleKey)
   // The PMC team mailbox (pmc@namotech.in) opens Mail for them: the server sends 'mail' when it is added

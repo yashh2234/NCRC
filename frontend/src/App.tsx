@@ -44,6 +44,7 @@ const QuotationsPage = lazyPage(() => import('./pages/QuotationsPage'))
 const ProposalsPage = lazyPage(() => import('./pages/ProposalsPage').then((m) => ({ default: m.ProposalsPage })))
 const VettingLettersPage = lazyPage(() => import('./pages/VettingLettersPage').then((m) => ({ default: m.VettingLettersPage })))
 const NdtReportsPage = lazyPage(() => import('./pages/NdtReportsPage').then((m) => ({ default: m.NdtReportsPage })))
+const SiteDataPage = lazyPage(() => import('./pages/SiteDataPage').then((m) => ({ default: m.SiteDataPage })))
 const WorkOrdersPage = lazyPage(() => import('./pages/WorkOrdersPage'))
 const OutsourcePage = lazyPage(() => import('./pages/OutsourcePage'))
 const JobTypesPage = lazyPage(() => import('./pages/JobTypesPage').then((m) => ({ default: m.JobTypesPage })))
@@ -136,6 +137,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
         { key: 'ulr_register', label: 'Manage ULR Register' },
         { key: 'reports', label: 'Lab Reports' },
         { key: 'final_reports', label: 'Final Reports' },
+        { key: 'site_data', label: 'Site Data' },
         { key: 'ndt_reports', label: 'NDT Reports' },
         { key: 'due_reports', label: 'UID w/o Report' },
       ],
@@ -277,6 +279,7 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       case 'clients': return <ClientsPage />
       case 'quotations': return <QuotationsPage fromInquiry={quoteFrom} onFromInquiryHandled={clearQuoteFrom} />
       case 'proposals': return <ProposalsPage />
+      case 'site_data': return <SiteDataPage />
       case 'ndt_reports': return <NdtReportsPage />
       case 'dispatch_letter': return <VettingLettersPage />
       case 'work_orders': return <WorkOrdersPage />

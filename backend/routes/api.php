@@ -201,6 +201,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('mobile/prefs', [MobileController::class, 'prefs']);
     Route::get('timeline/{type}/{id}', [TimelineController::class, 'show'])->where(['type' => '[A-Za-z]+', 'id' => '[0-9]+']);
     Route::put('mobile/prefs', [MobileController::class, 'savePrefs']);
+    Route::put('me/menu-order', [MobileController::class, 'saveMenu']);
 
     Route::apiResource('invoices', InvoiceController::class);
     Route::get('/invoices/{id}/print', [InvoiceController::class, 'printDiv']);

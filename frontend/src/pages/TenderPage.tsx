@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
-import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ChevronLeft, ChevronRight, Check, LayoutGrid, Table2, FileText } from 'lucide-react'
+import { Plus, Search, Trash2, ExternalLink, Pencil, CalendarDays, CheckSquare, Sparkles, ChevronLeft, ChevronRight, Check, LayoutGrid, Table2, FileText, Eye } from 'lucide-react'
 import {
   type Tender, type TenderInput, DATE_FIELDS, URGENCY_STYLES,
   fetchTenders, nextSrNo, daysLeft, tenderUrgency, formatDate, formatTime, formatClosing, isClosed, bidAmount, formatRupees, parseAmount, expandAmounts,
@@ -25,7 +25,7 @@ type ColumnKey = TenderField | 'daysLeft' | 'dates' | 'contact'
 const emptyTender: TenderInput = {
   tenderId: '', title: '', department: '', contactName: '', contactDesignation: '', contactPhone: '', portal: '', location: '', value: '', bidValue: '', bidType: 'amount', emd: '-', emdDeposited: '', emdMode: '', fee: '-',
   openDate: '', preBidDate: '', queryDate: '', closingDate: '', closingTime: '', openingDate: '', eligibility: 'Pending', eligible: '',
-  decision: 'Under Review', submissionStatus: 'Not Started', responsible: '', requirements: '',
+  decision: 'Under Review', submissionStatus: 'Not Started', monitoring: '', responsible: '', requirements: '',
   tenderLink: '', driveLink: '', remarks: '',
 }
 
@@ -162,7 +162,7 @@ const FORM_STEPS: Array<{ label: string; fields: Array<[TenderField, string]>; w
   {
     label: 'Our work',
     fields: [['responsible', 'Responsible People'], ['eligibility', 'Eligibility Checked?'], ['decision', 'Decision'], ['submissionStatus', 'Submission Status'],
-      ['requirements', 'Documents / Requirements'], ['remarks', 'Remarks / Next Action']],
+      ['monitoring', 'Monitoring'], ['requirements', 'Documents / Requirements'], ['remarks', 'Remarks / Next Action']],
     wide: ['responsible', 'requirements', 'remarks'],
   },
 ]
@@ -230,6 +230,12 @@ function groupOf(t: Tender): Group {
   if (urgency) return urgency
   if (t.submissionStatus === 'Submitted') return 'submitted'
   return t.closingDate ? 'later' : 'nodate'
+}
+
+/** Only watched: no closing reminders and no daily task */
+const isWatched = (t: Pick<Tender, 'monitoring'>) => t.monitoring === 'Yes'
+function MonitorChip() {
+  return <span className="tm-chip" title="Monitoring: no reminders or tasks"><Eye size={12} /> Monitoring</span>
 }
 
 const STATUS_TONE: Record<string, string> = { 'Not Started': '', 'In Progress': 'blue', Submitted: 'violet', Won: 'green', Lost: 'red', 'Not Participated': '' }
@@ -367,6 +373,22 @@ export function TenderPage() {
   const redCount = tenders.filter((t) => tenderUrgency(t) === 'red').length
 
   const update = (key: TenderField, value: string) => setForm((previous) => ({ ...previous, [key]: value }))
+  /** Monitoring on / off straight from the card, row or view: on = no reminders or tasks (open tender tasks close) */
+  const [monBusy, setMonBusy] = useState<number | null>(null)
+  const toggleMonitoring = async (tender: Tender) => {
+    const { id, srNo: _srNo, hasSummary: _hasSummary, docsTotal: _docsTotal, docsDone: _docsDone, ...values } = tender
+    const next = isWatched(tender) ? '' : 'Yes'
+    setMonBusy(id)
+    try {
+      const { data } = await api.updateTender(id, { ...emptyTender, ...values, monitoring: next })
+      setTenders((list) => list.map((t) => t.id === data.id ? data : t))
+      showSaved(next ? 'Monitoring: no reminders or tasks for this tender' : 'Monitoring off: reminders and tasks are back')
+    } catch (e) {
+      window.alert((e as Error).message || 'Could not change Monitoring')
+    } finally {
+      setMonBusy(null)
+    }
+  }
   const openAddForm = () => {
     setEditingId(null)
     setReview(null)
@@ -451,7 +473,7 @@ export function TenderPage() {
   // Each card is a filter: [card filter, status filter]; clicking the one already on shows everything again
   const metricCards: Array<{ label: string; value: number; tone?: 'red' | 'yellow'; filter: [CardFilter, string] }> = [
     { label: 'Total tenders logged', value: tenders.length, filter: ['', ''] },
-    { label: 'Open / upcoming tenders', value: upcoming, filter: ['open', '__active'] },
+    { label: 'Open tenders', value: upcoming, filter: ['open', '__active'] },
     { label: 'Closing in 5–7 days', value: yellowCount, tone: 'yellow', filter: ['yellow', '__active'] },
     { label: 'Closing in ≤ 4 days', value: redCount, tone: 'red', filter: ['red', '__active'] },
     { label: 'Submitted', value: tenders.filter((t) => t.submissionStatus === 'Submitted').length, filter: ['', 'Submitted'] },
@@ -595,6 +617,14 @@ export function TenderPage() {
         </div>
       )
     }
+    if (key === 'monitoring') {
+      const on = form.monitoring === 'Yes'
+      return (
+        <button type="button" className={`tf-monitor${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => update('monitoring', on ? '' : 'Yes')}>
+          <Eye size={15} /> {on ? 'Monitoring' : 'Set to Monitoring'}
+        </button>
+      )
+    }
     if (key === 'decision') return <Select searchable={false} className="input" value={form[key]} onChange={(e) => update(key, e.target.value)}><option>Bid</option><option>No Bid</option><option>Under Review</option></Select>
     if (key === 'submissionStatus') return <Select searchable={false} className="input" value={form[key]} onChange={(e) => update(key, e.target.value)}><option>Not Started</option><option>In Progress</option><option>Submitted</option><option>Won</option><option>Lost</option><option>Not Participated</option></Select>
     if (key === 'responsible') {
@@ -667,12 +697,12 @@ export function TenderPage() {
           return (
             <tr key={tender.id} className={[urgency ? `tender-row--${urgency}` : '', ticks.isTicked(String(tender.id)) ? 'row-ticked' : ''].filter(Boolean).join(' ') || undefined}>
               <td className="tick-col"><RowBox selection={ticks} rowKey={String(tender.id)} /></td>
-              {statusAt === 'start' ? <td style={{ textAlign: 'center' }}><ResultBadge tender={tender} /></td> : null}
+              {statusAt === 'start' ? <td style={{ textAlign: 'center' }}><ResultBadge tender={tender} />{isWatched(tender) ? <MonitorChip /> : null}</td> : null}
               <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open tender" onClick={() => openView(tender.id)}>{tender.srNo}</NoLink></td>
               {/* An empty remark's dash sits in the middle; a written one reads from the left */}
               {tableColumns.map(([key]) => <td key={key} style={{ ...cellStyle(key), ...(key === 'remarks' && !tender.remarks?.trim() ? { textAlign: 'center' } : {}) }}>{renderCell(tender, key)}</td>)}
-              {statusAt === 'end' ? <td style={{ textAlign: 'center' }}><StatusBadge status={tender.submissionStatus} /></td> : null}
-              <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}><button className="icon-button" type="button" title={tender.hasSummary ? 'Tender summary (AI)' : 'Summarise tender PDF (AI)'} aria-label="Tender summary" onClick={() => setSummaryFor(tender)} style={tender.hasSummary ? { color: '#7c3aed', background: '#f5f3ff', borderColor: '#ddd6fe' } : undefined}><Sparkles size={16} /></button><HistoryButton type="Tender" id={tender.id} title={`Tender ${tender.srNo ?? ''}`} /><button className="icon-button" type="button" title="Edit tender" onClick={() => openEditForm(tender)}><Pencil size={16} /></button><button className="icon-button" type="button" title="Delete tender" onClick={() => void deleteTender(tender)}><Trash2 size={16} /></button></td>
+              {statusAt === 'end' ? <td style={{ textAlign: 'center' }}><StatusBadge status={tender.submissionStatus} />{isWatched(tender) ? <MonitorChip /> : null}</td> : null}
+              <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}><button className="icon-button" type="button" title={tender.hasSummary ? 'Tender summary (AI)' : 'Summarise tender PDF (AI)'} aria-label="Tender summary" onClick={() => setSummaryFor(tender)} style={tender.hasSummary ? { color: '#7c3aed', background: '#f5f3ff', borderColor: '#ddd6fe' } : undefined}><Sparkles size={16} /></button><HistoryButton type="Tender" id={tender.id} title={`Tender ${tender.srNo ?? ''}`} /><button className={`icon-button tm-toggle${isWatched(tender) ? ' is-on' : ''}`} type="button" title={isWatched(tender) ? 'Monitoring: tap to turn off' : 'Set to Monitoring: no reminders or tasks'} aria-pressed={isWatched(tender)} disabled={monBusy === tender.id} onClick={() => void toggleMonitoring(tender)}><Eye size={16} /></button><button className="icon-button" type="button" title="Edit tender" onClick={() => openEditForm(tender)}><Pencil size={16} /></button><button className="icon-button" type="button" title="Delete tender" onClick={() => void deleteTender(tender)}><Trash2 size={16} /></button></td>
             </tr>
           )
         })}</tbody>
@@ -700,6 +730,7 @@ export function TenderPage() {
         <div className="tc-head">
           {ticks.on ? <span className="tc-tick" onClick={stop}><RowBox selection={ticks} rowKey={String(tender.id)} /></span> : null}
           <span className="tc-sr">{tender.tenderId || tender.srNo}</span>
+          {isWatched(tender) ? <MonitorChip /> : null}
           <span className={`tc-days${tone ? ` tc-days--${tone}` : ''}`}>{daysText(tender)}</span>
         </div>
         <h3 className="tc-title">{tender.title || '-'}</h3>
@@ -746,6 +777,9 @@ export function TenderPage() {
         <div className="tview-top">
           <span className="tc-state"><i className={`tc-dot tc-dot--${stateTone(tender, closed)}`} />{stateText(tender, closed)}<span className="tc-muted"> · Decision: {tender.decision || 'Under Review'}</span></span>
           <span className="tview-top__end">
+            <button type="button" className={`tm-pill${isWatched(tender) ? ' is-on' : ''}`} aria-pressed={isWatched(tender)} disabled={monBusy === tender.id}
+              title={isWatched(tender) ? 'Only watched: no reminders or tasks. Tap to turn off.' : 'Only watching? No reminders or tasks.'}
+              onClick={() => void toggleMonitoring(tender)}><Eye size={14} /> {isWatched(tender) ? 'Monitoring' : 'Monitor'}</button>
             <button type="button" className="tc-icon" title="Edit tender" aria-label="Edit tender" onClick={() => { setViewId(null); openEditForm(tender) }}><Pencil size={15} /></button>
             <HistoryButton type="Tender" id={tender.id} title={`Tender ${tender.srNo ?? ''}`} className="tc-icon" />
             <button type="button" className="tc-icon" title="Delete tender" aria-label="Delete tender" onClick={() => void deleteTender(tender)}><Trash2 size={15} /></button>
@@ -786,6 +820,7 @@ export function TenderPage() {
             ['Eligibility checked?', tender.eligibility === 'Yes' && tender.eligible ? `Yes · ${tender.eligible === 'Yes' ? 'Eligible' : 'Not eligible'}` : tender.eligibility || 'Pending'],
             ['Decision', tender.decision || 'Under Review'],
             ['Submission status', tender.submissionStatus || 'Not Started'],
+            ['Monitoring', isWatched(tender) ? 'Yes · no reminders or tasks' : ''],
           ])
           const openLink = (url: string, text: string) => <a className="tview-link" href={url} target="_blank" rel="noopener noreferrer">{text} <ExternalLink size={12} /></a>
           const contact = filled([
@@ -917,6 +952,7 @@ export function TenderPage() {
                 { label: 'Tender Sr. No.', value: (t) => t.srNo },
                 ...tableColumns.map(([key, label]) => ({ label, value: (t: Tender) => (key in emptyTender ? t[key as TenderField] : nodeText(renderCell(t, key))) })),
                 { label: 'Submission Status', value: (t) => t.submissionStatus },
+                { label: 'Monitoring', value: (t) => (isWatched(t) ? 'Yes' : '') },
               ]} />
             <button type="button" className="btn btn-outline btn-ai tender-analyse-head" onClick={() => setShowAnalyse(true)} title="Upload a tender PDF: the AI reads it and fills in the tender"><Sparkles size={16} /> Analyse tender</button>
             <button type="button" className="btn btn-primary" onClick={openAddForm}><Plus size={16} /> Add tender</button>
@@ -1008,7 +1044,7 @@ export function TenderPage() {
           <div className="tf-grid">
             {FORM_STEPS[step].fields.map(([key, label]) => {
               const wide = FORM_STEPS[step].wide?.includes(key)
-              const Wrap = key === 'responsible' ? 'div' : 'label'
+              const Wrap = key === 'responsible' || key === 'monitoring' ? 'div' : 'label'
               return (
                 <Wrap key={key} className={`tf-field${wide ? ' tf-field--wide' : ''}${key === 'closingDate' ? ' tf-field--key' : ''}`}>
                   <span>{label}{key === 'tenderId' || key === 'title' || ((key === 'closingDate' || key === 'responsible') && editingId === null) ? <Req /> : null}{key === 'responsible' ? <small className="tf-hint"> · tap to tick or untick; they get a notification</small> : null}</span>

@@ -34,6 +34,8 @@ export interface Tender {
   eligible: string
   decision: string
   submissionStatus: string
+  /** 'Yes' = only watched: no closing reminders and no daily task ('' = worked on as usual) */
+  monitoring: string
   responsible: string
   requirements: string
   tenderLink: string

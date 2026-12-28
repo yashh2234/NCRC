@@ -1031,3 +1031,10 @@
   .join-now__actions { grid-column: 1; grid-row: auto; margin-top: 8px; }
   .join-now__join { width: 100%; justify-content: center; }
 }
+
+/* Sidebar blocks (Tenders, PMC, Business …) can be dragged into the user's own order */
+.sidebar nav .nav-block { display: flex; flex-direction: column; gap: 1px; border-radius: var(--radius-sm); }
+.sidebar nav .nav-block[draggable="true"] { cursor: grab; }
+.sidebar nav .nav-block.is-dragging { opacity: 0.45; outline: 1px dashed rgba(203, 213, 225, 0.5); }
+.sidebar nav .nav-reset { min-height: 28px; margin-top: 10px; justify-content: center; color: #64748b; font-size: 0.75rem; }
+.sidebar nav .nav-reset:hover { color: #cbd5e1; }

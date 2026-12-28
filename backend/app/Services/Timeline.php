@@ -47,7 +47,7 @@ class Timeline
         'Tender' => ['module' => 'tenders', 'name' => 'Tender', 'no' => 'sr_no', 'fields' => [
             'tender_id' => 'Tender ID', 'title' => 'Title', 'department' => 'Department', 'value' => 'Value', 'bid_value' => 'Bid value',
             'emd' => 'EMD', 'emd_deposited' => 'EMD deposited', 'closing_date' => 'Closing date', 'opening_date' => 'Opening date',
-            'decision' => 'Decision', 'submission_status' => 'Submission status', 'responsible' => 'Responsible', 'remarks' => 'Remarks',
+            'decision' => 'Decision', 'submission_status' => 'Submission status', 'monitoring' => 'Monitoring', 'responsible' => 'Responsible', 'remarks' => 'Remarks',
         ]],
         'WorkOrder' => ['module' => 'work_orders', 'name' => 'Work order', 'no' => 'work_order_no', 'fields' => [
             'work_order_no' => 'Work order No.', 'client_name' => 'Client', 'scope_of_work' => 'Scope', 'total_amount' => 'Total',

@@ -63,12 +63,12 @@ class TenderController extends Controller
         // Only those newly made responsible are told
         $added = array_values(array_diff($tender->responsibleUserIds(), $before));
         $this->tellResponsible($tender, $added, $request->user()?->id, 'Tender given to you');
-        // Submitted (or finished): its daily tasks are closed
-        if ($tender->wasChanged('submission_status')) {
+        // Submitted (or finished), or set to Monitoring: its daily tasks are closed
+        if ($tender->wasChanged(['submission_status', 'monitoring'])) {
             app(\App\Services\TenderDeadlines::class)->closeTasks($tender, $request->user());
         }
-        // Now closing within 4 days (date, people or status changed): today's task at once, if it has none
-        if ($tender->wasChanged(['closing_date', 'responsible', 'submission_status'])) {
+        // Now closing within 4 days (date, people, status or Monitoring off): today's task at once, if it has none
+        if ($tender->wasChanged(['closing_date', 'responsible', 'submission_status', 'monitoring'])) {
             app(\App\Services\TenderDeadlines::class)->atOnce($tender);
         }
 
@@ -218,6 +218,7 @@ class TenderController extends Controller
         $rules['tenderId'] = ['required', 'string', 'max:255'];
         $rules['bidType'] = ['nullable', 'in:amount,percent'];
         $rules['emdDeposited'] = ['nullable', 'in:Yes,No'];
+        $rules['monitoring'] = ['nullable', 'in:Yes,No'];
         $rules['eligible'] = ['nullable', 'in:Yes,No'];
         $rules['closingTime'] = ['nullable', 'date_format:H:i'];
         if ($isNew) {

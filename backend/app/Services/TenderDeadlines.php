@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
  *    tender is closed ("moved to today"); bell + phone to the admins and the responsible people.
  *  - 15:00: the same people are reminded again (no second task).
  * When the tender is set to Submitted, Won, Lost or Not Participated, its open tasks are closed as done.
+ * A tender set to Monitoring (only watched) gets none of this, and its open tasks are cancelled.
  */
 class TenderDeadlines
 {
@@ -28,13 +29,14 @@ class TenderDeadlines
 
     private const OPEN_TASK = ['open', 'in_progress', 'checking'];
 
-    /** @return Collection<int, Tender> not submitted, closing today up to 4 days from today */
+    /** @return Collection<int, Tender> not submitted and not Monitoring, closing today up to 4 days from today */
     public function due(string $today): Collection
     {
         $last = Carbon::parse($today)->addDays(self::DAYS)->toDateString();
 
         return Tender::query()->whereBetween('closing_date', [$today, $last])
             ->where(fn ($q) => $q->whereNull('submission_status')->orWhereNotIn('submission_status', self::CLOSED))
+            ->where(fn ($q) => $q->whereNull('monitoring')->orWhere('monitoring', '!=', 'Yes'))
             ->orderBy('closing_date')->get();
     }
 
@@ -110,15 +112,19 @@ class TenderDeadlines
         return $tenders->count();
     }
 
-    /** The tender is submitted (or finished): its open tasks are done */
+    /** The tender is submitted (or finished): its open tasks are done; set to Monitoring: they are cancelled */
     public function closeTasks(Tender $tender, ?User $by = null): void
     {
-        if (! in_array((string) $tender->submission_status, self::CLOSED, true)) {
+        $finished = in_array((string) $tender->submission_status, self::CLOSED, true);
+        $watched = $tender->monitoring === 'Yes';
+        if (! $finished && ! $watched) {
             return;
         }
         $tasks = Task::query()->where('tender_id', $tender->id)->whereIn('status', self::OPEN_TASK)->get();
         foreach ($tasks as $task) {
-            $this->setStatus($task, 'done', $by?->id ?? $task->created_by, "Tender marked {$tender->submission_status}");
+            $finished
+                ? $this->setStatus($task, 'done', $by?->id ?? $task->created_by, "Tender marked {$tender->submission_status}")
+                : $this->setStatus($task, 'cancelled', $by?->id ?? $task->created_by, 'Tender set to Monitoring: no reminders or tasks');
         }
     }
 

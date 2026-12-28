@@ -20,6 +20,8 @@ export interface User {
   allowed_modules?: string[] | null
   groups: Array<{ id: number; group_name: string }>
   permissions: string[]
+  /** The user's own order of the sidebar blocks ('tenders', 'pmc', 'g:Business' …); null = the normal order */
+  menu_order?: string[] | null
 }
 
 export interface LoginSession {
@@ -440,7 +442,7 @@ export interface PurchaseOrderListItem {
   set_count: number | string | null
 }
 
-export type ModuleKey = 'dashboard' | 'tasks' | 'meetings' | 'tenders' | 'pmc' | 'admin' | 'lab' | 'users' | 'roles' | 'permissions' | 'clients' | 'inquiries' | 'quotations' | 'proposals' | 'ndt_reports' | 'dispatch_letter' | 'work_orders' | 'registrations' | 'billing' | 'performa' | 'credit_notes' | 'reports' | 'expenses' | 'purchase_orders' | 'invoices' | 'due_reports' | 'final_reports' | 'dispatches' | 'outsource' | 'ulr_add' | 'ulr_register' | 'ulr_links' | 'stores' | 'settings' | 'audit' | 'analytics' | 'workflow_templates' | 'jobs' | 'documents' | 'job_types' | 'help_guide' | 'mail' | 'my_attendance' | 'leave' | 'holidays' | 'team' | 'salary' | 'salary_advances' | 'salary_ctc' | 'attendance_edit' | 'attendance' | 'equipment' | 'hr_letters' | 'requests'
+export type ModuleKey = 'dashboard' | 'tasks' | 'meetings' | 'tenders' | 'pmc' | 'admin' | 'lab' | 'users' | 'roles' | 'permissions' | 'clients' | 'inquiries' | 'quotations' | 'proposals' | 'ndt_reports' | 'site_data' | 'dispatch_letter' | 'work_orders' | 'registrations' | 'billing' | 'performa' | 'credit_notes' | 'reports' | 'expenses' | 'purchase_orders' | 'invoices' | 'due_reports' | 'final_reports' | 'dispatches' | 'outsource' | 'ulr_add' | 'ulr_register' | 'ulr_links' | 'stores' | 'settings' | 'audit' | 'analytics' | 'workflow_templates' | 'jobs' | 'documents' | 'job_types' | 'help_guide' | 'mail' | 'my_attendance' | 'leave' | 'holidays' | 'team' | 'salary' | 'salary_advances' | 'salary_ctc' | 'attendance_edit' | 'attendance' | 'equipment' | 'hr_letters' | 'requests'
 
 export interface WorkflowTemplate {
   id: number
