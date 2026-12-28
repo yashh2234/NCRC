@@ -1,6 +1,7 @@
 import type { TableProps } from './CubeTable'
 import { formatDateForInput } from '../../lib/utils'
 import { Select } from '../Select'
+import { DateInput } from '../DateInput'
 
 export function BeamTable({ details, updateDetail }: TableProps) {
   return (
@@ -39,8 +40,8 @@ export function BeamTable({ details, updateDetail }: TableProps) {
                   </div>
                 </td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.span_length || ''} onChange={e => updateDetail(i, 'span_length', e.target.value)} style={{ width: 80 }} /></td>
-                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="date" className="input" value={formatDateForInput(row.date_of_casting)} onChange={e => updateDetail(i, 'date_of_casting', e.target.value)} style={{ width: 130 }} /></td>
-                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="date" className="input" value={formatDateForInput(row.date_of_testing)} onChange={e => updateDetail(i, 'date_of_testing', e.target.value)} style={{ width: 130 }} /></td>
+                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><DateInput value={formatDateForInput(row.date_of_casting)} onChange={(v) => updateDetail(i, 'date_of_casting', v)} style={{ width: 130 }} /></td>
+                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><DateInput value={formatDateForInput(row.date_of_testing)} onChange={(v) => updateDetail(i, 'date_of_testing', v)} style={{ width: 130 }} /></td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}>
                   <Select className="input" value={row.age_of_specimen || '28 Days'} onChange={e => updateDetail(i, 'age_of_specimen', e.target.value)} style={{ width: 110 }}>
                     <option value="7 Days">7 Days</option>

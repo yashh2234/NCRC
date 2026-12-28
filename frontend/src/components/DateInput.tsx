@@ -17,6 +17,10 @@ interface DateInputProps {
   disabled?: boolean
   style?: CSSProperties
   className?: string
+  /** Earliest / latest date allowed (yyyy-mm-dd), like min / max of <input type="date"> */
+  min?: string
+  max?: string
+  title?: string
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -48,7 +52,8 @@ function maskDigits(raw: string): string {
   return `${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}`
 }
 
-export function DateInput({ value, onChange, ariaLabel, placeholder = 'dd-mm-yyyy', required, disabled, style, className }: DateInputProps) {
+export function DateInput({ value, onChange, ariaLabel, placeholder = 'dd-mm-yyyy', required, disabled, style, className, min, max, title }: DateInputProps) {
+  const allowed = (iso: string) => (!min || iso >= min) && (!max || iso <= max)
   const [text, setText] = useState(() => isoToDmy(value))
   const [synced, setSynced] = useState(value)
   const [open, setOpen] = useState(false)
@@ -117,7 +122,7 @@ export function DateInput({ value, onChange, ariaLabel, placeholder = 'dd-mm-yyy
     setText(next)
     if (next.trim() === '') { onChange(''); return }
     const iso = dmyToIso(next)
-    if (iso) {
+    if (iso && allowed(iso)) {
       onChange(iso)
       const d = new Date(`${iso}T00:00:00`)
       setView({ y: d.getFullYear(), m: d.getMonth() })
@@ -158,7 +163,8 @@ export function DateInput({ value, onChange, ariaLabel, placeholder = 'dd-mm-yyy
         value={text}
         maxLength={10}
         onChange={(e) => handleText(e.target.value)}
-        onBlur={() => { if (text && !dmyToIso(text)) setText(isoToDmy(value)) }}
+        title={title}
+        onBlur={() => { const iso = dmyToIso(text); if (text && (!iso || !allowed(iso))) setText(isoToDmy(value)) }}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && e.altKey) openCalendar() }}
       />
       <button type="button" className="date-input__btn" onClick={() => (open ? setOpen(false) : openCalendar())} disabled={disabled} aria-label="Open calendar" title="Open calendar">
@@ -187,6 +193,7 @@ export function DateInput({ value, onChange, ariaLabel, placeholder = 'dd-mm-yyy
                 key={d}
                 type="button"
                 className={`date-cal__day${isSel(d) ? ' is-selected' : ''}${isToday(d) ? ' is-today' : ''}`}
+                disabled={!allowed(toIso(view.y, view.m, d))}
                 onClick={() => pick(view.y, view.m, d)}
                 aria-label={`${pad(d)}-${pad(view.m + 1)}-${view.y}`}
               >
@@ -195,7 +202,7 @@ export function DateInput({ value, onChange, ariaLabel, placeholder = 'dd-mm-yyy
             ))}
           </div>
           <div className="date-cal__foot">
-            <button type="button" onClick={() => pick(today.getFullYear(), today.getMonth(), today.getDate())}>Today</button>
+            <button type="button" disabled={!allowed(toIso(today.getFullYear(), today.getMonth(), today.getDate()))} onClick={() => pick(today.getFullYear(), today.getMonth(), today.getDate())}>Today</button>
             {value ? <button type="button" onClick={() => { onChange(''); setText(''); setOpen(false) }}>Clear</button> : null}
           </div>
         </div>,

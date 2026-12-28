@@ -15,6 +15,7 @@ import {
   equipmentApi, printLogSheet, STATUS_LABELS, dmy, duration,
   type Calibration, type Equipment, type EquipmentInput, type EquipmentLog, type EquipmentStatus, type LogInput,
 } from '../lib/equipment'
+import { DateInput } from '../components/DateInput'
 
 const blankEquipment = (): EquipmentInput => ({
   code: '', name: '', make: '', model: '', serial_no: '', range_capacity: '', least_count: '', location: '', purchase_date: '',
@@ -226,7 +227,7 @@ export function EquipmentPage() {
           </div>
           <div style={{ margin: '18px 0 8px', fontWeight: 700, fontSize: '0.86rem' }}>Calibration</div>
           <div className="form-grid-2">
-            <label className="form-field"><span>Calibrated on</span><input type="date" value={form.data.last_calibration_date ?? ''} onChange={(e) => setCalibrated(e.target.value)} /></label>
+            <label className="form-field"><span>Calibrated on</span><DateInput value={form.data.last_calibration_date ?? ''} onChange={(v) => setCalibrated(v)} /></label>
             {field('calibration_frequency_months', 'Every (months)', { type: 'number', min: 1, max: 120 })}
             {field('calibration_due_date', 'Calibration due', { type: 'date' })}
             {field('calibration_agency', 'Calibration agency', { maxLength: 200 })}
@@ -318,7 +319,7 @@ function LogSheetModal({ equipment, people, company, onClose }: { equipment: Equ
       {entry ? (
         <div className="surface" style={{ padding: 12, marginBottom: 12, border: '1px solid var(--color-primary-ring, #bfd3fe)' }}>
           <div className="form-grid-2" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-            <label className="form-field"><span>Date<Req /></span><input type="date" value={entry.data.log_date} onChange={(e) => set('log_date', e.target.value)} /></label>
+            <label className="form-field"><span>Date<Req /></span><DateInput value={entry.data.log_date} onChange={(v) => set('log_date', v)} /></label>
             <label className="form-field"><span>Start</span><input type="time" value={entry.data.start_time ?? ''} onChange={(e) => set('start_time', e.target.value)} /></label>
             <label className="form-field"><span>End</span>
               <span style={{ display: 'flex', gap: 4 }}>
@@ -413,8 +414,8 @@ function CalibrationModal({ equipment, onClose }: { equipment: Equipment; onClos
         <div className="form-field"><span>Kind</span>
           <Dropdown value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={[{ value: 'calibration', label: 'Calibration' }, { value: 'maintenance', label: 'Maintenance' }, { value: 'repair', label: 'Repair' }]} />
         </div>
-        <label className="form-field"><span>Done on<Req /></span><input type="date" required value={f.done_on} onChange={(e) => setF({ ...f, done_on: e.target.value })} /></label>
-        <label className="form-field"><span>Next due</span><input type="date" value={f.next_due_on} onChange={(e) => setF({ ...f, next_due_on: e.target.value })} title={equipment.calibration_frequency_months ? `Empty: ${equipment.calibration_frequency_months} months later` : ''} /></label>
+        <label className="form-field"><span>Done on<Req /></span><DateInput required value={f.done_on} onChange={(v) => setF({ ...f, done_on: v })} /></label>
+        <label className="form-field"><span>Next due</span><DateInput value={f.next_due_on} onChange={(v) => setF({ ...f, next_due_on: v })} title={equipment.calibration_frequency_months ? `Empty: ${equipment.calibration_frequency_months} months later` : ''} /></label>
         <label className="form-field"><span>Agency</span><input value={f.agency} onChange={(e) => setF({ ...f, agency: e.target.value })} maxLength={200} /></label>
         <label className="form-field"><span>Certificate No.</span><input value={f.certificate_no} onChange={(e) => setF({ ...f, certificate_no: e.target.value })} maxLength={120} /></label>
         <label className="form-field"><span>Result</span><input value={f.result} onChange={(e) => setF({ ...f, result: e.target.value })} maxLength={60} /></label>

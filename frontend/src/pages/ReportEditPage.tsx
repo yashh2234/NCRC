@@ -15,6 +15,7 @@ import { ExcelLabReportEditor, resolveExcelTemplateKey } from '../components/Exc
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
 import { usePrintSign } from '../components/PrintSignModal'
+import { DateInput } from '../components/DateInput'
 
 interface DetailRow {
   set_count?: number
@@ -250,22 +251,17 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', alignItems: 'center' }}>
           <span style={{ fontWeight: 500, fontSize: '0.9rem' }}>Date Of Sample Receipt</span>
-          <input type="date" className="input" value={coreFields.sample_date} onChange={(e) => updateCore('sample_date', e.target.value)} />
+          <DateInput value={coreFields.sample_date} onChange={(v) => updateCore('sample_date', v)} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', alignItems: 'center' }}>
           <span style={{ fontWeight: 500, fontSize: '0.9rem' }}>Date Of Sample Tested</span>
-          <input
-            type="date"
-            className="input"
-            value={coreFields.sample_tested_date || ''}
-            onChange={(e) => {
-              const val = e.target.value
+          <DateInput value={coreFields.sample_tested_date || ''} onChange={(v) => {
+              const val = v
               updateCore('sample_tested_date', val)
               if (details.length > 0) {
                 updateDetail(0, 'date_of_testing', val)
               }
-            }}
-          />
+            }} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', alignItems: 'center' }}>
           <span style={{ fontWeight: 500, fontSize: '0.9rem' }}>Sampled By /Condition Of Sample</span>
@@ -279,7 +275,7 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
         )} />
         <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', alignItems: 'center' }}>
           <span style={{ fontWeight: 500, fontSize: '0.9rem' }}>Dispatch Date</span>
-          <input type="date" className="input" value={coreFields.dispatch_date} onChange={(e) => updateCore('dispatch_date', e.target.value)} />
+          <DateInput value={coreFields.dispatch_date} onChange={(v) => updateCore('dispatch_date', v)} />
         </div>
       </div>
 

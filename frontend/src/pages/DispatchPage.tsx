@@ -5,6 +5,7 @@ import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
+import { DateInput } from '../components/DateInput'
 
 type Dispatch = {
   id: number;
@@ -198,8 +199,7 @@ export default function DispatchPage() {
             <div className="form-grid">
               <div className="form-group">
                 <label>Dispatch Date *</label>
-                <input className="form-input" type="date" value={form.dispatch_date}
-                  onChange={(e) => setForm({ ...form, dispatch_date: e.target.value })} />
+                <DateInput value={form.dispatch_date} onChange={(v) => setForm({ ...form, dispatch_date: v })} />
               </div>
               <div className="form-group">
                 <label>Method *</label>

@@ -272,7 +272,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
   }
   const pctIn = (v: string) => v.replace(/[^\d.]/g, '').slice(0, 5)
   const dateBox = (value: string, on: (v: string) => void, aria: string, disabled = false) => (
-    <input type="date" className="input" value={value} disabled={disabled} aria-label={aria} onChange={(e) => on(e.target.value)} />
+    <DateInput value={value} disabled={disabled} ariaLabel={aria} onChange={(v) => on(v)} />
   )
 
   const actions = (

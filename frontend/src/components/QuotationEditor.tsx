@@ -18,6 +18,7 @@ import { Req } from './ui'
 import { openInquiryFile, type InquiryFile } from '../lib/inquiries'
 import { Select } from './Select'
 import { ComboInput } from './ComboInput'
+import { DateInput } from './DateInput'
 
 const card: React.CSSProperties = { position: 'relative', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 14 }
 const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }
@@ -298,14 +299,14 @@ export function QuotationEditor({ id, initial, approval: initialApproval, approv
             <input className="input" value={form.quotation_no} placeholder={isNcs ? 'NCS/QUO/2026/1058' : 'NCRC/QUO/2026/0001'} onChange={(e) => { manualNo.current = true; patch({ quotation_no: e.target.value }) }} />
           </label>
           <label style={lbl}><span>Date<Req /></span>
-            <input className="input" type="date" value={form.date} onChange={(e) => patch({ date: e.target.value })} />
+            <DateInput value={form.date} onChange={(v) => patch({ date: v })} />
           </label>
           {text('Site / Location', 'location', 'Chauhtan, Barmer (Rajasthan)')}
           <label style={lbl}><span>Client Ref. / Enquiry No.</span>
             <ComboInput value={form.ref_no} options={refOptions} hints={refHints} ariaLabel="Client Ref. / Enquiry No." placeholder="Search enquiry No. or client, NA, or Other"
               onChange={(ref_no) => patch({ ref_no })} />
           </label>
-          <label style={lbl}>Ref. Dated<input className="input" type="date" value={form.ref_date} onChange={(e) => patch({ ref_date: e.target.value })} /></label>
+          <label style={lbl}>Ref. Dated<DateInput value={form.ref_date} onChange={(v) => patch({ ref_date: v })} /></label>
           <label style={lbl}>Prepared By
             <Select className="input" value={form.prepared_by} aria-label="Prepared by" onChange={(e) => patch({ prepared_by: e.target.value })}>
               {preparers.map((name) => <option key={name} value={name}>{name}</option>)}

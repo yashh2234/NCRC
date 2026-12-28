@@ -18,6 +18,7 @@ import { nodeText } from '../lib/nodeText'
 import { TimeWheel } from '../components/TimeWheel'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
+import { DateInput } from '../components/DateInput'
 
 type TenderField = keyof TenderInput
 type ColumnKey = TenderField | 'daysLeft' | 'dates' | 'contact'
@@ -592,12 +593,12 @@ export function TenderPage() {
     if (key === 'closingDate') {
       return (
         <div style={{ display: 'flex', gap: 6 }}>
-          <input className="input" style={{ flex: 1, minWidth: 0 }} type="date" required={editingId === null} value={form.closingDate} onChange={(e) => update('closingDate', e.target.value)} />
+          <DateInput style={{ flex: 1, minWidth: 0 }} required={editingId === null} value={form.closingDate} onChange={(v) => update('closingDate', v)} />
           <TimeWheel ariaLabel="Closing time" style={{ width: 150, flexShrink: 0 }} value={form.closingTime} onChange={(v) => update('closingTime', v)} />
         </div>
       )
     }
-    if (key.endsWith('Date')) return <input className="input" type="date" value={form[key]} onChange={(e) => update(key, e.target.value)} />
+    if (key.endsWith('Date')) return <DateInput value={form[key]} onChange={(v) => update(key, v)} />
     if (key === 'eligibility') {
       return (
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>

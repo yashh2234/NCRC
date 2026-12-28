@@ -11,6 +11,7 @@ import { Dropdown } from '../components/Dropdown'
 import { HistoryButton } from '../components/History'
 import { MetricCard } from '../components/MetricCard'
 import { showSaved } from '../lib/toast'
+import { DateInput } from '../components/DateInput'
 
 interface ExpenseItem {
   id: number; date: string; date_iso?: string; opening_balance: number; total_income: number; total_expenses: number
@@ -183,7 +184,7 @@ export function ExpensesPage() {
             ))}
           </div>
           <div className="form-grid-2">
-            <label className="form-field"><span>Date<Req /></span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+            <label className="form-field"><span>Date<Req /></span><DateInput value={date} onChange={(v) => setDate(v)} required /></label>
             <label className="form-field"><span>Amount (₹)<Req /></span><input type="number" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></label>
             <label className="form-field"><span>Particulars<Req /></span>
               <input value={category} onChange={(e) => setCategory(e.target.value)} required maxLength={222}

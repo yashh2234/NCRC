@@ -11,6 +11,7 @@ import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
+import { DateInput } from '../components/DateInput'
 
 type Registration = {
   iClientId?: number;
@@ -335,8 +336,7 @@ export default function WorkOrdersPage() {
               </div>
               <div className="form-group">
                 <label>Due Date</label>
-                <input className="form-input" type="date" value={form.due_date}
-                  onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+                <DateInput value={form.due_date} onChange={(v) => setForm({ ...form, due_date: v })} />
               </div>
               <div className="form-group">
                 <label>Total Amount</label>

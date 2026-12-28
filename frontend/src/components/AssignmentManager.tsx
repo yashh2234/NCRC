@@ -3,6 +3,7 @@ import { Plus, Check, X, Play, RotateCcw, Trash2, User, Truck, Clock } from 'luc
 import { request } from '../lib/api'
 import type { JobAssignment } from '../lib/types'
 import { Select } from './Select'
+import { DateInput } from './DateInput'
 
 interface AssignmentManagerProps {
   jobId: number
@@ -124,7 +125,7 @@ export function AssignmentManager({ jobId }: AssignmentManagerProps) {
               <option value="high">High</option>
               <option value="urgent">Urgent</option>
             </Select>
-            <input type="date" value={form.due_date} onChange={e => setForm(f => ({ ...f, due_date: e.target.value }))} />
+            <DateInput value={form.due_date} onChange={(v) => setForm(f => ({ ...f, due_date: v }))} />
           </div>
           <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Notes..." rows={2} style={{ marginTop: 8 }} />
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>

@@ -22,6 +22,7 @@ import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
+import { DateInput } from '../components/DateInput'
 
 type Editing = { id: number | null; form: BillInput }
 
@@ -333,7 +334,7 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
   }
 
   const dateField = (label: string, key: 'uid_date' | 'work_order_date' | 'report_date') => (
-    <label style={lbl}>{label}<input className="input" type="date" value={form[key]} onChange={(e) => set(key, e.target.value)} /></label>
+    <label style={lbl}>{label}<DateInput value={form[key]} onChange={(v) => set(key, v)} /></label>
   )
   const textField = (label: string, key: 'work_order_no' | 'report_no' | 'terms_of_delivery' | 'client_gstin', placeholder = '') => (
     <label style={lbl}>{label}<input className="input" value={form[key]} placeholder={placeholder} onChange={(e) => set(key, e.target.value)} /></label>
@@ -365,7 +366,7 @@ function PerformaEditor({ id, initial, onClose }: { id: number | null; initial: 
           <label style={lbl}>Performa Invoice No.
             <input className="input" value={form.invoice_no} placeholder="NCS/PRF/2026/0001" onChange={(e) => { manualNo.current = true; set('invoice_no', e.target.value) }} />
           </label>
-          <label style={lbl}><span>Dated<Req /></span><input className="input" type="date" value={form.invoice_date} onChange={(e) => set('invoice_date', e.target.value)} /></label>
+          <label style={lbl}><span>Dated<Req /></span><DateInput value={form.invoice_date} onChange={(v) => set('invoice_date', v)} /></label>
           {textField(co.orderLabel, 'work_order_no')}
           {dateField(`${co.orderLabel} Dated`, 'work_order_date')}
           {textField('Report No', 'report_no')}

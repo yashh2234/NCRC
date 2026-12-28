@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import type { Invoice } from '../lib/types'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { DateInput } from '../components/DateInput'
 
 interface FormData {
   date: string
@@ -256,12 +257,12 @@ export function InvoicePage() {
         {draft.banner}
         {error ? <p style={{ color: '#c44a5a', marginBottom: 12 }}>{error}</p> : null}
         <div className="form-grid-2">
-          <label className="form-field"><span>Date *</span><input type="date" value={form.date} onChange={(e) => updateField('date', e.target.value)} /></label>
+          <label className="form-field"><span>Date *</span><DateInput value={form.date} onChange={(v) => updateField('date', v)} /></label>
           <label className="form-field"><span>Invoice No *</span><input value={form.invoice_no} onChange={(e) => updateField('invoice_no', e.target.value)} /></label>
           <label className="form-field"><span>Work Order No *</span><input value={form.work_order_no} onChange={(e) => updateField('work_order_no', e.target.value)} /></label>
-          <label className="form-field"><span>Work Order Date *</span><input type="date" value={form.work_order_date} onChange={(e) => updateField('work_order_date', e.target.value)} /></label>
+          <label className="form-field"><span>Work Order Date *</span><DateInput value={form.work_order_date} onChange={(v) => updateField('work_order_date', v)} /></label>
           <label className="form-field"><span>Report No *</span><input value={form.report_no} onChange={(e) => updateField('report_no', e.target.value)} /></label>
-          <label className="form-field"><span>Report Date *</span><input type="date" value={form.report_date} onChange={(e) => updateField('report_date', e.target.value)} /></label>
+          <label className="form-field"><span>Report Date *</span><DateInput value={form.report_date} onChange={(v) => updateField('report_date', v)} /></label>
           <label className="form-field"><span>Agency Name *</span><input value={form.agency_name} onChange={(e) => updateField('agency_name', e.target.value)} /></label>
           <label className="form-field"><span>Agency GST</span><input value={form.agency_gst} onChange={(e) => updateField('agency_gst', e.target.value)} /></label>
           <label className="form-field"><span>Reporting Address *</span><input value={form.reporting_address} onChange={(e) => updateField('reporting_address', e.target.value)} /></label>

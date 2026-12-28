@@ -13,6 +13,7 @@ import { useAuth } from '../lib/auth'
 import { NoLink } from '../components/NoLink'
 import { dateTimeOf } from '../lib/time'
 import { showSaved } from '../lib/toast'
+import { DateInput } from '../components/DateInput'
 
 const card: React.CSSProperties = { background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 8, padding: 16, marginBottom: 14 }
 const area: React.CSSProperties = { width: '100%', fontFamily: 'inherit', resize: 'vertical' }
@@ -231,7 +232,7 @@ function ReportEditor({ id, initial, onClose }: { id: number | null; initial: Nd
         <h3 style={{ margin: '0 0 10px', fontSize: '1rem' }}>Project details</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
           <label><span>Report No.</span><input className="input" placeholder="NCS/NDT/2026/001" value={form.report_no} onChange={(e) => set('report_no', e.target.value)} /></label>
-          <label><span>Date</span><input className="input" type="date" value={form.report_date} onChange={(e) => set('report_date', e.target.value)} /></label>
+          <label><span>Date</span><DateInput value={form.report_date} onChange={(v) => set('report_date', v)} /></label>
           <label><span>Work order <span style={hint}>(optional)</span></span><input className="input" value={form.work_order} onChange={(e) => set('work_order', e.target.value)} /></label>
         </div>
         <ClientPicker form={form} setForm={setForm} />

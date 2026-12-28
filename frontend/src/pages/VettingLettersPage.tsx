@@ -14,6 +14,7 @@ import { openVettingLetterPrint, vettingLetterHtml } from '../lib/vettingLetterP
 import { NoLink } from '../components/NoLink'
 import { dateTimeOf } from '../lib/time'
 import { showSaved } from '../lib/toast'
+import { DateInput } from '../components/DateInput'
 
 const card: React.CSSProperties = { background: '#fff', border: '1px solid rgba(0,0,0,0.09)', borderRadius: 8, padding: 16, marginBottom: 14 }
 const area: React.CSSProperties = { width: '100%', fontFamily: 'inherit', resize: 'vertical' }
@@ -273,7 +274,7 @@ function LetterEditor({ id, initial, onClose }: { id: number | null; initial: Ve
           <div style={card}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
               <label><span>Ref. No.</span><input className="input" placeholder="NCS/LLP/DL/2026-27/001" value={form.ref_no} onChange={(e) => set('ref_no', e.target.value)} /></label>
-              <label><span>Date</span><input className="input" type="date" value={form.letter_date} onChange={(e) => set('letter_date', e.target.value)} /></label>
+              <label><span>Date</span><DateInput value={form.letter_date} onChange={(v) => set('letter_date', v)} /></label>
             </div>
             <label style={{ display: 'block', marginTop: 12 }}><span>To (one line each)</span>
               <textarea className="input" rows={3} value={form.to_address} onChange={(e) => set('to_address', e.target.value)} style={area} />

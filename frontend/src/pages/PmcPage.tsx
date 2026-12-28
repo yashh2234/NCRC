@@ -765,8 +765,8 @@ function MaterialsPanel({ project, onClose }: { project: PmcProject; onClose: ()
         <button type="button" className="icon-button" title="Close" aria-label="Close" onClick={onClose}><X size={16} /></button>
       </div>
       <div style={{ ...grid(150), marginTop: 10, alignItems: 'end' }}>
-        <label><span style={label}>From</span><input type="date" className="input" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label><span style={label}>To</span><input type="date" className="input" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+        <label><span style={label}>From</span><DateInput value={from} max={to || undefined} onChange={(v) => setFrom(v)} /></label>
+        <label><span style={label}>To</span><DateInput value={to} min={from || undefined} onChange={(v) => setTo(v)} /></label>
         <label><span style={label}>Material (part of the name)</span><input className="input" placeholder="All" value={f.material} onChange={(e) => setF({ ...f, material: e.target.value })} /></label>
         <label><span style={label}>Supplied by</span>
           <Select value={f.by} onChange={(e) => setF({ ...f, by: e.target.value as MaterialFilters['by'] })}>
@@ -1169,7 +1169,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0 }}>
         <div style={card}>
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <label className="pmc-date" style={{ width: 180 }}><span style={label}>Date</span><input type="date" className="input" value={reportDate} max={todayIso()} onChange={(e) => { setReportDate(e.target.value); setDirty(true); if (e.target.value) void getWeather(e.target.value) }} /></label>
+            <label className="pmc-date" style={{ width: 180 }}><span style={label}>Date</span><DateInput value={reportDate} max={todayIso()} onChange={(v) => { setReportDate(v); setDirty(true); if (v) void getWeather(v) }} /></label>
             <label className="pmc-date" style={{ width: 120 }}><span style={label}>Day No.{d.day_no && autoDay !== null ? <button type="button" className="ghost-button" style={{ padding: '0 4px', marginLeft: 4, fontSize: '.72rem', minHeight: 0 }} title={`From the start date: ${autoDay}`} onClick={() => up((x) => ({ ...x, day_no: '' }))}>Reset</button> : null}</span>
               <input className="input" inputMode="numeric" placeholder={autoDay !== null ? String(autoDay) : 'Day'} value={d.day_no || (autoDay !== null ? String(autoDay) : '')} aria-label="Day No."
                 onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 5); up((x) => ({ ...x, day_no: v === String(autoDay ?? '') ? '' : v })) }} /></label>

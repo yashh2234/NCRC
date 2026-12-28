@@ -19,6 +19,8 @@ export interface SheetColumn {
   options?: string[]
   /** Worked out from the other cells when left empty (shown as the placeholder while typing) */
   auto?: (row: string[], grade: Grade) => string
+  /** Several readings in one cell (small boxes side by side), kept joined by "|" */
+  readings?: number
 }
 
 export interface SiteSheet {
@@ -44,9 +46,9 @@ export const SITE_SHEETS: SiteSheet[] = [
   {
     key: 'rebound', short: 'Rebound Hammer Test', title: 'DETERMINATION OF REBOUND HAMMER TEST', sub: 'NON-DESTRUCTIVE TEST',
     columns: [
-      { head: 'Location', width: 32 },
-      { head: 'Rebound Number', width: 30 },
-      { head: 'Compressive Strength (fck)<br>N/mm²', width: 30 },
+      { head: 'Location', width: 27 },
+      { head: 'Rebound Number', width: 45, readings: 9 },
+      { head: 'Compressive Strength (fck)<br>N/mm²', width: 20 },
     ],
   },
   {
@@ -55,7 +57,7 @@ export const SITE_SHEETS: SiteSheet[] = [
     columns: [
       { head: 'Test Location', width: 19 },
       { head: 'Method of Probing', width: 14, options: ['Direct', 'Semi-direct', 'Indirect'] },
-      { head: 'Time Duration<br>(µS)', width: 12 },
+      { head: 'Time Duration<br>(<span class="nc">µs</span>)', width: 12 },
       { head: 'Distance Between Probes<br>(mm)', width: 14 },
       { head: 'Ultrasonic Pulse Velocity<br>(km/sec)', width: 15, auto: (row) => velocity(row) },
       {
@@ -72,6 +74,8 @@ export const SITE_SHEETS: SiteSheet[] = [
 export interface SheetFill {
   jobNo: string
   location: string
+  /** GPS of the location: "lat, long" */
+  gps: string
   siteDate: string
   officeDate: string
   testedBy: string
@@ -85,9 +89,16 @@ export interface SheetFill {
 export const BLANK_ROWS = 10
 
 export const emptyFill = (sheet: SiteSheet, rows = 1): SheetFill => ({
-  jobNo: '', location: '', siteDate: '', officeDate: '', testedBy: '', verifiedBy: '', grade: 'gt25',
+  jobNo: '', location: '', gps: '', siteDate: '', officeDate: '', testedBy: '', verifiedBy: '', grade: 'gt25',
   rows: Array.from({ length: rows }, () => sheet.columns.map(() => '')),
 })
+
+/** The readings of a cell with several boxes (an older single value is the first) */
+export const splitReadings = (value: string | undefined, n: number): string[] => {
+  const parts = (value ?? '').split('|')
+  return Array.from({ length: n }, (_, k) => parts[k] ?? '')
+}
+export const joinReadings = (parts: string[]): string => (parts.some((v) => v.trim()) ? parts.map((v) => v.trim()).join('|') : '')
 
 /** The value printed in a cell: what was typed, else what is worked out from the row */
 export const cellValue = (sheet: SiteSheet, row: string[], i: number, grade: Grade) =>
@@ -119,12 +130,12 @@ body{font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:9.4pt;color:#1F2937
 .brandbar{position:absolute;top:0;left:0;right:0;height:4.5mm;background:var(--brand)}
 .brandbar::after{content:"";position:absolute;left:0;right:0;bottom:-1.2mm;height:1.2mm;background:var(--accent)}
 .header{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm}
-.company{display:flex;gap:4mm;align-items:flex-start;min-width:0}
+.company{display:flex;gap:4mm;align-items:flex-start;min-width:0;flex:1}
 .logo{width:26mm;height:20mm;object-fit:contain;object-position:left top;flex:none}
-.company-name{font-size:13pt;font-weight:700;color:var(--brand);margin:0 0 1mm;line-height:1.2;white-space:nowrap}
+.company-name{font-size:13pt;font-weight:700;color:var(--brand);margin:0 0 1mm;line-height:1.2}
 .company-line{color:#3F4B5A;font-size:8.4pt;line-height:1.45}
-.doc-title{text-align:right;flex:none}
-.doc-title h1{margin:0;padding-bottom:1.2mm;border-bottom:2.5px solid var(--accent);display:inline-block;font-size:15pt;font-weight:800;letter-spacing:1.5px;color:var(--brand);line-height:1.1;white-space:nowrap}
+.doc-title{text-align:right;flex:none;max-width:52%}
+.doc-title h1{margin:0;padding-bottom:1.2mm;border-bottom:2.5px solid var(--accent);display:inline-block;font-size:13pt;font-weight:800;letter-spacing:1px;color:var(--brand);line-height:1.15}
 .doc-title p{margin:1.6mm 0 0;font-size:8.4pt;color:#3F4B5A}
 .rule{border:0;border-top:1px solid var(--line);margin:4mm 0}
 .page-head{display:flex;justify-content:space-between;align-items:baseline;padding:1mm 0 2mm;margin-bottom:4mm;border-bottom:1px solid var(--line);font-size:9pt;color:#3F4B5A}
@@ -137,7 +148,16 @@ body{font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:9.4pt;color:#1F2937
 .details span{display:block;font-size:7.4pt;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:.8px;margin-bottom:1mm}
 .details b{font-size:10pt;font-weight:600;color:#111827}
 table.grid{width:100%;border-collapse:collapse;table-layout:fixed}
-table.grid th{background:var(--brand);color:#fff;font-weight:600;font-size:7.8pt;text-transform:uppercase;letter-spacing:.4px;line-height:1.25;padding:2mm 1.6mm;border:1px solid var(--brand);text-align:center}
+table.grid th{background:var(--brand);color:#fff;font-weight:600;font-size:7.4pt;text-transform:uppercase;letter-spacing:.2px;line-height:1.25;padding:2mm 1.2mm;border:1px solid var(--brand);border-left-color:rgba(255,255,255,.45);text-align:center;white-space:normal;overflow-wrap:break-word;hyphens:auto}
+table.grid th:first-child{border-left-color:var(--brand)}
+/* Rebound Number: 9 boxes side by side in the cell */
+table.grid td.rd-cell{padding:0}
+.rd{display:grid;grid-template-columns:repeat(9,1fr);height:100%;min-height:10.2mm}
+.rd span{display:flex;align-items:center;justify-content:center;border-left:1px solid var(--line);font-size:9pt}
+.rd span:first-child{border-left:0}
+.geo{display:block;font-style:normal;font-size:7.6pt;font-weight:500;color:#3F4B5A;margin-top:.6mm}
+/* µs stays small (capitals would print it as MS) */
+.nc{text-transform:none}
 table.grid td{border:1px solid var(--line);height:10.2mm;padding:1mm 2mm;text-align:center;font-size:9.6pt;word-wrap:break-word}
 table.grid td.l{text-align:left}
 table.grid td.sr{color:#5B6878;background:var(--tint);font-weight:600}
@@ -177,7 +197,11 @@ export function sheetHtml(sheet: SiteSheet, fill?: SheetFill): string {
   let n = 0
   const table = (rows: string[][]) => `<table class="grid">${cols}${head}<tbody>${rows.map((row) => {
     n += 1
-    return `<tr><td class="sr">${String(n).padStart(2, '0')}</td>${sheet.columns.map((_, i) => `<td${i === 0 ? ' class="l"' : ''}>${esc(fill ? cellValue(sheet, row, i, fill.grade) : '')}</td>`).join('')}</tr>`
+    return `<tr><td class="sr">${String(n).padStart(2, '0')}</td>${sheet.columns.map((c, i) => {
+      if (c.readings) return `<td class="rd-cell"><div class="rd">${splitReadings(fill ? row[i] : '', c.readings).map((v) => `<span>${esc(v)}</span>`).join('')}</div></td>`
+      const text = esc(fill ? cellValue(sheet, row, i, fill.grade) : '')
+      return `<td${i === 0 ? ' class="l"' : ''}>${text}</td>`
+    }).join('')}</tr>`
   }).join('')}</tbody></table>`
 
   const header = `<div class="header">
@@ -190,7 +214,7 @@ export function sheetHtml(sheet: SiteSheet, fill?: SheetFill): string {
 </div><hr class="rule">`
   const details = `<div class="details">
 <div><span>Lab Job No.</span>${val(jobNo)}</div><div><span>(i) Site Visit Date</span>${val(date(fill?.siteDate))}</div>
-<div><span>Location</span>${val(fill?.location ?? '')}</div><div><span>(ii) Office Report Date</span>${val(date(fill?.officeDate))}</div>
+<div><span>Location</span>${val(fill?.location ?? '')}${fill?.gps?.trim() ? `<i class="geo">GPS: ${esc(fill.gps)}</i>` : ''}</div><div><span>(ii) Office Report Date</span>${val(date(fill?.officeDate))}</div>
 ${sheet.method ? `<div class="wide"><span>Test method used for this test</span><b>${esc(sheet.method)}</b>${fill && sheet.columns.some((c) => c.auto) ? ` &nbsp;·&nbsp; Grading for concrete ${fill.grade === 'le25' ? 'M25 and below' : 'above M25'}` : ''}</div>` : ''}
 </div>`
   const sign = `<div class="sign">
@@ -231,6 +255,7 @@ export interface SavedSheet {
   kind: SheetKey
   job_no: string
   location: string
+  gps: string
   site_date: string
   office_date: string
   grade: Grade
@@ -250,11 +275,11 @@ export function fillOf(s: SavedSheet): SheetFill {
   const sheet = sheetOf(s.kind)
   const rows = s.rows.map((r) => sheet.columns.map((_, i) => r[i] ?? ''))
   if (!rows.length) rows.push(sheet.columns.map(() => ''))
-  return { jobNo: s.job_no, location: s.location, siteDate: s.site_date, officeDate: s.office_date, testedBy: s.tested_by, verifiedBy: s.verified_by, grade: s.grade, rows }
+  return { jobNo: s.job_no, location: s.location, gps: s.gps ?? '', siteDate: s.site_date, officeDate: s.office_date, testedBy: s.tested_by, verifiedBy: s.verified_by, grade: s.grade, rows }
 }
 
 const payload = (kind: SheetKey, f: SheetFill) => JSON.stringify({
-  kind, job_no: f.jobNo, location: f.location, site_date: f.siteDate || null, office_date: f.officeDate || null, grade: f.grade,
+  kind, job_no: f.jobNo, location: f.location, gps: f.gps ?? '', site_date: f.siteDate || null, office_date: f.officeDate || null, grade: f.grade,
   rows: f.rows.filter((r) => r.some((v) => v.trim())), tested_by: f.testedBy, verified_by: f.verifiedBy,
 })
 

@@ -14,6 +14,7 @@ import {
   hrApi, letterText, printLetters, printSlips, slipsPreviewHtml, LETTER_TYPES,
   type HrLetter, type HrPerson, type LetterInput, type LetterType, type SalarySlip,
 } from '../lib/hrLetters'
+import { DateInput } from '../components/DateInput'
 
 type FieldDef = { key: string; label: string; type?: 'date' | 'text' | 'area'; placeholder?: string; wide?: boolean }
 
@@ -292,7 +293,7 @@ export function HrLettersPage() {
               <div className="form-field"><span>Title</span><Dropdown value={form.data.fields.title ?? ''} onChange={(v) => setFieldValue('title', v)} options={TITLES.map((t) => ({ value: t, label: t || '—' }))} /></div>
               <label className="form-field"><span>Name<Req /></span><input required maxLength={150} value={form.data.person_name} onChange={(e) => setForm({ ...form, data: { ...form.data, person_name: e.target.value } })} /></label>
             </div>
-            <label className="form-field"><span>{form.data.type === 'resignation' ? 'Date of this letter' : 'Letter date'}<Req /></span><input type="date" required value={form.data.issued_on} onChange={(e) => setForm({ ...form, data: { ...form.data, issued_on: e.target.value } })} /></label>
+            <label className="form-field"><span>{form.data.type === 'resignation' ? 'Date of this letter' : 'Letter date'}<Req /></span><DateInput required value={form.data.issued_on} onChange={(v) => setForm({ ...form, data: { ...form.data, issued_on: v } })} /></label>
             {form.data.type === 'resignation' ? (
               <div className="form-field"><span>Resignation</span>
                 <Dropdown value={form.data.status ?? 'pending'} onChange={(v) => setForm({ ...form, data: { ...form.data, status: v } })}

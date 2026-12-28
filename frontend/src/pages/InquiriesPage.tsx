@@ -23,6 +23,7 @@ import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
+import { DateInput } from '../components/DateInput'
 
 interface UserOption { id: number; name: string }
 
@@ -597,7 +598,7 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
               <label>Status
                 <Dropdown ariaLabel="Status" value={form.status} onChange={(v) => updateForm('status', v as InquiryStatus)} options={INQUIRY_STATUSES.map((x) => ({ value: x.key, label: x.label }))} />
               </label>
-              <label>Next Follow-up Date<input className="input" type="date" value={form.next_follow_up ?? ''} onChange={(e) => updateForm('next_follow_up', e.target.value || null)} /></label>
+              <label>Next Follow-up Date<DateInput value={form.next_follow_up ?? ''} onChange={(v) => updateForm('next_follow_up', v || null)} /></label>
               <label style={{ gridColumn: '1 / -1' }}>Notes<textarea className="input" rows={3} value={form.notes} onChange={(e) => updateForm('notes', e.target.value)} style={{ resize: 'vertical' }} /></label>
               <div style={{ gridColumn: '1 / -1' }}>
                 <span className="inq-files__label">Files <small>(drawings, photos, the client's letter · up to {INQUIRY_MAX_FILES}, 50 MB each)</small></span>
@@ -647,7 +648,7 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
                 })}
               </div>
               <div className="inq-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <label>Next Follow-up Date<input className="input" type="date" value={call.next_follow_up ?? ''} disabled={CLOSED_STATUSES.includes(call.status)} onChange={(e) => setCall((c) => ({ ...c, next_follow_up: e.target.value || null }))} /></label>
+                <label>Next Follow-up Date<DateInput value={call.next_follow_up ?? ''} disabled={CLOSED_STATUSES.includes(call.status)} onChange={(v) => setCall((c) => ({ ...c, next_follow_up: v || null }))} /></label>
                 <label>Handover To<UserMultiSelect users={users} value={call.assigned_ids} onChange={(ids) => setCall((c) => ({ ...c, assigned_ids: ids }))} blocked={blocked} canOverride={canOverride} /></label>
                 <label style={{ gridColumn: '1 / -1' }}>Remark<textarea className="input" rows={2} value={call.remark} onChange={(e) => setCall((c) => ({ ...c, remark: e.target.value }))} placeholder="What did the client say?" style={{ resize: 'vertical' }} /></label>
               </div>

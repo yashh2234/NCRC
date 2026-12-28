@@ -13,6 +13,7 @@ import { HistoryButton } from '../components/History'
 import { openPurchaseOrderPrint } from '../lib/purchaseOrderPrint'
 import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
+import { DateInput } from '../components/DateInput'
 
 interface POItemForm {
   description: string
@@ -294,7 +295,7 @@ export function PurchaseOrdersPage() {
         <Modal title={editingId ? 'Edit Purchase Order' : 'New Purchase Order'} subtitle={editingId ? 'Update' : 'Create'} onClose={closeForm} size="lg" onSubmit={handleSubmit} saveLabel={saving ? 'Saving…' : editingId ? 'Update PO' : 'Create PO'}>
           {draft.banner}
           <div className="form-grid-2">
-            <label className="form-field"><span>Date<Req /></span><input type="date" value={form.date} onChange={(e) => setField('date', e.target.value)} required /></label>
+            <label className="form-field"><span>Date<Req /></span><DateInput value={form.date} onChange={(v) => setField('date', v)} required /></label>
             <label className="form-field"><span>PO No</span><input value={form.purchase_order} onChange={(e) => setField('purchase_order', e.target.value)} placeholder="Given on save" /></label>
           </div>
 
@@ -309,7 +310,7 @@ export function PurchaseOrdersPage() {
           <label className="form-field" style={{ marginTop: 12 }}><span>Address</span><textarea value={form.reporting_address} onChange={(e) => setField('reporting_address', e.target.value)} rows={2} maxLength={222} /></label>
           <div className="form-grid-2" style={{ marginTop: 12 }}>
             <label className="form-field"><span>Vendor Ref No</span><input value={form.vendor_ref_no} onChange={(e) => setField('vendor_ref_no', e.target.value)} /></label>
-            <label className="form-field"><span>Vendor Ref Date</span><input type="date" value={form.vendor_ref_date} onChange={(e) => setField('vendor_ref_date', e.target.value)} /></label>
+            <label className="form-field"><span>Vendor Ref Date</span><DateInput value={form.vendor_ref_date} onChange={(v) => setField('vendor_ref_date', v)} /></label>
           </div>
 
           <div style={{ marginTop: 20, marginBottom: 8 }}><strong style={{ fontSize: '0.84rem' }}>Items</strong></div>

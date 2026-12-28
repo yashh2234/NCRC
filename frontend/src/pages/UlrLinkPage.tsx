@@ -3,6 +3,7 @@ import { Link2, CheckCircle2, AlertCircle, X, Upload } from 'lucide-react'
 import { api } from '../lib/api'
 import { Req } from '../components/ui'
 import { Select } from '../components/Select'
+import { DateInput } from '../components/DateInput'
 
 interface DropdownItem {
   id?: number
@@ -199,15 +200,10 @@ export function UlrLinkPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, overflow: 'visible' }}>
                   <label className="form-field" style={{ overflow: 'visible' }}>
                     <span>Date<Req /></span>
-                    <input
-                      type="date"
-                      value={quickDate}
-                      onChange={e => {
-                        setQuickDate(e.target.value)
-                        void loadDateDropdown(e.target.value)
-                      }}
-                      style={{ width: '100%', padding: '9px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.86rem' }}
-                    />
+                    <DateInput value={quickDate} onChange={(v) => {
+                        setQuickDate(v)
+                        void loadDateDropdown(v)
+                      }} />
                   </label>
 
                   <label className="form-field" style={{ overflow: 'visible' }}>

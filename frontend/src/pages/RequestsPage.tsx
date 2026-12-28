@@ -17,6 +17,7 @@ import {
   OPEN_REQUEST_KEY, REQUEST_CATEGORIES, REQUEST_STATUS, openRequestFile, requestsApi,
   type RequestCategory, type RequestInput, type RequestStatus, type StaffRequest,
 } from '../lib/requests'
+import { DateInput } from '../components/DateInput'
 
 type Scope = 'mine' | 'to_me' | 'all'
 type Show = 'open' | 'all' | RequestStatus
@@ -343,7 +344,7 @@ function RequestForm({ users, onClose, onSaved }: { users: UserOption[]; onClose
           </label>
         ) : <span className="rq-spacer" aria-hidden="true" />}
         <label>Needed by (optional)
-          <input className="input" type="date" value={form.needed_by} onChange={(e) => set({ needed_by: e.target.value })} />
+          <DateInput value={form.needed_by} onChange={(v) => set({ needed_by: v })} />
         </label>
         <div className="rq-field">Priority
           <div className="rq-prio" role="radiogroup" aria-label="Priority">

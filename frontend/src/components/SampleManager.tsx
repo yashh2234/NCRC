@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Plus, X, Trash2, Edit2, Save } from 'lucide-react'
 import { request } from '../lib/api'
 import type { Sample } from '../lib/types'
+import { DateInput } from './DateInput'
 
 interface SampleManagerProps { jobId: number }
 
@@ -86,7 +87,7 @@ export function SampleManager({ jobId }: SampleManagerProps) {
             <input value={form.quantity} onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))} placeholder="Quantity" />
             <input value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))} placeholder="Unit (kg, L, pcs)" />
             <input value={form.condition} onChange={e => setForm(f => ({ ...f, condition: e.target.value }))} placeholder="Condition" />
-            <input type="date" value={form.received_date} onChange={e => setForm(f => ({ ...f, received_date: e.target.value }))} />
+            <DateInput value={form.received_date} onChange={(v) => setForm(f => ({ ...f, received_date: v }))} />
           </div>
           <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Description..." rows={2} style={{ marginTop: 8 }} />
           <textarea value={form.remarks} onChange={e => setForm(f => ({ ...f, remarks: e.target.value }))} placeholder="Remarks..." rows={2} style={{ marginTop: 8 }} />

@@ -1391,7 +1391,18 @@
 .ss-hint { margin: 8px 0 0; font-size: 0.76rem; color: #64748b; }
 .ss-table-wrap { overflow-x: auto; border: 1px solid #cbd5e1; border-radius: 8px; }
 .ss-table { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: fixed; }
-.ss-table th { padding: 8px; background: #f1f5f9; font-size: 0.72rem; font-weight: 700; color: #334155; text-align: center; text-transform: uppercase; letter-spacing: .02em; line-height: 1.25; border-bottom: 1px solid #cbd5e1; border-left: 1px solid #cbd5e1; }
+.ss-table th { padding: 8px; background: #f1f5f9; font-size: 0.72rem; font-weight: 700; color: #334155; text-align: center; text-transform: uppercase; letter-spacing: .02em; line-height: 1.25; border-bottom: 1px solid #cbd5e1; border-left: 1px solid #cbd5e1; white-space: normal; overflow-wrap: break-word; vertical-align: middle; }
+/* Rebound Number: 9 small boxes in the cell */
+.ss-readings { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); height: 100%; }
+.ss-readings .input { min-width: 0; padding: 0 2px; text-align: center; border-left: 1px solid #e2e8f0 !important; }
+.ss-readings .input:first-child { border-left: 0 !important; }
+.ss-table th .nc { text-transform: none; }
+/* Location with its GPS button */
+.ss-loc__line { display: flex; align-items: center; gap: 6px; }
+.ss-loc__line .input { flex: 1; min-width: 0; }
+.ss-loc__line .btn { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.ss-geo { display: flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 500; color: #64748b; }
+.ss-geo button { border: 0; background: none; padding: 0; color: #94a3b8; cursor: pointer; display: inline-flex; }
 .ss-table td { padding: 0; height: 40px; border-top: 1px solid #e2e8f0; border-left: 1px solid #cbd5e1; }
 .ss-table tr > :first-child { border-left: 0; }
 .ss-table tbody tr:first-child td { border-top: 0; }

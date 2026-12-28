@@ -1,5 +1,6 @@
 import type { TableProps } from './CubeTable'
 import { formatDateForInput } from '../../lib/utils'
+import { DateInput } from '../DateInput'
 
 export function MainholeCoverTable({ details, updateDetail }: TableProps) {
   return (
@@ -29,8 +30,8 @@ export function MainholeCoverTable({ details, updateDetail }: TableProps) {
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.hole_type || ''} onChange={e => updateDetail(i, 'hole_type', e.target.value)} style={{ width: 100 }} /></td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.location || ''} onChange={e => updateDetail(i, 'location', e.target.value)} style={{ width: 100 }} /></td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.dia_of_plat || ''} onChange={e => updateDetail(i, 'dia_of_plat', e.target.value)} style={{ width: 80 }} /></td>
-                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="date" className="input" value={formatDateForInput(row.date_of_sample_collection)} onChange={e => updateDetail(i, 'date_of_sample_collection', e.target.value)} style={{ width: 130 }} /></td>
-                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="date" className="input" value={formatDateForInput(row.date_of_testing)} onChange={e => updateDetail(i, 'date_of_testing', e.target.value)} style={{ width: 130 }} /></td>
+                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><DateInput value={formatDateForInput(row.date_of_sample_collection)} onChange={(v) => updateDetail(i, 'date_of_sample_collection', v)} style={{ width: 130 }} /></td>
+                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><DateInput value={formatDateForInput(row.date_of_testing)} onChange={(v) => updateDetail(i, 'date_of_testing', v)} style={{ width: 130 }} /></td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.applying_of_load || ''} onChange={e => updateDetail(i, 'applying_of_load', e.target.value)} style={{ width: 100 }} /></td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.observation || ''} onChange={e => updateDetail(i, 'observation', e.target.value)} style={{ width: 120 }} /></td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.remark || ''} onChange={e => updateDetail(i, 'remark', e.target.value)} style={{ width: 120 }} /></td>

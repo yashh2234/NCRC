@@ -1,5 +1,6 @@
 import type { TableProps } from './CubeTable'
 import { formatDateForInput } from '../../lib/utils'
+import { DateInput } from '../DateInput'
 
 export function BitumenLooseTable({ details, updateDetail }: TableProps) {
   return (
@@ -24,7 +25,7 @@ export function BitumenLooseTable({ details, updateDetail }: TableProps) {
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}>{i + 1}</td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.name_of_test || ''} onChange={e => updateDetail(i, 'name_of_test', e.target.value)} style={{ width: 160 }} /></td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.mathod_of_test || ''} onChange={e => updateDetail(i, 'mathod_of_test', e.target.value)} style={{ width: 160 }} /></td>
-                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="date" className="input" value={formatDateForInput(row.date_of_sampling)} onChange={e => updateDetail(i, 'date_of_sampling', e.target.value)} style={{ width: 130 }} /></td>
+                <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><DateInput value={formatDateForInput(row.date_of_sampling)} onChange={(v) => updateDetail(i, 'date_of_sampling', v)} style={{ width: 130 }} /></td>
                 <td style={{ border: '1px solid #e2e8f0', padding: 8 }}><input type="text" className="input" value={row.result || ''} onChange={e => updateDetail(i, 'result', e.target.value)} style={{ width: 100 }} /></td>
               </tr>
             ))}

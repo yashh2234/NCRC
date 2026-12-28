@@ -10,7 +10,7 @@ class SiteSheet extends Model
     public const KINDS = ['rebound', 'upv'];
 
     protected $fillable = [
-        'kind', 'job_no', 'location', 'site_date', 'office_date', 'grade', 'rows', 'tested_by', 'verified_by', 'created_by', 'updated_by',
+        'kind', 'job_no', 'location', 'gps', 'site_date', 'office_date', 'grade', 'rows', 'tested_by', 'verified_by', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
@@ -26,6 +26,7 @@ class SiteSheet extends Model
             'kind' => $this->kind,
             'job_no' => (string) $this->job_no,
             'location' => (string) $this->location,
+            'gps' => (string) $this->gps,
             'site_date' => $this->site_date?->format('Y-m-d') ?? '',
             'office_date' => $this->office_date?->format('Y-m-d') ?? '',
             'grade' => $this->grade ?: 'gt25',

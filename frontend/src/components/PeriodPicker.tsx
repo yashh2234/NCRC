@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarRange, Check, ChevronDown } from 'lucide-react'
 import type { DashCompare, DashPeriod, DashRange } from '../lib/homeDashboard'
+import { DateInput } from './DateInput'
 
 const PERIODS: Array<{ key: DashPeriod; label: string }> = [
   { key: 'today', label: 'Today' }, { key: 'week', label: 'This week' }, { key: 'month', label: 'This month' }, { key: 'last_month', label: 'Last month' },
@@ -62,8 +63,8 @@ export function PeriodPicker({ value, range, compareText, onChange }: {
           </div>
           <p className="pp-title">Custom dates</p>
           <div className="pp-custom">
-            <label><span>From</span><input className="input" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label><span>To</span><input className="input" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+            <label><span>From</span><DateInput value={from} max={to || undefined} onChange={(v) => setFrom(v)} /></label>
+            <label><span>To</span><DateInput value={to} min={from || undefined} onChange={(v) => setTo(v)} /></label>
             <button type="button" className="btn btn-primary" disabled={!from || !to} onClick={applyCustom}>Apply</button>
           </div>
           <p className="pp-title">Compare with</p>

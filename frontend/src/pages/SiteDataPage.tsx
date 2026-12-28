@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, CalendarDays, ChevronDown, Hammer, LayoutGrid, Pencil, Plus, Printer, Search, Table2, Trash2, X } from 'lucide-react'
+import { Activity, CalendarDays, ChevronDown, Hammer, LayoutGrid, MapPin, Pencil, Plus, Printer, Search, Table2, Trash2, X } from 'lucide-react'
 import { Modal } from '../components/Modal'
 import { Select } from '../components/Select'
 import { useAuth } from '../lib/auth'
 import { showSaved } from '../lib/toast'
 import { useFormDraft } from '../components/FormDraft'
 import { dmy, type Grade } from '../lib/ndt'
+import { locate } from '../lib/hr'
 import {
-  SITE_SHEETS, cellValue, emptyFill, fillOf, openSheetPrint, sheetOf, siteSheetsApi,
+  SITE_SHEETS, cellValue, emptyFill, fillOf, joinReadings, openSheetPrint, sheetOf, siteSheetsApi, splitReadings,
   type SavedSheet, type SheetFill, type SheetKey, type SiteSheet,
 } from '../lib/siteSheets'
+import { DateInput } from '../components/DateInput'
 
 const ICON: Record<SheetKey, typeof Hammer> = { rebound: Hammer, upv: Activity }
 const SHORT: Record<SheetKey, string> = { rebound: 'Rebound Hammer', upv: 'UPV' }
@@ -213,6 +215,9 @@ function MenuButton({ label, icon, className, items }: { label: string; icon: Re
   )
 }
 
+/** A column heading as plain text (for labels) */
+const plainHead = (head: string) => head.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '')
+
 function FillSheet({ id, kind, initial, onKind, onClose, onSaved }: {
   id: number | null; kind: SheetKey; initial: SheetFill; onKind?: (k: SheetKey) => void; onClose: () => void; onSaved: (s: SavedSheet) => void
 }) {
@@ -223,12 +228,21 @@ function FillSheet({ id, kind, initial, onKind, onClose, onSaved }: {
   const draft = useFormDraft(`site-sheet:${id ?? `new-${kind}`}`, fill, setFill)
   const patch = (p: Partial<SheetFill>) => setFill((f) => ({ ...f, ...p }))
   const setCell = (r: number, c: number, v: string) => setFill((f) => ({ ...f, rows: f.rows.map((row, i) => i === r ? row.map((x, j) => j === c ? v : x) : row) }))
+  // GPS of the sheet's location: lat, long from the phone / computer
+  const [locating, setLocating] = useState(false)
+  const pickGps = () => {
+    setLocating(true)
+    locate()
+      .then((p) => patch({ gps: `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}` }))
+      .catch((e: Error) => window.alert(e.message))
+      .finally(() => setLocating(false))
+  }
   const hasAuto = sheet.columns.some((c) => c.auto)
   const text = (label: string, key: 'jobNo' | 'location' | 'testedBy' | 'verifiedBy') => (
     <label className="ss-field"><span>{label}</span><input className="input" value={fill[key]} onChange={(e) => patch({ [key]: e.target.value })} /></label>
   )
   const day = (label: string, key: 'siteDate' | 'officeDate') => (
-    <label className="ss-field"><span>{label}</span><input className="input" type="date" value={fill[key]} onChange={(e) => patch({ [key]: e.target.value })} /></label>
+    <label className="ss-field"><span>{label}</span><DateInput value={fill[key]} onChange={(v) => patch({ [key]: v })} /></label>
   )
   const save = async (andPrint: boolean) => {
     // Open the tab during the click so the browser allows it; it is filled once saved
@@ -273,7 +287,13 @@ function FillSheet({ id, kind, initial, onKind, onClose, onSaved }: {
       <div className="ss-grid">
         {text('Lab Job No.', 'jobNo')}
         {day('Site visit date', 'siteDate')}
-        {text('Location', 'location')}
+        <label className="ss-field"><span>Location</span>
+          <span className="ss-loc__line">
+            <input className="input" value={fill.location} onChange={(e) => patch({ location: e.target.value })} />
+            <button type="button" className="btn btn-outline" title="Pick the GPS location (latitude, longitude)" disabled={locating} onClick={pickGps}><MapPin size={15} /> {locating ? 'Finding…' : 'GPS'}</button>
+          </span>
+          {fill.gps ? <small className="ss-geo">GPS: {fill.gps} <button type="button" title="Remove the GPS" aria-label="Remove the GPS" onClick={() => patch({ gps: '' })}><X size={11} /></button></small> : null}
+        </label>
         {day('Office report date', 'officeDate')}
         {hasAuto ? (
           <label className="ss-field"><span>Concrete grade (for the grading)</span>
@@ -288,20 +308,27 @@ function FillSheet({ id, kind, initial, onKind, onClose, onSaved }: {
       <div className="ss-table-wrap">
         <table className="ss-table">
           <colgroup><col style={{ width: 56 }} />{sheet.columns.map((c) => <col key={c.head} style={{ width: `${c.width}%` }} />)}<col style={{ width: 40 }} /></colgroup>
-          <thead><tr><th>S. No.</th>{sheet.columns.map((c) => <th key={c.head}>{c.head.replace(/<br>/g, ' ')}</th>)}<th aria-label="Remove" /></tr></thead>
+          <thead><tr><th>S. No.</th>{sheet.columns.map((c) => <th key={c.head} dangerouslySetInnerHTML={{ __html: c.head.replace(/<br>/g, ' ') }} />)}<th aria-label="Remove" /></tr></thead>
           <tbody>
             {fill.rows.map((row, r) => (
               <tr key={r}>
                 <td className="ss-sr">{String(r + 1).padStart(2, '0')}.</td>
                 {sheet.columns.map((c, i) => (
                   <td key={c.head} className={i === 0 ? 'ss-l' : undefined}>
-                    {c.options ? (
-                      <Select searchable={false} className="input" value={row[i]} onChange={(e) => setCell(r, i, e.target.value)} aria-label={`${c.head} ${r + 1}`}>
+                    {c.readings ? (
+                      <div className="ss-readings">
+                        {splitReadings(row[i], c.readings).map((v, k, all) => (
+                          <input key={k} className="input" inputMode="decimal" value={v} aria-label={`${plainHead(c.head)} ${r + 1}, reading ${k + 1}`}
+                            onChange={(e) => setCell(r, i, joinReadings(all.map((x, j) => (j === k ? e.target.value : x))))} />
+                        ))}
+                      </div>
+                    ) : c.options ? (
+                      <Select searchable={false} className="input" value={row[i]} onChange={(e) => setCell(r, i, e.target.value)} aria-label={`${plainHead(c.head)} ${r + 1}`}>
                         <option value="">-</option>
                         {c.options.map((o) => <option key={o}>{o}</option>)}
                       </Select>
                     ) : (
-                      <input className="input" value={row[i]} placeholder={c.auto?.(row, fill.grade) || undefined} onChange={(e) => setCell(r, i, e.target.value)} aria-label={`${c.head.replace(/<br>/g, ' ')} ${r + 1}`} />
+                      <input className="input" value={row[i]} placeholder={c.auto?.(row, fill.grade) || undefined} onChange={(e) => setCell(r, i, e.target.value)} aria-label={`${plainHead(c.head)} ${r + 1}`} />
                     )}
                   </td>
                 ))}

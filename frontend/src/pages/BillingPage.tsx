@@ -24,6 +24,7 @@ import { showSaved } from '../lib/toast'
 import { NoLink } from '../components/NoLink'
 import { useRowSelection, type RowSelection } from '../lib/useRowSelection'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
+import { DateInput } from '../components/DateInput'
 
 interface BillingPageProps {
   /** Show only this UID's bills (from the Registrations "Bill" column) */
@@ -567,7 +568,7 @@ function CancelInvoice({ bill, cnOnly, onClose, onDone }: { bill: Bill; cnOnly: 
               <input className="input" autoFocus value={cnNo} placeholder="CRN/2627/0001" onChange={(e) => { typedCn.current = true; setCnNo(e.target.value) }} />
             </label>
             <label style={lbl}>Dated
-              <input className="input" type="date" value={cnDate} onChange={(e) => setCnDate(e.target.value)} />
+              <DateInput value={cnDate} onChange={(v) => setCnDate(v)} />
             </label>
           </div>
         ) : null}
@@ -765,7 +766,7 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
   }
 
   const dateField = (label: string, key: 'invoice_date' | 'uid_date' | 'work_order_date' | 'report_date' | 'received_date') => (
-    <label style={lbl}>{label}<input className="input" type="date" value={form[key]} onChange={(e) => set(key, e.target.value)} /></label>
+    <label style={lbl}>{label}<DateInput value={form[key]} onChange={(v) => set(key, v)} /></label>
   )
   const textField = (label: string, key: 'work_order_no' | 'report_no' | 'sac_code' | 'client_gstin' | 'payment_mode', placeholder = '') => (
     <label style={lbl}>{label}<input className="input" value={form[key]} placeholder={placeholder} onChange={(e) => set(key, e.target.value)} /></label>
@@ -803,12 +804,12 @@ function BillEditor({ id, initial, cn, onClose }: { id: number | null; initial: 
                 <input className="input" value={cnNo} placeholder="CRN/2627/0001" onChange={(e) => { typedCnNo.current = true; setCnNo(e.target.value); setDirty(true) }} />
               </label>
               <label style={lbl}>Credit Note Dated
-                <input className="input" type="date" value={cnDate} onChange={(e) => { setCnDate(e.target.value); setDirty(true) }} />
+                <DateInput value={cnDate} onChange={(v) => { setCnDate(v); setDirty(true) }} />
               </label>
               {cn.blank ? (
                 <>
                   <label style={lbl}>Against Invoice (optional)<input className="input" value={againstNo} placeholder="Invoice no., if any" onChange={(e) => { setAgainstNo(e.target.value); setDirty(true) }} /></label>
-                  <label style={lbl}>Invoice Dated<input className="input" type="date" value={againstDate} onChange={(e) => { setAgainstDate(e.target.value); setDirty(true) }} /></label>
+                  <label style={lbl}>Invoice Dated<DateInput value={againstDate} onChange={(v) => { setAgainstDate(v); setDirty(true) }} /></label>
                 </>
               ) : (
                 <>

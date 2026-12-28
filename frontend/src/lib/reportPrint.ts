@@ -127,7 +127,11 @@ function layoutReport(mode: string): void {
   // Room between the letterhead header and footer: keep in step with BODY_MM
   const avail = 220 * (96 / 25.4)
   const ulr = src.getAttribute('data-ulr') || ''
-  type Unit = { start: Element; el: Element; table?: HTMLTableElement; head?: HTMLTableRowElement[]; rows?: HTMLTableRowElement[]; first?: boolean; h: number; glue: boolean; brk: boolean }
+  /** A row of a long merged group (one cell spanning many rows): such a group may be cut between pages */
+  type Part = { rows: HTMLTableRowElement[]; idx: number }
+  type Unit = { start: Element; el: Element; table?: HTMLTableElement; head?: HTMLTableRowElement[]; rows?: HTMLTableRowElement[]; part?: Part; first?: boolean; h: number; glue: boolean; brk: boolean }
+  // Rows joined by a merged box move to the next page together, unless there are more than this many
+  const LONG = 5
   const units: Unit[] = []
   let brk = false
   for (const child of Array.from(inner.children)) {
@@ -151,7 +155,12 @@ function layoutReport(mode: string): void {
         // straight under what is above them; rows joined by a merged box that do not fit go on to the next page whole
         // (a title row: one cell across, or a title with only empty cells beside it, e.g. "(1) Precast Concrete Pipes" | Remark)
         const line = rows.length === 1 && Array.from(rows[0].cells).every((cell, x) => (x === 0 ? cell.colSpan > 1 || rows[0].cells.length === 1 : !(cell.textContent || '').trim()))
-        units.push({ start: first ? table : rows[0], el: rows[0], table, head, rows, first, h: 0, glue: line && end < body.length, brk })
+        if (rows.length > LONG) {
+          // A long merged box (e.g. Age of Specimen over 15 rows): row by row, cut where the page ends (at least 2 rows on each side)
+          rows.forEach((tr, k) => {
+            units.push({ start: first && k === 0 ? table : tr, el: tr, table, head, rows: [tr], part: { rows, idx: k }, first: first && k === 0, h: 0, glue: k === 0 || k === rows.length - 2, brk: k === 0 && brk })
+          })
+        } else units.push({ start: first ? table : rows[0], el: rows[0], table, head, rows, first, h: 0, glue: line && end < body.length, brk })
         brk = false
         r = end
       }
@@ -259,6 +268,31 @@ function layoutReport(mode: string): void {
     if (p > 0) line('pg-top', ulr, `Page No ${p + 1} of ${total}`)
     let from: HTMLTableElement | null = null
     let into: HTMLTableElement | null = null
+    /** Rows i … j-1 of a long merged group: a merged box cut by the page is shortened, and starts again (same text) on the next page */
+    const piece = (rows: HTMLTableRowElement[], i: number, j: number): HTMLTableRowElement[] => {
+      const taken = new Set<string>()
+      const cells: Array<{ cell: HTMLTableCellElement; r: number; col: number }> = []
+      rows.forEach((tr, r) => {
+        let c = 0
+        for (const cell of Array.from(tr.cells)) {
+          while (taken.has(`${r}:${c}`)) c++
+          cells.push({ cell, r, col: c })
+          for (let dr = 0; dr < cell.rowSpan; dr++) for (let dc = 0; dc < cell.colSpan; dc++) taken.add(`${r + dr}:${c + dc}`)
+          c += cell.colSpan
+        }
+      })
+      const out: HTMLTableRowElement[] = []
+      for (let r = i; r < j; r++) {
+        const tr = rows[r].cloneNode(false) as HTMLTableRowElement
+        cells.filter((x) => x.r === r || (r === i && x.r < i && x.r + x.cell.rowSpan > i)).sort((x, y) => x.col - y.col).forEach((x) => {
+          const cell = x.cell.cloneNode(true) as HTMLTableCellElement
+          cell.rowSpan = Math.min(x.r + x.cell.rowSpan, j) - Math.max(x.r, i)
+          tr.appendChild(cell)
+        })
+        out.push(tr)
+      }
+      return out
+    }
     for (let k = a; k < b; k++) {
       const u = units[k]
       if (u.table && u.rows) {
@@ -275,7 +309,13 @@ function layoutReport(mode: string): void {
           for (const tr of u.head ?? []) into.appendChild(tr.cloneNode(true))
           box.appendChild(into)
         }
-        for (const tr of u.rows) into.appendChild(tr.cloneNode(true))
+        if (u.part) {
+          // The rows of this group on this page
+          let end = k + 1
+          while (end < b && units[end].part?.rows === u.part.rows) end++
+          for (const tr of piece(u.part.rows, u.part.idx, units[end - 1].part!.idx + 1)) into.appendChild(tr)
+          k = end - 1
+        } else for (const tr of u.rows) into.appendChild(tr.cloneNode(true))
       } else {
         from = null
         into = null
@@ -459,7 +499,11 @@ ${results}
 var pagesMode = 'auto';
 function setPages(m) { pagesMode = m; layoutReport(m); }
 layoutReport(pagesMode);
-window.addEventListener('load', function () { layoutReport(pagesMode); });</script></body></html>`
+window.addEventListener('load', function () {
+  layoutReport(pagesMode);
+  // Print tab: a report on one page goes straight to the print window; on more pages, choose Auto / 1 / 2 pages first
+  if (${opts.toolbar ? 'true' : 'false'} && document.querySelectorAll('#pages > .page').length === 1) setTimeout(function () { window.print(); }, 300);
+});</script></body></html>`
 }
 
 /**

@@ -6,6 +6,7 @@ import { PAY_CODES, attendanceEditApi, codeStyle, type EditHistory, type PayCode
 import { showSaved } from '../lib/toast'
 import { TimeWheel } from './TimeWheel'
 import { useFormDraft } from './FormDraft'
+import { DateInput } from './DateInput'
 
 type Mode = 'mark' | 'leave' | 'history'
 
@@ -131,7 +132,7 @@ export function AttendanceDayEditor({ userId, name, day, month, leaveTypes, onCl
                 <option value="first">First half</option><option value="second">Second half</option>
               </select>
             </label>
-          ) : <label className="form-field"><span>Last day</span><input type="date" min={day.date} value={to} onChange={(e) => setTo(e.target.value || day.date)} /></label>}
+          ) : <label className="form-field"><span>Last day</span><DateInput min={day.date} value={to} onChange={(v) => setTo(v || day.date)} /></label>}
           <p className="hr-muted" style={{ gridColumn: '1 / -1', margin: 0 }}>Approved at once. When the month's EL is used, choose Unpaid leave.</p>
         </div>
       ) : null}

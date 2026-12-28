@@ -10,6 +10,7 @@ import {
 import { openProposalPrint } from '../lib/proposalPrint'
 import { RATE_LIST } from '../data/rateList'
 import { showSaved } from '../lib/toast'
+import { DateInput } from '../components/DateInput'
 
 const MARKUP_HELP = 'Blank line = new paragraph · ## Sub-heading (numbered 3.1, 3.2…) · **bold** · - bullet · 1. numbered · | a | b | table row (first row is the header)'
 
@@ -133,7 +134,7 @@ function ClientStep({ form, set, onNext }: { form: ProposalInput; set: Setter; o
         <p className="section-label" style={{ marginTop: 0 }}>Filled in for you — change if needed</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
           <label><span>Ref. No.</span><input className="input" placeholder="NCS/PRP/2026/10078" value={form.ref_no} onChange={(e) => set('ref_no', e.target.value)} /></label>
-          <label><span>Date</span><input className="input" type="date" value={form.proposal_date} onChange={(e) => set('proposal_date', e.target.value)} /></label>
+          <label><span>Date</span><DateInput value={form.proposal_date} onChange={(v) => set('proposal_date', v)} /></label>
           <label><span>Signatory name</span><input className="input" value={form.signatory_name} onChange={(e) => set('signatory_name', e.target.value)} /></label>
           <label><span>Signatory designation</span><input className="input" value={form.signatory_designation} onChange={(e) => set('signatory_designation', e.target.value)} /></label>
         </div>
