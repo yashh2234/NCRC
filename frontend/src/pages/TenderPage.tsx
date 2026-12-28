@@ -724,14 +724,18 @@ export function TenderPage() {
     const status = stateText(tender, closed)
     // Closing today is red even when already submitted
     const tone = closed ? 'closed' : daysLeft(tender.closingDate) === 0 ? 'red' : urgency ?? ''
+    const days = <span className={`tc-days${tone ? ` tc-days--${tone}` : ''}`}>{daysText(tender)}</span>
+    // Bottom right: Monitoring when on; submitted or closed: the days ("Closed 6d ago"), not the docs; else missing docs
+    const watched = isWatched(tender)
+    const settled = closed || tender.submissionStatus === 'Submitted'
+    const daysBelow = settled && !watched
     return (
       <article key={tender.id} className={`tc-card tc-card--clean${ticked ? ' is-ticked' : ''}`} tabIndex={0} role="button" aria-label={`Open tender ${tender.tenderId || tender.srNo}`}
         onClick={() => openView(tender.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openView(tender.id) }}>
         <div className="tc-head">
           {ticks.on ? <span className="tc-tick" onClick={stop}><RowBox selection={ticks} rowKey={String(tender.id)} /></span> : null}
           <span className="tc-sr">{tender.tenderId || tender.srNo}</span>
-          {isWatched(tender) ? <MonitorChip /> : null}
-          <span className={`tc-days${tone ? ` tc-days--${tone}` : ''}`}>{daysText(tender)}</span>
+          {daysBelow ? null : days}
         </div>
         <h3 className="tc-title">{tender.title || '-'}</h3>
         <div className="tc-meta">
@@ -740,7 +744,7 @@ export function TenderPage() {
         </div>
         <div className="tc-foot">
           <span className="tc-state"><i className={`tc-dot tc-dot--${stateTone(tender, closed)}`} />{status}</span>
-          {total && ready < total ? <button type="button" className="tc-docs is-missing" onClick={(e) => { stop(e); openDocs(tender) }} title="Documents still missing: open the checklist"><CheckSquare size={13} /> {ready}/{total} docs</button> : null}
+          {watched ? <MonitorChip /> : daysBelow ? days : total && ready < total ? <button type="button" className="tc-docs is-missing" onClick={(e) => { stop(e); openDocs(tender) }} title="Documents still missing: open the checklist"><CheckSquare size={13} /> {ready}/{total} docs</button> : null}
         </div>
       </article>
     )
