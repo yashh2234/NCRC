@@ -178,7 +178,7 @@ function layoutReport(mode: string): void {
 
   /** Height of units a … b-1 on one page */
   const need = (a: number, b: number) => {
-    let h = frame + (a > 0 ? topH + headH(units[a]) : 0) + (b < n ? noH : 0)
+    let h = frame + (a > 0 ? topH + headH(units[a]) : 0) + noH
     for (let k = a; k < b; k++) h += units[k].h
     return h
   }
@@ -246,7 +246,7 @@ function layoutReport(mode: string): void {
   groups.forEach(([a, b], p) => {
     const pg = doc.createElement('div')
     pg.className = 'page'
-    pg.innerHTML = `${chrome}<div class="p-body${p === total - 1 ? ' one' : ''}"><div class="sheet"><div class="doc"><div class="doc-in"></div></div></div></div>`
+    pg.innerHTML = `${chrome}<div class="p-body one"><div class="sheet"><div class="doc"><div class="doc-in"></div></div></div></div>`
     const box = pg.querySelector('.doc-in') as HTMLElement
     const line = (cls: string, left: string, right: string, into: HTMLElement = box) => {
       const div = doc.createElement('div')
@@ -282,10 +282,8 @@ function layoutReport(mode: string): void {
         box.appendChild(u.el.cloneNode(true))
       }
     }
-    // Below the report's box, not inside it
-    if (b < n) line('pg-no', '', `Page No ${p + 1} of ${total}`, pg.querySelector('.p-body > .sheet') as HTMLElement)
-    const no = box.querySelector('.page-no')
-    if (no) no.textContent = `Page No ${p + 1} of ${total}`
+    // Every page: Page No under the report's box, on the right
+    line('pg-no', '', `Page No ${p + 1} of ${total}`, pg.querySelector('.p-body > .sheet') as HTMLElement)
     if (scale < 1) (pg.querySelector('.p-body > .sheet') as HTMLElement).style.setProperty('zoom', String(scale))
     out.appendChild(pg)
   })
@@ -420,8 +418,8 @@ table + table tr:first-of-type>*{border-top:0}
 .p-body{position:absolute;top:${LETTERHEAD_MM.top}mm;left:21mm;width:168mm;height:${BODY_MM}mm;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
 .p-body.one{justify-content:center}
 .pg-top,.pg-no{display:flex;justify-content:space-between;font-weight:bold;font-size:7.7pt;padding:3px}
-/* Page No under the box of a page that goes on: centred, a little below the box */
-.pg-no{justify-content:center;padding:3mm 0 0}.pg-no span:first-child{display:none}
+/* Page No under the box of every page: on the right, a little below the box */
+.pg-no{justify-content:flex-end;padding:3mm 2pt 0 0}.pg-no span:first-child{display:none}
 /* A table at the foot of a page: its bottom line and the box's line drawn as one (two would print as one dark line) */
 .doc-in > table:last-child{margin-bottom:-1px}
 .res th.hrow{height:auto;text-align:left;font-size:8.4pt;padding:4px 3px 3px}
@@ -450,7 +448,7 @@ ${results}
 <div class="sign-name">Omendra Gupta-Managing Director</div>
 <div class="sign-as">Authorized Signatory</div>
 </div>${opts.qr === false ? '' : qrBlock(report)}</div>
-<div class="notes"><div class="note-row"><p class="b note-h">Note:</p><span class="page-no">Page No 1 of 1</span></div>
+<div class="notes"><div class="note-row"><p class="b note-h">Note:</p></div>
 <p>1. ${esc(format?.note1 ?? 'Results related only to the sample (s) under test in as received condition and applicable parameter(s).')}</p>
 <p>2. This Test Report shall not reproduce wholly or in part and cannot be used as evidence in the court of law without written approval of Namotech Consultancy LLP.</p>
 <p>3. The sample will be stored up to one month from the date of issue of Test Report unless otherwise specified.</p></div>

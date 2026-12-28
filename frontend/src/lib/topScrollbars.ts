@@ -1,7 +1,8 @@
 /**
  * Wide tables on the computer: the side-scroll bar sits on top of the table, not at the bottom.
  * Every table's nearest side-scrolling box gets a thin bar just above it that scrolls with it; the box's own bar is
- * hidden. Boxes that also scroll up and down keep their own bars. Not in the phone app (tables are swiped there).
+ * hidden. Boxes that also scroll up and down keep their own bars. Not in the phone app (tables are swiped there), nor
+ * in the lab test results (their bar stays at the bottom).
  */
 const BAR = 'top-scroll'
 const bars = new Map<HTMLElement, { bar: HTMLDivElement; inner: HTMLDivElement; size: ResizeObserver }>()
@@ -71,7 +72,8 @@ function scan(): void {
   }
   if (document.querySelector('.m-app')) return
   for (const table of document.querySelectorAll('table')) {
-    if (table.closest('.m-app, .top-scroll')) continue
+    // Lab test results (entering a lab / final report): their own bar, at the bottom
+    if (table.closest('.m-app, .top-scroll, .lab-results')) continue
     const box = scrollBox(table)
     if (box) attach(box)
   }
