@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Client portal (job role Client, paths client/*): the PMC projects linked to the client login and their approved
- * Daily Progress Reports only, with photos and comments to the team. Lab reports come here later.
+ * reports (DPR, WPR, MPR, site visits, pour cards, schedule updates), photos, the Materials report and comments to the team. Lab reports come here later.
  * A project is linked when it is ticked for the client (on the project or the user) or the client's mobile is one
  * of the project's client mobiles (PmcProject::forClient).
  */
@@ -126,6 +126,16 @@ class ClientPortalController extends Controller
             ->take(120)->values();
 
         return response()->json(['data' => $photos]);
+    }
+
+    /** Materials report: materials received and work done, day by day, from the project's approved DPRs (as staff see it) */
+    public function materials(Request $request, PmcProject $pmcProject): JsonResponse
+    {
+        $user = $this->client($request);
+        abort_unless(PmcProject::forClient($user)->whereKey($pmcProject->id)->exists(), 404, 'This project is not available.');
+        [$from, $to] = PmcReport::materialRange($request);
+
+        return response()->json(['data' => PmcReport::materialDays($pmcProject->id, $from, $to)]);
     }
 
     /** One approved Weekly Progress Report with its project header */

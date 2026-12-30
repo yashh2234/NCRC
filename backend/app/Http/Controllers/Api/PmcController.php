@@ -300,35 +300,14 @@ class PmcController extends Controller
 
     /**
      * Materials received and work done (the usage), day by day, from the project's approved DPRs between two dates
-     * (a year at most). Filters (material, supplied by, condition) are applied in the browser.
+     * (three years at most). Filters (material, supplied by, condition) are applied in the browser.
      */
     public function materials(Request $request, PmcProject $pmcProject): JsonResponse
     {
         $this->allowed($request);
-        $values = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date', 'after_or_equal:from']]);
-        abort_if(Carbon::parse($values['from'])->diffInDays(Carbon::parse($values['to'])) > 366, 422, 'Choose at most one year.');
-        $days = PmcReport::query()->where('project_id', $pmcProject->id)->where('status', 'approved')
-            ->whereDate('report_date', '>=', $values['from'])->whereDate('report_date', '<=', $values['to'])
-            ->orderBy('report_date')->limit(400)->get(['id', 'report_no', 'report_date', 'data'])
-            ->map(fn (PmcReport $r): array => [
-                'report_no' => $r->report_no ?? '',
-                'report_date' => $r->report_date?->format('Y-m-d') ?? '',
-                'materials' => collect((array) ($r->data['materials'] ?? []))->filter(fn ($m) => is_array($m) && trim((string) ($m['material'] ?? '')) !== '')
-                    ->map(fn (array $m): array => [
-                        'material' => trim((string) ($m['material'] ?? '')), 'challan' => (string) ($m['challan'] ?? ''), 'qty' => (string) ($m['qty'] ?? ''),
-                        'unit' => (string) ($m['unit'] ?? ''), 'spec' => (string) ($m['spec'] ?? ''), 'by' => (string) ($m['by'] ?? ''), 'cond' => (string) ($m['cond'] ?? ''),
-                        'remarks' => (string) ($m['remarks'] ?? ''),
-                    ])->values(),
-                // Work done today: its quantities are the usage
-                'work' => collect((array) ($r->data['work'] ?? []))
-                    ->filter(fn ($w) => is_array($w) && collect(['package', 'activity', 'location', 'qty'])->contains(fn ($k) => trim((string) ($w[$k] ?? '')) !== ''))
-                    ->map(fn (array $w): array => [
-                        'package' => trim((string) ($w['package'] ?? '')), 'activity' => trim((string) ($w['activity'] ?? '')), 'location' => (string) ($w['location'] ?? ''),
-                        'qty' => (string) ($w['qty'] ?? ''), 'unit' => (string) ($w['unit'] ?? ''), 'spec' => (string) ($w['spec'] ?? ''), 'status' => (string) ($w['status'] ?? ''),
-                    ])->values(),
-            ])->filter(fn (array $d) => $d['materials']->isNotEmpty() || $d['work']->isNotEmpty())->values();
+        [$from, $to] = PmcReport::materialRange($request);
 
-        return response()->json(['data' => $days]);
+        return response()->json(['data' => PmcReport::materialDays($pmcProject->id, $from, $to)]);
     }
 
     public function show(Request $request, PmcReport $pmcReport): JsonResponse

@@ -111,7 +111,7 @@ h2{font-size:11pt;color:#0b2a63;margin:5mm 0 2mm}
 @media screen{body{background:#e5e7eb}.page{margin:16px auto;padding:10mm;box-shadow:0 2px 12px rgba(0,0,0,.18)}}
 `
 
-export function materialsHtml(project: PmcProject, from: string, to: string, f: MaterialFilters, all: MaterialDay[]): string {
+export function materialsHtml(project: Pick<PmcProject, 'short_name' | 'project' | 'client_name'>, from: string, to: string, f: MaterialFilters, all: MaterialDay[]): string {
   const days = filterDays(all, f)
   const img = `${window.location.origin}/letterhead/ncs-mark.png`
   const filters = [f.material.trim() ? `Material: “${f.material.trim()}”` : '', f.by ? `Supplied by: ${BY[f.by]}` : '', f.cond ? `Condition: ${COND[f.cond]}` : ''].filter(Boolean)

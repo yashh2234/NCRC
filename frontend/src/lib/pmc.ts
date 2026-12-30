@@ -576,6 +576,9 @@ export const clientApi = {
   get: (id: number) => request<{ data: ClientReport }>(`/client/reports/${id}`).then((r) => r.data),
   /** Photos tab: the site photos of the project's latest approved DPRs */
   photos: (projectId: number) => request<{ data: ClientPhoto[] }>(`/client/projects/${projectId}/photos`).then((r) => r.data),
+  /** Materials report: materials received and work done, day by day, from the project's approved DPRs */
+  materials: (projectId: number, from: string, to: string) =>
+    request<{ data: MaterialDay[] }>(`/client/projects/${projectId}/materials?from=${from}&to=${to}`).then((r) => r.data),
   comment: (id: number, body: string) =>
     request<{ data: ClientReport }>(`/client/reports/${id}/comments`, { method: 'POST', body: JSON.stringify({ body }) }).then((r) => r.data),
 }

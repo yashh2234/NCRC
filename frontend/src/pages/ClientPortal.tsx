@@ -23,6 +23,8 @@ import { clientMprApi, normalizeMpr, type ClientMpr } from '../lib/pmcMonthly'
 import { mprHtml, mprPrintInput, openMprPrint } from '../lib/pmcMonthlyPrint'
 import { CHECKS, clientPourApi, elementOf, gradeOf, normalizePour, POUR_STATUS, pouredTotal, type ClientPour } from '../lib/pmcPour'
 import { openPourPrint, pourHtml, pourPrintInput } from '../lib/pmcPourPrint'
+import { materialsHtml, openMaterialsPrint, type MaterialFilters } from '../lib/pmcMaterialsPrint'
+import { DateInput } from '../components/DateInput'
 
 // Photos of the DPRs come from the client's own address
 setClientPhotoSource()
@@ -110,6 +112,9 @@ const CSS = `
 .cp-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--bd);background:#fff;color:var(--nv);font:inherit;font-weight:600;font-size:.88rem;cursor:pointer;text-decoration:none}
 .cp-btn.primary{background:var(--nv);border-color:var(--nv);color:#fff}
 .cp-btn.wide{width:100%}
+.cp-mform{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.cp-mform label>span{display:block;margin-bottom:5px;font-size:.78rem;font-weight:600;color:#475569}
+.cp-mform .input{width:100%}
 .cp-sum{position:relative;overflow:hidden;margin-bottom:16px;padding:14px 16px 20px;border-radius:18px;background:linear-gradient(135deg,var(--nv),var(--nv2));color:#fff}
 .cp-sum::after{content:'';position:absolute;right:-36px;bottom:-56px;width:150px;height:150px;border-radius:50%;background:rgba(147,163,178,.16);pointer-events:none}
 .cp-sum{text-align:center}
@@ -214,7 +219,7 @@ const CSS = `
 `
 
 type Tab = 'home' | 'reports' | 'photos' | 'alerts'
-type Kind = 'daily' | 'weekly' | 'monthly' | 'visits' | 'pours' | 'schedule'
+type Kind = 'daily' | 'weekly' | 'monthly' | 'visits' | 'pours' | 'schedule' | 'materials'
 
 const TEAM_STATUS: Record<string, string> = { present: 'Present', absent: 'Absent', leave: 'Leave', visited: 'Visited', no_visit: 'No visit' }
 const OVERALL: Record<string, [string, string]> = { on_track: ['On track', 'ok'], at_risk: ['At risk', 'warn'], delayed: ['Delayed', 'bad'] }
@@ -433,7 +438,7 @@ export function ClientPortal() {
         {tab === 'home' ? <HomeTab project={project} opening={opening} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} onMonthly={openMonthly} onList={showList} />
           : tab === 'reports' ? (() => {
             const list = <ReportsTab project={project} kind={kind} onKind={setKind} opening={opening} activeId={wide ? openId : undefined} onDaily={openReport} onWeekly={openWeekly} onVisit={openVisit} onSchedule={openSchedule} onMonthly={openMonthly} onPour={openPour} />
-            return wide ? (
+            return wide && kind !== 'materials' ? (
               <div className="cp-split">
                 <div className="l">{list}</div>
                 <div className="r">{open ?? (
@@ -558,14 +563,14 @@ function ReportsTab({ project, kind, onKind, opening, activeId, onDaily, onWeekl
   const schedules = project.schedules ?? []
   const empty = (text: string) => <div className="cp-card"><p className="cp-muted" style={{ margin: 0 }}>{text}</p></div>
   const day = (iso: string) => (project.start_date ? dayNo(project.start_date, iso) : null)
-  const KINDS: Array<[Kind, string, number]> = [['daily', 'Daily', project.reports.length], ['weekly', 'Weekly', weekly.length], ['monthly', 'Monthly', monthly.length],
-    ['visits', 'Site visits', visits.length], ['pours', 'Pour cards', pours.length], ['schedule', 'Schedule', schedules.length]]
-  // Monthly and pour cards only once the project has any; Daily, Weekly, Site visits, Schedule always
-  const shown = KINDS.filter(([k, , n]) => (k !== 'monthly' && k !== 'pours') || n > 0 || kind === k)
+  const KINDS: Array<[Kind, string, number | null]> = [['daily', 'Daily', project.reports.length], ['weekly', 'Weekly', weekly.length], ['monthly', 'Monthly', monthly.length],
+    ['visits', 'Site visits', visits.length], ['pours', 'Pour cards', pours.length], ['schedule', 'Schedule', schedules.length], ['materials', 'Materials', null]]
+  // Monthly and pour cards only once the project has any; Daily, Weekly, Site visits, Schedule, Materials always
+  const shown = KINDS.filter(([k, , n]) => (k !== 'monthly' && k !== 'pours') || (n ?? 0) > 0 || kind === k)
   return (
     <>
       <div className="cp-seg" role="tablist" aria-label="Report type">
-        {shown.map(([k, label, n]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}>{label}<i>{n}</i></button>)}
+        {shown.map(([k, label, n]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}>{label}{n === null ? null : <i>{n}</i>}</button>)}
       </div>
       {kind === 'daily' ? (project.reports.length ? (
         <div className="cp-rows">{project.reports.map((r) => {
@@ -602,7 +607,54 @@ function ReportsTab({ project, kind, onKind, opening, activeId, onDaily, onWeekl
             chip={s.planned_pct !== null || s.actual_pct !== null ? `${pct(s.planned_pct) || '-'} / ${pct(s.actual_pct) || '-'}` : null} />
         ))}</div>
       ) : empty('No approved schedule updates yet.')) : null}
+      {kind === 'materials' ? <MaterialsCard key={project.id} project={project} /> : null}
     </>
+  )
+}
+
+/**
+ * Materials report: materials received and work done (qty + unit), day by day, from the approved DPRs between two
+ * dates, as Print / PDF. The dates start at the project's start date and the last approved DPR (today when none).
+ */
+function MaterialsCard({ project }: { project: ClientProject }) {
+  const defaultTo = project.reports.reduce((m, r) => (r.report_date > m ? r.report_date : m), '') || todayIso()
+  const [from, setFrom] = useState(project.start_date && project.start_date <= defaultTo ? project.start_date : `${defaultTo.slice(0, 8)}01`)
+  const [to, setTo] = useState(defaultTo)
+  const [f, setF] = useState<MaterialFilters>({ material: '', by: '', cond: '' })
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    if (!from || !to || from > to) { window.alert('Choose the From and To dates (From first).'); return }
+    const target = window.open('', '_blank')
+    target?.document.write('<!doctype html><title>Materials report</title><p style="font:15px system-ui;padding:24px;color:#475569">Preparing the report…</p>')
+    setBusy(true)
+    try {
+      openMaterialsPrint(target, materialsHtml(project, from, to, f, await clientApi.materials(project.id, from, to)))
+    } catch (e) {
+      target?.close()
+      window.alert((e as Error).message || 'Could not make the report')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="cp-card">
+      <h2>Materials report</h2>
+      <p className="cp-muted" style={{ margin: '0 0 14px' }}>Materials received and work done (qty + unit), day by day, from the approved daily reports</p>
+      <div className="cp-mform">
+        <label><span>From</span><DateInput value={from} max={to || undefined} ariaLabel="From" onChange={setFrom} /></label>
+        <label><span>To</span><DateInput value={to} min={from || undefined} ariaLabel="To" onChange={setTo} /></label>
+        <label><span>Material (part of the name)</span><input className="input" placeholder="All" value={f.material} onChange={(e) => setF({ ...f, material: e.target.value })} /></label>
+        <label><span>Supplied by</span>
+          <select className="input" value={f.by} onChange={(e) => setF({ ...f, by: e.target.value as MaterialFilters['by'] })}>
+            <option value="">All</option><option value="client">Client</option><option value="contractor">Contractor</option>
+          </select></label>
+        <label><span>Condition</span>
+          <select className="input" value={f.cond} onChange={(e) => setF({ ...f, cond: e.target.value as MaterialFilters['cond'] })}>
+            <option value="">All</option><option value="ok">OK</option><option value="rejected">Rejected</option>
+          </select></label>
+      </div>
+      <button type="button" className="cp-btn primary wide" style={{ marginTop: 16 }} disabled={busy} onClick={() => void run()}><FileDown size={17} /> {busy ? 'Preparing…' : 'Print / PDF'}</button>
+    </div>
   )
 }
 

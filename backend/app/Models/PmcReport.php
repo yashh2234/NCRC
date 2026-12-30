@@ -92,4 +92,44 @@ class PmcReport extends Model
 
         return $row;
     }
+
+    /**
+     * From and to of the Materials report (staff and client): dates, from first, three years at most, so the whole
+     * project fits (the default is its start date to the last approved DPR) @return array{0: string, 1: string}
+     */
+    public static function materialRange(\Illuminate\Http\Request $request): array
+    {
+        $values = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date', 'after_or_equal:from']]);
+        abort_if(\Illuminate\Support\Carbon::parse($values['from'])->diffInDays(\Illuminate\Support\Carbon::parse($values['to'])) > 1100, 422, 'Choose at most three years.');
+
+        return [$values['from'], $values['to']];
+    }
+
+    /**
+     * Materials received and work done (its qty + unit is the usage), day by day, from the project's approved DPRs
+     * between two dates; days with neither are left out (1200 DPRs at most)
+     */
+    public static function materialDays(int $projectId, string $from, string $to): \Illuminate\Support\Collection
+    {
+        return self::query()->where('project_id', $projectId)->where('status', 'approved')
+            ->whereDate('report_date', '>=', $from)->whereDate('report_date', '<=', $to)
+            ->orderBy('report_date')->limit(1200)->get(['id', 'report_no', 'report_date', 'data'])
+            ->map(fn (PmcReport $r): array => [
+                'report_no' => $r->report_no ?? '',
+                'report_date' => $r->report_date?->format('Y-m-d') ?? '',
+                'materials' => collect((array) ($r->data['materials'] ?? []))->filter(fn ($m) => is_array($m) && trim((string) ($m['material'] ?? '')) !== '')
+                    ->map(fn (array $m): array => [
+                        'material' => trim((string) ($m['material'] ?? '')), 'challan' => (string) ($m['challan'] ?? ''), 'qty' => (string) ($m['qty'] ?? ''),
+                        'unit' => (string) ($m['unit'] ?? ''), 'spec' => (string) ($m['spec'] ?? ''), 'by' => (string) ($m['by'] ?? ''), 'cond' => (string) ($m['cond'] ?? ''),
+                        'remarks' => (string) ($m['remarks'] ?? ''),
+                    ])->values(),
+                // Work done today: its quantities are the usage
+                'work' => collect((array) ($r->data['work'] ?? []))
+                    ->filter(fn ($w) => is_array($w) && collect(['package', 'activity', 'location', 'qty'])->contains(fn ($k) => trim((string) ($w[$k] ?? '')) !== ''))
+                    ->map(fn (array $w): array => [
+                        'package' => trim((string) ($w['package'] ?? '')), 'activity' => trim((string) ($w['activity'] ?? '')), 'location' => (string) ($w['location'] ?? ''),
+                        'qty' => (string) ($w['qty'] ?? ''), 'unit' => (string) ($w['unit'] ?? ''), 'spec' => (string) ($w['spec'] ?? ''), 'status' => (string) ($w['status'] ?? ''),
+                    ])->values(),
+            ])->filter(fn (array $d) => $d['materials']->isNotEmpty() || $d['work']->isNotEmpty())->values();
+    }
 }

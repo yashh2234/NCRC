@@ -622,6 +622,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\LimitAttendanceStaff::cl
     Route::get('client/home', [\App\Http\Controllers\Api\ClientPortalController::class, 'home']);
     Route::get('client/reports/{pmcReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'show']);
     Route::get('client/projects/{pmcProject}/photos', [\App\Http\Controllers\Api\ClientPortalController::class, 'photos']);
+    Route::get('client/projects/{pmcProject}/materials', [\App\Http\Controllers\Api\ClientPortalController::class, 'materials'])->middleware('throttle:20,1');
     Route::get('client/weekly/{pmcWeeklyReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'weekly']);
     Route::get('client/visits/{pmcVisitReport}', [\App\Http\Controllers\Api\ClientPortalController::class, 'visit']);
     Route::get('client/visits/{pmcVisitReport}/files/{name}', [\App\Http\Controllers\Api\ClientPortalController::class, 'visitFile']);

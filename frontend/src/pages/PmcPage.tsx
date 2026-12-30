@@ -525,7 +525,8 @@ export function PmcPage() {
       ) : null}
       {project && kind === 'materials' ? (
         <section className="surface">
-          <MaterialsPanel key={project.id} project={project} />
+          <MaterialsPanel key={project.id} project={project}
+            lastApproved={loadedFor === project.id ? (reports.find((r) => r.status === 'approved')?.report_date ?? '') : null} />
         </section>
       ) : project && kind === 'schedule' ? (
         <section className="surface">
@@ -779,10 +780,22 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
   )
 }
 
-/** Materials received and work done (usage) day by day, from the approved DPRs between two dates: Print / PDF */
-function MaterialsPanel({ project }: { project: PmcProject }) {
-  const [from, setFrom] = useState(() => `${todayIso().slice(0, 8)}01`)
-  const [to, setTo] = useState(todayIso())
+/**
+ * Materials received and work done (usage) day by day, from the approved DPRs between two dates: Print / PDF.
+ * The dates start at the project's start date and the last approved DPR (today when none is approved yet);
+ * `lastApproved` is null while the project's DPRs are still loading, and a date picked by hand is kept.
+ */
+function MaterialsPanel({ project, lastApproved }: { project: PmcProject; lastApproved: string | null }) {
+  const defaultTo = lastApproved || todayIso()
+  const defaultFrom = project.start_date && project.start_date <= defaultTo ? project.start_date : `${defaultTo.slice(0, 8)}01`
+  const [from, setFrom] = useState(defaultFrom)
+  const [to, setTo] = useState(defaultTo)
+  const picked = useRef(false)
+  useEffect(() => {
+    if (picked.current || lastApproved === null) return
+    setFrom(defaultFrom)
+    setTo(defaultTo)
+  }, [lastApproved, defaultFrom, defaultTo])
   const [f, setF] = useState<MaterialFilters>({ material: '', by: '', cond: '' })
   const [busy, setBusy] = useState(false)
   const run = async () => {
@@ -809,8 +822,8 @@ function MaterialsPanel({ project }: { project: PmcProject }) {
         </div>
       </div>
       <div style={{ ...grid(150), marginTop: 10, alignItems: 'end' }}>
-        <label><span style={label}>From</span><DateInput value={from} max={to || undefined} onChange={(v) => setFrom(v)} /></label>
-        <label><span style={label}>To</span><DateInput value={to} min={from || undefined} onChange={(v) => setTo(v)} /></label>
+        <label><span style={label}>From</span><DateInput value={from} max={to || undefined} onChange={(v) => { picked.current = true; setFrom(v) }} /></label>
+        <label><span style={label}>To</span><DateInput value={to} min={from || undefined} onChange={(v) => { picked.current = true; setTo(v) }} /></label>
         <label><span style={label}>Material (part of the name)</span><input className="input" placeholder="All" value={f.material} onChange={(e) => setF({ ...f, material: e.target.value })} /></label>
         <label><span style={label}>Supplied by</span>
           <Select value={f.by} onChange={(e) => setF({ ...f, by: e.target.value as MaterialFilters['by'] })}>
