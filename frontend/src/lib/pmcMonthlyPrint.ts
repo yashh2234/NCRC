@@ -84,7 +84,7 @@ function page(r: MprPrintInput, img: (n: string) => string): string {
 <tr><td>${v(sv.dprs) || '____'}</td><td>${v(sv.weekly) || '____'}</td><td>${v(sv.visits) || '____'}</td><td>${v(sv.meetings) || '____'}</td><td>${v(sv.bills) || '____'}</td><td>${v(sv.md_pm) || '____'} / ${v(sv.md_se) || '____'}</td></tr></table>`
 
   const sign = `<table class="sig" style="margin-top:0">${cols([33.3, 33.3, 33.4])}<tr><th>Prepared by – Project Manager</th><th>Approved by – Senior PM</th><th>Received by – Client</th></tr>
-<tr><td>Name / Sign / Date: <b>${v(r.prepared_by)}</b>${r.prepared_at ? ` · ${esc(date(r.prepared_at))}` : ''}</td><td>Name / Sign / Date: <b>${v(r.approved_by)}</b>${r.approved_at ? ` · ${esc(date(r.approved_at))}` : ''}</td><td>Name / Sign / Date: <b>${v(d.client_rep)}</b></td></tr></table>`
+<tr><td>Name / Sign / Date: <b>${v(r.prepared_by)}</b>${r.period_end || r.prepared_at ? ` · ${esc(date(r.period_end || r.prepared_at))}` : ''}</td><td>Name / Sign / Date: <b>${v(r.approved_by)}</b>${r.approved_at ? ` · ${esc(date(r.approved_at))}` : ''}</td><td>Name / Sign / Date: <b>${v(d.client_rep)}</b></td></tr></table>`
 
   return `<div class="body"><div class="in">${header(p, img, 'MONTHLY PROGRESS REPORT')}
 ${info}

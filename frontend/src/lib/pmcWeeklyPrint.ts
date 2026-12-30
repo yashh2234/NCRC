@@ -157,7 +157,7 @@ function pageFour(r: WprPrintInput, img: (n: string) => string, photos: Map<stri
 <div class="sec" style="margin-top:0">${bar(12, 'Key Photographs of the Week', 'Date-stamped photos from the DPRs')}<div class="ph big">${pics}</div></div>
 ${withQr(`<table class="sig" style="margin-top:6mm">${cols([33.3, 33.3, 33.4])}<tr><th>Prepared by – Project Manager</th><th>Reviewed by – Senior Project Manager</th><th>Received by – Client Representative</th></tr>
 <tr><td>Name: <b>${v(r.prepared_by)}</b></td><td>Name: <b>${v(r.reviewed_by)}</b></td><td>Name: <b>${v(d.client_rep)}</b></td></tr>
-<tr><td>Date: <b>${esc(date(r.prepared_at))}</b></td><td>Date: <b>${esc(date(r.reviewed_at))}</b></td><td>Date:</td></tr></table>`, pmcPublicUrl('w', r.public_token))}</div></div>`
+<tr><td>Date: <b>${esc(date(r.week_start ? addDays(r.week_start, 6) : r.prepared_at))}</b></td><td>Date: <b>${esc(date(r.reviewed_at))}</b></td><td>Date:</td></tr></table>`, pmcPublicUrl('w', r.public_token))}</div></div>`
 }
 
 /** The picked photos as data URLs, by "dpr id/file" */

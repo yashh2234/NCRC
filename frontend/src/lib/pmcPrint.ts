@@ -221,7 +221,7 @@ function pageTwo(r: PmcPrintInput, photos: Map<string, string>): string {
 <div class="sec" style="margin-top:0">${bar(5, 'Site Photographs')}<div class="ph${extraPics.length ? '' : ' big'}">${pics}</div>${more}</div>
 ${withQr(`<table class="sig sig--daily" style="width:40%;flex:0 0 40%;margin:6mm auto 0"><tr><th>Prepared by – Site Engineer</th></tr>
 <tr><td>Name: <b>${esc(r.prepared_by)}</b></td></tr>
-<tr><td>Date: <b>${esc(date(r.prepared_at))}</b></td></tr></table>`, pmcPublicUrl('d', r.public_token), true)}</div></div>
+<tr><td>Date: <b>${esc(date(r.report_date || r.prepared_at))}</b></td></tr></table>`, pmcPublicUrl('d', r.public_token), true)}</div></div>
 ${footer(2)}`
 }
 
