@@ -497,7 +497,9 @@ export function coordsIn(text: string): { lat: number; lng: number } | null {
   return null
 }
 
-export interface MaterialDay { report_no: string; report_date: string; materials: MaterialRow[] }
+/** A day of the Materials report: materials received, and the work done today (its qty + unit is the usage) */
+export type WorkDoneRow = Pick<WorkRow, 'package' | 'activity' | 'location' | 'qty' | 'unit' | 'spec' | 'status'>
+export interface MaterialDay { report_no: string; report_date: string; materials: MaterialRow[]; work: WorkDoneRow[] }
 
 // ---------------------------------------------------------------- server
 
@@ -511,7 +513,7 @@ export const pmcApi = {
   /** The project's people who checked in on a day, with their first check in (HH:MM) */
   present: (projectId: number, date: string) =>
     request<{ data: Array<{ user_id: number; in: string }> }>(`/pmc/projects/${projectId}/present?date=${date}`).then((r) => r.data),
-  /** Materials received, day by day, from the approved DPRs between two dates */
+  /** Materials received and work done, day by day, from the approved DPRs between two dates */
   materials: (projectId: number, from: string, to: string) =>
     request<{ data: MaterialDay[] }>(`/pmc/projects/${projectId}/materials?from=${from}&to=${to}`).then((r) => r.data),
   /** The coordinates in a Google Maps link (a short share link is followed on the server) */

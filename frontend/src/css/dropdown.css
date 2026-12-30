@@ -42,7 +42,7 @@ input.dd-required { position: absolute; left: 50%; bottom: 0; width: 1px; height
 .dd-foot { flex: none; padding: 8px 14px; border-top: 1px solid #f1f5f9; font-size: 0.82rem; }
 
 .dd-combo { position: relative; width: 100%; min-width: 170px; }
-.dd-combo > .input { padding-right: 30px; text-align: left; }
+.dd-combo > .input { padding-right: 30px; text-align: left; text-overflow: ellipsis; }
 .dd-combo > svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: #64748b; pointer-events: none; }
 
 .dd-sugg { position: absolute; z-index: 1000; top: calc(100% + 4px); left: 0; right: 0; max-height: 280px; padding: 6px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); }

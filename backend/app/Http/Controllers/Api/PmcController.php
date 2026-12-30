@@ -299,8 +299,8 @@ class PmcController extends Controller
     }
 
     /**
-     * Materials received, day by day, from the project's approved DPRs between two dates (a year at most). Filters
-     * (material, supplied by, condition) are applied in the browser.
+     * Materials received and work done (the usage), day by day, from the project's approved DPRs between two dates
+     * (a year at most). Filters (material, supplied by, condition) are applied in the browser.
      */
     public function materials(Request $request, PmcProject $pmcProject): JsonResponse
     {
@@ -319,7 +319,14 @@ class PmcController extends Controller
                         'unit' => (string) ($m['unit'] ?? ''), 'spec' => (string) ($m['spec'] ?? ''), 'by' => (string) ($m['by'] ?? ''), 'cond' => (string) ($m['cond'] ?? ''),
                         'remarks' => (string) ($m['remarks'] ?? ''),
                     ])->values(),
-            ])->filter(fn (array $d) => $d['materials']->isNotEmpty())->values();
+                // Work done today: its quantities are the usage
+                'work' => collect((array) ($r->data['work'] ?? []))
+                    ->filter(fn ($w) => is_array($w) && collect(['package', 'activity', 'location', 'qty'])->contains(fn ($k) => trim((string) ($w[$k] ?? '')) !== ''))
+                    ->map(fn (array $w): array => [
+                        'package' => trim((string) ($w['package'] ?? '')), 'activity' => trim((string) ($w['activity'] ?? '')), 'location' => (string) ($w['location'] ?? ''),
+                        'qty' => (string) ($w['qty'] ?? ''), 'unit' => (string) ($w['unit'] ?? ''), 'spec' => (string) ($w['spec'] ?? ''), 'status' => (string) ($w['status'] ?? ''),
+                    ])->values(),
+            ])->filter(fn (array $d) => $d['materials']->isNotEmpty() || $d['work']->isNotEmpty())->values();
 
         return response()->json(['data' => $days]);
     }

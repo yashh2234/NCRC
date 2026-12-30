@@ -217,8 +217,8 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
 
   const actions = (
     <>
-      <button type="button" data-m-icon="no" className="btn" style={tone.print} onClick={print}><Printer size={16} /> Print / PDF</button>
-      {editA ? <button type="button" data-m-icon="no" className="btn" style={tone.send} disabled={saving} onClick={poured}><Truck size={16} /> Mark poured</button> : null}
+      <button type="button" data-m-icon="no" className="btn pmc-b-print" style={tone.print} onClick={print}><Printer size={16} /> Print<span className="pmc-pdf"> / PDF</span></button>
+      {editA ? <button type="button" data-m-icon="no" className="btn pmc-b-send" style={tone.send} disabled={saving} onClick={poured}><Truck size={16} /> Mark poured</button> : null}
       {status === 'poured' && checker ? <button type="button" className="btn btn-primary" style={{ background: '#047857' }} disabled={saving} onClick={close}><CheckCheck size={16} /> Close card</button> : null}
       {mayEdit ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button> : null}
     </>
@@ -358,7 +358,7 @@ export function PourEditor({ project, me, initial, onClose }: { project: PmcProj
       <div className="pmc-end" style={{ ...card, padding: '14px', textAlign: 'center' }}>
         {dirty ? <div style={{ fontSize: '0.82rem', color: '#b45309', marginBottom: 8 }}>Changes not saved yet</div> : null}
         <div className="pmc-foot">
-          <button type="button" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
+          <button type="button" data-m-icon="no" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
           {actions}
         </div>
       </div>

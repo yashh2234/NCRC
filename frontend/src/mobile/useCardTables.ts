@@ -119,8 +119,8 @@ function floatingAction(root: HTMLElement): void {
 
 // ─── Filter rows → "Filters" button + bottom sheet ─────────────────────
 
-/** Not filters of the page itself */
-const NOT_A_FILTER = 'label, form, table, .ui-modal, .modal-overlay, .m-lab, [role="dialog"], .history-overlay, .tb-app, .gm-app, .dd-pop, [data-m-keep]'
+/** Not filters of the page itself (PMC: its report and project forms are fields, not filters) */
+const NOT_A_FILTER = 'label, form, table, .ui-modal, .modal-overlay, .m-lab, [role="dialog"], .history-overlay, .tb-app, .gm-app, .dd-pop, [data-m-keep], .pmc-ed, .pmc-page'
 
 /**
  * The page's filter rows: the largest block around its dropdowns / date range that is not the list itself.

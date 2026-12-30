@@ -277,11 +277,11 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
 
   const actions = (
     <>
-      <button type="button" data-m-icon="no" className="btn" style={tone.print} onClick={print}><Printer size={16} /> Print / PDF</button>
-      {status === 'draft' || status === 'returned' ? <button type="button" data-m-icon="no" className="btn" style={tone.send} disabled={saving} onClick={() => void act('submit')}><Send size={16} /> Send for checking</button> : null}
+      <button type="button" data-m-icon="no" className="btn pmc-b-print" style={tone.print} onClick={print}><Printer size={16} /> Print<span className="pmc-pdf"> / PDF</span></button>
+      {status === 'draft' || status === 'returned' ? <button type="button" data-m-icon="no" className="btn pmc-b-send" style={tone.send} disabled={saving} onClick={() => void act('submit')}><Send size={16} /> Send for checking</button> : null}
       {status === 'submitted' && checker ? <>
         <button type="button" className="btn btn-primary" style={{ background: '#047857' }} disabled={saving} onClick={() => void act('approve')}><Check size={16} /> Approve</button>
-        <button type="button" data-m-icon="no" className="btn" style={tone.back} disabled={saving} onClick={() => void act('back')}><Undo2 size={16} /> Send back</button>
+        <button type="button" data-m-icon="no" className="btn pmc-b-back" style={tone.back} disabled={saving} onClick={() => void act('back')}><Undo2 size={16} /> Send back</button>
       </> : null}
       {!locked ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button> : null}
     </>
@@ -429,7 +429,7 @@ export function ScheduleEditor({ project, me, initial, start, baselineApproved, 
       <div className="pmc-end" style={{ ...card, padding: '14px', textAlign: 'center' }}>
         {dirty ? <div style={{ fontSize: '0.82rem', color: '#b45309', marginBottom: 8 }}>Changes not saved yet</div> : null}
         <div className="pmc-foot">
-          <button type="button" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
+          <button type="button" data-m-icon="no" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
           {actions}
         </div>
       </div>

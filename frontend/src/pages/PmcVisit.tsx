@@ -262,7 +262,7 @@ export function VisitEditor({ project, initial, onClose }: { project: PmcProject
 
   const actions = (
     <>
-      <button type="button" data-m-icon="no" className="btn" style={tone.print} onClick={print}><Printer size={16} /> Print / PDF</button>
+      <button type="button" data-m-icon="no" className="btn pmc-b-print" style={tone.print} onClick={print}><Printer size={16} /> Print<span className="pmc-pdf"> / PDF</span></button>
       <button type="button" className="btn btn-primary" disabled={saving || uploading !== null} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button>
       {status === 'draft' || dirty ? <button type="button" data-m-icon="no" className="btn btn-primary" style={{ background: '#047857' }} disabled={saving || uploading !== null} onClick={() => void finalise()}><Check size={16} /> Finalise</button> : null}
     </>
@@ -437,7 +437,7 @@ export function VisitEditor({ project, initial, onClose }: { project: PmcProject
       <div className="pmc-end" style={{ ...card, padding: '14px', textAlign: 'center' }}>
         {dirty ? <div style={{ fontSize: '0.82rem', color: '#b45309', marginBottom: 8 }}>Changes not saved yet</div> : null}
         <div className="pmc-foot">
-          <button type="button" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
+          <button type="button" data-m-icon="no" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
           {actions}
         </div>
       </div>

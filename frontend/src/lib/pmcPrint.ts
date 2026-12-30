@@ -2,6 +2,7 @@
  * Daily Progress Report printed like the format NCS/PMC/F-01 Rev 0: two A4 pages, logo and title on each page,
  * footer with the page number, the N mark faint on every page. "Save as PDF" in the print dialog gives the PDF. Not yet approved → DRAFT across it.
  */
+import { fixUnit } from './units'
 import { qrSvg } from './qrSvg'
 import {
   SENIOR_PM, workHours, WEATHER, blobToDataUrl, dayNo, dmy, isBlankWork, photoBlob, total,
@@ -17,7 +18,7 @@ export const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => (
 const cb = (on: boolean, label: string) => `<span class="cb${on ? ' on' : ''}">${on ? '✓' : ''}</span>${esc(label)}`
 export const cbs = (list: Array<[boolean, string]>) => `<span class="cbs">${list.map(([on, l]) => `<span>${cb(on, l)}</span>`).join('')}</span>`
 /** Unit and the spec typed after it, in one box: "m³ · M25" */
-const unitOf = (unit: string, spec: string) => esc([unit, spec].map((v) => (v ?? '').trim()).filter(Boolean).join(' · '))
+const unitOf = (unit: string, spec: string) => esc([fixUnit(unit), (spec ?? '').trim()].filter(Boolean).join(' · '))
 /** "12°C / 26°C"; a side not written stays blank */
 const tempText = (min: string, max: string) => (min.trim() || max.trim() ? [min, max].map((v) => (v.trim() ? `${esc(v.trim())}°C` : '–')).join(' / ') : '')
 const blank = (v: string, width = 10) => (v.trim() ? `<u>${esc(v)}</u>` : `<span class="ln" style="width:${width}mm"></span>`)

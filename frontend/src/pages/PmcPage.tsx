@@ -3,7 +3,7 @@ import { useFormDraft } from '../components/FormDraft'
 import { LoadingScreen } from '../components/LoadingScreen'
 import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
-import { ArrowLeft, CalendarRange, Camera, Check, ChevronRight, ExternalLink, GripVertical, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Package, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronRight, ExternalLink, GripVertical, ImagePlus, LocateFixed, MapPin, MessageSquare, Minus, Pencil, Plus, Printer, Save, Send, Trash2, Undo2, X } from 'lucide-react'
 import {
   DEFAULT_MAN_COLUMNS, MAN_COLUMNS, MAX_MAN_COLUMNS, isFixedCol, orderCols, manpowerFor, PROJECT_MANAGER, SENIOR_PM, SENIOR_SE, SITE_ENGINEER, WEATHER, WORK_PACKAGES, dayNo, dmy, longDate, emptyData, emptyMaterial, emptyPhoto, emptyWork,
   NEW_PMC_KEY, coordsIn, normalizeData, isBlankWork, OPEN_PMC_KEY, photoBlob, pmcApi, stampPhoto, teamRow, todayIso, total, workHours, SAFETY_OPTIONS, INCIDENT_OPTIONS,
@@ -15,6 +15,7 @@ import { EngineerPicker } from '../components/EngineerPicker'
 import { siteWeather } from '../lib/pmcWeather'
 import { materialsHtml, openMaterialsPrint, type MaterialFilters } from '../lib/pmcMaterialsPrint'
 import { ComboInput } from '../components/ComboInput'
+import { SITE_UNITS, SITE_UNIT_HINTS, fixUnit } from '../lib/units'
 import { useReasonBox } from '../components/ReasonBox'
 import { moved, usePhotoDrag } from '../lib/usePhotoDrag'
 import { Dropdown } from '../components/Dropdown'
@@ -77,6 +78,8 @@ const PMC_CSS = `
 .pmc-seg button[aria-pressed="true"]{background:#0b2a63;color:#fff}
 .pmc-ed .input{height:38px;min-height:38px;padding:7px 10px;font-size:.86rem;width:100%;min-width:0;border-radius:6px}
 .pmc-ed .input::placeholder{color:#b6c0cd}
+/* Pick-or-type boxes: the text stops before the arrow, with … when it is longer */
+.pmc-ed .dd-combo>.input{padding-right:30px;text-overflow:ellipsis}
 .pmc-tbl{width:100%;min-width:0;border-collapse:collapse;font-size:.88rem}
 .pmc-tbl th{text-align:center;font-weight:600;color:#64748b;font-size:.76rem;padding:9px 10px;background:#f8fafc;border-bottom:1px solid #e2e8f0;white-space:nowrap}
 .pmc-tbl td{padding:8px 10px;border-bottom:1px solid #f1f5f9;vertical-align:middle}
@@ -115,6 +118,7 @@ const PMC_CSS = `
 .pmc-grid .pk{font-size:.84rem;font-weight:500;color:#1e293b;line-height:1.3}
 .pmc-grid .no{font-size:.8rem;font-weight:600;color:#94a3b8;text-align:center}
 .pmc-grid .pmc-seg{width:100%}.pmc-grid .pmc-seg button{flex:1;padding:9px 4px;font-size:.76rem}
+.pmc-grid .unit{min-width:0}.pmc-grid .unit .dd-combo{min-width:0}.pmc-grid .unit .dd-combo>.input{padding-left:8px;padding-right:20px}.pmc-grid .unit .dd-combo>svg{right:4px;width:13px;height:13px}
 .pmc-grid .cellx{display:flex;gap:4px;align-items:center;min-width:0}
 .pmc-grid .cellx .x{flex:none;align-self:center;border:0;background:none;color:#94a3b8;cursor:pointer;padding:2px;border-radius:4px;display:inline-flex}
 .pmc-grid .cellx .x:hover{color:#dc2626;background:#fef2f2}
@@ -151,8 +155,14 @@ const PMC_CSS = `
   .m-content--module .pmc-top>.pmc-back{display:none}
   .pmc-date{width:100%!important}
   .pmc-seg{max-width:100%;border-radius:10px}
-  .pmc-kinds{display:flex}
-  .pmc-kinds button{flex:1 1 auto;min-height:42px;padding:0 6px}
+  /* Forms: a choice row that does not fit wraps onto the next line as separate buttons, instead of being cut off */
+  .pmc-ed .pmc-seg{display:flex;flex-wrap:wrap;gap:6px;border:0;border-radius:0;background:none;overflow:visible;width:100%}
+  .pmc-ed .pmc-seg button,.pmc-ed .pmc-seg button:first-child{flex:1 1 auto;min-height:42px;border:1px solid #cbd5e1;border-radius:8px;background:#fff}
+  .pmc-ed .pmc-seg button[aria-pressed="true"]{background:#0b2a63;border-color:#0b2a63;color:#fff}
+  .pmc-kinds{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;border:0;border-radius:0;background:none;max-width:none;margin:0 -14px 12px!important;padding:2px 14px;scroll-padding:0 14px}
+  .pmc-kinds::-webkit-scrollbar{display:none}
+  .pmc-kinds button,.pmc-kinds button:first-child{flex:0 0 auto;min-height:38px;padding:0 15px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#334155;font-size:.86rem;font-weight:600;white-space:nowrap}
+  .pmc-kinds button[aria-pressed="true"]{background:#0b2a63;border-color:#0b2a63;color:#fff}
   .pmc-grid .pmc-seg button{min-height:42px;font-size:.82rem}
   .pmc-wx{width:100%}
   .pmc-seg--many{display:flex;width:100%}
@@ -178,17 +188,32 @@ const PMC_CSS = `
   .pmc-photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .pmc-nophoto{flex-direction:column}
   .pmc-nophoto .btn{width:112px}
-  .pmc-foot .btn{flex:1 1 40%!important;min-height:46px!important;padding:0 8px!important}
+  /* Form footer: no box; Back at the left, the rest to the right as wide as their text; outlined, Save filled */
+  .pmc-ed>.pmc-end{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin-top:24px!important}
+  .pmc-foot{justify-content:flex-end!important;align-items:center;gap:10px 8px}
+  .pmc-foot .pmc-foot-back{margin-right:auto;min-height:42px;padding:0 6px!important;border:0!important;background:none!important;box-shadow:none!important;color:#475569;font-weight:600}
+  .pmc-foot .btn{flex:0 0 auto!important;min-height:42px!important;padding:0 14px!important}
+  .pmc-foot .btn-primary{flex:1 0 100%!important;min-height:46px!important;justify-content:center}
+  .pmc-foot .btn:not(.btn-primary){background:#fff!important;border:1.5px solid #cbd5e1!important;box-shadow:none!important}
+  .pmc-foot .pmc-b-print{border-color:#93c5fd!important;color:#1d4ed8!important}
+  .pmc-foot .pmc-b-send{border-color:#fdba74!important;color:#c2410c!important}
+  .pmc-foot .pmc-b-back{border-color:#fca5a5!important;color:#b91c1c!important}
+  .pmc-pdf{display:none}
   .pmc-projects{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
   .pmc-projects>button{flex:0 0 auto;max-width:82%}
+  .pmc-projects>.pmc-projcard{flex:0 0 auto;max-width:88%;display:inline-flex;align-items:center;gap:4px;padding-right:6px;border:1.5px solid #0b2a63;border-radius:10px;background:#eef2fb}
+  .pmc-projedit{flex:none;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #c7d2fe;border-radius:8px;background:#fff;color:#0b2a63;cursor:pointer}
+  .pmc-heads>.pmc-newp{min-height:38px!important;padding:0 14px!important}
   .pmc-heads{display:grid!important;grid-template-columns:1fr 1fr;width:100%;margin:0!important}
   .pmc-heads:has(>.btn:only-child){display:flex!important;width:auto!important;margin-left:auto!important}
   .pmc-page>.surface>.surface-heading:has(.btn:only-child){flex-direction:row!important;align-items:center}
   .pmc-page>.surface>.surface-heading:has(.btn:only-child)>div{width:auto!important}
   .pmc-addline{width:100%!important;margin:4px 0 0!important}
   .pmc-photos+.pmc-addline{margin-top:10px!important}
-  .pmc-new{display:grid!important;grid-template-columns:1fr 1fr;width:100%}
-  .pmc-new>.btn{min-height:44px!important}
+  .pmc-page>.surface>.surface-heading:has(.pmc-new){flex-direction:column!important;align-items:stretch!important}
+  .pmc-new{display:flex!important;width:100%}
+  .pmc-new>.btn{flex:1;min-height:44px!important;justify-content:center}
+  .pmc-page>.surface>.surface-heading>.btn-primary{width:100%;min-height:44px;justify-content:center}
   .pmc-about summary{font-weight:600;color:#0b2a63;min-height:28px;line-height:28px;cursor:pointer}
   .pmc-about dl{margin:6px 0 0;display:grid;gap:8px}
   .pmc-about dt{font-size:.74rem;color:#64748b}
@@ -233,10 +258,9 @@ export function PmcPage() {
   const [editingProject, setEditingProject] = useState<PmcProject | 'new' | null>(null)
   const [editing, setEditing] = useState<{ report: PmcReport | null; date: string; key: number; /** The project's work packages may have grown */ saved?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [materialsOpen, setMaterialsOpen] = useState(false)
   const keyRef = useRef(0)
   // Which reports of the project are listed
-  type Kind = 'daily' | 'weekly' | 'monthly' | 'visits' | 'pours' | 'schedule'
+  type Kind = 'daily' | 'weekly' | 'monthly' | 'visits' | 'pours' | 'schedule' | 'materials'
   const [kind, setKind] = useState<Kind>(() => {
     if (sessionStorage.getItem(OPEN_SCHEDULE_KEY)) return 'schedule'
     if (sessionStorage.getItem(OPEN_WPR_KEY)) return 'weekly'
@@ -244,7 +268,7 @@ export function PmcPage() {
     if (sessionStorage.getItem(OPEN_VISIT_KEY)) return 'visits'
     if (sessionStorage.getItem(OPEN_POUR_KEY)) return 'pours'
     const k = localStorage.getItem('pmc_kind')
-    return k === 'weekly' || k === 'monthly' || k === 'visits' || k === 'pours' || k === 'schedule' ? k : 'daily'
+    return k === 'weekly' || k === 'monthly' || k === 'visits' || k === 'pours' || k === 'schedule' || k === 'materials' ? k : 'daily'
   })
   const [weekly, setWeekly] = useState<{ report: Wpr | null; week: string; key: number } | null>(null)
   const [sched, setSched] = useState<{ report: SchedUpdate | null; start: SchedData | null; baseline: boolean; key: number } | null>(null)
@@ -252,6 +276,10 @@ export function PmcPage() {
   const [monthly, setMonthly] = useState<{ report: Mpr | null; month: number; key: number } | null>(null)
   const [pour, setPour] = useState<{ report: Pour | null; key: number } | null>(null)
   const showKind = (k: Kind) => { setKind(k); localStorage.setItem('pmc_kind', k) }
+  // Phone: the tabs scroll sideways; the open one is kept in sight
+  useEffect(() => {
+    document.querySelector('.pmc-kinds button[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [kind])
 
   const loadIndex = () => pmcApi.index().then((data) => { setIndex(data); setError('') }).catch((e: Error) => setError(e.message || 'Could not load PMC'))
   useEffect(() => { void loadIndex() }, [])
@@ -432,22 +460,33 @@ export function PmcPage() {
         <div className="surface-heading" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div><p className="section-label">Project Management Consultancy</p><h2>PMC projects</h2></div>
           <div className="pmc-heads" style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-            {project && mayCheck ? <button type="button" data-m-icon="no" className="btn btn-secondary" onClick={() => setEditingProject(project)}><Pencil size={15} /> Edit project</button> : null}
-            <button type="button" className="btn btn-primary" onClick={() => setEditingProject('new')}><Plus size={16} /> New project</button>
+            {project && mayCheck && !phone ? <button type="button" data-m-icon="no" className="btn btn-secondary" onClick={() => setEditingProject(project)}><Pencil size={15} /> Edit project</button> : null}
+            {/* Phone: a small "+ New" in the heading; Edit is the pencil on the open project's card */}
+            <button type="button" className={`btn btn-primary${phone ? ' pmc-newp' : ''}`} onClick={() => setEditingProject('new')}><Plus size={16} /> {phone ? 'New' : 'New project'}</button>
           </div>
         </div>
         {index.projects.length === 0 ? <p className="empty-state">No projects yet. Click “New project”.</p> : (
           <div className="pmc-projects" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {index.projects.map((p) => (
-              <button key={p.id} type="button" onClick={() => setProjectId(p.id)} aria-pressed={project?.id === p.id}
-                style={{
-                  textAlign: 'left', borderRadius: 10, padding: '8px 12px', cursor: 'pointer', opacity: p.is_active ? 1 : 0.6,
-                  border: `1.5px solid ${project?.id === p.id ? '#0b2a63' : '#cbd5e1'}`, background: project?.id === p.id ? '#eef2fb' : '#fff',
-                }}>
-                <b style={{ display: 'block', color: '#0b2a63' }}>{p.short_name}</b>
-                <span style={{ fontSize: '0.78rem', color: '#64748b' }}>{p.is_active ? (p.start_date ? `Started ${dmy(p.start_date)}` : 'Active') : 'Closed'}</span>
-              </button>
-            ))}
+            {index.projects.map((p) => {
+              const on = project?.id === p.id
+              const pencil = phone && on && mayCheck
+              const chip = (
+                <button key={p.id} type="button" onClick={() => setProjectId(p.id)} aria-pressed={on}
+                  style={{
+                    textAlign: 'left', borderRadius: 10, padding: '8px 12px', cursor: 'pointer', opacity: p.is_active ? 1 : 0.6, minWidth: 0,
+                    border: pencil ? 0 : `1.5px solid ${on ? '#0b2a63' : '#cbd5e1'}`, background: pencil ? 'none' : on ? '#eef2fb' : '#fff',
+                  }}>
+                  <b style={{ display: 'block', color: '#0b2a63' }}>{p.short_name}</b>
+                  <span style={{ fontSize: '0.78rem', color: '#64748b' }}>{p.is_active ? (p.start_date ? `Started ${dmy(p.start_date)}` : 'Active') : 'Closed'}</span>
+                </button>
+              )
+              return pencil ? (
+                <span key={p.id} className="pmc-projcard">
+                  {chip}
+                  <button type="button" className="pmc-projedit" title="Edit project" aria-label="Edit project" onClick={() => setEditingProject(p)}><Pencil size={16} /></button>
+                </span>
+              ) : chip
+            })}
           </div>
         )}
         {project && phone ? (
@@ -481,9 +520,14 @@ export function PmcPage() {
           <button type="button" role="tab" aria-pressed={kind === 'visits'} aria-selected={kind === 'visits'} onClick={() => showKind('visits')}>{phone ? 'Site visits' : 'Site visit reports (SPM)'}</button>
           <button type="button" role="tab" aria-pressed={kind === 'pours'} aria-selected={kind === 'pours'} onClick={() => showKind('pours')}>{phone ? 'Pour cards' : 'Concrete pour cards'}</button>
           <button type="button" role="tab" aria-pressed={kind === 'schedule'} aria-selected={kind === 'schedule'} onClick={() => showKind('schedule')}>{phone ? 'Schedule' : 'Project schedule'}</button>
+          <button type="button" role="tab" aria-pressed={kind === 'materials'} aria-selected={kind === 'materials'} onClick={() => showKind('materials')}>Materials</button>
         </div>
       ) : null}
-      {project && kind === 'schedule' ? (
+      {project && kind === 'materials' ? (
+        <section className="surface">
+          <MaterialsPanel key={project.id} project={project} />
+        </section>
+      ) : project && kind === 'schedule' ? (
         <section className="surface">
           <ScheduleList key={project.id} project={project} me={index.me} busy={busy}
             onOpen={(r) => {
@@ -543,12 +587,9 @@ export function PmcPage() {
               <h2>Daily Progress Reports ({reports.length})</h2>
             </div>
             <div className="pmc-new" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" data-m-icon="no" className="btn btn-secondary" onClick={() => showKind('schedule')}><CalendarRange size={16} /> Project schedule</button>
-              <button type="button" data-m-icon="no" className="btn btn-secondary" aria-pressed={materialsOpen} onClick={() => setMaterialsOpen((x) => !x)}><Package size={16} /> Materials report</button>
               <button type="button" className="btn btn-primary" disabled={busy || !project.is_active} onClick={startNew}><Plus size={16} /> New DPR</button>
             </div>
           </div>
-          {materialsOpen ? <MaterialsPanel project={project} onClose={() => setMaterialsOpen(false)} /> : null}
           {error ? <p style={{ color: '#b91c1c' }}>{error}</p> : null}
           {phone ? (
             <div className="pmc-cards">
@@ -738,8 +779,8 @@ function ProjectForm({ project, staff, clients, isAdmin, onClose }: {
   )
 }
 
-/** Materials received day by day, from the approved DPRs between two dates: Print / PDF */
-function MaterialsPanel({ project, onClose }: { project: PmcProject; onClose: () => void }) {
+/** Materials received and work done (usage) day by day, from the approved DPRs between two dates: Print / PDF */
+function MaterialsPanel({ project }: { project: PmcProject }) {
   const [from, setFrom] = useState(() => `${todayIso().slice(0, 8)}01`)
   const [to, setTo] = useState(todayIso())
   const [f, setF] = useState<MaterialFilters>({ material: '', by: '', cond: '' })
@@ -759,10 +800,13 @@ function MaterialsPanel({ project, onClose }: { project: PmcProject; onClose: ()
     }
   }
   return (
-    <div style={{ ...card, background: '#f8fafc', margin: '4px 0 14px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <b style={{ color: '#0b2a63' }}>Materials report <span style={hint}>Materials received, day by day, from the approved DPRs</span></b>
-        <button type="button" className="icon-button" title="Close" aria-label="Close" onClick={onClose}><X size={16} /></button>
+    <div>
+      <div className="surface-heading" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <p className="section-label">{project.short_name}</p>
+          <h2>Materials report</h2>
+          <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#64748b' }}>Materials received and work done (qty + unit), day by day, from the approved DPRs</p>
+        </div>
       </div>
       <div style={{ ...grid(150), marginTop: 10, alignItems: 'end' }}>
         <label><span style={label}>From</span><DateInput value={from} max={to || undefined} onChange={(v) => setFrom(v)} /></label>
@@ -1127,6 +1171,8 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
     setCols(orderCols([...d.man_cols, name]))
     setNewCol('')
   }
+  // Location / Grid: the project's site, then the locations already written in this DPR; "Other" types a new one
+  const locations = [...new Set([project.short_name, ...d.work.map((w) => w.location.trim())].filter(Boolean))]
   // Packages typed in this DPR can be picked again on its other lines once saved
   const packages = [...new Set([...project.work_packages, ...(report ? normalizeData(report.data, project).work : []).map((w) => w.package).filter(Boolean)])]
   const removeWork = (i: number) => {
@@ -1137,13 +1183,13 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
   /** Print, send / check and Save: at the top (not on a phone) and at the foot of the form */
   const actions = (
     <>
-        <button type="button" data-m-icon="no" className="btn" style={tone.print} onClick={() => void print()}><Printer size={16} /> Print / PDF</button>
-        {status === 'draft' || status === 'returned' ? <button type="button" data-m-icon="no" className="btn" style={tone.send} disabled={saving} onClick={() => void act('submit')}><Send size={16} /> Send for checking</button> : null}
+        <button type="button" data-m-icon="no" className="btn pmc-b-print" style={tone.print} onClick={() => void print()}><Printer size={16} /> Print<span className="pmc-pdf"> / PDF</span></button>
+        {status === 'draft' || status === 'returned' ? <button type="button" data-m-icon="no" className="btn pmc-b-send" style={tone.send} disabled={saving} onClick={() => void act('submit')}><Send size={16} /> Send for checking</button> : null}
         {status === 'submitted' && checker ? <>
           <button type="button" className="btn btn-primary" style={{ background: '#047857' }} disabled={saving} onClick={() => void act('approve')}><Check size={16} /> Approve</button>
-          <button type="button" data-m-icon="no" className="btn" style={tone.back} disabled={saving} onClick={() => void act('back')}><Undo2 size={16} /> Send back</button>
+          <button type="button" data-m-icon="no" className="btn pmc-b-back" style={tone.back} disabled={saving} onClick={() => void act('back')}><Undo2 size={16} /> Send back</button>
         </> : null}
-        {status === 'approved' && checker && id ? <button type="button" data-m-icon="no" className="btn" style={tone.back} disabled={saving} onClick={() => void act('unapprove')}><Undo2 size={16} /> Unapprove</button> : null}
+        {status === 'approved' && checker && id ? <button type="button" data-m-icon="no" className="btn pmc-b-back" style={tone.back} disabled={saving} onClick={() => void act('unapprove')}><Undo2 size={16} /> Unapprove</button> : null}
         {!locked ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}><Save size={16} /> {saving ? 'Saving…' : 'Save'}</button> : null}
     </>
   )
@@ -1249,9 +1295,9 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
                 <button type="button" className="x" title="Delete line" aria-label={`Delete line ${i + 1}`} onClick={() => removeWork(i)}><Trash2 size={15} /></button>
               </span>
               <input className="input wide" placeholder="Activity done today" value={w.activity} onChange={(e) => setRow('work', i, { activity: e.target.value })} />
-              <input className="input loc" placeholder="Location / Grid" value={w.location} onChange={(e) => setRow('work', i, { location: e.target.value })} />
+              <span className="loc"><ComboInput value={w.location} options={locations} other="Other" otherPlaceholder="Type the location / grid" placeholder="Location / Grid" ariaLabel={`Work ${i + 1} location`} style={{ minWidth: 0 }} onChange={(v) => setRow('work', i, { location: v })} /></span>
               <input className="input" placeholder="Qty" inputMode="decimal" value={w.qty} onChange={(e) => setRow('work', i, { qty: e.target.value })} />
-              <input className="input" placeholder="Unit" value={w.unit} onChange={(e) => setRow('work', i, { unit: e.target.value })} />
+              <span className="unit"><ComboInput value={w.unit} options={SITE_UNITS} hints={SITE_UNIT_HINTS} other={false} placeholder="Unit" ariaLabel={`Work ${i + 1} unit`} onChange={(v) => setRow('work', i, { unit: v })} onBlur={() => { if (fixUnit(w.unit) !== w.unit) setRow('work', i, { unit: fixUnit(w.unit) }) }} /></span>
               <span className="st"><Pick options={[{ v: 'on_time', l: 'On time' }, { v: 'delayed', l: 'Delayed' }]} value={w.status} onChange={(v) => setRow('work', i, { status: v as 'on_time' })} /></span>
               {schedActs.length || w.act ? (
                 <span className="sched">
@@ -1347,7 +1393,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
               </span>
               <input className="input chal" placeholder="Challan No." value={m.challan} onChange={(e) => setRow('materials', i, { challan: e.target.value })} />
               <input className="input" placeholder="Qty" inputMode="decimal" value={m.qty} onChange={(e) => setRow('materials', i, { qty: e.target.value })} />
-              <input className="input" placeholder="Unit" value={m.unit} onChange={(e) => setRow('materials', i, { unit: e.target.value })} />
+              <span className="unit"><ComboInput value={m.unit} options={SITE_UNITS} hints={SITE_UNIT_HINTS} other={false} placeholder="Unit" ariaLabel={`Material ${i + 1} unit`} onChange={(v) => setRow('materials', i, { unit: v })} onBlur={() => { if (fixUnit(m.unit) !== m.unit) setRow('materials', i, { unit: fixUnit(m.unit) }) }} /></span>
               <span className="seg2"><Pick options={[{ v: 'client', l: 'Client' }, { v: 'contractor', l: 'Contractor' }]} value={m.by} onChange={(v) => setRow('materials', i, { by: v as 'client' })} /></span>
               <span className="seg2"><Pick options={[{ v: 'ok', l: 'OK' }, { v: 'rejected', l: 'Rejected' }]} value={m.cond} onChange={(v) => setRow('materials', i, { cond: v as 'ok' })} /></span>
               <input className="input rem" placeholder="Remarks" aria-label={`Material ${i + 1} remarks`} value={m.remarks} onChange={(e) => setRow('materials', i, { remarks: e.target.value })} />
@@ -1392,7 +1438,7 @@ function ReportEditor({ project, staff, me, initial, date, previous, onClose, on
       <div className="pmc-end" style={{ ...card, padding: '14px', textAlign: 'center' }}>
         {dirty ? <div style={{ fontSize: '0.82rem', color: '#b45309', marginBottom: 8 }}>Changes not saved yet</div> : null}
         <div className="pmc-foot">
-          <button type="button" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
+          <button type="button" data-m-icon="no" className="ghost-button pmc-foot-back" onClick={back}><ArrowLeft size={16} /> Back</button>
           {actions}
         </div>
       </div>

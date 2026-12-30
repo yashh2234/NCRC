@@ -1,7 +1,8 @@
 /**
  * Typing help for every text box in the app, installed once at start-up (no change needed in the forms):
  *  - the browser's spell check (red underline + right-click suggestions), off on codes / numbers / emails;
- *  - common typos fixed as soon as the word ends (space or punctuation); Ctrl+Z undoes the fix;
+ *  - common typos fixed as soon as the word ends (space or punctuation), and the last word on leaving the box
+ *    (one-word boxes never get a space); Ctrl+Z undoes the fix made while typing;
  *  - on leaving the box: names, agency / company, address and name of work in Title Case
  *    ("ram kumar" → "Ram Kumar"), remarks / notes with a capital at the start of each sentence.
  * Words already typed in capitals or mixed case (PWD, McLeod, NCS) are left as they are.
@@ -175,11 +176,21 @@ function onFocusIn(event: Event) {
   }
 }
 
+/** The last word, when the box is left right after it (no space typed after it), if it is a known typo */
+function fixLastWord(value: string): string {
+  const match = /(^|[\s("'])([A-Za-z]{2,})$/.exec(value)
+  const right = match ? TYPOS[match[2].toLowerCase()] : undefined
+  if (!match || !right || right === match[2].toLowerCase()) return value
+  return value.slice(0, value.length - match[2].length) + matchCase(match[2], right)
+}
+
 function onFocusOut(event: Event) {
   const el = event.target
   if (!isBox(el) || !el.value) return
   const kind = kindOf(el)
-  const next = kind === 'title' ? titleCase(el.value) : kind === 'sentence' ? sentenceCase(el.value) : el.value
+  if (kind === 'skip') return
+  const fixed = fixLastWord(el.value)
+  const next = kind === 'title' ? titleCase(fixed) : kind === 'sentence' ? sentenceCase(fixed) : fixed
   if (next !== el.value) setValue(el, next)
 }
 
