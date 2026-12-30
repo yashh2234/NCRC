@@ -19,11 +19,17 @@ const BY: Record<string, string> = { client: 'Client', contractor: 'Contractor' 
 const COND: Record<string, string> = { ok: 'OK', rejected: 'Rejected' }
 const round = (n: number) => String(Math.round(n * 100) / 100)
 
-/** The days left after the filters: they pick the materials received; the work done of the day stays. A day with neither is dropped */
+/** Work done counts as usage only with both its quantity and unit written */
+const isUsage = (w: WorkDoneRow) => !!String(w.qty ?? '').trim() && !!String(w.unit ?? '').trim()
+
+/**
+ * The days left after the filters: they pick the materials received; the work done of the day stays (only its lines
+ * with qty and unit). A day with neither is dropped
+ */
 export function filterDays(days: MaterialDay[], f: MaterialFilters): MaterialDay[] {
   const name = f.material.trim().toLowerCase()
   const keep = (m: MaterialRow) => (!name || m.material.toLowerCase().includes(name)) && (!f.by || m.by === f.by) && (!f.cond || m.cond === f.cond)
-  return days.map((d) => ({ ...d, materials: d.materials.filter(keep), work: d.work ?? [] })).filter((d) => d.materials.length || d.work.length)
+  return days.map((d) => ({ ...d, materials: d.materials.filter(keep), work: (d.work ?? []).filter(isUsage) })).filter((d) => d.materials.length || d.work.length)
 }
 
 /** The unit in the list's spelling ("Leter" → "Litre"; saved DPRs too), with its spec */
