@@ -873,6 +873,133 @@ const wmm: LabFormat = {
   ],
 }
 
+// ---------------------------------------------------------------- GSB / WBM / WMM test reports
+// One sample tested (not a mix design), as on the lab's sheets NCS 106304 / 106769 / 106635 / 104779 (GSB I–IV),
+// 102310 / 107781 / 107055 (WBM I–III) and 107091 (WMM), Downloads 30 Dec 2026.
+
+/** [name, method, result key, unit, specification] */
+type AggTest = [string, string, string, string, string]
+const AGG_TESTS: AggTest[] = [
+  ['Liquid Limit (%)', 'IS 2720 P-5:1983', 'll', '%', 'Max.25'],
+  ['Plastic limit (%)', 'IS 2720 P-5:1983', 'pl', '%', '-'],
+  ['Plastic Index (%)', 'IS 2720 P-5:1983', 'pi', '%', 'Max. 6'],
+  ['Impact Value', 'IS 2386 P-4:1983', 'impact', '%', 'Max. 40'],
+  ['Optimum Moisture Content', 'IS 2720 P-8:1983', 'omc', '%', '---'],
+  ['Maximum Dry Density', 'IS 2720 P-8:1983', 'mdd', 'g/cc', '---'],
+  ['CBR at 98% dry density', 'IS 2720 P-16:1983', 'cbr', '%', 'Min 30%'],
+]
+const WMM_TESTS: AggTest[] = [
+  ['Maximum Dry Density', 'IS 2720 P-8:1983', 'mdd', 'g/cc', '-'],
+  ['Optimum Moisture Content', 'IS 2720 P-8:1983', 'omc', '%', '-'],
+  ['CBR at 98% dry density', 'IS 2720 P-16:1983', 'cbr', '%', 'Min 30%'],
+  ['Impact Value', 'IS 2386 P-4:1983', 'impact', '%', 'Max. 40'],
+  ['Liquid limit', 'IS 2720 P-5:1985', 'll', '%', '25 Max.'],
+  ['Plastic limit', 'IS 2720 P-5:1985', 'pl', '%', '-'],
+  ['Plasticity Index', 'IS 2720 P-5:1985', 'pi', '%', '6 Max.'],
+]
+const AGG_TEST_DEFAULTS: Values = { pl: 'NPI', pi: 'NPI' }
+const AGG_SPEC_HEAD = 'As per MORTH Specification Table- 400-2'
+
+function aggTestBlock(o: { title?: string; heading?: string; tests: AggTest[]; unit?: boolean; specHead: string }): Block {
+  return {
+    title: o.title,
+    heading: o.heading,
+    head: [[t('S. No.'), t('Parameter'), t('Method Of Test'), t('Result'), ...(o.unit ? [t('Unit')] : []), t(o.specHead)]],
+    rows: o.tests.map(([name, method, key, unit, spec], k): Row => [t(String(k + 1)), t(name, { left: true }), t(method), i(key), ...(o.unit ? [t(unit)] : []), t(spec)]),
+  }
+}
+
+const GSB_TEST_LABELS: LabFormat['labels'] = {
+  customer_details: 'Name of Dept.', reference_no: 'Reference letter No.', material_details: 'Material Identification',
+  source_location: 'Name of Work', work_order_no: 'Work Order No.', sampled_by: 'Sampled by / Condition',
+}
+
+/** GSB grade: Part A tests; Part B (page 2) the combined grading as % passing, typed as on the sheet, with its chart */
+function gsbTestFormat(grade: string, sieves: Sieve3[]): LabFormat {
+  return {
+    key: `gsb_${grade.toLowerCase()}`,
+    ulrSuffix: `/GSB-${grade}`,
+    note1: MIX_NOTE1,
+    labels: GSB_TEST_LABELS,
+    defaults: () => ({ ...AGG_TEST_DEFAULTS }),
+    blocks: (v) => {
+      const list = sieveList(v, 'gp', sieves)
+      return [
+        aggTestBlock({ heading: '(A) Property of Aggregate', tests: AGG_TESTS, specHead: AGG_SPEC_HEAD }),
+        {
+          pageBreak: true,
+          heading: '( B ) Grading ( Percentage Passing )',
+          head: [
+            [t('S.No', { rs: 2 }), t('Sieve Size mm', { rs: 2 }), t('Combined Grading', { rs: 2 }), t(`Grade table ( 400-1) G-${grade}`, { cs: 2 })],
+            [t('Lower'), t('Upper')],
+          ],
+          refs: sieveRefs(v, 'gp', sieves),
+          rows: list.map((s, k): Row => [t(String(k + 1)), s.sizeCell, i(`gp${s.id}`), s.loCell, s.hiCell]),
+          chart: (x) => gradingChart('Combined % Passing', sieveList(x, 'gp', sieves), (id) => x[`gp${id}`])?.(x, {}) ?? null,
+        },
+      ]
+    },
+  }
+}
+const gsbI = gsbTestFormat('I', [['75', '100', '100'], ['53', '80', '100'], ['26.5', '55', '90'], ['9.5', '35', '65'], ['4.75', '25', '55'], ['2.36', '20', '40'], ['0.425', '10', '15'], ['0.075', '0', '5']])
+const gsbII = gsbTestFormat('II', [['53', '100', '100'], ['26.5', '70', '100'], ['9.5', '50', '80'], ['4.75', '40', '65'], ['2.36', '30', '50'], ['0.425', '10', '15'], ['0.075', '0', '5']])
+const gsbIII = gsbTestFormat('III', [['53', '100', '100'], ['26.5', '55', '75'], ['4.75', '10', '30'], ['0.075', '0', '5']])
+const gsbIV = gsbTestFormat('IV', [['53', '100', '100'], ['26.5', '50', '80'], ['4.75', '15', '35'], ['0.075', '0', '5']])
+
+/** Sieve analysis by weight: weight retained of the 10 kg sample → % retained, cumulative %, passing % */
+function weightGradingBlock(v: Values, o: { heading: string; sieves: Sieve3[]; rangeHead: string; lo?: string; hi?: string; remarks: string }): Block {
+  const list = sieveList(v, 'g', o.sieves)
+  return {
+    heading: o.heading,
+    head: [
+      [t('IS sieve size (mm)', { rs: 2 }), t('Weight retained in (gm)', { rs: 2 }), t('Weight retained in (%)', { rs: 2 }), t('Cum. weight retained in (%)', { rs: 2 }), t('Passing (%)', { rs: 2 }), t(o.rangeHead, { cs: 2 }), t('Remarks', { rs: 2 })],
+      [t(o.lo ?? 'Lower'), t(o.hi ?? 'Higher')],
+    ],
+    refs: sieveRefs(v, 'g', o.sieves),
+    rows: list.map((s, k): Row => [s.sizeCell, i(`g${s.id}_w`), c(`g${s.id}_pct`), c(`g${s.id}_cum`), c(`g${s.id}_pass`), s.loCell, s.hiCell, ...(k === 0 ? [i(o.remarks, { rs: list.length })] : [])]),
+  }
+}
+
+const WBM_LABELS: LabFormat['labels'] = {
+  agency_name: 'Name of Agency.', reference_no: 'Reference letter No.', material_details: 'Material Identification',
+  source_location: 'Source / Location', sampled_by: 'Sampled by/Condition of Sample',
+}
+
+/** WBM grade: the tests and the sieve analysis on one page */
+function wbmTestFormat(grade: string, sieves: Sieve3[], heading: string, rangeHead: string): LabFormat {
+  return {
+    key: `wbm_${grade.toLowerCase()}`,
+    labels: WBM_LABELS,
+    defaults: () => ({ ...AGG_TEST_DEFAULTS, g_total: '10000', g_remarks: 'Conforming' }),
+    compute: (v) => gradation(v, 'g', sieves, 'g_total'),
+    blocks: (v) => [
+      aggTestBlock({ title: 'Test Results', tests: AGG_TESTS, specHead: AGG_SPEC_HEAD }),
+      weightGradingBlock(v, { heading, sieves, rangeHead, remarks: 'g_remarks' }),
+    ],
+  }
+}
+// WBM Grade-I sieves and limits as on NCS 102310
+const wbmI = wbmTestFormat('I', [['75', '100', '100'], ['63', '90', '100'], ['53', '25', '75'], ['45', '0', '15'], ['22.4', '0', '5']],
+  'Particle size distribution aggregate Total Wt. =10 Kg   (WBM-Grade-I)', 'Range as per IS MORTH Table No. 400-9')
+const wbmII = wbmTestFormat('II', [['90', '100', '100'], ['63', '90', '100'], ['53', '25', '75'], ['45', '0', '15'], ['22.4', '0', '5']],
+  'Combined grading ( Percentage Passing )', 'As per IRC-19:2005 specification Cumulative % by Weight of total aggregate passing Grade II')
+const wbmIII = wbmTestFormat('III', [['63', '100', '100'], ['53', '95', '100'], ['45', '65', '90'], ['22.4', '0', '10'], ['11.2', '0', '5']],
+  'Combined grading ( Percentage Passing )', 'As per IRC-19:2005 specification Cumulative % by Weight of total aggregate passing Grade III')
+
+/** WMM: tests and gradation of the 10 kg sample on page 1, the grading chart on page 2 */
+const wmmTest: LabFormat = {
+  key: 'wmm_test',
+  ulrSuffix: '/WMM',
+  labels: { customer_details: 'Name of Dept.', reference_no: 'Reference letter No.', material_details: 'Material Identification with details', source_location: 'Name of Work', work_order_no: 'Work Order No.' },
+  defaults: () => ({ ...AGG_TEST_DEFAULTS, g_total: '10000', g_remarks: 'Ok' }),
+  compute: (v) => gradation(v, 'g', WMM_SIEVES, 'g_total'),
+  blocks: (v) => [
+    aggTestBlock({ title: 'Test Results', tests: WMM_TESTS, unit: true, specHead: 'Specification (MORTH)' }),
+    weightGradingBlock(v, { heading: 'WMM Gradation of Agg. Wt 10.0 kg (As per Morth Table No 400-13)', sieves: WMM_SIEVES, rangeHead: 'Grading As per Morth Section table No 400-13', lo: 'Min', hi: 'Max', remarks: 'g_remarks' }),
+    { pageBreak: true, chart: (x, k) => gradingChart('Combined % Passing', sieveList(x, 'g', WMM_SIEVES), (id) => k[`g${id}_pass`])?.(x, k) ?? null },
+  ],
+}
+
 const BM_AGGS: Array<[string, string]> = [['20', 'Agg. (20mm)'], ['10', 'Aggregate (10mm)'], ['sand', 'Sand']]
 const BM_SIEVES: Array<[string, string, string]> = [['26.5mm', '100', '100'], ['19mm', '90', '100'], ['13.2mm', '56', '88'], ['4.75mm', '16', '36'], ['2.36 mm', '4', '19'], ['300 micron', '2', '10'], ['75 micron', '0', '8']]
 const bm2: LabFormat = {
@@ -1492,7 +1619,7 @@ const hdpePipe: LabFormat = {
 }
 
 export const LAB_FORMATS: Record<string, LabFormat> = Object.fromEntries(
-  [cube, core, bricks, flyash, interlocking60, interlocking80, interlocking100, kerb, sand, grit10, grit20, water, ...cements, acc, tile22, floorTile, soil, bitumenLoose, dbmDensity, ferro, manhole, gsb, wmm, bm2, m30, pipeNp2, pipeNp3, pipeNp4, hdpePipe].map((f) => [f.key, f]),
+  [cube, core, bricks, flyash, interlocking60, interlocking80, interlocking100, kerb, sand, grit10, grit20, water, ...cements, acc, tile22, floorTile, soil, bitumenLoose, dbmDensity, ferro, manhole, gsb, wmm, gsbI, gsbII, gsbIII, gsbIV, wbmI, wbmII, wbmIII, wmmTest, bm2, m30, pipeNp2, pipeNp3, pipeNp4, hdpePipe].map((f) => [f.key, f]),
 )
 
 export const hasLabFormat = (key: string | undefined | null): key is string => !!key && key in LAB_FORMATS
@@ -1566,6 +1693,14 @@ const MATERIAL_TEXT: Record<string, string> = {
   m30_mix: 'Aggregate: 20mm (50 kg.)',
   gsb_iii_mix: 'Aggregate: 40mm (50 kg.)',
   wmm_mix: 'Aggregate: 40mm (50 kg.)',
+  gsb_i: 'GSB Grade-I (1 Bag)',
+  gsb_ii: 'GSB Grade-II (1 Bag)',
+  gsb_iii: 'GSB Grade-III (1 Bag)',
+  gsb_iv: 'GSB Grade-IV (1 Bag)',
+  wbm_i: 'WBM Sample (1 Bag) Grade-I',
+  wbm_ii: 'WBM Sample (1 Bag) Grade-II',
+  wbm_iii: 'WBM Sample (1 Bag) Grade-III',
+  wmm_test: 'WMM (2 Bag)',
   cc_core: 'Concrete Core (3 Nos)',
   cc_cube: CUBE_MATERIALS[0],
   cement_ppc: 'Cement PPC (1 Bag)',

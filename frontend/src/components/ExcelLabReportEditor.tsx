@@ -22,17 +22,18 @@ interface ExcelLabReportEditorProps {
 }
 
 export const EXCEL_TEMPLATE_OPTIONS = [
-  ['acc_block', 'ACC Block'], ['dbm_bc_density', 'Bitumen Core Density'], ['bitumen_sample_dbm_bc', 'Bitumen Sample'], ['bm_ii_mix', 'BM-II Mix'],
+  ['acc_block', 'ACC Block'], ['dbm_bc_density', 'Bitumen Core Density'], ['bitumen_sample_dbm_bc', 'Bitumen Sample'],
   ['cc_core', 'CC Core'], ['cc_cube', 'CC Cube'], ['cement_ppc', 'Cement PPC'], ['cement_opc_33', 'Cement OPC-33'], ['cement_opc_43', 'Cement OPC-43'], ['cement_opc_53', 'Cement OPC-53'], ['chequered_tile_22mm', 'Chequered Tile 22 mm'],
   ['clay_bricks', 'Clay Bricks'], ['flyash_bricks', 'Fly Ash Bricks'], ['fcdc_ferro_cover', 'FCDC Ferro Cover'],
-  ['grit_10mm', 'Grit 10mm'], ['grit_20mm', 'Grit 20mm'], ['gsb_iii_mix', 'GSB-III Mix'], ['interlocking_60mm', 'Interlocking 60mm'], ['interlocking_80mm', 'Interlocking 80mm'], ['interlocking_100mm', 'Interlocking 100mm'],
-  ['hdpe_pipe', 'HDPE Pipe'], ['kerb_stone', 'Kerb Stone'], ['m30_mix', 'M-30 Mix'], ['main_hole_cover_hd20', 'Main Hole Cover HD 20'],
+  ['grit_10mm', 'Grit 10mm'], ['grit_20mm', 'Grit 20mm'], ['gsb_i', 'GSB Grade-I'], ['gsb_ii', 'GSB Grade-II'], ['gsb_iii', 'GSB Grade-III'], ['gsb_iv', 'GSB Grade-IV'], ['interlocking_60mm', 'Interlocking 60mm'], ['interlocking_80mm', 'Interlocking 80mm'], ['interlocking_100mm', 'Interlocking 100mm'],
+  ['hdpe_pipe', 'HDPE Pipe'], ['kerb_stone', 'Kerb Stone'], ['main_hole_cover_hd20', 'Main Hole Cover HD 20'],
+  ['bm_ii_mix', 'Mix Design - BM-II'], ['gsb_iii_mix', 'Mix Design - GSB-III'], ['m30_mix', 'Mix Design - M-30'], ['wmm_mix', 'Mix Design - WMM'],
   ['pipe_np2', 'Pipe NP2'], ['pipe_np3', 'Pipe NP3'], ['pipe_np4', 'Pipe NP4'],
   ['sand', 'Sand'], ['soil_omc_mdd_cbr', 'Soil OMC MDD & CBR'],
   ['steel_fe415', 'Steel Fe-415'], ['steel_fe415d', 'Steel Fe-415D'], ['steel_fe500', 'Steel Fe-500'],
   ['steel_fe500d', 'Steel Fe-500D'], ['steel_fe550', 'Steel Fe-550'], ['steel_fe550d', 'Steel Fe-550D'],
   ['verified_floor_tile', 'Verified Floor Tile'],
-  ['water', 'Water'], ['wmm_mix', 'WMM Mix OMC MDD'],
+  ['water', 'Water'], ['wbm_i', 'WBM Grade-I'], ['wbm_ii', 'WBM Grade-II'], ['wbm_iii', 'WBM Grade-III'], ['wmm_test', 'WMM'],
 ] as const
 
 const templates: Record<string, { title: string; standard: string; fields: TemplateField[] }> = {
@@ -127,10 +128,17 @@ export function resolveExcelTemplateKey(reportType: string, material: string): s
     return `cement_opc_${grade?.[1] ?? grade?.[2] ?? '43'}`
   }
   if (lower.includes('soil')) return 'soil_omc_mdd_cbr'
-  if (lower.includes('wmm')) return 'wmm_mix'
-  if (lower.includes('gsb')) return 'gsb_iii_mix'
-  if (lower.includes('bm-ii') || lower.includes('bituminous macadam')) return 'bm_ii_mix'
-  if (lower.includes('m-30')) return 'm30_mix'
+  // GSB / WBM / WMM: the test report of the grade in the material text. Mix designs are never picked on their own
+  const grade = (fallback: string) => {
+    const g = lower.match(/(?:grade|gsb|wbm)\s*[-.]?\s*(iv|iii|ii|i|[1-4])(?![a-z0-9])/)?.[1] ?? fallback
+    return ({ 1: 'i', 2: 'ii', 3: 'iii', 4: 'iv' } as Record<string, string>)[g] ?? g
+  }
+  if (lower.includes('wmm')) return 'wmm_test'
+  if (lower.includes('gsb')) return `gsb_${grade('iii')}`
+  if (lower.includes('wbm')) {
+    const g = grade('i')
+    return `wbm_${g === 'iv' ? 'iii' : g}` // WBM has grades I–III only
+  }
   if (lower.includes('kerb')) return 'kerb_stone'
   if (lower.includes('hdpe')) return 'hdpe_pipe'
   const np = lower.replace(/\s|-/g, '').match(/np([234])/)
