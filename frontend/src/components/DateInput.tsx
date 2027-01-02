@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { CalendarDays, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 
 /**
- * Date box that always shows dd-mm-yyyy (numbers only) on every PC, with our own calendar:
- * the header reads "Nov 2026"; the box itself is always numbers (19-11-2026).
+ * Date box that always shows dd/mm/yyyy (numbers only) on every PC, with our own calendar:
+ * the header reads "Nov 2026"; the box itself is always numbers (19/11/2026).
  * value / onChange use yyyy-mm-dd (same as <input type="date">), '' when empty.
  */
 
@@ -30,10 +30,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 export function isoToDmy(iso: string): string {
   const m = (iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
 }
 
-/** dd-mm-yyyy (also / or .) → yyyy-mm-dd; null when incomplete or not a real date. */
+/** dd/mm/yyyy (also - or .) → yyyy-mm-dd; null when incomplete or not a real date. */
 export function dmyToIso(text: string): string | null {
   const m = text.trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/)
   if (!m) return null
@@ -43,16 +43,16 @@ export function dmyToIso(text: string): string | null {
   return toIso(y, mo - 1, d)
 }
 
-/** Auto-insert dashes while typing digits: 19112026 → 19-11-2026 */
+/** Auto-insert slashes while typing digits: 19112026 → 19/11/2026 */
 function maskDigits(raw: string): string {
   if (/[^\d]/.test(raw)) return raw
   const d = raw.slice(0, 8)
   if (d.length <= 2) return d
-  if (d.length <= 4) return `${d.slice(0, 2)}-${d.slice(2)}`
-  return `${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}`
+  if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`
+  return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`
 }
 
-export function DateInput({ value, onChange, ariaLabel, placeholder = 'dd-mm-yyyy', required, disabled, style, className, min, max, title }: DateInputProps) {
+export function DateInput({ value, onChange, ariaLabel, placeholder = 'dd/mm/yyyy', required, disabled, style, className, min, max, title }: DateInputProps) {
   const allowed = (iso: string) => (!min || iso >= min) && (!max || iso <= max)
   const [text, setText] = useState(() => isoToDmy(value))
   const [synced, setSynced] = useState(value)

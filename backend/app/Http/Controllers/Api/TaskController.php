@@ -87,7 +87,7 @@ class TaskController extends Controller
 
         if ($others) {
             $with = count($ids) > 1 ? ' (with '.(count($ids) - 1).' more)' : '';
-            $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d-m-Y h:i a') : '';
+            $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d/m/Y h:i A') : '';
             $this->notify($others, $task, ($task->priority === 'urgent' ? 'Urgent task' : 'New task').' from '.$user->name.$with, $task->title.$due);
         }
 
@@ -256,7 +256,7 @@ class TaskController extends Controller
         $this->notify($others, $task, $title, $text, $user->id);
         if ($added) {
             // Each new person gets it as a task of their own
-            $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d-m-Y h:i a') : '';
+            $due = $task->due_at ? ' · by '.$task->due_at->copy()->setTimezone(WorkCalendar::ZONE)->format('d/m/Y h:i A') : '';
             $with = count($newIds) > 1 ? ' (with '.(count($newIds) - 1).' more)' : '';
             $this->notify($added, $task, 'Task handed over to you by '.$user->name.$with, $task->title.$due.($body ? ' · '.$body : ''), $user->id);
         }

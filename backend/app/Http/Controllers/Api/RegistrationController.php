@@ -19,6 +19,7 @@ use App\Models\WorkflowStage;
 use App\Models\WorkflowTemplate;
 use App\Models\WorkflowTransition;
 use App\Services\RegistrationAttachments;
+use App\Services\RegistrationUid;
 use App\Services\WorkflowEngine;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -165,9 +166,18 @@ class RegistrationController extends Controller
         $validated = $this->fillRequiredTextColumns($validated);
         $validated['is_draft'] = (bool) ($validated['is_draft'] ?? false);
 
-        $registration = DB::transaction(function () use ($validated, $request) {
-            $nextId = ((int) (DB::table('client_registration')->max('iClientId') ?? 0)) + 1;
-            $nextSno = ((int) (DB::table('client_registration')->max('sno') ?? 0)) + 1;
+        $uidWas = trim((string) $validated['uid_no']);
+        $registration = DB::transaction(function () use (&$validated, $request) {
+            $nextId = ((int) (DB::table('client_registration')->lockForUpdate()->max('iClientId') ?? 0)) + 1;
+            // Two people with the form open got the same UID: the later save takes the year's next free one
+            $validated['uid_no'] = trim((string) $validated['uid_no']);
+            $parsed = RegistrationUid::parse($validated['uid_no']);
+            if ($parsed && RegistrationUid::taken($validated['uid_no'])) {
+                $validated['uid_no'] = RegistrationUid::next($parsed[0]);
+                $parsed = RegistrationUid::parse($validated['uid_no']);
+            }
+            // sno is the UID's serial (as it was up to 2025); for a UID typed by hand, the running number
+            $nextSno = $parsed ? $parsed[1] : ((int) (DB::table('client_registration')->max('sno') ?? 0)) + 1;
 
             DB::table('client_registration')->insert([
                 'iClientId' => $nextId,
@@ -276,8 +286,13 @@ class RegistrationController extends Controller
             $this->syncJobFromRegistration($registration, $request);
         }
 
+        $moved = $uidWas !== '' && $uidWas !== $validated['uid_no'];
+
         return response()->json([
-            'message' => 'Registration created successfully',
+            'message' => $moved
+                ? "Registration saved as {$validated['uid_no']} ({$uidWas} was already used by another registration)"
+                : 'Registration created successfully',
+            'uid_changed_from' => $moved ? $uidWas : null,
             'registration' => $this->presentRegistration($registration),
         ], 201);
     }
@@ -342,6 +357,12 @@ class RegistrationController extends Controller
 
         $existing = DB::table('client_registration')->where('iClientId', $registrationId)->first();
         abort_if(! $existing, 404, 'Registration not found');
+
+        // Editing keeps the UID. One changed by hand may not be another registration's, and carries its links over (below)
+        $oldUid = trim((string) ($existing->uid_no ?? ''));
+        $validated['uid_no'] = trim((string) ($validated['uid_no'] ?? ''));
+        abort_if($validated['uid_no'] !== $oldUid && RegistrationUid::taken($validated['uid_no'], $registrationId),
+            422, "UID {$validated['uid_no']} is already used by another registration");
 
         $oldStage = $existing->current_stage ?? '1. Registered';
         $validated = $this->fillRequiredTextColumns($validated);
@@ -411,6 +432,15 @@ class RegistrationController extends Controller
             'payment_status' => $validated['payment_status'] ?? ($existing->payment_status ?? 'Not Invoiced'),
             'is_draft' => (bool) ($validated['is_draft'] ?? false),
         ]);
+        if ($validated['uid_no'] !== $oldUid) {
+            if ($parsed = RegistrationUid::parse($validated['uid_no'])) {
+                DB::table('client_registration')->where('iClientId', $registrationId)->update(['sno' => $parsed[1]]);
+            }
+            // Reports, bills, job ... go with it, unless the old UID is also another registration's (2026/01090 is on two)
+            if (! RegistrationUid::taken($oldUid, $registrationId)) {
+                RegistrationUid::moveLinks($oldUid, $validated['uid_no']);
+            }
+        }
         Timeline::changed('Registration', $registrationId, (array) $existing, (array) DB::table('client_registration')->where('iClientId', $registrationId)->first());
 
         if ($newStage !== $oldStage || $newWith !== $oldWith || !empty($handoverNote)) {
@@ -651,13 +681,9 @@ class RegistrationController extends Controller
 
     public function generateUid(): JsonResponse
     {
-        $year = now()->format('Y');
-        $lastSno = (int) DB::table('client_registration')
-            ->whereYear('received_date', $year)
-            ->max('sno');
-
-        $nextSno = max($lastSno, 0) + 1;
-        $uid = sprintf('NAMO/MC/%s/%05d', $year, $nextSno);
+        $year = (int) now()->format('Y');
+        $nextSno = RegistrationUid::nextSerial($year);
+        $uid = RegistrationUid::format($year, $nextSno);
 
         return response()->json([
             'uid_no' => $uid,

@@ -303,7 +303,7 @@ class Timeline
             try {
                 $date = Carbon::parse($value);
 
-                return str_contains($value, ':') && $date->format('H:i') !== '00:00' ? $date->format('d-m-Y H:i') : $date->format('d-m-Y');
+                return str_contains($value, ':') && $date->format('H:i') !== '00:00' ? $date->format('d/m/Y H:i') : $date->format('d/m/Y');
             } catch (\Throwable) {
                 // not a date after all
             }

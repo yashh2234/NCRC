@@ -10,6 +10,7 @@ import { showSaved } from '../lib/toast'
 import { docsApi, humanSize, type DocFile, type DocFilters } from '../lib/documents'
 import { SEAL_URL, choicePages, mergePdfs, pdfPageCount, signPdf, type PageChoice } from '../lib/pdfSign'
 import { useRowSelection } from '../lib/useRowSelection'
+import { dateOf } from '../lib/time'
 
 const EXT_COLORS: Record<string, string> = {
   pdf: '#dc2626', doc: '#2563eb', docx: '#2563eb', xls: '#15803d', xlsx: '#15803d', csv: '#15803d',
@@ -18,7 +19,7 @@ const EXT_COLORS: Record<string, string> = {
 }
 const extColor = (ext: string | null | undefined) => EXT_COLORS[(ext ?? '').toLowerCase()] ?? '#64748b'
 const MAX_MB = 50
-const fmtDate = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-')
+const fmtDate = (s: string | null | undefined) => (dateOf(s) || '-')
 
 const KINDS = [
   { value: '', label: 'All file types' }, { value: 'pdf', label: 'PDF' }, { value: 'image', label: 'Pictures' },

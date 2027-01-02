@@ -3,6 +3,7 @@ import { ArrowRight, Check, ChevronDown, Clock, GripVertical, Plus, Star, Sticky
 import { myListApi, sortItems, type MyListChange, type MyListItem } from '../lib/myList'
 import { addDays, fromYmd, time12, todayYmd } from '../lib/meetings'
 import { TimeWheel } from './TimeWheel'
+import { dateOf } from '../lib/time'
 
 const dayLabel = (day: string, today: string) => {
   if (day === today) return 'Today'
@@ -10,7 +11,7 @@ const dayLabel = (day: string, today: string) => {
   if (day === addDays(today, -1)) return 'Yesterday'
   return fromYmd(day).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 }
-const short = (day: string) => fromYmd(day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+const short = (day: string) => dateOf(day)
 
 /**
  * My own list for a day, like a planner page: type a line and press Enter, tick it off. An item can have a time, a star

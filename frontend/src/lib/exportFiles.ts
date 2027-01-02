@@ -1,3 +1,4 @@
+import { dateTimeOf } from './time'
 /**
  * Excel (.xlsx) and Word (.docx) files made in the browser, without a library:
  * both are zip files of XML parts. The zip is "stored" (not compressed), which every
@@ -221,7 +222,7 @@ export function downloadDocx(t: ExportTable) {
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:body>
 <w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:t xml:space="preserve">${xml(t.title)}</w:t></w:r></w:p>
-<w:p><w:pPr><w:spacing w:after="160"/></w:pPr><w:r><w:rPr><w:color w:val="666666"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${xml(`${t.rows.length} ${t.rows.length === 1 ? 'record' : 'records'} · exported ${new Date().toLocaleString('en-IN')}`)}</w:t></w:r></w:p>
+<w:p><w:pPr><w:spacing w:after="160"/></w:pPr><w:r><w:rPr><w:color w:val="666666"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${xml(`${t.rows.length} ${t.rows.length === 1 ? 'record' : 'records'} · exported ${dateTimeOf(new Date())}`)}</w:t></w:r></w:p>
 <w:tbl>
 <w:tblPr><w:tblW w:w="${usable}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(border).join('')}</w:tblBorders><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="70" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr>
 <w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>

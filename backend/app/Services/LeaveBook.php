@@ -86,7 +86,7 @@ class LeaveBook
                 ->where('from_date', '<=', $to)->where('to_date', '>=', $from)
                 ->get()->first(fn (LeaveRequest $r) => ! ($half && $r->half && $r->half !== $half));
             if ($clash) {
-                $fail("You already have a leave from {$clash->from_date->format('d-m-Y')} to {$clash->to_date->format('d-m-Y')} ({$clash->status}).");
+                $fail("You already have a leave from {$clash->from_date->format('d/m/Y')} to {$clash->to_date->format('d/m/Y')} ({$clash->status}).");
             }
             // EL only while the month's 2 last (EL applied for and not decided counted too)
             app(Payroll::class)->assertElFits($user->id, $type, $from, $to, $half);
@@ -171,7 +171,7 @@ class LeaveBook
     public function describe(LeaveRequest $request): string
     {
         $type = $request->type?->name ?? 'Leave';
-        $dates = $request->from_date->format('d-m-Y').($request->from_date->eq($request->to_date) ? '' : ' to '.$request->to_date->format('d-m-Y'));
+        $dates = $request->from_date->format('d/m/Y').($request->from_date->eq($request->to_date) ? '' : ' to '.$request->to_date->format('d/m/Y'));
 
         return "{$type} · {$dates}".($request->half ? ' ('.($request->half === 'first' ? 'first' : 'second').' half)' : '')." · {$this->number($request->days)} day(s)";
     }

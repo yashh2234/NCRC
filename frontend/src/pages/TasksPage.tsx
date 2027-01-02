@@ -15,6 +15,7 @@ import { DateInput } from '../components/DateInput'
 import { TimeWheel } from '../components/TimeWheel'
 import { showSaved } from '../lib/toast'
 import { stamp } from '../lib/hr'
+import { dateOf } from '../lib/time'
 import {
   OPEN_TASK_KEY, PRIORITIES, TASK_STATUS, WEEKDAY_SHORT, byUrgency, dayAndTime, dueText, fileSize, hmText, isOpenTask, isOverdue, repeatText, tasksApi,
   type RepeatFrequency, type Task, type TaskEvent, type TaskFile, type TaskInput, type TaskPriority, type TaskRepeat, type TaskStatus,
@@ -500,7 +501,7 @@ function RepeatList() {
                     <td style={{ whiteSpace: 'nowrap' }}><Repeat size={13} style={{ verticalAlign: -2, marginRight: 5, color: '#7c3aed' }} />{repeatText(r)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{hmText(r.due_time) || '-'}</td>
                     <td>{r.made} / <span style={{ color: '#15803d', fontWeight: 700 }}>{r.done}</span></td>
-                    <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{r.last_made_on ? r.last_made_on.split('-').reverse().join('-') : '-'}</td>
+                    <td className="hr-muted" style={{ whiteSpace: 'nowrap' }}>{dateOf(r.last_made_on) || '-'}</td>
                     <td><Pill color={r.active ? '#15803d' : '#64748b'} background={r.active ? '#dcfce7' : '#f1f5f9'}>{r.active ? 'Running' : 'Paused'}</Pill></td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                       <button type="button" className="btn btn-outline btn-sm" disabled={busy === r.id} onClick={() => void run(r.id, () => tasksApi.setRepeatActive(r.id, !r.active))}>

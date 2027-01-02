@@ -32,7 +32,7 @@ class AuditLogController extends Controller
             'old_values' => $log->old_values,
             'new_values' => $log->new_values,
             'ip_address' => $log->ip_address,
-            'created_at' => optional($log->created_at)->format('d M Y H:i'),
+            'created_at' => optional($log->created_at)->format('d/m/Y H:i'),
         ]);
 
         return response()->json(['data' => $logs]);

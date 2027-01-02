@@ -4,6 +4,7 @@ import { request } from '../lib/api'
 import type { JobAssignment } from '../lib/types'
 import { Select } from './Select'
 import { DateInput } from './DateInput'
+import { dateOf } from '../lib/time'
 
 interface AssignmentManagerProps {
   jobId: number
@@ -159,7 +160,7 @@ export function AssignmentManager({ jobId }: AssignmentManagerProps) {
               <div style={{ display: 'flex', gap: 12, marginTop: 4, fontSize: '0.78rem', color: '#64748b' }}>
                 <span style={{ textTransform: 'capitalize' }}>{a.assignment_type}</span>
                 <span style={{ textTransform: 'capitalize' }}>Priority: {a.priority}</span>
-                {a.due_date ? <span>Due: {new Date(a.due_date).toLocaleDateString()}</span> : null}
+                {a.due_date ? <span>Due: {dateOf(a.due_date)}</span> : null}
               </div>
               {a.notes ? <p style={{ fontSize: '0.78rem', color: '#475569', marginTop: 4 }}>{a.notes}</p> : null}
               <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>

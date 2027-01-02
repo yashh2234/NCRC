@@ -111,7 +111,7 @@ class AttendanceEditor
             $clash = LeaveRequest::query()->where('user_id', $user->id)->whereIn('status', ['pending', 'approved'])
                 ->where('from_date', '<=', $to)->where('to_date', '>=', $from)->get()
                 ->first(fn (LeaveRequest $r) => ! ($half && $r->half && $r->half !== $half));
-            abort_if($clash !== null, 422, "{$user->name} already has a leave from {$clash?->from_date->format('d-m-Y')} to {$clash?->to_date->format('d-m-Y')} ({$clash?->status}).");
+            abort_if($clash !== null, 422, "{$user->name} already has a leave from {$clash?->from_date->format('d/m/Y')} to {$clash?->to_date->format('d/m/Y')} ({$clash?->status}).");
             // EL only while the month's 2 last
             app(Payroll::class)->assertElFits($user->id, $type, $from, $to, $half);
 
@@ -149,6 +149,6 @@ class AttendanceEditor
 
     private function tell(User $user, User $by, string $date, string $what, string $reason): void
     {
-        $this->book->notify($user->id, 'Attendance changed', Carbon::parse($date)->format('d-m-Y')." {$what} by {$by->name}: {$reason}");
+        $this->book->notify($user->id, 'Attendance changed', Carbon::parse($date)->format('d/m/Y')." {$what} by {$by->name}: {$reason}");
     }
 }

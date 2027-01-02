@@ -19,6 +19,7 @@ import { TimeWheel } from '../components/TimeWheel'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
 import { DateInput } from '../components/DateInput'
+import { dateOf } from '../lib/time'
 
 type TenderField = keyof TenderInput
 type ColumnKey = TenderField | 'daysLeft' | 'dates' | 'contact'
@@ -123,11 +124,11 @@ function withRs(value: string) {
   return /^(rs\.?|₹)/i.test(text) ? text : `Rs. ${text}`
 }
 
-/** Closing on a card: "22 Dec, 6:00 PM" (the year only when it is not this year) */
+/** Closing on a card: "22/12/2026, 06:00 PM" */
 function cardClosing(date: string, time?: string | null): string {
   const d = new Date(`${date.slice(0, 10)}T00:00:00`)
   if (Number.isNaN(d.getTime())) return date
-  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+  const day = dateOf(date.slice(0, 10))
   return time ? `${day}, ${formatTime(time)}` : day
 }
 

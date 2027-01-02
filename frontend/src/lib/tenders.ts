@@ -1,6 +1,6 @@
 import { api, BASE_URL, getToken, request } from './api'
 import { waitingHtml } from './printBack'
-import { hhmmText } from './time'
+import { hhmmText, dateOf } from './time'
 
 export interface Tender {
   id: number
@@ -135,7 +135,7 @@ export const URGENCY_STYLES = {
 
 export function formatDate(date: string) {
   if (!date) return '-'
-  return new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+  return dateOf(date) || '-'
 }
 
 /** "18:00" → "6:00 PM"; anything else is shown as written. */

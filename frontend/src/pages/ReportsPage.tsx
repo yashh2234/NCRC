@@ -48,8 +48,8 @@ const STATUS_COLORS: Record<string, string> = {
   Cancel: '#dd4b39',
 }
 
-/** dd-mm-yyyy, numbers only. */
-const showDate = (value: string | null | undefined) => (value ? formatDisplayDate(value).replace(/\//g, '-') : '-')
+/** dd/mm/yyyy, numbers only. */
+const showDate = (value: string | null | undefined) => (value ? formatDisplayDate(value) : '-')
 
 export function ReportsPage({ defaultType }: { defaultType?: string }) {
   const [types, setTypes] = useState<ReportTypeInfo[]>([])
@@ -111,7 +111,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      // Not approved only: approved reports are in Final Reports
+      // Not approved only: approved reports are in Lab Reports (final_reports)
       params.set('status', statusFilter || 'open')
       if (startDate) params.set('start_date', startDate)
       if (endDate) params.set('end_date', endDate)
@@ -185,7 +185,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
     const all: ReportRow[] = []
     for (let p = 1, last = 1; p <= last; p += 1) {
       const params = new URLSearchParams()
-      // Not approved only: approved reports are in Final Reports
+      // Not approved only: approved reports are in Lab Reports (final_reports)
       params.set('status', statusFilter || 'open')
       if (startDate) params.set('start_date', startDate)
       if (endDate) params.set('end_date', endDate)
@@ -388,7 +388,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
       ) : null}
       {approving ? (
         <Modal title="Approve Report" size="sm" onClose={() => setApproving(null)} onSave={() => void confirmApprove()} saveLabel="Approve" cancelLabel="Close" saving={approvingBusy}>
-          <p style={{ margin: 0 }}>Approve the report for UID <strong>{approving.uid_no}</strong>? It then moves to Final Reports and prints without DRAFT, with its QR code.</p>
+          <p style={{ margin: 0 }}>Approve the report for UID <strong>{approving.uid_no}</strong>? It then moves to Lab Reports and prints without DRAFT, with its QR code.</p>
         </Modal>
       ) : null}
 

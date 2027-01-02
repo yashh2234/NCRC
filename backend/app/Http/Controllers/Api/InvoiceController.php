@@ -26,7 +26,7 @@ class InvoiceController extends Controller
             ->get()
             ->map(fn (Invoice $inv): array => [
                 'iInvoiceId' => $inv->iInvoiceId,
-                'date' => optional($inv->date)->format('d M Y'),
+                'date' => optional($inv->date)->format('d/m/Y'),
                 'invoice_no' => $inv->invoice_no,
                 'work_order_no' => $inv->work_order_no,
                 'agency_name' => $inv->agency_name,

@@ -60,7 +60,7 @@ class PmcPourTasks
         $due = Carbon::parse($today->toDateString().' 18:00', WorkCalendar::ZONE)->utc();
         $details = implode("\n", array_filter([
             "Pour card {$what}",
-            'Poured on '.$card->pour_date->format('d M Y').' · '.$project->short_name,
+            'Poured on '.$card->pour_date->format('d/m/Y').' · '.$project->short_name,
             $card->cubeSets() ? "Cube sets cast: {$card->cubeSets()}" : null,
             "Enter the {$days}-day cube results in Part C of the pour card (PMC → Pour cards): this task then closes by itself.",
         ]));

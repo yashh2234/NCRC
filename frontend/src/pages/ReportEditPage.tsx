@@ -132,7 +132,7 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
       // What is on the screen is what gets approved
       if (!(await handleSave(false))) return
       await api.approveReport(reportId)
-      setMessage('Report approved. It can be printed and mailed, and is under Final Reports.')
+      setMessage('Report approved. It can be printed and mailed, and is under Lab Reports.')
       await refreshStatus()
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'Approval failed')

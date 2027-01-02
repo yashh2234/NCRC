@@ -1,5 +1,5 @@
 import { BASE_URL, getToken, request as plainRequest } from './api'
-import { timeOf } from './time'
+import { timeOf, dateOf } from './time'
 
 export interface MailAddress { name: string; email: string }
 
@@ -221,13 +221,13 @@ export function formatSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-/** Today: time; this year: "12 Nov"; older: "12 Nov 2024". */
+/** Today: time; other days: 12/11/2026 */
 export function formatMailDate(iso: string | null) {
   if (!iso) return ''
   const d = new Date(iso)
   const now = new Date()
   if (d.toDateString() === now.toDateString()) return timeOf(d)
-  return d.toLocaleDateString('en-IN', d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+  return dateOf(d)
 }
 
 /** Thunderbird-style list date: time today, weekday this week, else dd/mm/yyyy hh:mm. */
@@ -239,7 +239,7 @@ export function formatListDate(iso: string | null) {
   if (d.toDateString() === now.toDateString()) return time
   const days = (now.getTime() - d.getTime()) / 86400000
   if (days < 7 && days > 0) return `${d.toLocaleDateString('en-IN', { weekday: 'short' })} ${time}`
-  return `${d.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${time}`
+  return `${dateOf(d)} ${time}`
 }
 
 const addressOf = (part: string) => (part.match(/<([^>]+)>/)?.[1] ?? part).trim().toLowerCase()

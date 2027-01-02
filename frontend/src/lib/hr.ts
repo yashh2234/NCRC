@@ -1,6 +1,6 @@
 /** Attendance, time in the software, leave and the holiday calendar: types, API calls and formatting. */
 import { request } from './api'
-import { timeOf } from './time'
+import { timeOf, dateOf } from './time'
 import { downloadTable } from './exportFiles'
 
 const ZONE = 'Asia/Kolkata'
@@ -313,8 +313,8 @@ export function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** 2026-11-26 → 26-11-2026 */
-export const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('-') : '-')
+/** 2026-11-26 → 26/11/2026 */
+export const dmy = (iso: string | null | undefined) => (iso ? dateOf(iso.slice(0, 10)) || '-' : '-')
 
 const part = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { ...options, timeZone: 'UTC' })
 export const weekday = (iso: string) => part(iso, { weekday: 'short' })
@@ -381,7 +381,7 @@ export const REQUEST_STATUS = {
 
 const MODULE_NAMES: Record<string, string> = {
   dashboard: 'Dashboard', inquiries: 'Enquiries', proposals: 'Proposals', ndt_reports: 'NDT Report', site_data: 'Site Data', dispatch_letter: 'Dispatch Letter', tenders: 'Tenders', pmc: 'PMC', registrations: 'Client Registrations', quotations: 'Quotations',
-  work_orders: 'Work Orders', outsource: 'Outsource', ulr_add: 'Add ULR', ulr_register: 'ULR Register', reports: 'Lab Reports', final_reports: 'Final Reports',
+  work_orders: 'Work Orders', outsource: 'Outsource', ulr_add: 'Add ULR', ulr_register: 'ULR Register', reports: 'Pending Reports', final_reports: 'Lab Reports',
   billing: 'Invoice', performa: 'Performa Invoice', credit_notes: 'Credit Note', due_reports: 'UID w/o Report', expenses: 'Daily Expenses', purchase_orders: 'Purchase Order',
   admin: 'Administration', mail: 'Mail', tasks: 'Work Desk', meetings: 'Work Desk', my_attendance: 'My Attendance', leave: 'Leave', holidays: 'Holiday Calendar', team: 'Team Attendance', requests: 'Requests',
 }

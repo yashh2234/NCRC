@@ -101,7 +101,7 @@ export function MobileApp({ groups, extras, canMail, activeModule, setActiveModu
   const pmc = isPmcUser(user)
   // Staff: their leave, the holidays and notifications; PMC: tasks, PMC, the PMC mailbox and notifications; nothing else to choose from
   const shownTabs = (staff ? ['leave', 'holidays', 'alerts'] : pmc ? ['tasks', 'pmc', ...(canMail ? ['mail'] : []), 'alerts'] : barTabs ?? DEFAULT_TABS).map((k) => tabChoices.find((c) => c.key === k)).filter((c): c is (typeof tabChoices)[number] => Boolean(c)).slice(0, MAX_TABS)
-  const titleOf = (key: string) => SCREEN_TITLES[key] ?? allModules.find((m) => m.key === key)?.label ?? (key.startsWith('report') ? 'Lab Reports' : key)
+  const titleOf = (key: string) => SCREEN_TITLES[key] ?? allModules.find((m) => m.key === key)?.label ?? (key.startsWith('report') ? 'Pending Reports' : key)
 
   /** Opens what a notification is about; returns false when there is no screen for it */
   const openForType = useCallback((type: string, data?: Record<string, unknown> | null) => {
@@ -499,7 +499,7 @@ function JobsTab({ onOpen }: { onOpen: (key: string) => void }) {
   }, [canReports])
 
   const links = [
-    { key: 'final_reports', label: 'Final Reports' },
+    { key: 'final_reports', label: 'Lab Reports' },
     { key: 'due_reports', label: 'UID w/o Report' },
     { key: 'ulr_register', label: 'ULR Register' },
     { key: 'registrations', label: 'Client Registrations' },
@@ -515,7 +515,7 @@ function JobsTab({ onOpen }: { onOpen: (key: string) => void }) {
 
       {canReports ? (
         <>
-          <h2 className="m-heading">Lab reports{mine ? ` · ${mine} assigned to me` : ''}</h2>
+          <h2 className="m-heading">Pending reports{mine ? ` · ${mine} assigned to me` : ''}</h2>
           {types === null ? <div className="m-skeleton-list"><span /><span /></div> : active.length === 0 ? (
             <p className="m-muted">No reports are in progress.</p>
           ) : (

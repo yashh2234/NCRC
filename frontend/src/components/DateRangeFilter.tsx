@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { DateInput } from './DateInput'
 
 /**
- * The one date-range filter used on every page:  From [dd-mm-yyyy] To [dd-mm-yyyy] [✕ Clear]
+ * The one date-range filter used on every page:  From [dd/mm/yyyy] To [dd/mm/yyyy] [✕ Clear]
  * Applies automatically as soon as a date is picked or a full date is typed — no Apply button.
  * Clear shows once a range is applied. Values are yyyy-mm-dd ('' = not set).
  */

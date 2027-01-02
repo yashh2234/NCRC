@@ -18,20 +18,16 @@ import {
   type RequestCategory, type RequestInput, type RequestStatus, type StaffRequest,
 } from '../lib/requests'
 import { DateInput } from '../components/DateInput'
+import { dateTimeOf, dateOf } from '../lib/time'
 
 type Scope = 'mine' | 'to_me' | 'all'
 type Show = 'open' | 'all' | RequestStatus
 type UserOption = { id: number; name: string }
 
 const LAST_TO = 'ncrc-request-to'
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-/** 2026-12-23 → 23 Dec 2026 */
-const dmy = (iso: string | null | undefined) => {
-  if (!iso) return ''
-  const [y, m, d] = iso.slice(0, 10).split('-')
-  return `${Number(d)} ${MONTHS[Number(m) - 1] ?? m} ${y}`
-}
-const whenAt = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+/** 2026-12-23 → 23/12/2026 */
+const dmy = (iso: string | null | undefined) => (iso ? dateOf(iso.slice(0, 10)) : '')
+const whenAt = (iso: string) => dateTimeOf(iso)
 const fileSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 
 /** Each kind with its icon, a short name for tiles and chips, and its colour */

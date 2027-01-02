@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Truck, Package, CheckCircle, Clock } from 'lucide-react'
 import { request } from '../lib/api'
+import { dateOf } from '../lib/time'
 
 interface DispatchRecord {
   id: number
@@ -61,10 +62,10 @@ export function DispatchSection({ jobId }: DispatchSectionProps) {
               <span className="sync-pill" style={{ background: st.bg, color: st.color, fontSize: '0.72rem' }}>{d.status}</span>
             </div>
             <div style={{ display: 'flex', gap: 12, marginTop: 4, fontSize: '0.78rem', color: '#64748b', flexWrap: 'wrap' }}>
-              {d.dispatch_date ? <span><Clock size={11} /> {new Date(d.dispatch_date).toLocaleDateString()}</span> : null}
+              {d.dispatch_date ? <span><Clock size={11} /> {dateOf(d.dispatch_date)}</span> : null}
               {d.courier_name ? <span><Truck size={11} /> {d.courier_name}</span> : null}
               {d.recipient_name ? <span>To: {d.recipient_name}</span> : null}
-              {d.received_at ? <span><CheckCircle size={11} /> Received {new Date(d.received_at).toLocaleDateString()}</span> : null}
+              {d.received_at ? <span><CheckCircle size={11} /> Received {dateOf(d.received_at)}</span> : null}
             </div>
             {d.notes ? <p style={{ fontSize: '0.76rem', color: '#475569', marginTop: 4 }}>{d.notes}</p> : null}
           </div>

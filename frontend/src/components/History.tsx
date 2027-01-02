@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, Check, CircleDollarSign, FilePlus2, History as HistoryIcon, Paperclip, Pencil, RotateCcw, Send, Trash2, Undo2, X, XCircle } from 'lucide-react'
 import { request } from '../lib/api'
-import { dateTimeOf } from '../lib/time'
+import { dateTimeOf, dateOf } from '../lib/time'
 
 /** Kinds of records with a history (backend Timeline::TYPES) */
 export type HistoryType =
@@ -34,7 +34,7 @@ const LOOK: Record<string, { icon: typeof Check; color: string; bg: string }> = 
 }
 
 const when = (iso: string | null) => (iso ? dateTimeOf(iso) : '')
-const dayOf = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '')
+const dayOf = (iso: string | null) => (iso ? `${new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'Asia/Kolkata' })}, ${dateOf(iso)}` : '')
 
 /** Clock button for a row / card: opens the record's history */
 export function HistoryButton({ type, id, title, className = 'icon-button' }: { type: HistoryType; id: number | string; title: string; className?: string }) {

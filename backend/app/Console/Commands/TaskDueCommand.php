@@ -54,7 +54,7 @@ class TaskDueCommand extends Command
     {
         $due = $task->due_at->copy()->setTimezone(WorkCalendar::ZONE);
 
-        return $due->isSameDay(now(WorkCalendar::ZONE)) ? $due->format('h:i a') : $due->format('d-m-Y h:i a');
+        return $due->isSameDay(now(WorkCalendar::ZONE)) ? $due->format('h:i a') : $due->format('d/m/Y h:i A');
     }
 
     /** @param int[] $userIds */

@@ -1,5 +1,5 @@
 import { RATE_LIST } from '../data/rateList'
-import { dateTimeOf } from './time'
+import { dateTimeOf, dateOf } from './time'
 import { BASE_URL, getToken, request } from './api'
 import { waitingHtml } from './printBack'
 
@@ -135,9 +135,7 @@ export function followUpState(inquiry: Pick<Inquiry, 'status' | 'next_follow_up'
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '-'
-  const d = new Date(value.length === 10 ? `${value}T00:00:00` : value)
-  if (Number.isNaN(d.getTime())) return value
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+  return dateOf(value)
 }
 
 export function formatDateTime(value: string | null | undefined): string {

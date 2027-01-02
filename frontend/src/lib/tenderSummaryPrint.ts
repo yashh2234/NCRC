@@ -6,7 +6,7 @@
 import { esc } from './billPrint'
 import { daysLeft, formatClosing, formatDate, formatTime, isClosed, type SavedTenderSummary, type Tender, type TenderSummary } from './tenders'
 import { addPrintBackBar } from './printBack'
-import { dateTimeOf } from './time'
+import { dateTimeOf, dateOf } from './time'
 
 const CSS = `
 @page { size: A4; margin: 0; }
@@ -109,7 +109,7 @@ function checklist(saved: SavedTenderSummary): string {
   const done = saved.checks.filter(Boolean).length
   const rows = items.map((item, i) => {
     const check = saved.checks[i]
-    const when = check?.at ? new Date(check.at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''
+    const when = dateOf(check?.at)
     return `<tr><td class="no">${i + 1}.</td><td class="tick"><i${check ? ' class="on"' : ''}></i></td><td>${esc(item)}</td>${done ? `<td class="who">${check ? esc([check.by ?? '', when].filter(Boolean).join(', ')) : ''}</td>` : ''}</tr>`
   }).join('')
   return `<h3>Documents required <small>(${done} of ${items.length} ready)</small></h3><table class="checks"><tbody>${rows}</tbody></table>`

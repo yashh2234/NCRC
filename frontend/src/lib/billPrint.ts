@@ -6,7 +6,7 @@
  *  - GST on the items total only; transport is added after GST
  *  - HSN 9983 column on NCS LLP (no SAC column), no Place of Supply / Reverse Charge / client state
  *  - Letter / Work Order / Report / UID rows only when filled
- *  - dates dd-mm-yyyy; paise round-off on its own line
+ *  - dates dd/mm/yyyy; paise round-off on its own line
  * With / without sign is chosen before opening; the print dialog opens by itself ("Save as PDF" gives the PDF).
  */
 import { groupTotals, itemNumbers } from './itemRows'

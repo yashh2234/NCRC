@@ -30,7 +30,7 @@ class MobileController extends Controller
                 if ((int) $r->user_id === (int) $user->id) {
                     continue;
                 }
-                $range = $r->from_date->format('d M').($r->to_date->ne($r->from_date) ? ' – '.$r->to_date->format('d M') : '');
+                $range = $r->from_date->format('d/m/Y').($r->to_date->ne($r->from_date) ? ' – '.$r->to_date->format('d/m/Y') : '');
                 $items[] = $this->item('leave', $r->id, 'leave', ($r->user?->name ?? 'Someone').' · '.($r->type?->name ?? 'Leave'),
                     $range.' · '.rtrim(rtrim(number_format((float) $r->days, 1), '0'), '.').' day'.((float) $r->days === 1.0 ? '' : 's').($r->reason ? ' · '.$r->reason : ''),
                     $r->created_at, true);
@@ -41,7 +41,7 @@ class MobileController extends Controller
             foreach (AttendanceCorrection::query()->with('user')->where('status', 'pending')->where('user_id', '!=', $user->id)->orderBy('date')->limit(self::LIMIT)->get() as $c) {
                 $times = collect([$c->check_in_at?->timezone('Asia/Kolkata')->format('H:i'), $c->check_out_at?->timezone('Asia/Kolkata')->format('H:i')])->filter()->implode(' – ');
                 $items[] = $this->item('attendance', $c->id, 'team', ($c->user?->name ?? 'Someone').' · Attendance correction',
-                    $c->date->format('d M').($times ? ' · '.$times : '').($c->reason ? ' · '.$c->reason : ''), $c->created_at, true);
+                    $c->date->format('d/m/Y').($times ? ' · '.$times : '').($c->reason ? ' · '.$c->reason : ''), $c->created_at, true);
             }
         }
 

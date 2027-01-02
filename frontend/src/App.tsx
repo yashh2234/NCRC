@@ -135,8 +135,8 @@ function Workspace({ activeModule, setActiveModule }: WorkspaceProps) {
       items: [
         { key: 'ulr_add', label: 'Add ULR' },
         { key: 'ulr_register', label: 'Manage ULR Register' },
-        { key: 'reports', label: 'Lab Reports' },
-        { key: 'final_reports', label: 'Final Reports' },
+        { key: 'reports', label: 'Pending Reports' },
+        { key: 'final_reports', label: 'Lab Reports' },
         { key: 'site_data', label: 'Site Data' },
         { key: 'ndt_reports', label: 'NDT Reports' },
         { key: 'due_reports', label: 'UID w/o Report' },

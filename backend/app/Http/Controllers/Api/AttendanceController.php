@@ -163,7 +163,7 @@ class AttendanceController extends Controller
         }
         if ($typed) {
             AdminAlert::send('team_missed', "{$user->name} typed a missed check out",
-                "{$typed->date->format('d-m-Y')}: left at {$typed->check_out_at->setTimezone(WorkCalendar::ZONE)->format('H:i')} (entered later)", ['user_id' => $user->id], $user->id);
+                "{$typed->date->format('d/m/Y')}: left at {$typed->check_out_at->setTimezone(WorkCalendar::ZONE)->format('H:i')} (entered later)", ['user_id' => $user->id], $user->id);
         }
 
         return response()->json(['data' => $this->book->present($row)]);
@@ -194,7 +194,7 @@ class AttendanceController extends Controller
         if (! $missed) {
             return null;
         }
-        abort_if(blank($time), 422, 'You did not check out on '.$missed->date->format('d-m-Y').'. Enter the time you left that day.');
+        abort_if(blank($time), 422, 'You did not check out on '.$missed->date->format('d/m/Y').'. Enter the time you left that day.');
         $out = Carbon::parse($missed->date->toDateString().' '.$time, WorkCalendar::ZONE);
         $in = $missed->check_in_at->copy()->setTimezone(WorkCalendar::ZONE);
         abort_unless($out->gt($in), 422, 'The time you left must be after you checked in that day ('.$in->format('H:i').').');
@@ -271,7 +271,7 @@ class AttendanceController extends Controller
         ]);
         foreach (AttendanceBook::admins() as $admin) {
             if ($admin->id !== $user->id) {
-                $this->book->notify($admin->id, 'Attendance correction to check', "{$user->name} · {$row->date->format('d-m-Y')} · {$values['reason']}");
+                $this->book->notify($admin->id, 'Attendance correction to check', "{$user->name} · {$row->date->format('d/m/Y')} · {$values['reason']}");
             }
         }
 

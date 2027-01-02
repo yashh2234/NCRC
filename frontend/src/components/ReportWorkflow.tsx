@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { FileText, Send, ThumbsUp, RotateCcw, Lock, CheckCircle, FlaskConical } from 'lucide-react'
 import { request } from '../lib/api'
 import { ReportObservations } from './ReportObservations'
+import { dateOf } from '../lib/time'
 
 interface ReportItem {
   id: number
@@ -139,7 +140,7 @@ export function ReportWorkflow({ jobId }: ReportWorkflowProps) {
 
                 {r.approved_at ? (
                   <span style={{ fontSize: '0.72rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <CheckCircle size={12} /> Approved {new Date(r.approved_at).toLocaleDateString()}
+                    <CheckCircle size={12} /> Approved {dateOf(r.approved_at)}
                   </span>
                 ) : null}
               </div>

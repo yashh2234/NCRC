@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { History } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { readDraft, removeDraft, draftStorageKey, writeDraft, type StoredDraft } from '../lib/formDraft'
+import { dateOf } from '../lib/time'
 
 /**
  * Auto-saved drafts for every form (new entries and changes).
@@ -22,7 +23,7 @@ const when = (at: number) => {
   const d = new Date(at)
   const today = new Date().toDateString() === d.toDateString()
   const time = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
-  return today ? `today ${time}` : `${d.toLocaleDateString('en-GB').replace(/\//g, '-')} ${time}`
+  return today ? `today ${time}` : `${dateOf(d)} ${time}`
 }
 
 const toJson = (v: unknown) => {

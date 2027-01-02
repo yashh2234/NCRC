@@ -229,10 +229,10 @@ export function amountWords(amount: number): string {
   return `Rupees ${integerWords(n)} Only`
 }
 
-/** 2026-04-24 → 24-04-2026 */
+/** 2026-04-24 → 24/04/2026 */
 export function dotDate(iso: string | null | undefined): string {
   const m = (iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
 }
 
 /** ₹ amount with Indian grouping and 2 decimals */

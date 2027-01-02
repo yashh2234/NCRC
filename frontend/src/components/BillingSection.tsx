@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { FileText } from 'lucide-react'
 import { request } from '../lib/api'
+import { dateOf } from '../lib/time'
 
 interface BillingRecord {
   id: number
@@ -82,7 +83,7 @@ export function BillingSection({ jobId }: BillingSectionProps) {
                 </div>
                 <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 2 }}>
                   Received: ₹{parseFloat(b.amount_received || '0').toLocaleString()} | Due: ₹{parseFloat(b.due_amount || '0').toLocaleString()}
-                  {b.amount_received_date ? ` on ${new Date(b.amount_received_date).toLocaleDateString()}` : ''}
+                  {b.amount_received_date ? ` on ${dateOf(b.amount_received_date)}` : ''}
                 </div>
                 {b.remark ? <p style={{ fontSize: '0.76rem', marginTop: 2, color: '#475569' }}>{b.remark}</p> : null}
               </div>

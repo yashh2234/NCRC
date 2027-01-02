@@ -10,6 +10,7 @@ import { Req } from '../components/ui'
 import { DateInput } from '../components/DateInput'
 import { TimeWheel } from '../components/TimeWheel'
 import { showSaved, showToast } from '../lib/toast'
+import { dateTimeOf } from '../lib/time'
 import {
   KIND_COLORS, MEETING_KINDS, MEETING_MAX_FILES, MEETING_MAX_MB, OPEN_MEETING_KEY, fileSize, openMeetingFile, addDays, addMonths, fromYmd, meetingsApi, minutes, monthStart, onDay, time12, todayYmd, weekStart,
   type LinkOption, type Meeting, type MeetingInput, type MeetingKind, type MeetingMail,
@@ -327,7 +328,7 @@ function MeetingMails({ meetingId }: { meetingId: number }) {
           <div key={x.id} className="mt-mails__row">
             <span className={`mt-mails__st is-${x.status === 'sent' ? 'sent' : x.status === 'failed' ? 'failed' : 'wait'}`}>{label(x.status)}</span>
             <span className="mt-mails__sub">{x.subject}</span>
-            <small>{x.to}{x.at ? ` · ${new Date(x.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}</small>
+            <small>{x.to}{x.at ? ` · ${dateTimeOf(x.at)}` : ''}</small>
             {x.error ? <small className="mt-mails__err">{x.error}</small> : null}
           </div>
         ))}

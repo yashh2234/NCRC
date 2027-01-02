@@ -9,7 +9,7 @@ import { BillingSection } from '../components/BillingSection'
 import { DispatchSection } from '../components/DispatchSection'
 import { TestResultManager } from '../components/TestResultManager'
 import { DocumentManager } from '../components/DocumentManager'
-import { dateTimeOf } from '../lib/time'
+import { dateTimeOf, dateOf } from '../lib/time'
 
 interface JobDetailPageProps { jobId: number; onBack: () => void }
 
@@ -153,7 +153,7 @@ export function JobDetailPage({ jobId, onBack }: JobDetailPageProps) {
             {job.due_at ? (
               <span className="sync-pill" style={{ background: '#fef3c7', color: '#92400e' }}>
                 <Calendar size={12} style={{ marginRight: 4 }} />
-                Due: {new Date(job.due_at).toLocaleDateString()}
+                Due: {dateOf(job.due_at)}
               </span>
             ) : null}
           </div>
@@ -167,10 +167,10 @@ export function JobDetailPage({ jobId, onBack }: JobDetailPageProps) {
             <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Assigned To</span><strong style={{ display: 'flex', alignItems: 'center', gap: 4 }}><User size={14} /> {job.assigned_user.name}</strong></div>
           ) : null}
           {job.started_at ? (
-            <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Started</span><strong>{new Date(job.started_at).toLocaleDateString()}</strong></div>
+            <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Started</span><strong>{dateOf(job.started_at)}</strong></div>
           ) : null}
           {job.completed_at ? (
-            <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Completed</span><strong>{new Date(job.completed_at).toLocaleDateString()}</strong></div>
+            <div><span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>Completed</span><strong>{dateOf(job.completed_at)}</strong></div>
           ) : null}
           {job.active_stage_tracking?.sla_deadline ? (
             <div>

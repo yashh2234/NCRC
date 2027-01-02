@@ -167,10 +167,10 @@ class HomeDashboard
         $a = Carbon::parse($from);
         $b = Carbon::parse($to)->subDay();
         if ($a->isSameDay($b)) {
-            return $a->format('j M Y');
+            return $a->format('d/m/Y');
         }
 
-        return $a->format($a->year === $b->year ? 'j M' : 'j M Y').' – '.$b->format('j M Y');
+        return $a->format('d/m/Y').' – '.$b->format('d/m/Y');
     }
 
     /** Cards this user may pick */
@@ -291,7 +291,7 @@ class HomeDashboard
         $holiday = Holiday::query()->where('type', 'holiday')->where('date', '>=', $this->today)->orderBy('date')->first();
         if ($holiday) {
             $days = Carbon::parse($this->today)->diffInDays($holiday->date);
-            $tiles[] = ['label' => 'Next holiday', 'value' => $holiday->date->format('d M'), 'hint' => $holiday->name.($days ? " · in {$days} days" : ' · today'), 'module' => 'holidays'];
+            $tiles[] = ['label' => 'Next holiday', 'value' => $holiday->date->format('d/m/Y'), 'hint' => $holiday->name.($days ? " · in {$days} days" : ' · today'), 'module' => 'holidays'];
         }
 
         return ['bars' => $bars, 'tiles' => $tiles];
@@ -323,7 +323,7 @@ class HomeDashboard
             $tiles[] = ['label' => 'Follow-ups due', 'value' => $due->count(), 'tone' => $due->isNotEmpty() ? 'warn' : 'good', 'module' => 'inquiries'];
             foreach ($due->take(3) as $i) {
                 $late = $i->next_follow_up->toDateString() < $this->today;
-                $list[] = ['title' => "{$i->inquiry_no} · {$i->client_name}", 'detail' => $late ? 'Overdue since '.$i->next_follow_up->format('d M') : 'Today', 'tone' => $late ? 'bad' : 'warn', 'module' => 'inquiries'];
+                $list[] = ['title' => "{$i->inquiry_no} · {$i->client_name}", 'detail' => $late ? 'Overdue since '.$i->next_follow_up->format('d/m/Y') : 'Today', 'tone' => $late ? 'bad' : 'warn', 'module' => 'inquiries'];
             }
         }
         if ($user->canOpen('reports') || $user->canOpen('lab')) {
@@ -372,7 +372,7 @@ class HomeDashboard
         $given = \App\Models\Task::query()->where('created_by', $user->id)->where('assigned_to', '!=', $user->id)->whereIn('status', ['open', 'in_progress'])->count();
         $list = (clone $mine)->orderByRaw('due_at is null')->orderBy('due_at')->limit(4)->get()->map(fn ($t) => [
             'title' => $t->title,
-            'detail' => $t->due_at ? ($t->due_at->lt($now) ? 'Overdue since ' : 'Due ').$t->due_at->setTimezone(WorkCalendar::ZONE)->format('d M, H:i') : 'No due date',
+            'detail' => $t->due_at ? ($t->due_at->lt($now) ? 'Overdue since ' : 'Due ').$t->due_at->setTimezone(WorkCalendar::ZONE)->format('d/m/Y H:i') : 'No due date',
             'tone' => $t->due_at && $t->due_at->lt($now) ? 'bad' : null,
             'module' => 'tasks',
         ])->all();
@@ -432,7 +432,7 @@ class HomeDashboard
         $overdue = (clone $open)->whereNotNull('due_at')->where('due_at', '<', $now)->count();
         $list = (clone $open)->orderByRaw('due_at is null')->orderBy('due_at')->limit(5)->get()->map(fn ($t) => [
             'title' => $t->title,
-            'detail' => ($t->assignee?->name ?? '?').' · '.($t->due_at ? ($t->due_at->lt($now) ? 'overdue since ' : 'due ').$t->due_at->setTimezone(WorkCalendar::ZONE)->format('d M, H:i') : 'no due date').($t->status === 'in_progress' ? ' · in progress' : ''),
+            'detail' => ($t->assignee?->name ?? '?').' · '.($t->due_at ? ($t->due_at->lt($now) ? 'overdue since ' : 'due ').$t->due_at->setTimezone(WorkCalendar::ZONE)->format('d/m/Y H:i') : 'no due date').($t->status === 'in_progress' ? ' · in progress' : ''),
             'tone' => $t->due_at && $t->due_at->lt($now) ? 'bad' : null,
             'module' => 'tasks',
             'open' => ['task' => $t->id],
@@ -603,7 +603,7 @@ class HomeDashboard
             'donut' => ['center' => array_sum(array_column($slices, 'value')), 'centerLabel' => 'open now', 'slices' => $slices],
             'tiles' => [$this->compared('Approved', $approved($this->from, $this->to), $approved($this->prevFrom, $this->prevTo), $this->monthly($approved), 'reports', false, 'good')],
             'list' => $oldest->map(fn (Report $r) => ['title' => "{$r->uid_no} · {$r->status}",
-                'detail' => $r->create_date ? 'Since '.$r->create_date->format('d M').' ('.$r->create_date->diffInDays(now()).' days)' : null,
+                'detail' => $r->create_date ? 'Since '.$r->create_date->format('d/m/Y').' ('.$r->create_date->diffInDays(now()).' days)' : null,
                 'tone' => $r->create_date && $r->create_date->lt(now()->subDays(2)) ? 'bad' : null, 'module' => 'reports'])->values()->all(),
             'module' => 'reports',
         ];
@@ -622,7 +622,7 @@ class HomeDashboard
             foreach ($week->take(3) as $t) {
                 $date = substr((string) $t->closing_date, 0, 10);
                 $list[] = ['title' => ($t->tender_id ?: $t->sr_no).' · '.mb_strimwidth((string) $t->title, 0, 60, '…'),
-                    'detail' => $date === $this->today ? 'Closes today' : 'Closes '.Carbon::parse($date)->format('d M'), 'tone' => $date === $this->today ? 'bad' : 'warn', 'module' => 'tenders'];
+                    'detail' => $date === $this->today ? 'Closes today' : 'Closes '.Carbon::parse($date)->format('d/m/Y'), 'tone' => $date === $this->today ? 'bad' : 'warn', 'module' => 'tenders'];
             }
         }
         if ($user->canOpen('work_orders')) {
@@ -723,7 +723,7 @@ class HomeDashboard
 
         return [
             'list' => $rows->map(fn (Notification $n) => [
-                'title' => $n->title, 'detail' => trim(($n->message ? $n->message.' · ' : '').$n->created_at?->setTimezone(WorkCalendar::ZONE)->format('d M H:i'), ' ·'),
+                'title' => $n->title, 'detail' => trim(($n->message ? $n->message.' · ' : '').$n->created_at?->setTimezone(WorkCalendar::ZONE)->format('d/m/Y H:i'), ' ·'),
                 'module' => str_starts_with($n->type, 'team_') ? 'team' : substr($n->type, strlen('activity_')),
             ])->values()->all(),
             'empty' => $rows->isEmpty() ? 'Nothing new yet. New enquiries, quotations, check ins… show here.' : null,

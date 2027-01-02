@@ -126,12 +126,12 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
     setStatus('Editing registration')
   }
 
-  const handleSaved = async () => {
+  const handleSaved = async (message?: string) => {
     setEditingId(null)
     setFormVisible(false)
-    showSaved('Registration saved')
+    showSaved(message ?? 'Registration saved')
     await refresh()
-    setStatus('Registration saved')
+    setStatus(message ?? 'Registration saved')
   }
 
   const showHistory = async (registration: Registration) => {

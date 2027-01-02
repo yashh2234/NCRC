@@ -29,17 +29,15 @@ export function printPoints(list: string[], esc: (s: string) => string): string 
   return kept.length ? kept.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>') : '<span style="color:#64748b;font-style:italic">Nil</span>'
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const parts = (iso: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '')
-  return m ? { d: Number(m[3]), m: MONTHS[Number(m[2]) - 1], y: m[1] } : null
+  return m ? { d: m[3], m: m[2], y: m[1] } : null
 }
-/** 1 – 7 Dec 2026 · 29 Dec – 4 Jan 2027 · 29 Dec 2026 – 4 Jan 2027 (without the year: `year` false) */
+/** 01/12/2026 – 07/12/2026 (without the year, `year` false: 01/12 – 07/12) */
 export function spanText(a: string, b: string, year = true): string {
   const x = parts(a)
   const y = parts(b)
   if (!x || !y) return `${a} – ${b}`
-  const end = `${y.d} ${y.m}${year ? ` ${y.y}` : ''}`
-  if (x.y !== y.y) return `${x.d} ${x.m}${year ? ` ${x.y}` : ''} – ${end}`
-  return x.m === y.m ? `${x.d} – ${end}` : `${x.d} ${x.m} – ${end}`
+  const show = (p: { d: string; m: string; y: string }) => `${p.d}/${p.m}${year ? `/${p.y}` : ''}`
+  return `${show(x)} – ${show(y)}`
 }

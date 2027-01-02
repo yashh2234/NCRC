@@ -26,7 +26,7 @@ class NotificationController extends Controller
             'message' => $n->message,
             'data' => $n->data,
             'read' => $n->read_at !== null,
-            'created_at' => optional($n->created_at)->format('d M Y H:i'),
+            'created_at' => optional($n->created_at)->format('d/m/Y H:i'),
             'time_ago' => $n->created_at?->diffForHumans(),
             // The bell's tab, and whether its sender / kind can be marked as spam
             'category' => NotificationSort::category($n, $user),

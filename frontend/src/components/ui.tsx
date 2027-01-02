@@ -216,13 +216,13 @@ function toIso(value: string): string {
   return displayToIso(v) ?? ''
 }
 
-/** any accepted value → dd-mm-yyyy */
+/** any accepted value → dd/mm/yyyy */
 function isoToDisplay(value: string) {
   const m = toIso(value).match(/^(\d{4})-(\d{2})-(\d{2})$/)
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
 }
 
-/** dd-mm-yyyy (or dd/mm/yyyy, dd.mm.yyyy) → yyyy-mm-dd, or null when incomplete/invalid */
+/** dd/mm/yyyy (or dd-mm-yyyy, dd.mm.yyyy) → yyyy-mm-dd, or null when incomplete/invalid */
 function displayToIso(text: string): string | null {
   const m = text.trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/)
   if (!m) return null
@@ -232,7 +232,7 @@ function displayToIso(text: string): string | null {
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
 
-/** Date field that always shows dd-mm-yyyy (numeric month) and stores yyyy-mm-dd. */
+/** Date field that always shows dd/mm/yyyy (numeric month) and stores yyyy-mm-dd. */
 export function DatePicker({ value, onChange, label, required, style }: DatePickerProps) {
   const [text, setText] = useState(() => isoToDisplay(value))
   const [syncedValue, setSyncedValue] = useState(value)
@@ -268,7 +268,7 @@ export function DatePicker({ value, onChange, label, required, style }: DatePick
         <input
           type="text"
           inputMode="numeric"
-          placeholder="dd-mm-yyyy"
+          placeholder="dd/mm/yyyy"
           value={text}
           required={required}
           onChange={e => handleText(e.target.value)}

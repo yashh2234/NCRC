@@ -84,7 +84,7 @@ class SendRemindersCommand extends Command
                     'user_id' => $job->assigned_to,
                     'type' => 'due_date_overdue',
                     'title' => "Due Date Passed: {$job->uid_no}",
-                    'message' => "Job {$job->uid_no} was due on {$job->due_at->format('d M Y')}.",
+                    'message' => "Job {$job->uid_no} was due on {$job->due_at->format('d/m/Y')}.",
                     'data' => json_encode(['job_id' => $job->id]),
                 ]);
 

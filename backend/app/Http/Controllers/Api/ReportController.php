@@ -567,7 +567,7 @@ class ReportController extends Controller
                 'iReportId' => $report->iReportId,
                 'uid_no' => $report->uid_no,
                 'report_type' => $report->report_type,
-                'create_date' => optional($report->create_date)->format('d M Y'),
+                'create_date' => optional($report->create_date)->format('d/m/Y'),
                 'agency_name' => $report->agency_name,
                 'material_details' => $report->material_details,
                 'status' => $report->status,

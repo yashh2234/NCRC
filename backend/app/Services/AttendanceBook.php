@@ -284,7 +284,7 @@ class AttendanceBook
 
         if ($row->user_id !== $by->id) {
             $this->notify($row->user_id, $approve ? 'Attendance corrected' : 'Attendance correction not approved',
-                $row->date->format('d-m-Y')." · {$by->name}".($remark ? ": {$remark}" : ''));
+                $row->date->format('d/m/Y')." · {$by->name}".($remark ? ": {$remark}" : ''));
         }
     }
 

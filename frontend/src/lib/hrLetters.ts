@@ -2,6 +2,7 @@ import { request } from './api'
 import { addPrintBackBar } from './printBack'
 import { amountWords, money2 } from './bills'
 import { INTER_FAMILY, INTER_LINK } from './fonts'
+import { dateOf } from './time'
 
 /** HR letters (experience, internship, resignation, relieving) and salary slips, printed on the letterhead */
 
@@ -86,14 +87,12 @@ export const hrApi = {
 
 // ─── Letter wording ──────────────────────────────────────────────────
 
-/** 2026-04-05 → 5th April 2026 */
+/** 2026-04-05 → 05/04/2026 */
 export function longDate(iso: string | null | undefined): string {
   if (!iso) return '__________'
   const d = new Date(`${iso.slice(0, 10)}T00:00:00`)
   if (Number.isNaN(d.getTime())) return iso
-  const day = d.getDate()
-  const sfx = day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'
-  return `${day}${sfx} ${d.toLocaleDateString('en-IN', { month: 'long' })} ${d.getFullYear()}`
+  return dateOf(iso.slice(0, 10))
 }
 
 const blank = (v: string | null | undefined, fill = '__________') => (v && v.trim() ? v.trim() : fill)
@@ -508,7 +507,7 @@ function salaryTable(f: Record<string, string | null | undefined>): string {
     <tr><td>Variable Pay (${s.variable}%)</td><td class="r">${gross ? `₹${money2(Math.round((gross - basic - hra) * 100) / 100)}` : '₹__________'}</td></tr>
     <tr><th>Total Gross Monthly Salary</th><th class="r">${gross ? `₹${money2(gross)}` : '₹__________'}</th></tr></table>`
 }
-const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '')
+const dmy = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
 /** The company's formats write the date as 28/12/2026 */
 const slashDate = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
 

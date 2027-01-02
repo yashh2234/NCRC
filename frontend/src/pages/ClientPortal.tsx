@@ -245,13 +245,13 @@ const partsOf = (iso: string) => {
   const x = new Date(t)
   return { d: x.getUTCDate(), m: MONTHS[x.getUTCMonth()], y: x.getUTCFullYear(), wd: WEEKDAYS[x.getUTCDay()] }
 }
-/** 2026-12-20 → 20 Dec 2026 */
-const longDate = (iso: string) => { const p = partsOf(iso); return p ? `${p.d} ${p.m} ${p.y}` : dmy(iso) }
+/** 2026-12-20 → 20/12/2026 */
+const longDate = (iso: string) => dmy(iso)
 /** 14 – 20 Dec 2026 (14 Nov – 2 Dec 2026 across months) */
 const weekSpan = (a: string, b: string) => {
   const x = partsOf(a); const y = partsOf(b)
   if (!x || !y) return `${dmy(a)} – ${dmy(b)}`
-  return x.m === y.m && x.y === y.y ? `${x.d} – ${y.d} ${y.m} ${y.y}` : `${x.d} ${x.m} – ${y.d} ${y.m} ${y.y}`
+  return `${dmy(a)} – ${dmy(b)}`
 }
 
 /** The day and month in a small block at the start of a row */

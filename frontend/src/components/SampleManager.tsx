@@ -3,6 +3,7 @@ import { Plus, X, Trash2, Edit2, Save } from 'lucide-react'
 import { request } from '../lib/api'
 import type { Sample } from '../lib/types'
 import { DateInput } from './DateInput'
+import { dateOf } from '../lib/time'
 
 interface SampleManagerProps { jobId: number }
 
@@ -121,7 +122,7 @@ export function SampleManager({ jobId }: SampleManagerProps) {
             </div>
             <div style={{ display: 'flex', gap: 12, marginTop: 4, fontSize: '0.78rem', color: '#64748b' }}>
               {s.condition ? <span>Condition: {s.condition}</span> : null}
-              {s.received_date ? <span>Received: {new Date(s.received_date).toLocaleDateString()}</span> : null}
+              {s.received_date ? <span>Received: {dateOf(s.received_date)}</span> : null}
             </div>
             {s.description ? <p style={{ fontSize: '0.78rem', color: '#475569', marginTop: 4 }}>{s.description}</p> : null}
             {s.remarks ? <p style={{ fontSize: '0.78rem', color: '#475569', marginTop: 2 }}>Note: {s.remarks}</p> : null}

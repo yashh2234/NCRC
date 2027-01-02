@@ -374,6 +374,7 @@ export function AppShell({ groups, showTenders, showPmc, showDocuments, showWebs
       <aside className="sidebar" aria-label="Main navigation">
         <div className="sidebar-brand">
           <img className="sidebar-brand__img" src={`${import.meta.env.BASE_URL}namotech-logo.png`} alt="Namotech Consultancy" />
+          <img className="sidebar-brand__mark" src={`${import.meta.env.BASE_URL}favicon.png`} alt="Namotech Consultancy" />
           {/* The menu button sits right of the logo (on a phone or tablet the top bar has one too, to open the hidden menu) */}
           <button
             className="sidebar-drawer-toggle sidebar-brand__toggle"

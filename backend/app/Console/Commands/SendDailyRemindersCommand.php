@@ -162,7 +162,7 @@ class SendDailyRemindersCommand extends Command
             return;
         }
         $line = fn (Equipment $e) => trim(($e->code ? "{$e->code} " : '').$e->name).' – '
-            .($e->calibration_due_date->toDateString() < $this->today ? 'overdue since ' : 'due ').$e->calibration_due_date->format('d M');
+            .($e->calibration_due_date->toDateString() < $this->today ? 'overdue since ' : 'due ').$e->calibration_due_date->format('d/m/Y');
         $this->send($admins, 'remind_calibration', $due->count().' instrument'.($due->count() > 1 ? 's' : '').' due for calibration',
             $due->take(8)->map($line)->implode(' · ').($due->count() > 8 ? ' · …' : ''));
         Equipment::query()->whereIn('id', $due->pluck('id'))->update(['due_reminded_on' => $this->today]);

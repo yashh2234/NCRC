@@ -49,7 +49,7 @@ class Availability
         foreach ($this->book->days($people->pluck('id')->map(fn ($id) => (int) $id)->all(), $from, $to) as $id => $byDate) {
             foreach ($byDate as $date => $day) {
                 if (($day['status'] ?? null) === 'leave') {
-                    $out[(int) $id] = ['status' => 'leave', 'label' => 'On leave '.date('d M', strtotime($date))];
+                    $out[(int) $id] = ['status' => 'leave', 'label' => 'On leave '.date('d/m/Y', strtotime($date))];
                     break;
                 }
             }

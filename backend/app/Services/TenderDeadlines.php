@@ -147,7 +147,7 @@ class TenderDeadlines
         $name = $t->tender_id ?: $t->sr_no;
         $details = implode("\n", array_filter([
             $t->title, $t->department ? "Department: {$t->department}" : null,
-            'Closes: '.date('d M Y', strtotime($closing)).($t->closing_time ? ' at '.substr((string) $t->closing_time, 0, 5) : ''),
+            'Closes: '.date('d/m/Y', strtotime($closing)).($t->closing_time ? ' at '.substr((string) $t->closing_time, 0, 5) : ''),
             'Status: '.($t->submission_status ?: 'Not Started'), $t->portal ? "Portal: {$t->portal}" : null,
             'Set the tender to Submitted when it is done: this task then closes by itself.',
         ]));

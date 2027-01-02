@@ -14,6 +14,7 @@ import { MultiDropdown } from './MultiDropdown'
 import { UserMultiSelect } from './UserMultiSelect'
 import { useAvailability } from '../lib/availability'
 import { useAuth } from '../lib/auth'
+import { dateOf } from '../lib/time'
 
 const WORK_TYPES = ['', 'Audit', 'SPT / Outsource', 'Lab', 'Consultancy', 'Survey', 'Field Test']
 const NEW_BACK_OPTIONS = ['', 'new', 'back']
@@ -78,7 +79,8 @@ function clearDraft() { localStorage.removeItem(DRAFT_KEY) }
 interface Props {
   editingId: number | null
   initial: RegistrationFormData
-  onSaved: () => void
+  /** A message when the save did something to tell (the UID was taken, it got the next free one) */
+  onSaved: (message?: string) => void
   onCancel: () => void
   onGenerateUid: () => Promise<string>
   generatingUid: boolean
@@ -546,11 +548,13 @@ export function RegistrationWizard({
         is_draft: false,
       }
       let savedId = editingId
+      let savedMessage: string | undefined
       if (editingId) {
         await request(`/registrations/${editingId}`, { method: 'PUT', body: JSON.stringify(payload) })
       } else {
-        const createRes = await request<{ registration?: { id?: number; iClientId?: number }; id?: number; iClientId?: number }>('/registrations', { method: 'POST', body: JSON.stringify(payload) })
+        const createRes = await request<{ message?: string; uid_changed_from?: string | null; registration?: { id?: number; iClientId?: number }; id?: number; iClientId?: number }>('/registrations', { method: 'POST', body: JSON.stringify(payload) })
         savedId = createRes?.registration?.id ?? createRes?.registration?.iClientId ?? createRes?.id ?? createRes?.iClientId ?? null
+        if (createRes?.uid_changed_from) savedMessage = createRes.message
         clearDraft()
       }
 
@@ -570,7 +574,7 @@ export function RegistrationWizard({
       setForm(emptyForm)
       setPendingFiles({})
       setTab(0)
-      onSaved()
+      onSaved(savedMessage)
     } catch (e) {
       setLocalError(e instanceof Error ? e.message : 'Save failed')
     } finally {
@@ -610,13 +614,15 @@ export function RegistrationWizard({
         balance_dues: Number(form.balance_dues || 0),
         is_draft: true,
       }
+      let savedMessage: string | undefined
       if (editingId) {
         await request(`/registrations/${editingId}`, { method: 'PUT', body: JSON.stringify(payload) })
       } else {
-        await request('/registrations', { method: 'POST', body: JSON.stringify(payload) })
+        const res = await request<{ message?: string; uid_changed_from?: string | null }>('/registrations', { method: 'POST', body: JSON.stringify(payload) })
+        if (res?.uid_changed_from) savedMessage = res.message
       }
       clearDraft()
-      onSaved()
+      onSaved(savedMessage)
     } catch (e) {
       setLocalError(e instanceof Error ? e.message : 'Draft save failed')
     } finally {
@@ -1328,7 +1334,7 @@ export function RegistrationWizard({
                       <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--gray-900)', fontWeight: 600 }}>
                         <span>{log.stage_set}</span>
                         <span style={{ color: 'var(--gray-400)', fontSize: '0.72rem', fontFamily: 'var(--font-data)' }}>
-                          {log.created_at ? new Date(log.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''}
+                          {dateOf(log.created_at)}
                         </span>
                       </div>
                       {log.from_person || log.to_person ? (

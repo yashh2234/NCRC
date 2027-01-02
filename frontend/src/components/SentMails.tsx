@@ -3,6 +3,7 @@ import { ExternalLink, Inbox, MailCheck } from 'lucide-react'
 import { Modal } from './Modal'
 import { mailApi, type DocumentMail, type SentDocType } from '../lib/mail'
 import { mailOpenUrl, mailSearchUrl } from '../lib/mailTab'
+import { dateTimeOf } from '../lib/time'
 
 /** Beside a record's Mail button: the number of mails sent from it; opens their list */
 export function SentMailsButton({ type, id, count, title }: { type: SentDocType; id: number; count: number | undefined; title: string }) {
@@ -18,7 +19,7 @@ export function SentMailsButton({ type, id, count, title }: { type: SentDocType;
   )
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : '')
+const when = (iso: string | null) => dateTimeOf(iso)
 const bareSubject = (s: string) => s.replace(/^\s*((re|fwd?)\s*:\s*)+/i, '').trim()
 
 /** The mails sent from one record: open one in Mail in this tab (its conversation, to reply; Back returns to the record), or see the replies in the Inbox */

@@ -430,13 +430,10 @@ class QuotationController extends Controller
         }
 
         return DB::transaction(function () use ($quotation) {
-            // Generate UID using the same pattern as RegistrationController
-            $year = now()->format('Y');
-            $lastSno = (int) DB::table('client_registration')
-                ->whereYear('received_date', $year)
-                ->max('sno');
-            $nextSno = max($lastSno, 0) + 1;
-            $uid = sprintf('NAMO/MC/%s/%05d', $year, $nextSno);
+            // The year's next UID, counted as on the registration form
+            $year = (int) now()->format('Y');
+            $nextSno = \App\Services\RegistrationUid::nextSerial($year);
+            $uid = \App\Services\RegistrationUid::format($year, $nextSno);
 
             $nextId = ((int) (DB::table('client_registration')->max('iClientId') ?? 0)) + 1;
 

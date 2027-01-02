@@ -1,3 +1,4 @@
+import { dateOf } from './time'
 export function formatDateForInput(dateStr: string | undefined | null): string {
   if (!dateStr) return ''
   const str = String(dateStr).trim()
@@ -37,8 +38,7 @@ export function formatDateForInput(dateStr: string | undefined | null): string {
 export function formatDisplayDate(dateStr: string | undefined | null): string {
   const iso = formatDateForInput(dateStr)
   if (!iso) return dateStr ? String(dateStr) : '-'
-  const [y, m, d] = iso.split('-')
-  return `${d}/${m}/${y}`
+  return dateOf(iso)
 }
 
 /** Tinted badge/button colours from one hex: light background, coloured text. */

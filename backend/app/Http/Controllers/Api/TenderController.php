@@ -78,7 +78,7 @@ class TenderController extends Controller
     /** Bell (and phone) to the responsible people; not to the one who made the change */
     private function tellResponsible(Tender $tender, array $userIds, ?int $by, string $title): void
     {
-        $closing = $tender->closing_date ? ' · closes '.date('d M Y', strtotime((string) $tender->closing_date)).($tender->closing_time ? ' at '.substr((string) $tender->closing_time, 0, 5) : '') : '';
+        $closing = $tender->closing_date ? ' · closes '.date('d/m/Y', strtotime((string) $tender->closing_date)).($tender->closing_time ? ' at '.substr((string) $tender->closing_time, 0, 5) : '') : '';
         foreach (array_diff($userIds, [$by]) as $userId) {
             Notification::create([
                 'user_id' => $userId, 'type' => 'tender_responsible',
