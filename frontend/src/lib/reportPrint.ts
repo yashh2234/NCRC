@@ -458,7 +458,7 @@ table + table tr:first-of-type>*{border-top:0}
 .sign-box{position:relative}.sign{position:absolute;left:6mm;top:calc(50% + 3mm);height:18mm;transform:translateY(-50%);mix-blend-mode:multiply;opacity:.9;pointer-events:none}.sign-for{font-weight:bold}.sign-name{margin-top:4mm}.sign-as{font-weight:bold;margin-top:1.5mm}
 .note-row{display:flex;justify-content:space-between;align-items:baseline}
 .page-no{font-weight:bold;font-size:7.7pt;padding-right:2pt}
-.qr{text-align:center;font-size:6pt;line-height:1.2}.qr svg{display:block;margin:0 auto 1px}
+.qr{text-align:center;font-size:6pt;line-height:1.2;margin-right:2mm}.qr svg{display:block;margin:0 auto 1px}
 .notes{font-size:6.1pt;margin-top:2pt}.notes p{margin:0 0 9pt}.notes .note-h{font-size:9.2pt;margin:0 0 6pt}
 .end{text-align:center;font-weight:bold;font-size:8.4pt;margin-top:-2pt}
 /* A4 pages on the letterhead (laid out by layoutReport): header, the N behind the report, footer; the report between */
