@@ -295,6 +295,7 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
       </div>
 
       <div className="surface" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, padding: '18px 36px', alignItems: 'center' }}>
+        <button type="button" className="btn btn-outline" onClick={onBack}><ArrowLeft size={15} /> Back</button>
         <div style={{ flex: '1 1 auto' }} />
         {report?.status === 'Complete' ? (
           <button type="button" className="btn btn-outline" onClick={() => void handlePrint()}><Printer size={15} /> Print</button>
