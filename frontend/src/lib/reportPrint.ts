@@ -116,7 +116,7 @@ function qrBlock(report: Rec): string {
  * a row. The report's border box has one fixed size on every page (the whole room between the letterhead header and
  * footer) and the report starts at its top. auto: the text is never made smaller, what does not fit goes on to the next
  * page; '1': all on one page, made smaller to fit. A table that runs on to the next page has its head rows printed again
- * there, under the ULR No. and "Page No 2 of 2". Mix designs keep their own page breaks (auto).
+ * there, under the ULR No. (every page has its "Page No 2 of 2" under the box). Mix designs keep their own page breaks (auto).
  */
 function layoutReport(mode: string): void {
   const doc = document
@@ -125,8 +125,8 @@ function layoutReport(mode: string): void {
   const chrome = (doc.getElementById('chrome') as HTMLTemplateElement).innerHTML
   const sheet = src.querySelector('.sheet') as HTMLElement
   const inner = sheet.querySelector('.doc-in') as HTMLElement
-  // Room between the letterhead header and footer: keep in step with BODY_MM
-  const avail = 220 * (96 / 25.4)
+  // Room between the letterhead header and footer (BODY_MM, given on #src)
+  const avail = Number(src.getAttribute('data-body-mm') || 220) * (96 / 25.4)
   const ulr = src.getAttribute('data-ulr') || ''
   /** A row of a long merged group (one cell spanning many rows): such a group may be cut between pages */
   type Part = { rows: HTMLTableRowElement[]; idx: number }
@@ -254,7 +254,8 @@ function layoutReport(mode: string): void {
       ;(div.lastChild as HTMLElement).textContent = right
       into.appendChild(div)
     }
-    if (p > 0) line('pg-top', ulr, `Page No ${p + 1} of ${total}`)
+    // Page 2 on: the ULR No. at the top (the Page No is under the box, as on every page)
+    if (p > 0) line('pg-top', ulr, '')
     let from: HTMLTableElement | null = null
     let into: HTMLTableElement | null = null
     /** Rows i … j-1 of a long merged group: a merged box cut by the page is shortened, and starts again (same text) on the next page */
@@ -324,14 +325,26 @@ function layoutReport(mode: string): void {
   doc.querySelectorAll<HTMLElement>('[data-pages]').forEach((el) => el.classList.toggle('on', el.dataset.pages === mode))
 }
 
-/** Space the letterhead takes on every page, in mm (A4 wide images): header 41 (red line at its foot) + 3 gap; footer 25 with its blue line 2 mm from its top, + 1 gap */
-export const LETTERHEAD_MM = { top: 44, bottom: 26 }
+/** Width of the report's box on the page (A4 is 210 mm): 12 mm free each side */
+const BOX_MM = 186
+const SIDE_MM = (210 - BOX_MM) / 2
 
-/** In print the footer sits this far above the paper edge: printers cannot print the last few mm and cut the address line */
-const PRINT_LIFT_MM = 6
+/** The letterhead images, A4 wide: header 40.8 mm tall (5.6 mm white above the logo, red line at its foot),
+ *  footer 24.9 mm (1.7 mm white above its blue line, 4 mm white under the address line) */
+const HEADER_MM = 40.8
+const FOOTER_MM = 24.9
+const FOOTER_LINE_MM = 1.7
+/** The logo and the address line sit 5 mm from the paper edges (printers cannot print the last few mm):
+ *  the header image is moved up by what it has above 5 mm, the footer image up by what it lacks */
+const EDGE_MM = 5
+const HEADER_TOP_MM = EDGE_MM - 5.6
+const FOOTER_BOTTOM_MM = EDGE_MM - 4
 
-/** Height of the report on a page, between header and footer (A4 less the letterhead, the print lift and 1 mm): layoutReport uses it */
-const BODY_MM = 297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - PRINT_LIFT_MM - 1
+/** Space the letterhead takes on every page, in mm: header + 3 mm gap; footer up to about 2 mm above its blue line */
+export const LETTERHEAD_MM = { top: HEADER_TOP_MM + HEADER_MM + 3, bottom: FOOTER_BOTTOM_MM + FOOTER_MM - FOOTER_LINE_MM + 1.5 }
+
+/** Height of the report's box on a page, between header and footer (less 0.5 mm): layoutReport reads it from #src */
+const BODY_MM = Math.floor((297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - 0.5) * 10) / 10
 
 const DRAFT_CSS = '.draft{position:absolute;left:0;right:0;top:42%;z-index:9;text-align:center;transform:rotate(-32deg);font-size:120pt;font-weight:800;letter-spacing:14px;color:rgba(200,0,0,.13);pointer-events:none}'
 
@@ -395,7 +408,7 @@ body{margin:0;color:#000;background:#fff;font-family:Arial,"Nirmala UI","Mangal"
 /* Sizes, lines and spacing measured from the lab's Excel print (CC Cube.xlsx → PDF): a 168 mm wide sheet, every line
    0.75 pt; the frame and the line under the title are two such lines 1 px apart (drawn as single lines, never a CSS
    "double" border, which prints thick once the page is shrunk) */
-.sheet{width:168mm}
+.sheet{width:${BOX_MM}mm}
 .doc{border:1px solid #000;padding:1px}.doc-in{border:1px solid #000}
 table{width:100%;border-collapse:collapse}
 td,th{border:1px solid #000;padding:2px 3px;vertical-align:middle;word-wrap:break-word}
@@ -441,12 +454,12 @@ table + table tr:first-of-type>*{border-top:0}
 .notes{font-size:6.1pt;margin-top:2pt}.notes p{margin:0 0 9pt}.notes .note-h{font-size:9.2pt;margin:0 0 6pt}
 .end{text-align:center;font-weight:bold;font-size:8.4pt;margin-top:-2pt}
 /* A4 pages on the letterhead (laid out by layoutReport): header, the N behind the report, footer; the report between */
-#src{position:absolute;left:-10000px;top:0;width:168mm;visibility:hidden}
+#src{position:absolute;left:-10000px;top:0;width:${BOX_MM}mm;visibility:hidden}
 .page{position:relative;width:210mm;height:297mm;overflow:hidden;background:#fff;break-after:page;page-break-after:always}
 .page:last-child{break-after:auto;page-break-after:auto}
-.p-hdr,.p-ftr{position:absolute;left:0;width:100%;display:block}.p-hdr{top:0}.p-ftr{bottom:0}
+.p-hdr,.p-ftr{position:absolute;left:0;width:100%;display:block}.p-hdr{top:${HEADER_TOP_MM}mm}.p-ftr{bottom:${FOOTER_BOTTOM_MM}mm}
 .p-wm{position:absolute;left:27%;top:34%;width:49%;z-index:0;pointer-events:none}
-.p-body{position:absolute;top:${LETTERHEAD_MM.top}mm;left:21mm;width:168mm;height:${BODY_MM}mm;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.p-body{position:absolute;top:${LETTERHEAD_MM.top}mm;left:${SIDE_MM}mm;width:${BOX_MM}mm;height:${BODY_MM}mm;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
 .p-body > .sheet{display:flex;flex-direction:column}.p-body > .sheet > .doc{flex:1 1 auto;display:flex;flex-direction:column}.p-body > .sheet > .doc > .doc-in{flex:1 1 auto}
 .pg-top,.pg-no{display:flex;justify-content:space-between;font-weight:bold;font-size:7.7pt;padding:3px}
 /* Page No under the box of every page: on the right, a little below the box */
@@ -461,10 +474,10 @@ table + table tr:first-of-type>*{border-top:0}
 .toolbar .seg button{background:#334155;border-radius:0;padding:8px 12px}.toolbar .seg button:first-of-type{border-radius:6px 0 0 6px}.toolbar .seg button:last-of-type{border-radius:0 6px 6px 0}
 .toolbar .seg button.on{background:#fff;color:#092765}
 @media screen{body{background:#e5e7eb}.page{margin:16px auto;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
-@media print{.toolbar,#src{display:none}.p-ftr{bottom:${PRINT_LIFT_MM}mm}}
+@media print{.toolbar,#src{display:none}}
 ${draft ? DRAFT_CSS : ''}</style></head><body>${opts.toolbar ? TOOLBAR : ''}
 <template id="chrome"><img class="p-hdr" src="${letterHeader}" alt="Namotech Consultancy"><img class="p-wm" src="${letterWatermark}" alt=""><img class="p-ftr" src="${letterFooter}" alt="">${draft ? '<div class="draft" aria-hidden="true">DRAFT</div>' : ''}</template>
-<div id="src" data-ulr="${esc(fullUlr(report.ulr_no, ulrDate) + (format?.ulrSuffix && str(report.ulr_no) ? format.ulrSuffix : ''))}">
+<div id="src" data-body-mm="${BODY_MM}" data-ulr="${esc(fullUlr(report.ulr_no, ulrDate) + (format?.ulrSuffix && str(report.ulr_no) ? format.ulrSuffix : ''))}">
 <div class="sheet"><div class="doc"><div class="doc-in">
 <table class="info">
 <tr><td colspan="2" class="title">TEST REPORT${format?.subtitle ? `<div class="subtitle">${esc(format.subtitle(values))}</div>` : ''}</td></tr>
