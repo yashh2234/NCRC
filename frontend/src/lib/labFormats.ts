@@ -16,7 +16,8 @@ export type Values = Record<string, string>
 
 export type Cell =
   | { text: string; rs?: number; cs?: number; left?: boolean; bold?: boolean; nm?: boolean }
-  | { in: string; rs?: number; cs?: number; left?: boolean; wide?: boolean; prefix?: string; options?: string[]; nm?: boolean; center?: boolean; bold?: boolean }
+  /** split: printed as the number on one line and the (…) text under it, a "/" between them dropped (cube IS code) */
+  | { in: string; rs?: number; cs?: number; left?: boolean; wide?: boolean; prefix?: string; options?: string[]; nm?: boolean; center?: boolean; bold?: boolean; split?: boolean }
   | { calc: string; rs?: number; cs?: number }
 
 export type Row = Cell[]
@@ -123,7 +124,7 @@ export const ENV_DEFAULTS: Values = { h_temperature: '27°C', h_humidity: '65%' 
 
 const t = (text: string, o: Partial<{ rs: number; cs: number; left: boolean; bold: boolean }> = {}): Cell => ({ text, ...o })
 /** center: printed centred (a wide box on the screen); with bold, a centred bold group line */
-const i = (key: string, o: Partial<{ rs: number; cs: number; left: boolean; wide: boolean; prefix: string; options: string[]; center: boolean; bold: boolean }> = {}): Cell => ({ in: key, ...o })
+const i = (key: string, o: Partial<{ rs: number; cs: number; left: boolean; wide: boolean; prefix: string; options: string[]; center: boolean; bold: boolean; split: boolean }> = {}): Cell => ({ in: key, ...o })
 /** Full-width group line, e.g. "(A) CC : Compressive Strength" */
 const group = (key: string, cs: number, n = 1): Cell => i(key, { cs, left: true, wide: true, prefix: `(${letter(n)}) ` })
 const c = (key: string, o: Partial<{ rs: number; cs: number }> = {}): Cell => ({ calc: key, ...o })
@@ -296,7 +297,7 @@ const cube: LabFormat = {
         t(String(k + 1)), ...(k === 0 ? [i(`s${s}_mark`, { rs: all.length })] : []), i(`s${s}_${j}_l`), i(`s${s}_${j}_b`), c(`s${s}_${j}_area`),
         ...(k === 0 ? [i(`s${s}_cast`, { rs: all.length }), i(`s${s}_test`, { rs: all.length })] : []),
         i(`s${s}_${j}_wt`), i(`s${s}_${j}_load`), c(`s${s}_${j}_str`),
-        ...(k === 0 ? [c(`s${s}_avg`, { rs: all.length }), i(`s${s}_iscode`, { rs: all.length, options: CUBE_IS_CODES })] : []),
+        ...(k === 0 ? [c(`s${s}_avg`, { rs: all.length }), i(`s${s}_iscode`, { rs: all.length, options: CUBE_IS_CODES, split: true })] : []),
       ]),
     ]),
   }],

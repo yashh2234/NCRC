@@ -34,6 +34,14 @@ function text(v: unknown, dash = true): string {
   return s ? esc(s).replace(/\n/g, '<br>') : dash ? '--' : ''
 }
 
+/** The cube IS code on lines: "20/(CC-M-20)" → "20" and "(CC-M-20)" under it (a "/" between them dropped);
+ *  "(for CC 1:5:10) Lean Concrete" → the (…) on top and "Lean Concrete" under it; text without (…) as it is */
+function splitBracket(v: unknown): string {
+  const m = String(v ?? '').trim().match(/^(.*?)[\s/]*(\([^)]*\))[\s/]*(.*)$/s)
+  const parts = m ? [m[1], m[2], m[3]].map((x) => x.trim()).filter(Boolean) : []
+  return parts.length > 1 ? parts.map(esc).join('<br>') : text(v)
+}
+
 function lines(list: Line[] | undefined, values: Values, calc: Values): string {
   return (list ?? []).map((l) => (typeof l === 'function' ? l(values, calc) : l)).filter(Boolean).map((l) => `<p class="para">${esc(l)}</p>`).join('')
 }
@@ -56,7 +64,7 @@ function table(block: Block, values: Values, calc: Values, ulrLabel = ''): strin
     if ('calc' in c) return `<td${attrs}>${text(calc[c.calc])}</td>`
     const name = c.center ? (c.bold ? 'grp c' : '') : c.wide ? 'grp' : c.left ? 'l' : ''
     const cls = name ? ` class="${name}"` : ''
-    return `<td${attrs}${cls}>${c.prefix ? esc(c.prefix) : ''}${text(values[c.in], !c.prefix)}</td>`
+    return `<td${attrs}${cls}>${c.prefix ? esc(c.prefix) : ''}${c.split ? splitBracket(values[c.in]) : text(values[c.in], !c.prefix)}</td>`
   }
   const widths = block.widths?.length === cols ? `<colgroup>${block.widths.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>` : ''
   let html = pre + `<table class="res${widths ? ' fixed' : ''}">${widths}`
