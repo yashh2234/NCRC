@@ -15,6 +15,7 @@ import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
 import { ExportMenu } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
+import { useEscapeClose } from '../lib/popupClose'
 
 function normalizeDate(value: string | null | undefined) {
   if (!value) return ''
@@ -58,6 +59,7 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [formVisible, setFormVisible] = useState(false)
+  useEscapeClose(formVisible, () => { setEditingId(null); setFormVisible(false) })
   const [, setLocalError] = useState('')
   const [timelineData, setTimelineData] = useState<Array<{ event: string; timestamp: string | null; icon: string; user?: string; note?: string | null }>>([])
   const [timelineVisible, setTimelineVisible] = useState(false)
@@ -477,8 +479,8 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
 
       {/* Registration Wizard Modal */}
       {formVisible && (
-        <div className="modal-overlay" onClick={() => { setEditingId(null); setFormVisible(false) }}>
-          <div className="modal-content modal-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-overlay">
+          <div className="modal-content modal-lg">
             <button className="modal-close" onClick={() => { setEditingId(null); setFormVisible(false) }} type="button">
               <X size={18} />
             </button>

@@ -1021,8 +1021,9 @@ table.data-table:not(.m-cardtable) td.ta-c > .hd-actions { justify-content: cent
 .read-more__btn:hover { text-decoration: underline; }
 .read-more__full { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.92rem; line-height: 1.55; color: #0f172a; }
 
-/* A cell with only "-" (nothing recorded) is centred in every table (lib/nilCells.ts) */
-td.td-nil { text-align: center !important; color: var(--gray-400, #94a3b8); }
+/* A cell with only dashes (nothing recorded) shows a light "---", centred, in every table (lib/nilCells.ts) */
+td.td-nil { text-align: center !important; color: var(--gray-400, #94a3b8) !important; font-weight: 400 !important; }
+td.td-nil * { color: inherit !important; font-weight: inherit !important; justify-content: center; }
 .m-module table.m-cardtable td.td-nil { text-align: right !important; }
 
 /* Email addresses as chips (components/EmailChips.tsx) */

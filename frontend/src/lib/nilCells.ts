@@ -1,13 +1,24 @@
 /**
- * Every table cell that holds only "-" or "—" (nothing recorded) gets the class td-nil, which centres it.
- * One rule for all tables, also ones added later. Watches the page for new or changed cells; the work
- * is batched into one pass per frame and only looks at the cells that changed.
+ * Every table cell that holds only dashes ("-", "--", "---", "—", nothing recorded) gets the class td-nil:
+ * light grey and centred, and its dash is shown as "---", the same in every table, also ones added later.
+ * Watches the page for new or changed cells; the work is batched into one pass per frame and only looks
+ * at the cells that changed. (Only the screen: exports and prints keep their own text.)
  */
-const NIL = new Set(['-', '—', '–'])
+const NIL = /^[-—–]{1,3}$/
+const SHOWN = '---'
 
 function mark(td: HTMLTableCellElement) {
-  const nil = NIL.has((td.textContent ?? '').trim())
+  const text = (td.textContent ?? '').trim()
+  // A cell with a button or box in it is never "nothing recorded" (e.g. a "-" remove button)
+  const nil = NIL.test(text) && !td.querySelector('button, input, select, textarea, a')
   if (nil !== td.classList.contains('td-nil')) td.classList.toggle('td-nil', nil)
+  // Show the dash as "---" (React sets the text again itself when the value changes)
+  if (nil && text !== SHOWN) {
+    const walk = document.createTreeWalker(td, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (NIL.test((n.nodeValue ?? '').trim())) { n.nodeValue = SHOWN; break }
+    }
+  }
 }
 
 export function installNilCells() {

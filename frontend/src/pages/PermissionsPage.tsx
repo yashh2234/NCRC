@@ -4,6 +4,7 @@ import { request } from '../lib/api'
 import type { RoleSummary } from '../lib/types'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { useEscapeClose } from '../lib/popupClose'
 
 interface PermissionGroup {
   module: string
@@ -20,6 +21,7 @@ export function PermissionsPage() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [showUserAssign, setShowUserAssign] = useState(false)
+  useEscapeClose(showUserAssign, () => setShowUserAssign(false))
   const [users, setUsers] = useState<Array<{ id: number; name: string }>>([])
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null)
 
@@ -319,8 +321,8 @@ export function PermissionsPage() {
 
       {/* User assign modal */}
       {showUserAssign ? (
-        <div className="modal-overlay" onClick={() => setShowUserAssign(false)}>
-          <div className="surface p-6 rounded-xl border border-default-200 bg-content1 shadow-lg" style={{ width: 420 }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-overlay">
+          <div className="surface p-6 rounded-xl border border-default-200 bg-content1 shadow-lg" style={{ width: 420 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h2 className="text-lg font-bold text-default-900">Assign Direct Permissions</h2>
               <button className="icon-button" onClick={() => setShowUserAssign(false)} type="button"><X size={18} /></button>

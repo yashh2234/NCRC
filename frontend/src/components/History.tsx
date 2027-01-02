@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOutsideClose } from '../lib/popupClose'
 import { createPortal } from 'react-dom'
 import { ArrowRight, Check, CircleDollarSign, FilePlus2, History as HistoryIcon, Paperclip, Pencil, RotateCcw, Send, Trash2, Undo2, X, XCircle } from 'lucide-react'
 import { request } from '../lib/api'
@@ -57,6 +58,7 @@ export function HistoryPanel({ type, id, title, onClose }: { type: HistoryType; 
   }, [type, id])
   const closeRef = useRef(onClose)
   useEffect(() => { closeRef.current = onClose })
+  const outside = useOutsideClose(onClose)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current() }
     document.addEventListener('keydown', onKey)
@@ -67,7 +69,7 @@ export function HistoryPanel({ type, id, title, onClose }: { type: HistoryType; 
   const rows = (entries ?? []).map((e, i, all) => ({ e, day: dayOf(e.timestamp), newDay: i === 0 || dayOf(all[i - 1].timestamp) !== dayOf(e.timestamp) }))
   // On the page body: list rows and cards do not style it or get its clicks
   return createPortal(
-    <div className="history-overlay" onClick={(e) => { e.stopPropagation(); onClose() }}>
+    <div className="history-overlay" {...outside}>
       <aside className="history-panel" role="dialog" aria-modal="true" aria-label={`History of ${title.replace(/(\s*·\s*)+$/, '')}`} onClick={(e) => e.stopPropagation()}>
         <header className="history-panel__head">
           <div>

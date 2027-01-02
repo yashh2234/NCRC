@@ -3,6 +3,7 @@ import { useFormDraft } from '../components/FormDraft'
 import { softTone } from '../lib/utils'
 import { Select } from '../components/Select'
 import { showSaved } from '../lib/toast'
+import { useEscapeClose } from '../lib/popupClose'
 import { ExportMenu, RowBox, SelectAllBox } from '../components/ExportMenu'
 import { useRowSelection } from '../lib/useRowSelection'
 import { DateInput } from '../components/DateInput'
@@ -34,6 +35,7 @@ export default function DispatchPage() {
   const [dispatches, setDispatches] = useState<Dispatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  useEscapeClose(showModal, () => setShowModal(false))
   const [editing, setEditing] = useState<Dispatch | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -192,8 +194,8 @@ export default function DispatchPage() {
       </div>
 
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-overlay">
+          <div className="modal-content">
             <h2>{editing ? 'Edit Dispatch' : 'New Dispatch'}</h2>
             {draft.banner}
             <div className="form-grid">

@@ -1,5 +1,6 @@
 import { FileText, User, Play, Check, X, Clock, History } from 'lucide-react'
 import { dateTimeOf } from '../lib/time'
+import { useEscapeClose, useOutsideClose } from '../lib/popupClose'
 
 export interface TimelineEntry {
   event: string
@@ -26,12 +27,13 @@ const iconMap: Record<string, React.ReactNode> = {
 }
 
 export function Timeline({ entries, uidNo, onClose }: TimelineProps) {
+  useEscapeClose(true, onClose)
+  const outside = useOutsideClose(onClose)
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" {...outside}>
       <div
         className="modal-content"
         style={{ maxWidth: 540 }}
-        onClick={(e) => e.stopPropagation()}
       >
         <button className="modal-close" onClick={onClose} type="button">
           <X size={18} />
