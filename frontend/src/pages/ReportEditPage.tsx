@@ -191,7 +191,6 @@ export function ReportEditPage({ type, reportId, onBack }: { type: string; repor
 
       <div className="report-edit-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onBack}><ArrowLeft size={14} /> Back</button>
           <h2 style={{ background: '#ff6600', padding: '8px 24px', color: '#fff', fontSize: '1.25rem', opacity: 0.8, borderRadius: 4, margin: 0 }}>
             UID No.- {report?.uid_no}
           </h2>
