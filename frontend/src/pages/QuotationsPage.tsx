@@ -228,7 +228,7 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
                   <td>{companyBadge(r.company)}</td>
                   <td style={{ minWidth: 120, maxWidth: 260, whiteSpace: 'normal' }}><ReadMore text={r.client_name} title="Client" /></td>
                   <td style={{ minWidth: 120, maxWidth: 320, whiteSpace: 'normal' }}><ReadMore text={r.subject} title="Subject" /></td>
-                  <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>₹{money2(r.net_amount)}{r.gst_mode === 'extra' ? <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}>+ GST</div> : null}</td>
+                  <td className="td-c" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>₹{money2(r.net_amount)}{r.gst_mode === 'extra' ? <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}>+ GST</div> : null}</td>
                   <td>
                     <Select className="input" aria-label={`Status of ${r.quotation_no}`} value={r.status} onChange={(e) => void changeStatus(r, e.target.value as QuotationStatus)}
                       style={{ width: 92, height: 26, minHeight: 26, padding: '0 6px 0 8px', gap: 4, fontSize: '0.74rem', fontWeight: 600, borderRadius: 6, background: '#fff', color: '#0f172a' }}>

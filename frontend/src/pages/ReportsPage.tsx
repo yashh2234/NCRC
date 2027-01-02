@@ -317,8 +317,8 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                     {isCube ? <th style={{ textAlign: 'center' }}>Date of casting</th> : null}
                     {isCube ? <th style={{ textAlign: 'center' }}>Date of testing</th> : null}
                     <th style={{ textAlign: 'center' }}>Reference No.</th>
-                    <th style={{ textAlign: 'center' }}>Material Details</th>
-                    <th style={{ textAlign: 'center' }}>Location</th>
+                    <th className="th-c">Material Details</th>
+                    <th className="th-c">Location</th>
                     <th style={{ textAlign: 'center' }}>Work order No.</th>
                     <th style={{ textAlign: 'center' }}>Sample Date</th>
                     <th style={{ textAlign: 'center' }}>Sample Tested Date</th>
@@ -345,7 +345,7 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                         {isCube ? <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.date_of_casting)}</td> : null}
                         {isCube ? <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.date_of_testing)}</td> : null}
                         <td style={{ textAlign: 'center' }}>{report.reference_no || '-'}</td>
-                        <td><ReadMore text={report.material_details} title="Material Details" /></td>
+                        <td className="td-c"><ReadMore text={report.material_details} title="Material Details" /></td>
                         <td style={{ minWidth: 240 }}><ReadMore text={report.source_location} title="Location" /></td>
                         <td style={{ textAlign: 'center' }}>{report.work_order_no || '-'}</td>
                         <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.sample_date)}</td>

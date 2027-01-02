@@ -993,8 +993,10 @@ table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th { text-align: cen
 /* …then each heading sits over its values (lib/tableFormat gives it the column's class) */
 table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th.ta-l { text-align: left !important; }
 table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th.ta-r { text-align: right !important; }
-/* A page may keep one heading centred over left / right values (th-c, e.g. Client and Total in Quotations) */
+/* A page may keep a heading (th-c) or a column (td-c) centred where the format would not: Client / Total headings in
+   Quotations, Material Details and the Location heading in Lab / Pending Reports */
 table.data-table:not(.m-cardtable) > thead th.th-c.th-c.th-c { text-align: center !important; }
+table.data-table:not(.m-cardtable) > tbody td.td-c.td-c.td-c:not(.td-nil) { text-align: center !important; }
 table.data-table:not(.m-cardtable) td.ta-l:not(.td-nil) { text-align: left !important; }
 table.data-table:not(.m-cardtable) td.ta-c:not(.td-nil) { text-align: center !important; }
 table.data-table:not(.m-cardtable) td.ta-r:not(.td-nil) { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1024,6 +1026,11 @@ table.data-table:not(.m-cardtable) td.ta-c > .hd-actions { justify-content: cent
 .read-more__btn { margin-top: 2px; padding: 0; border: 0; background: none; color: #2563eb; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
 .read-more__btn:hover { text-decoration: underline; }
 .read-more__full { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.92rem; line-height: 1.55; color: #0f172a; }
+/* Same spacing in every list: 12 px each side of every column (also the tight ones), and when a long text is cut to
+   2 lines + Read more anywhere in a list, every row of it gets that height, so the rows line up evenly */
+table.data-table:not(.m-cardtable):not(.fmt-keep *) > * > tr > th:not(.tick-col),
+table.data-table:not(.m-cardtable):not(.fmt-keep *) > * > tr > td:not(.tick-col) { padding-left: 12px !important; padding-right: 12px !important; }
+table.data-table:not(.m-cardtable):not(.fmt-keep *):has(.read-more__btn) > tbody > tr > td { height: calc(4.2em + 28px); }
 
 /* A cell with only dashes (nothing recorded) shows a light "---", centred, in every table (lib/nilCells.ts) */
 td.td-nil { text-align: center !important; color: var(--gray-400, #94a3b8) !important; font-weight: 400 !important; }

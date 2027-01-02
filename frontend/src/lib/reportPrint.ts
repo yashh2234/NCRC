@@ -113,9 +113,10 @@ function qrBlock(report: Rec): string {
 
 /**
  * Runs inside the report page (its source text is written there): puts the report on A4 letterhead pages, never cutting
- * a row. auto: one page if it fits, else on to more pages, made up to 10 % smaller when that saves a page; '1': all on
- * one page, made smaller to fit; '2': two pages at the best break. A table that runs on to the next page has its head
- * rows printed again there, under the ULR No. and "Page No 2 of 2". Mix designs keep their own page breaks (auto).
+ * a row. The report's border box has one fixed size on every page (the whole room between the letterhead header and
+ * footer) and the report starts at its top. auto: the text is never made smaller, what does not fit goes on to the next
+ * page; '1': all on one page, made smaller to fit. A table that runs on to the next page has its head rows printed again
+ * there, under the ULR No. and "Page No 2 of 2". Mix designs keep their own page breaks (auto).
  */
 function layoutReport(mode: string): void {
   const doc = document
@@ -212,20 +213,8 @@ function layoutReport(mode: string): void {
     }
     return groups
   }
-  let groups: Array<[number, number]>
-  if (mode === '1' || n < 2) groups = [[0, n]]
-  else if (mode === '2') {
-    // Page 1 filled first, as on Auto; made smaller only as far as it takes to end on page 2
-    let f = 1
-    groups = pack(avail)
-    while (groups.length > 2 && f > 0.3) { f -= 0.02; groups = pack(avail / f) }
-    if (groups.length > 2) groups = [groups[0], [groups[1][0], n]]
-  } else {
-    groups = pack(avail)
-    // A page saved by printing a little smaller (to 90 %)
-    const tighter = pack(avail / 0.9)
-    if (tighter.length < groups.length) groups = tighter
-  }
+  // Auto: same size always, on to the next page when full (only rows that can't be cut and don't fit one page are made smaller)
+  const groups: Array<[number, number]> = mode === '1' || n < 2 ? [[0, n]] : pack(avail)
   const total = groups.length
   const most = Math.max(...groups.map(([a, b]) => need(a, b)))
   const scale = most > avail ? Math.floor((avail / most) * 1000) / 1000 : 1
@@ -255,7 +244,7 @@ function layoutReport(mode: string): void {
   groups.forEach(([a, b], p) => {
     const pg = doc.createElement('div')
     pg.className = 'page'
-    pg.innerHTML = `${chrome}<div class="p-body one"><div class="sheet"><div class="doc"><div class="doc-in"></div></div></div></div>`
+    pg.innerHTML = `${chrome}<div class="p-body"><div class="sheet"><div class="doc"><div class="doc-in"></div></div></div></div>`
     const box = pg.querySelector('.doc-in') as HTMLElement
     const line = (cls: string, left: string, right: string, into: HTMLElement = box) => {
       const div = doc.createElement('div')
@@ -324,7 +313,10 @@ function layoutReport(mode: string): void {
     }
     // Every page: Page No under the report's box, on the right
     line('pg-no', '', `Page No ${p + 1} of ${total}`, pg.querySelector('.p-body > .sheet') as HTMLElement)
-    if (scale < 1) (pg.querySelector('.p-body > .sheet') as HTMLElement).style.setProperty('zoom', String(scale))
+    // The box fills the page's room (also when made smaller: taller before the zoom, so it still ends above the footer)
+    const sheetBox = pg.querySelector('.p-body > .sheet') as HTMLElement
+    sheetBox.style.height = `${avail / scale}px`
+    if (scale < 1) sheetBox.style.setProperty('zoom', String(scale))
     out.appendChild(pg)
   })
   const count = doc.getElementById('pcount')
@@ -343,9 +335,8 @@ const BODY_MM = 297 - LETTERHEAD_MM.top - LETTERHEAD_MM.bottom - PRINT_LIFT_MM -
 
 const DRAFT_CSS = '.draft{position:absolute;left:0;right:0;top:42%;z-index:9;text-align:center;transform:rotate(-32deg);font-size:120pt;font-weight:800;letter-spacing:14px;color:rgba(200,0,0,.13);pointer-events:none}'
 
-/** Print bar of the print tab (not in the preview, PDF or QR view): Print, and Pages as on the HR letters */
+/** Print bar of the print tab (not in the preview, PDF or QR view): just Print (the tab prints straight away) and the page count */
 const TOOLBAR = `<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button>
-<span class="seg"><b>Pages:</b><button type="button" data-pages="auto" onclick="setPages('auto')">Auto</button><button type="button" data-pages="1" onclick="setPages('1')">Fit on 1 page</button><button type="button" data-pages="2" onclick="setPages('2')">2 pages</button></span>
 <span id="pcount"></span><span class="hint">A4, margins: none.</span></div>`
 
 export function buildReportHtml(type: string, report: Rec, details: Rec[], opts: { qr?: boolean; sign?: boolean; toolbar?: boolean } = {}): string {
@@ -456,7 +447,7 @@ table + table tr:first-of-type>*{border-top:0}
 .p-hdr,.p-ftr{position:absolute;left:0;width:100%;display:block}.p-hdr{top:0}.p-ftr{bottom:0}
 .p-wm{position:absolute;left:27%;top:34%;width:49%;z-index:0;pointer-events:none}
 .p-body{position:absolute;top:${LETTERHEAD_MM.top}mm;left:21mm;width:168mm;height:${BODY_MM}mm;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
-.p-body.one{justify-content:center}
+.p-body > .sheet{display:flex;flex-direction:column}.p-body > .sheet > .doc{flex:1 1 auto;display:flex;flex-direction:column}.p-body > .sheet > .doc > .doc-in{flex:1 1 auto}
 .pg-top,.pg-no{display:flex;justify-content:space-between;font-weight:bold;font-size:7.7pt;padding:3px}
 /* Page No under the box of every page: on the right, a little below the box */
 .pg-no{justify-content:flex-end;padding:3mm 2pt 0 0}.pg-no span:first-child{display:none}
@@ -501,13 +492,13 @@ function setPages(m) { pagesMode = m; layoutReport(m); }
 layoutReport(pagesMode);
 window.addEventListener('load', function () {
   layoutReport(pagesMode);
-  // Print tab: a report on one page goes straight to the print window; on more pages, choose Auto / 1 / 2 pages first
-  if (${opts.toolbar ? 'true' : 'false'} && document.querySelectorAll('#pages > .page').length === 1) setTimeout(function () { window.print(); }, 300);
+  // Print tab: straight to the print window (Auto: runs on to page 2 when full, never made smaller)
+  if (${opts.toolbar ? 'true' : 'false'}) setTimeout(function () { window.print(); }, 300);
 });</script></body></html>`
 }
 
 /**
- * Opens the report print in a new tab with the Print bar (Pages: Auto / Fit on 1 page / 2 pages), as the HR letters;
+ * Opens the report print in a new tab and goes straight to the print window (the bar keeps a Print button);
  * sign: the NCS seal and signature over the signatory lines
  */
 export async function openReportPrint(load: () => Promise<{ report: unknown; details: unknown[] }>, type: string, sign = false): Promise<void> {

@@ -16,6 +16,8 @@ interface DataTableColumn {
   headAlign?: 'left' | 'center' | 'right'
   /** Fixed column width in px (keeps short columns like amounts narrow). */
   width?: number
+  /** Centred even where the one table format would put it left / right: the heading only, or heading and cells */
+  keepCentre?: 'head' | 'both'
 }
 
 interface DataTableProps {
@@ -165,7 +167,7 @@ export function DataTable({
               <tr>
                 {tickCol ? <th className="tick-col"><SelectAllBox selection={selection} label="Tick all rows (every page)" /></th> : null}
                 {columns.map((col) => (
-                  <th key={col.key} style={col.headAlign || col.align || col.width ? { textAlign: col.headAlign ?? col.align, width: col.width, minWidth: col.width, maxWidth: col.width, whiteSpace: col.width ? 'normal' : undefined } : undefined}>{col.label}</th>
+                  <th key={col.key} className={col.keepCentre ? 'th-c' : undefined} style={col.headAlign || col.align || col.width ? { textAlign: col.headAlign ?? col.align, width: col.width, minWidth: col.width, maxWidth: col.width, whiteSpace: col.width ? 'normal' : undefined } : undefined}>{col.label}</th>
                 ))}
               </tr>
             </thead>
@@ -185,7 +187,7 @@ export function DataTable({
                   >
                     {tickCol ? <td className="tick-col"><RowBox selection={selection} rowKey={key} /></td> : null}
                     {columns.map((col) => (
-                      <td key={col.key} style={col.align || col.width ? { textAlign: col.align, width: col.width, minWidth: col.width, maxWidth: col.width } : undefined}>
+                      <td key={col.key} className={col.keepCentre === 'both' ? 'td-c' : undefined} style={col.align || col.width ? { textAlign: col.align, width: col.width, minWidth: col.width, maxWidth: col.width } : undefined}>
                         {!keepFormat && typeof row[col.key] === 'string' && (row[col.key] as string).length > LONG_TEXT
                           ? <ReadMore text={row[col.key] as string} title={col.label} /> : row[col.key]}
                       </td>
