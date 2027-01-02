@@ -132,7 +132,7 @@ export function MyList({ compact = false, day: dayProp, onChanged }: { compact?:
                   : <TimeWheel chip value={item.time} onChange={(v) => void change(item, { time: v || null })} ariaLabel="Time" />) : null}
                 {editing?.id === item.id ? (
                   <input className="ml-edit" autoFocus value={editing.text} maxLength={500} onChange={(e) => setEditing({ id: item.id, text: e.target.value })}
-                    onBlur={saveEdit} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditing(null) }} />
+                    onBlur={saveEdit} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveEdit() } if (e.key === 'Escape') setEditing(null) }} />
                 ) : (
                   <span className="ml-text" onDoubleClick={() => setEditing({ id: item.id, text: item.text })} title="Double-click to change">
                     {item.text}

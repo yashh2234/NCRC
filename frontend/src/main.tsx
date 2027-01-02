@@ -9,6 +9,7 @@ import { sweepOldDrafts } from './lib/formDraft'
 import { installNilCells } from './lib/nilCells'
 import { installTableFormat } from './lib/tableFormat'
 import { installDateDisplay } from './lib/dateDisplay'
+import { installCellKeys } from './lib/cellKeys'
 
 registerServiceWorker()
 installTopScrollbars()
@@ -17,6 +18,7 @@ sweepOldDrafts()
 installNilCells()
 installTableFormat()
 installDateDisplay()
+installCellKeys()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
