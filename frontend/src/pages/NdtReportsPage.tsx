@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
 import { useAddressedRecord } from '../lib/useRecordAddress'
@@ -111,16 +112,21 @@ export function NdtReportsPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="list-toolbar">
+        <div className="list-toolbar__start">
         <div style={{ position: 'relative', flex: '1 1 280px' }}>
           <Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} />
           <input className="input" style={{ paddingLeft: 32 }} placeholder="Search report no., client, site, structure..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
+          <button type="button" className="btn btn-primary" disabled={busy} aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}><Plus size={16} /> New report</button>
+        </div>
+      </div>
       <section className="surface">
         <div className="surface-heading">
           <div><p className="section-label">Business</p><h2>NDT Reports ({filtered.length})</h2></div>
-          <button type="button" className="btn btn-primary" disabled={busy} aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}><Plus size={16} /> New report</button>
         </div>
         {choosing ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, margin: '0 0 14px' }} role="group" aria-label="Choose the kind of report">
@@ -145,8 +151,8 @@ export function NdtReportsPage() {
                   <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open report" onClick={() => edit(r)}>{r.report_no || 'Open'}</NoLink></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{dmy(r.report_date ?? '') || '-'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{r.kind === 'audit' ? 'Structural audit' : 'Short NDT'}</td>
-                  <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{r.client_name || '-'}</td>
-                  <td style={{ whiteSpace: 'normal', maxWidth: 300, fontSize: '0.85rem', color: '#475569' }}>{r.site_location || '-'}</td>
+                  <td style={{ whiteSpace: 'normal', maxWidth: 260 }}><ReadMore text={r.client_name} title="Client / Authority" /></td>
+                  <td style={{ whiteSpace: 'normal', maxWidth: 300, fontSize: '0.85rem', color: '#475569' }}><ReadMore text={r.site_location} title="Site" /></td>
                   <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: '#64748b' }}>{fmtUpdated(r.updated_at)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="icon-button" type="button" title="Print / PDF" disabled={busy} onClick={() => void open(r, 'print')}><Printer size={16} /></button>

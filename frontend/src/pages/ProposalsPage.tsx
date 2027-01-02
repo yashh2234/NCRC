@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useEffect, useMemo, useState } from 'react'
 import { waitingHtml } from '../lib/printBack'
 import { useAddressedRecord } from '../lib/useRecordAddress'
@@ -122,16 +123,15 @@ export function ProposalsPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="list-toolbar">
+        <div className="list-toolbar__start">
         <div style={{ position: 'relative', flex: '1 1 280px' }}>
           <Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} />
           <input className="input" style={{ paddingLeft: 32 }} placeholder="Search ref. no., title, project, client..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
-      <section className="surface">
-        <div className="surface-heading">
-          <div><p className="section-label">Clients</p><h2>Proposals ({filtered.length})</h2></div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
             <ExportMenu className="btn btn-outline" title="Proposals" filename="proposals" rows={filtered} rowKey={(p) => String(p.id)} selection={ticks}
               columns={[
                 { label: 'Ref. No.', value: (p) => p.ref_no }, { label: 'Date', value: (p) => (p.proposal_date ? longDate(p.proposal_date) : '') },
@@ -140,6 +140,11 @@ export function ProposalsPage() {
               ]} />
             <button type="button" className="btn btn-primary" disabled={opening} onClick={() => void startNew()}><Plus size={16} /> New proposal</button>
           </div>
+      </div>
+      <section className="surface">
+        <div className="surface-heading">
+          <div><p className="section-label">Clients</p><h2>Proposals ({filtered.length})</h2></div>
+          
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}
         <div style={{ overflowX: 'auto' }}>
@@ -153,9 +158,9 @@ export function ProposalsPage() {
                   <td className="tick-col"><RowBox selection={ticks} rowKey={String(p.id)} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open proposal" onClick={() => { if (!opening) edit(p) }}>{p.ref_no || 'Open'}</NoLink></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{p.proposal_date ? longDate(p.proposal_date) : '-'}</td>
-                  <td style={{ minWidth: 260, maxWidth: 380, whiteSpace: 'normal' }}>{p.title}</td>
-                  <td style={{ whiteSpace: 'normal', maxWidth: 220 }}>{p.project_name || '-'}</td>
-                  <td style={{ whiteSpace: 'pre-line', maxWidth: 200, fontSize: '0.82rem', color: '#475569' }}>{p.submitted_to || '-'}</td>
+                  <td style={{ minWidth: 260, maxWidth: 380, whiteSpace: 'normal' }}><ReadMore text={p.title} title="Title" /></td>
+                  <td style={{ whiteSpace: 'normal', maxWidth: 220 }}><ReadMore text={p.project_name} title="Project / Site" /></td>
+                  <td style={{ whiteSpace: 'pre-line', maxWidth: 200, fontSize: '0.82rem', color: '#475569' }}><ReadMore text={p.submitted_to} title="Submitted To" /></td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: '#15803d' }}>{p.total ? formatFee(p.total) : '-'}</td>
                   <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: '#64748b' }}>{fmtUpdated(p.updated_at)}{p.updated_by ? <span style={{ display: 'block' }}>{p.updated_by}</span> : null}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>

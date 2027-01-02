@@ -294,23 +294,24 @@ export function RegistrationsPage({ onViewBill, onCreateBill }: { onViewBill?: (
       {/* Main Data Table matching Old software Manage Registration table */}
       <div>
         <DataTable
+          keepFormat
           resetPageKey={filterKey}
           showHeader={false}
           exportable={false}
           selection={ticks}
           columns={[
             { key: 'uid_no', label: 'UID NO.' },
-            { key: 'received_date', label: 'Date' },
+            { key: 'received_date', label: 'Date', align: 'center' },
             { key: 'agency_name', label: 'Agency Name' },
             { key: 'reporting_address', label: 'Reporting Address' },
-            { key: 'mobile_no', label: 'Mobile No.' },
+            { key: 'mobile_no', label: 'Mobile No.', align: 'center' },
             { key: 'name_of_work', label: 'Name Of Work' },
             { key: 'sample_details', label: 'Sample Details' },
             { key: 'total_payment', label: 'Total Payment', align: 'center', width: 95 },
             { key: 'advance_payment', label: 'Advance Payment', align: 'center', width: 95 },
             { key: 'balance_dues', label: 'Payment Dues', align: 'center', width: 95 },
             { key: 'bill', label: 'Invoice', sortable: false, align: 'center', width: 100 },
-            { key: 'actions', label: 'Action', sortable: false, width: 150 },
+            { key: 'actions', label: 'Action', sortable: false, width: 150, headAlign: 'center' },
           ]}
           rows={filtered.map((registration) => {
             const isPaid = (registration.balance_dues ?? 0) <= 0

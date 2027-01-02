@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useMemo, useEffect, useState } from 'react';
 import { useFormDraft } from '../components/FormDraft'
 import { Pencil, Trash2, Search } from 'lucide-react';
@@ -201,10 +202,10 @@ export default function WorkOrdersPage() {
         <div className="dt-toolbar__meta">
           <ExportMenu className="btn btn-outline btn-sm" title="Work Orders" filename="work-orders" rows={workOrders} rowKey={(w) => String(w.id)} selection={ticks}
             columns={[
-              { label: 'WO No', value: (w) => w.work_order_no }, { label: 'UID', value: (w) => getUidForRegistration(w.registration_id) },
-              { label: 'Client', value: (w) => w.client_name }, { label: 'Amount', value: (w) => Number(w.total_amount) },
+              { label: 'UID', value: (w) => getUidForRegistration(w.registration_id) }, { label: 'WO No', value: (w) => w.work_order_no },
+              { label: 'Due Date', value: (w) => w.due_date }, { label: 'Client', value: (w) => w.client_name }, { label: 'Amount', value: (w) => Number(w.total_amount) },
               { label: 'Advance', value: (w) => Number(w.advance_payment) }, { label: 'Remaining', value: (w) => Number(w.balance_dues) },
-              { label: 'Status', value: (w) => w.status }, { label: 'Due Date', value: (w) => w.due_date },
+              { label: 'Status', value: (w) => w.status },
             ]} />
           <button className="btn btn-primary btn-sm" type="button" onClick={openCreate}>+ New Work Order</button>
         </div>
@@ -215,14 +216,14 @@ export default function WorkOrdersPage() {
           <thead>
             <tr>
               <th className="tick-col"><SelectAllBox selection={ticks} /></th>
-              <th>WO No</th>
               <th>UID</th>
+              <th>WO No</th>
+              <th>Due Date</th>
               <th>Client</th>
               <th>Amount</th>
               <th>Advance</th>
               <th>Remaining</th>
               <th>Status</th>
-              <th>Due Date</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -234,13 +235,14 @@ export default function WorkOrdersPage() {
             ) : workOrders.map((wo) => (
               <tr key={wo.id} className={ticks.isTicked(String(wo.id)) ? 'row-ticked' : undefined}>
                 <td className="tick-col"><RowBox selection={ticks} rowKey={String(wo.id)} /></td>
-                <td><NoLink title="Open work order" onClick={() => openEdit(wo)}>{wo.work_order_no}</NoLink></td>
                 <td>
                   <span className="badge" style={softTone('#8b5cf6')}>
                     {getUidForRegistration(wo.registration_id)}
                   </span>
                 </td>
-                <td>{wo.client_name}</td>
+                <td><NoLink title="Open work order" onClick={() => openEdit(wo)}>{wo.work_order_no}</NoLink></td>
+                <td>{wo.due_date || '-'}</td>
+                <td><ReadMore text={wo.client_name} title="Client" /></td>
                 <td>₹{Number(wo.total_amount).toLocaleString()}</td>
                 <td>₹{Number(wo.advance_payment).toLocaleString()}</td>
                 <td style={{ color: Number(wo.balance_dues) > 0 ? '#f44336' : '#4caf50', fontWeight: 600 }}>
@@ -251,7 +253,6 @@ export default function WorkOrdersPage() {
                     {wo.status}
                   </span>
                 </td>
-                <td>{wo.due_date || '-'}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <HistoryButton type="WorkOrder" id={wo.id} title={`Work order ${wo.work_order_no ?? ''}`} />
                   <button className="icon-button" type="button" title="Edit" aria-label="Edit" onClick={() => openEdit(wo)}><Pencil size={16} /></button>

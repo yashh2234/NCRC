@@ -5,7 +5,7 @@
 import { ndtParts, type Cell, type Part } from './ndtDocument'
 import { blobToDataUrl, pictureBlob, type NdtPicture, type NdtReportInput } from './ndt'
 import { addPrintBackBar, waitingHtml } from './printBack'
-import { INTER_FAMILY, INTER_LINK } from './fonts'
+import { PRINT_FAMILY, INTER_LINK } from './fonts'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
 
@@ -16,7 +16,7 @@ const CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{font-family:${INTER_FAMILY};font-size:10.5pt;line-height:1.4;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:${PRINT_FAMILY};font-size:10.5pt;line-height:1.4;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
 .toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
 .toolbar span{opacity:.8}

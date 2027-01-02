@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { fullUlr } from '../lib/labFormats'
 import { useMemo, useCallback, useEffect, useState } from 'react'
 import { CheckCircle2, Eye, Mail, Pencil, Printer, Trash2 } from 'lucide-react'
@@ -218,8 +219,9 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
     <div>
       <div style={{ minWidth: 0 }}>
         {/* Test type, search, status and dates in one box */}
-        <section className="surface" style={{ marginBottom: 16, padding: 14 }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <section>
+          <div className="list-toolbar">
+        <div className="list-toolbar__start">
           <Select
             value={activeType}
             onChange={(event) => { setActiveType(event.target.value); setPage(1) }}
@@ -266,19 +268,12 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
             </button>
           )}
           </div>
-        </section>
-
-        <section className="surface" style={{ width: '100%', boxSizing: 'border-box' }}>
-          <div className="surface-heading">
-            <div>
-              <p className="section-label">{activeTypeInfo?.label ?? 'Reports'}</p>
-              <h2>Pending Reports</h2>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{totalRecords} {totalRecords === 1 ? 'record' : 'records'}</span>
               <ExportMenu className="btn btn-outline" title={`${activeTypeInfo?.label ?? 'Lab'} Reports`} filename="lab-reports" rows={reports} rowKey={(r) => String(r.iReportId)} selection={ticks} fetchAll={fetchAllReports}
                 columns={[
-                  { label: 'Date', value: (r) => showDate(r.create_date) }, { label: 'UID No', value: (r) => r.uid_no },
-                  { label: 'ULR No', value: (r) => fullUlr(r.ulr_no, r.create_date) },
+                  { label: 'UID No', value: (r) => r.uid_no }, { label: 'ULR No', value: (r) => fullUlr(r.ulr_no, r.create_date) },
+                  { label: 'Date', value: (r) => showDate(r.create_date) },
                   ...(mixed ? [{ label: 'Test', value: (r: ReportRow) => r.format_label || r.type_label }] : []),
                   { label: 'Name & Address', value: (r) => r.customer_details }, { label: 'Agency Name', value: (r) => r.agency_name },
                   ...(isCube ? [{ label: 'Date of casting', value: (r: ReportRow) => showDate(r.date_of_casting) }, { label: 'Date of testing', value: (r: ReportRow) => showDate(r.date_of_testing) }] : []),
@@ -289,6 +284,16 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                 ]} />
               <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)} style={{ whiteSpace: 'nowrap' }}>+ Add lab report</button>
             </div>
+      </div>
+        </section>
+
+        <section className="surface" style={{ width: '100%', boxSizing: 'border-box' }}>
+          <div className="surface-heading">
+            <div>
+              <p className="section-label">{activeTypeInfo?.label ?? 'Reports'}</p>
+              <h2>Pending Reports</h2>
+            </div>
+            
           </div>
 
           {localError ? <div className="error-banner">{localError}</div> : null}
@@ -300,13 +305,13 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
         ) : (
           <div className="table-card">
             <div className="table-wrap">
-              <table>
+              <table className="data-table">
                 <thead>
                   <tr>
                     <th className="tick-col"><SelectAllBox selection={ticks} /></th>
-                    <th>Date</th>
                     <th>UID No</th>
                     <th>ULR No</th>
+                    <th>Date</th>
                     {mixed ? <th>Test</th> : null}
                     <th>Name &amp; Address</th>
                     <th>Agency Name</th>
@@ -328,21 +333,21 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
                     return (
                       <tr key={report.iReportId} className={ticks.isTicked(String(report.iReportId)) ? 'row-ticked' : undefined}>
                         <td className="tick-col"><RowBox selection={ticks} rowKey={String(report.iReportId)} /></td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{showDate(report.create_date)}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <button type="button" onClick={() => openReport(report)} title="Open report" style={{ background: 'none', border: 0, padding: 0, color: 'var(--color-primary, #2563eb)', fontWeight: 600, cursor: 'pointer', font: 'inherit' }}>
                             {report.uid_no}
                           </button>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>{fullUlr(report.ulr_no, report.create_date) || '-'}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{showDate(report.create_date)}</td>
                         {mixed ? <td style={{ whiteSpace: 'nowrap' }}>{report.format_label || report.type_label || '-'}</td> : null}
-                        <td style={{ minWidth: 180 }}>{report.customer_details || '-'}</td>
-                        <td style={{ minWidth: 140 }}>{report.agency_name || '-'}</td>
+                        <td style={{ minWidth: 180 }}><ReadMore text={report.customer_details} title="Name & Address" /></td>
+                        <td style={{ minWidth: 140 }}><ReadMore text={report.agency_name} title="Agency Name" /></td>
                         {isCube ? <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.date_of_casting)}</td> : null}
                         {isCube ? <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.date_of_testing)}</td> : null}
                         <td style={{ textAlign: 'center' }}>{report.reference_no || '-'}</td>
-                        <td style={{ textAlign: 'center' }}>{report.material_details || '-'}</td>
-                        <td style={{ minWidth: 240 }}>{report.source_location || '-'}</td>
+                        <td><ReadMore text={report.material_details} title="Material Details" /></td>
+                        <td style={{ minWidth: 240 }}><ReadMore text={report.source_location} title="Location" /></td>
                         <td style={{ textAlign: 'center' }}>{report.work_order_no || '-'}</td>
                         <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.sample_date)}</td>
                         <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }}>{showDate(report.sample_tested_date)}</td>

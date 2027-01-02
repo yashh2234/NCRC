@@ -237,9 +237,9 @@ export function HrLettersPage() {
               {ticks.selected.size ? <span className="tick-count">{ticks.selected.size} ticked <button type="button" className="link-button" onClick={ticks.clear}>Clear</button></span> : null}
               <ExportMenu title="HR Letters" filename="hr-letters" rows={shown} rowKey={(l) => String(l.id)} selection={ticks}
                 columns={[
-                  { label: 'Ref. No.', value: (l) => l.ref_no }, { label: 'Kind', value: (l) => LETTER_TYPES[l.type]?.label },
+                  { label: 'Ref. No.', value: (l) => l.ref_no }, { label: 'Date', value: (l) => dmy(l.issued_on) }, { label: 'Kind', value: (l) => LETTER_TYPES[l.type]?.label },
                   { label: 'Name', value: (l) => l.person_name }, { label: 'Designation', value: (l) => l.fields?.designation },
-                  { label: 'Date', value: (l) => dmy(l.issued_on) }, { label: 'From / Joining', value: (l) => dmy(l.fields?.joining_date || l.fields?.start_date) },
+                  { label: 'From / Joining', value: (l) => dmy(l.fields?.joining_date || l.fields?.start_date) },
                   { label: 'To / Last day', value: (l) => dmy(l.fields?.leaving_date || l.fields?.last_working_day || l.fields?.end_date) },
                   { label: 'Status', value: (l) => l.status }, { label: 'Made by', value: (l) => l.created_by },
                 ]} />
@@ -247,8 +247,8 @@ export function HrLettersPage() {
             </div>
           </div>
 
-          <div className="table-card"><div className="table-wrap"><table>
-            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Ref. No.</th><th>Kind</th><th>Name</th><th>Details</th><th>Date</th><th>Made by</th><th></th></tr></thead>
+          <div className="table-card"><div className="table-wrap"><table className="data-table">
+            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Ref. No.</th><th>Date</th><th>Kind</th><th>Name</th><th>Details</th><th>Made by</th><th></th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>
                 : shown.length === 0 ? <tr><td colSpan={8} className="dt-empty">{letters.length ? 'Nothing matches.' : 'No letters yet. Choose a kind of letter above.'}</td></tr>
@@ -256,6 +256,7 @@ export function HrLettersPage() {
                   <tr key={l.id} className={ticks.isTicked(String(l.id)) ? 'row-ticked' : undefined}>
                     <td className="tick-col"><RowBox selection={ticks} rowKey={String(l.id)} /></td>
                     <td className="mono">{l.ref_no}</td>
+                    <td className="mono">{dmy(l.issued_on)}</td>
                     <td>{LETTER_TYPES[l.type]?.short ?? l.type}{l.status ? <> <span className="badge" style={softTone(STATUS_TONE[l.status] ?? '#64748b')}>{l.status}</span></> : null}</td>
                     <td><strong>{l.person_name}</strong>{l.fields?.designation ? <div className="text-muted" style={{ fontSize: '0.76rem' }}>{l.fields.designation}</div> : null}</td>
                     <td className="text-muted" style={{ fontSize: '0.8rem' }}>{
@@ -263,7 +264,6 @@ export function HrLettersPage() {
                         : l.type.startsWith('internship') ? `${l.fields?.college ?? ''} · ${dmy(l.fields?.start_date)} – ${dmy(l.fields?.end_date)}`
                         : `Last day ${dmy(l.fields?.last_working_day)}`
                     }</td>
-                    <td className="mono">{dmy(l.issued_on)}</td>
                     <td>{l.created_by ?? '-'}</td>
                     <td><div className="row-actions-inline">
                       <button className="btn btn-outline btn-xs" type="button" onClick={() => printLetters([l], company, stamp)}><Printer size={13} /> Print</button>
@@ -389,7 +389,7 @@ function SalarySlips({ company, stamp, setStamp }: { company: string; stamp: boo
           </button>
         </div>
       </div>
-      <div className="table-card"><div className="table-wrap"><table>
+      <div className="table-card"><div className="table-wrap"><table className="data-table">
         <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Employee</th><th>Paid days</th><th style={{ textAlign: 'right' }}>Gross</th><th style={{ textAlign: 'right' }}>Advance cut</th><th style={{ textAlign: 'right' }}>Net pay</th><th>Bank</th><th></th></tr></thead>
         <tbody>
           {loading ? <tr><td colSpan={8} className="dt-empty">Loading…</td></tr>

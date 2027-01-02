@@ -1,7 +1,7 @@
 import { request } from './api'
 import { addPrintBackBar } from './printBack'
 import { amountWords, money2 } from './bills'
-import { INTER_FAMILY, INTER_LINK } from './fonts'
+import { PRINT_FAMILY, INTER_LINK } from './fonts'
 import { dateOf } from './time'
 
 /** HR letters (experience, internship, resignation, relieving) and salary slips, printed on the letterhead */
@@ -304,7 +304,7 @@ const CSS = `
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #e5e7eb; }
-  body { font-family: ${INTER_FAMILY}; font-size: 14px; line-height: 1.5; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: ${PRINT_FAMILY}; font-size: 14px; line-height: 1.5; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .toolbar { position: sticky; top: 0; z-index: 5; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 10px; background: #1e293b; color: #fff; font: 14px system-ui, sans-serif; }
   .toolbar button { font: 600 14px system-ui, sans-serif; padding: 8px 18px; border-radius: 6px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
   .toolbar span { opacity: .8; }

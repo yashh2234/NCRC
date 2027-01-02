@@ -77,7 +77,7 @@ export function summarise(days: MaterialDay[]) {
 const CSS = `
 @page{size:A4;margin:12mm 10mm 14mm}
 *{box-sizing:border-box}
-body{margin:0;font-family:Lato,Carlito,Calibri,'Segoe UI',Arial,sans-serif;font-size:9pt;line-height:1.25;color:#1f2937;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:Arial,Helvetica,"Nirmala UI",sans-serif;font-size:9pt;line-height:1.25;color:#1f2937;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
 .toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
 .toolbar span{opacity:.8}

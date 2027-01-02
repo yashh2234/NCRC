@@ -120,7 +120,7 @@ const CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:9.4pt;color:#1F2937;-webkit-print-color-adjust:exact;print-color-adjust:exact;
+body{font-family:Arial,Helvetica,"Nirmala UI",sans-serif;font-size:9.4pt;color:#1F2937;-webkit-print-color-adjust:exact;print-color-adjust:exact;
   --brand:#092765;--brand-2:#1C3F8A;--accent:#D30202;--tint:#EEF2F9;--line:#C9D3E3}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
 .toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}

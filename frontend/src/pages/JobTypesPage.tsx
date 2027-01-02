@@ -92,7 +92,7 @@ export function JobTypesPage() {
       {/* Job Types Table */}
       <div className="table-card">
         <div className="table-wrap">
-          <table>
+          <table className="data-table">
             <thead>
               <tr>
                 <th className="tick-col"><SelectAllBox selection={ticks} /></th>

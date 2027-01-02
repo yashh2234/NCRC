@@ -255,8 +255,8 @@ export function PurchaseOrdersPage() {
 
       <DataTable
         columns={[
-          { key: 'date', label: 'Date' },
           { key: 'purchase_order', label: 'PO No' },
+          { key: 'date', label: 'Date' },
           { key: 'agency_name', label: 'Vendor' },
           { key: 'reporting_address', label: 'Address' },
           { key: 'vendor_ref_no', label: 'Vendor Ref' },

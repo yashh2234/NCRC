@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useMemo, useCallback, useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronsUpDown, ChevronUp, Search, Trash2, X } from 'lucide-react'
 import { Pagination } from '../components/Pagination'
@@ -20,9 +21,9 @@ type Row = Awaited<ReturnType<typeof api.ulrRegister>>['data'][number]
 type SortCol = 'date' | 'ulr_no' | 'uid_no' | 'name_of_department' | 'name_of_agency' | 'name_of_project' | 'sample_details'
 
 const COLUMNS: Array<[SortCol, string]> = [
-  ['date', 'Date'],
-  ['ulr_no', 'ULR NO'],
   ['uid_no', 'UID NO'],
+  ['ulr_no', 'ULR NO'],
+  ['date', 'Date'],
   ['name_of_department', 'Name of Department'],
   ['name_of_agency', 'Name of Agency'],
   ['name_of_project', 'Name of Work'],
@@ -172,7 +173,7 @@ export function UlrRegisterPage() {
           />
           <ExportMenu title="ULR Register" filename="ulr-register" rows={rows} rowKey={(r) => String(r.id)} selection={ticks} fetchAll={fetchAllRows}
             columns={[
-              { label: 'Date', value: (r) => r.date }, { label: 'ULR Number', value: (r) => r.ulr_no }, { label: 'UID Number', value: (r) => r.uid_no },
+              { label: 'UID Number', value: (r) => r.uid_no }, { label: 'ULR Number', value: (r) => r.ulr_no }, { label: 'Date', value: (r) => r.date },
               { label: 'Name of Department', value: (r) => r.name_of_department }, { label: 'Name of Agency', value: (r) => r.name_of_agency },
               { label: 'Name of Work', value: (r) => r.name_of_project }, { label: 'Sample Details', value: (r) => r.sample_details },
             ]} />
@@ -181,7 +182,7 @@ export function UlrRegisterPage() {
 
       <div className="table-card">
         <div className="table-wrap">
-          <table>
+          <table className="data-table">
             <thead>
               <tr>
                 <th className="tick-col"><SelectAllBox selection={ticks} /></th>
@@ -213,13 +214,13 @@ export function UlrRegisterPage() {
               ) : rows.map(r => (
                 <tr key={r.id} style={loading ? { opacity: 0.6 } : undefined} className={ticks.isTicked(String(r.id)) ? 'row-ticked' : undefined}>
                   <td className="tick-col"><RowBox selection={ticks} rowKey={String(r.id)} /></td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{r.date}</td>
-                  <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.ulr_no}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{r.uid_no}</td>
-                  <td>{r.name_of_department}</td>
-                  <td>{r.name_of_agency}</td>
-                  <td>{r.name_of_project}</td>
-                  <td>{r.sample_details}</td>
+                  <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{r.ulr_no}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{r.date}</td>
+                  <td><ReadMore text={r.name_of_department} title="Name of Department" /></td>
+                  <td><ReadMore text={r.name_of_agency} title="Name of Agency" /></td>
+                  <td><ReadMore text={r.name_of_project} title="Name of Work" /></td>
+                  <td><ReadMore text={r.sample_details} title="Sample Details" /></td>
                   <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                     <HistoryButton type="UlrLink" id={r.id} title={`ULR ${r.ulr_no ?? ''}`} />
                     <button

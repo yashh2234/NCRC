@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useEffect, useMemo, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
 import { ArrowLeft, Eye, EyeOff, Mail, Pencil, Plus, Printer, Save, Search, Trash2, X } from 'lucide-react'
@@ -118,16 +119,21 @@ export function VettingLettersPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="list-toolbar">
+        <div className="list-toolbar__start">
         <div style={{ position: 'relative', flex: '1 1 280px' }}>
           <Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} />
           <input className="input" style={{ paddingLeft: 32 }} placeholder="Search ref. no., project, contractor, department, college..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
+          <button type="button" className="btn btn-primary" disabled={opening} aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}><Plus size={16} /> New letter</button>
+        </div>
+      </div>
       <section className="surface">
         <div className="surface-heading">
           <div><p className="section-label">Business</p><h2>Dispatch Letters ({filtered.length})</h2></div>
-          <button type="button" className="btn btn-primary" disabled={opening} aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}><Plus size={16} /> New letter</button>
         </div>
         {choosing ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, margin: '0 0 14px' }} role="group" aria-label="Choose the template">
@@ -155,10 +161,12 @@ export function VettingLettersPage() {
                     <td style={{ whiteSpace: 'nowrap' }}>{dmy(l.letter_date) || '-'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{l.kind === 'standard' ? 'Standard' : 'Vetting'}</td>
                     <td style={{ minWidth: 260, maxWidth: 380, whiteSpace: 'normal' }}>
-                      {l.kind === 'standard' ? l.subject || '-' : projects.length > 1 ? <><b>{projects.length} projects:</b> {projects.map((p) => p.name).join('; ')}</> : projects[0]?.name || '-'}
+                      <ReadMore title="Project(s) / Subject" text={l.kind === 'standard' ? l.subject : projects.length > 1 ? `${projects.length} projects: ${projects.map((p) => p.name).join('; ')}` : projects[0]?.name}>
+                        {l.kind === 'standard' ? l.subject || '-' : projects.length > 1 ? <><b>{projects.length} projects:</b> {projects.map((p) => p.name).join('; ')}</> : projects[0]?.name || '-'}
+                      </ReadMore>
                     </td>
-                    <td style={{ whiteSpace: 'normal', maxWidth: 220 }}>{[...new Set(projects.map((p) => p.department).filter(Boolean))].join('; ') || '-'}</td>
-                    <td style={{ whiteSpace: 'normal', maxWidth: 220, fontSize: '0.82rem', color: '#475569' }}>{l.to_address.split('\n').slice(0, 2).join(', ') || '-'}</td>
+                    <td style={{ whiteSpace: 'normal', maxWidth: 220 }}><ReadMore text={[...new Set(projects.map((p) => p.department).filter(Boolean))].join('; ')} title="Department / Client" /></td>
+                    <td style={{ whiteSpace: 'normal', maxWidth: 220, fontSize: '0.82rem', color: '#475569' }}><ReadMore text={l.to_address.split('\n').filter(Boolean).join(', ')} title="To" /></td>
                     <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: '#64748b' }}>{fmtUpdated(l.updated_at)}{l.updated_by ? <span style={{ display: 'block' }}>{l.updated_by}</span> : null}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="icon-button" type="button" title="Print / PDF" onClick={() => openVettingLetterPrint(formOf(l))}><Printer size={16} /></button>

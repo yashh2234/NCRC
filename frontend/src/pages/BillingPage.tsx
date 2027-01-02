@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
 import { useAddressedRecord } from '../lib/useRecordAddress'
@@ -217,7 +218,8 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="list-toolbar">
+        <div className="list-toolbar__start">
         <div style={{ position: 'relative', flex: '1 1 260px' }}>
           <Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} />
           <input className="input" style={{ paddingLeft: 32 }} placeholder="Search invoice no., UID, client, work order, report no., credit note..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -228,6 +230,27 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
           <option value="ncs">NCS LLP</option>
         </Select> : null}
         <DateRangeFilter start={start} end={end} onApply={(s, e) => { setStart(s); setEnd(e) }} onClear={() => { setStart(''); setEnd('') }} />
+        </div>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
+            {waiting || onlyWaiting ? <button type="button" className={`btn ${onlyWaiting ? 'btn-primary' : 'btn-outline'}`} onClick={() => setOnlyWaiting((v) => !v)}><ClipboardCheck size={16} /> Not approved ({waiting})</button> : null}
+            <ExportMenu className="btn btn-outline" title={isCn ? 'Credit Notes' : 'Invoices'} filename={isCn ? 'credit-notes' : 'invoices'} rows={filtered} rowKey={(b) => String(b.id)} selection={ticks}
+              columns={isCn ? [
+                { label: 'UID', value: (b) => b.uid_no }, { label: 'Credit Note No', value: (b) => b.credit_note_no }, { label: 'CN Date', value: (b) => dotDate(b.credit_note_date || b.cancelled_at) },
+                { label: 'Against Invoice', value: (b) => b.invoice_no }, { label: 'Invoice Date', value: (b) => dotDate(b.invoice_date) },
+                { label: 'Company', value: (b) => COMPANIES[b.company]?.short }, { label: 'Client', value: (b) => b.client_name },
+                { label: 'Amount', value: (b) => b.total_amount }, { label: 'Reason', value: (b) => b.cancel_reason ?? b.remark },
+              ] : [
+                { label: 'UID', value: (b) => b.uid_no }, { label: 'Invoice No', value: (b) => b.invoice_no }, { label: 'Date', value: (b) => dotDate(b.invoice_date) },
+                { label: 'Company', value: (b) => COMPANIES[b.company]?.short }, { label: 'Client', value: (b) => b.client_name }, { label: 'Total Amount', value: (b) => b.total_amount },
+                { label: 'Advance', value: (b) => b.advance }, { label: 'Received', value: (b) => b.amount_received }, { label: 'Due', value: (b) => b.due_amount },
+                { label: 'Received Date', value: (b) => dotDate(b.received_date) }, { label: 'Mode', value: (b) => b.payment_mode },
+                { label: 'Status', value: (b) => (b.cancelled ? 'Cancelled' : 'Active') }, { label: 'Credit Note No', value: (b) => b.credit_note_no },
+                { label: 'Credit Note Date', value: (b) => dotDate(b.credit_note_date) }, { label: 'Remark', value: (b) => b.remark },
+              ]} />
+            {!isCn ? <button type="button" className="btn btn-primary" onClick={() => setChoosing({ uid: '' })}><Plus size={16} /> Create Invoice</button>
+              : <button type="button" className="btn btn-primary" onClick={() => setEditing({ id: null, form: { ...emptyBill('ncs'), invoice_no: '', invoice_date: '', advance: '' }, cn: { no: '', date: today(), reason: '', invoiceNo: '', invoiceDate: '', blank: true } })}><Plus size={16} /> Create Credit Note</button>}
+          </div>
       </div>
 
       {notice ? (
@@ -248,25 +271,6 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
       <section className="surface">
         <div className="surface-heading">
           <div><p className="section-label">Accounts</p><h2>{isCn ? 'Credit Notes' : 'Invoices'} ({filtered.length})</h2></div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {waiting || onlyWaiting ? <button type="button" className={`btn ${onlyWaiting ? 'btn-primary' : 'btn-outline'}`} onClick={() => setOnlyWaiting((v) => !v)}><ClipboardCheck size={16} /> Not approved ({waiting})</button> : null}
-            <ExportMenu className="btn btn-outline" title={isCn ? 'Credit Notes' : 'Invoices'} filename={isCn ? 'credit-notes' : 'invoices'} rows={filtered} rowKey={(b) => String(b.id)} selection={ticks}
-              columns={isCn ? [
-                { label: 'CN Date', value: (b) => dotDate(b.credit_note_date || b.cancelled_at) }, { label: 'Credit Note No', value: (b) => b.credit_note_no },
-                { label: 'Against Invoice', value: (b) => b.invoice_no }, { label: 'Invoice Date', value: (b) => dotDate(b.invoice_date) },
-                { label: 'Company', value: (b) => COMPANIES[b.company]?.short }, { label: 'UID', value: (b) => b.uid_no }, { label: 'Client', value: (b) => b.client_name },
-                { label: 'Amount', value: (b) => b.total_amount }, { label: 'Reason', value: (b) => b.cancel_reason ?? b.remark },
-              ] : [
-                { label: 'Date', value: (b) => dotDate(b.invoice_date) }, { label: 'Invoice No', value: (b) => b.invoice_no }, { label: 'Company', value: (b) => COMPANIES[b.company]?.short },
-                { label: 'UID', value: (b) => b.uid_no }, { label: 'Client', value: (b) => b.client_name }, { label: 'Total Amount', value: (b) => b.total_amount },
-                { label: 'Advance', value: (b) => b.advance }, { label: 'Received', value: (b) => b.amount_received }, { label: 'Due', value: (b) => b.due_amount },
-                { label: 'Received Date', value: (b) => dotDate(b.received_date) }, { label: 'Mode', value: (b) => b.payment_mode },
-                { label: 'Status', value: (b) => (b.cancelled ? 'Cancelled' : 'Active') }, { label: 'Credit Note No', value: (b) => b.credit_note_no },
-                { label: 'Credit Note Date', value: (b) => dotDate(b.credit_note_date) }, { label: 'Remark', value: (b) => b.remark },
-              ]} />
-            {!isCn ? <button type="button" className="btn btn-primary" onClick={() => setChoosing({ uid: '' })}><Plus size={16} /> Create Invoice</button>
-              : <button type="button" className="btn btn-primary" onClick={() => setEditing({ id: null, form: { ...emptyBill('ncs'), invoice_no: '', invoice_date: '', advance: '' }, cn: { no: '', date: today(), reason: '', invoiceNo: '', invoiceDate: '', blank: true } })}><Plus size={16} /> Create Credit Note</button>}
-          </div>
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); reload() }}>Retry</button></p> : null}
         {isCn ? <CreditNoteTable ticks={ticks} rows={filtered} loading={loading} empty={!list.some(inCreditNotes)} onPrint={(b) => setPrinting({ bill: b })} onMail={canMail ? (b) => setPrinting({ bill: b, mail: true }) : undefined} mailCounts={cnMails} onPreview={(b) => (canApprove ? setReviewing({ bill: b, cn: true }) : setPreviewing({ bill: b, cn: true }))} onApprove={canApprove ? (b) => void approve(b, true) : undefined} approving={approving} onMakeCn={(b) => setCancelling({ bill: b, cnOnly: true })} onEdit={(b) => setEditing({ id: b.id, form: creditNoteInput(b), cn: cnMeta(b) })} onRestore={(b) => void restore(b)} onDelete={(b) => void remove(b)} /> : (
@@ -274,7 +278,7 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
           <table className="data-table" style={{ minWidth: 1000 }}>
             <thead>
               <tr>
-                <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Date</th><th>Invoice No</th><th>Company</th><th>UID</th><th>Client</th>
+                <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>UID</th><th>Invoice No</th><th>Date</th><th>Company</th><th>Client</th>
                 <th style={{ textAlign: 'right' }}>Total Amount</th><th style={{ textAlign: 'right' }}>Advance</th><th style={{ textAlign: 'right' }}>Received</th><th style={{ textAlign: 'right' }}>Due</th><th>Actions</th>
               </tr>
             </thead>
@@ -284,15 +288,15 @@ export function BillingPage({ uidFilter = '', onClearUidFilter, createForUid = '
               ) : filtered.map((b) => (
                 <tr key={b.id} style={b.cancelled ? { background: '#fef2f2' } : undefined} className={ticks.isTicked(String(b.id)) ? 'row-ticked' : undefined}>
                   <td className="tick-col"><RowBox selection={ticks} rowKey={String(b.id)} /></td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{dotDate(b.invoice_date) || '-'}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{b.uid_no || '-'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {b.invoice_no ? <NoLink title="Open invoice" strike={b.cancelled} onClick={() => editBill(b)}>{b.invoice_no}</NoLink> : '-'}
                     {b.cancelled ? <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#dc2626' }} title={b.cancel_reason ?? ''}>Cancelled{b.credit_note_no ? ` · CN ${b.credit_note_no}` : ''}</div> : null}
                     <ApprovalNote approval={b} />
                   </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{dotDate(b.invoice_date) || '-'}</td>
                   <td>{companyBadge(b.company)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{b.uid_no || '-'}</td>
-                  <td style={{ minWidth: 200, maxWidth: 320, whiteSpace: 'normal' }}>{b.client_name || '-'}</td>
+                  <td style={{ minWidth: 200, maxWidth: 320, whiteSpace: 'normal' }}><ReadMore text={b.client_name} title="Client" /></td>
                   <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>{inr(b.total_amount)}</td>
                   <td style={{ textAlign: 'right', color: '#475569', whiteSpace: 'nowrap' }}>{b.advance ? inr(b.advance) : '-'}</td>
                   <td style={{ textAlign: 'right', color: '#16a34a', whiteSpace: 'nowrap' }}>{b.amount_received ? inr(b.amount_received) : '-'}</td>
@@ -414,7 +418,7 @@ function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, mailCou
       <table className="data-table" style={{ minWidth: 1000 }}>
         <thead>
           <tr>
-            <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>CN Date</th><th>Credit Note No</th><th>Against Invoice</th><th>Company</th><th>UID</th><th>Client</th>
+            <th className="tick-col"><SelectAllBox selection={ticks} /></th><th>UID</th><th>Credit Note No</th><th>CN Date</th><th>Against Invoice</th><th>Company</th><th>Client</th>
             <th style={{ textAlign: 'right' }}>Amount</th><th>Reason</th><th>Actions</th>
           </tr>
         </thead>
@@ -424,20 +428,20 @@ function CreditNoteTable({ ticks, rows, loading, empty, onPrint, onMail, mailCou
           ) : rows.map((b) => (
             <tr key={b.id} className={ticks.isTicked(String(b.id)) ? 'row-ticked' : undefined}>
               <td className="tick-col"><RowBox selection={ticks} rowKey={String(b.id)} /></td>
-              <td style={{ whiteSpace: 'nowrap' }}>{dotDate(b.credit_note_date || b.cancelled_at) || '-'}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{b.uid_no || '-'}</td>
               <td style={{ whiteSpace: 'nowrap', fontWeight: 700, color: b.credit_note_no ? '#dc2626' : '#94a3b8' }}>
                 {b.credit_note_no ? <NoLink title="Open credit note" onClick={() => onEdit(b)}>{b.credit_note_no}</NoLink> : 'Not made yet'}
                 {b.credit_note_no ? <ApprovalNote approval={creditNoteApproval(b)} /> : null}
               </td>
+              <td style={{ whiteSpace: 'nowrap' }}>{dotDate(b.credit_note_date || b.cancelled_at) || '-'}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
                 <div style={{ fontWeight: 600 }}>{(b.cn_only ? b.credit_note_data?.against_no : b.invoice_no) || '-'}</div>
                 <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{dotDate((b.cn_only ? b.credit_note_data?.against_date : b.invoice_date) ?? '')}</div>
               </td>
               <td>{companyBadge(b.company)}</td>
-              <td style={{ whiteSpace: 'nowrap' }}>{b.uid_no || '-'}</td>
-              <td style={{ minWidth: 180, maxWidth: 300, whiteSpace: 'normal' }}>{b.client_name || '-'}</td>
+              <td style={{ minWidth: 180, maxWidth: 300, whiteSpace: 'normal' }}><ReadMore text={b.client_name} title="Client" /></td>
               <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>{inr(b.credit_amount)}</td>
-              <td style={{ maxWidth: 220, whiteSpace: 'normal', fontSize: '0.82rem', color: '#475569' }}>{b.cancel_reason || '-'}</td>
+              <td style={{ maxWidth: 220, whiteSpace: 'normal', fontSize: '0.82rem', color: '#475569' }}><ReadMore text={b.cancel_reason} title="Reason" /></td>
               <td style={{ whiteSpace: 'nowrap' }}>
                 {b.credit_note_no && b.cn_approval !== 'approved' ? (
                   <>

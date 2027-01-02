@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
 import { ArrowLeft, ClipboardCheck, Eye, Mail, Pencil, Plus, Printer, Save, Search, Stamp, Trash2, CheckCircle2 } from 'lucide-react'
@@ -119,34 +120,38 @@ export function PerformaPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="list-toolbar">
+        <div className="list-toolbar__start">
         <div style={{ position: 'relative', flex: '1 1 260px' }}>
           <Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} />
           <input className="input" style={{ paddingLeft: 32 }} aria-label="Search performa invoices" placeholder="Search performa no., UID, client, letter no., report no..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <DateRangeFilter start={start} end={end} onApply={(s, e) => { setStart(s); setEnd(e) }} onClear={() => { setStart(''); setEnd('') }} />
       </div>
-
-      <section className="surface">
-        <div className="surface-heading">
-          <div><p className="section-label">Accounts</p><h2>Performa Invoices ({filtered.length})</h2></div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
             {waiting || onlyWaiting ? <button type="button" className={`btn ${onlyWaiting ? 'btn-primary' : 'btn-outline'}`} onClick={() => setOnlyWaiting((v) => !v)}><ClipboardCheck size={16} /> Not approved ({waiting})</button> : null}
             <ExportMenu className="btn btn-outline" title="Performa Invoices" filename="performa-invoices" rows={filtered} rowKey={(p) => String(p.id)} selection={ticks}
               columns={[
-                { label: 'Date', value: (p) => dotDate(p.invoice_date) }, { label: 'Performa No', value: (p) => p.invoice_no }, { label: 'UID', value: (p) => p.uid_no },
+                { label: 'UID', value: (p) => p.uid_no }, { label: 'Performa No', value: (p) => p.invoice_no }, { label: 'Date', value: (p) => dotDate(p.invoice_date) },
                 { label: 'Client', value: (p) => p.client_name }, { label: 'Total Amount', value: (p) => p.subtotal }, { label: 'CGST', value: (p) => p.cgst },
                 { label: 'SGST', value: (p) => p.sgst }, { label: 'IGST', value: (p) => p.igst }, { label: 'Transport & Other Exp.', value: (p) => p.transport },
                 { label: 'Net Due Amount', value: (p) => p.net_amount }, { label: 'Remark', value: (p) => p.remark },
               ]} />
             <button type="button" className="btn btn-primary" onClick={() => setEditing({ id: null, form: emptyPerforma() })}><Plus size={16} /> Create Performa Invoice</button>
           </div>
+      </div>
+
+      <section className="surface">
+        <div className="surface-heading">
+          <div><p className="section-label">Accounts</p><h2>Performa Invoices ({filtered.length})</h2></div>
+          
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); reload() }}>Retry</button></p> : null}
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table" style={{ minWidth: 900 }}>
             <thead>
-              <tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Date</th><th>Performa No</th><th>UID</th><th>Client</th><th style={{ textAlign: 'right' }}>Total Amount</th><th style={{ textAlign: 'right' }}>GST</th><th style={{ textAlign: 'right' }}>Net Due Amount</th><th>Actions</th></tr>
+              <tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>UID</th><th>Performa No</th><th>Date</th><th>Client</th><th style={{ textAlign: 'right' }}>Total Amount</th><th style={{ textAlign: 'right' }}>GST</th><th style={{ textAlign: 'right' }}>Net Due Amount</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
@@ -154,10 +159,10 @@ export function PerformaPage() {
               ) : filtered.map((p) => (
                 <tr key={p.id} className={ticks.isTicked(String(p.id)) ? 'row-ticked' : undefined}>
                   <td className="tick-col"><RowBox selection={ticks} rowKey={String(p.id)} /></td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{dotDate(p.invoice_date) || '-'}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open performa invoice" onClick={() => setEditing({ id: p.id, form: performaToInput(p) })}>{p.invoice_no}</NoLink><ApprovalNote approval={p} /></td>
                   <td style={{ whiteSpace: 'nowrap' }}>{p.uid_no || '-'}</td>
-                  <td style={{ minWidth: 200, maxWidth: 320, whiteSpace: 'normal' }}>{p.client_name || '-'}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}><NoLink title="Open performa invoice" onClick={() => setEditing({ id: p.id, form: performaToInput(p) })}>{p.invoice_no}</NoLink><ApprovalNote approval={p} /></td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{dotDate(p.invoice_date) || '-'}</td>
+                  <td style={{ minWidth: 200, maxWidth: 320, whiteSpace: 'normal' }}><ReadMore text={p.client_name} title="Client" /></td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{inr(p.subtotal)}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{inr(p.cgst + p.sgst + p.igst)}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>{inr(p.net_amount)}</td>

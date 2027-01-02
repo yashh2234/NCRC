@@ -42,7 +42,7 @@ export const PMC_PRINT_CSS = `
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 :root{--brand:#092765;--accent:#D30202;--tint:#F1F4F8;--tint-2:#F8FAFC;--line:#D5DCE4;--line-2:#E7EBF0;--muted:#6A7889;--text2:#3F4B5A}
-body{font-family:"Inter","Segoe UI",Roboto,Arial,sans-serif;font-size:7.9pt;line-height:1.35;color:#14213D;-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-family:Arial,Helvetica,"Nirmala UI",sans-serif;font-size:7.9pt;line-height:1.35;color:#14213D;-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;background:#1e293b;color:#fff;font:14px system-ui,sans-serif}
 .toolbar button{font:600 14px system-ui,sans-serif;padding:8px 18px;border-radius:6px;border:0;background:#2563eb;color:#fff;cursor:pointer}
 .toolbar span{opacity:.8}

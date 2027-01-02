@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useMemo, useCallback, useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { DateRangeFilter } from '../components/DateRangeFilter'
@@ -71,10 +72,16 @@ export function DueReportsPage() {
             Due Reports
           </h2>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      </div>
+
+      <div className="list-toolbar">
+        <div className="list-toolbar__start">
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <DateRangeFilter start={startDate} end={endDate} requireBoth onApply={(start, end) => { setStartDate(start); setEndDate(end) }} />
           </div>
+        </div>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{data.length} {data.length === 1 ? 'record' : 'records'}</span>
           <ExportMenu className="btn btn-outline btn-sm" title="Due Reports" filename="due-reports" rows={data} rowKey={(r) => String(r.iClientId)} selection={ticks}
             columns={[
               { label: 'UID No', value: (r) => r.uid_no }, { label: 'Date', value: (r) => r.received_date }, { label: 'Agency', value: (r) => r.agency_name },
@@ -98,8 +105,8 @@ export function DueReportsPage() {
               <tr>
                 <th className="tick-col"><SelectAllBox selection={ticks} /></th>
                 <th>UID No</th>
-                <th>Workflow</th>
                 <th>Date</th>
+                <th>Workflow</th>
                 <th>Agency</th>
                 <th>Mobile</th>
                 <th>Work</th>
@@ -116,12 +123,12 @@ export function DueReportsPage() {
                   <tr key={r.iClientId} className={ticks.isTicked(String(r.iClientId)) ? 'row-ticked' : undefined}>
                     <td className="tick-col"><RowBox selection={ticks} rowKey={String(r.iClientId)} /></td>
                     <td><strong>{r.uid_no}</strong></td>
-                    <td><WorkflowStatusBadge uidNo={r.uid_no} compact /></td>
                     <td>{r.received_date ?? '-'}</td>
-                    <td>{r.agency_name ?? '-'}</td>
+                    <td><WorkflowStatusBadge uidNo={r.uid_no} compact /></td>
+                    <td><ReadMore text={r.agency_name} title="Agency" /></td>
                     <td>{r.mobile_no ?? '-'}</td>
-                    <td>{r.name_of_work ?? '-'}</td>
-                    <td>{r.sample_details ?? '-'}</td>
+                    <td><ReadMore text={r.name_of_work} title="Name of work" /></td>
+                    <td><ReadMore text={r.sample_details} title="Sample" /></td>
                     <td style={{ textAlign: 'right' }}>{money(r.total_payment)}</td>
                     <td style={{ textAlign: 'right' }}>{money(r.advance_payment)}</td>
                     <td style={{ textAlign: 'right', color: balanceColor(r.total_payment, r.advance_payment), fontWeight: 600 }}>

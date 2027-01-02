@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useFormDraft } from '../components/FormDraft'
 import { Plus, Pencil, Trash2, Search, ClipboardList, Wrench, Printer, Gauge, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
@@ -170,7 +171,7 @@ export function EquipmentPage() {
 
       <div className="table-card">
         <div className="table-wrap">
-          <table>
+          <table className="data-table">
             <thead>
               <tr>
                 <th className="tick-col"><SelectAllBox selection={ticks} /></th>
@@ -305,9 +306,9 @@ function LogSheetModal({ equipment, people, company, onClose }: { equipment: Equ
           <ExportMenu title={`Log Sheet ${equipment.code ? `${equipment.code} ` : ''}${equipment.name} ${monthLabel(month)}`} filename={`log-sheet-${equipment.code || equipment.name}-${month}`}
             rows={logs} rowKey={(l) => String(l.id)} selection={ticks}
             columns={[
-              { label: 'Date', value: (l) => dmy(l.log_date) }, { label: 'Start', value: (l) => l.start_time }, { label: 'End', value: (l) => l.end_time },
+              { label: 'UID No.', value: (l) => l.uid_no }, { label: 'Date', value: (l) => dmy(l.log_date) }, { label: 'Start', value: (l) => l.start_time }, { label: 'End', value: (l) => l.end_time },
               { label: 'Duration', value: (l) => duration(l.start_time, l.end_time) }, { label: 'Used by', value: (l) => l.used_by_name },
-              { label: 'UID No.', value: (l) => l.uid_no }, { label: 'Test / Purpose', value: (l) => l.test_name },
+              { label: 'Test / Purpose', value: (l) => l.test_name },
               { label: 'Before', value: (l) => l.condition_before }, { label: 'After', value: (l) => l.condition_after }, { label: 'Remarks', value: (l) => l.remarks },
             ]} />
           <button type="button" className="btn btn-outline btn-sm" onClick={() => printLogSheet(equipment, printRows, monthLabel(month), company)}
@@ -347,22 +348,22 @@ function LogSheetModal({ equipment, people, company, onClose }: { equipment: Equ
 
       <div className="table-card">
         <div className="table-wrap">
-          <table>
-            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Date</th><th>Time</th><th>Used by</th><th>UID No.</th><th>Test / Purpose</th><th>Before</th><th>After</th><th>Remarks</th><th></th></tr></thead>
+          <table className="data-table">
+            <thead><tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>UID No.</th><th>Date</th><th>Time</th><th>Used by</th><th>Test / Purpose</th><th>Before</th><th>After</th><th>Remarks</th><th></th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan={10} className="dt-empty">Loading…</td></tr>
                 : logs.length === 0 ? <tr><td colSpan={10} className="dt-empty">No entries in {monthLabel(month)}.</td></tr>
                 : logs.map((l) => (
                   <tr key={l.id} className={ticks.isTicked(String(l.id)) ? 'row-ticked' : undefined}>
                     <td className="tick-col"><RowBox selection={ticks} rowKey={String(l.id)} /></td>
+                    <td className="mono">{l.uid_no || '-'}</td>
                     <td className="mono">{dmy(l.log_date)}</td>
                     <td className="mono">{[l.start_time, l.end_time].filter(Boolean).join('–')}{duration(l.start_time, l.end_time) ? <div className="text-muted" style={{ fontSize: '0.74rem' }}>{duration(l.start_time, l.end_time)}</div> : null}</td>
                     <td>{l.used_by_name || '-'}</td>
-                    <td className="mono">{l.uid_no || '-'}</td>
-                    <td>{l.test_name || '-'}</td>
+                    <td><ReadMore text={l.test_name} title="Test / Purpose" /></td>
                     <td><span className="badge" style={softTone(l.condition_before === 'Not OK' ? '#dc2626' : '#16a34a')}>{l.condition_before || '-'}</span></td>
                     <td><span className="badge" style={softTone(l.condition_after === 'Not OK' ? '#dc2626' : '#16a34a')}>{l.condition_after || '-'}</span></td>
-                    <td className="text-muted">{l.remarks}</td>
+                    <td className="text-muted"><ReadMore text={l.remarks} title="Remarks" /></td>
                     <td><div className="row-actions-inline">
                       <button className="icon-btn" type="button" title="Edit" onClick={() => setEntry({ id: l.id, data: { log_date: l.log_date, start_time: l.start_time ?? '', end_time: l.end_time ?? '', used_by: l.used_by, used_by_name: l.used_by_name ?? '', uid_no: l.uid_no ?? '', test_name: l.test_name ?? '', condition_before: l.condition_before ?? '', condition_after: l.condition_after ?? '', remarks: l.remarks ?? '' } })}><Pencil size={15} /></button>
                       <button className="icon-btn" type="button" title="Delete" onClick={() => void removeEntry(l)}><Trash2 size={15} /></button>

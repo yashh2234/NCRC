@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { fullUlr } from '../lib/labFormats'
 import { useCallback, useEffect, useState } from 'react'
 import { Trash2, Printer, Pencil, ArrowLeft, Mail } from 'lucide-react'
@@ -127,12 +128,12 @@ export function FinalReportsPage() {
     )
   }
 
-  // Follow the exact columns and flow of Old Finallabreports
-  // Date, UID No, ULR No, Name & Address, Agency Name, Reference No., Material Details, Location, Work Order No., Sample Date, Sample Tested Date, Status, Action
+  // The columns of Old Finallabreports, in the one table order of the software (UID, its numbers, then Date):
+  // UID No, ULR No, Date, Name & Address, Agency Name, Reference No., Material Details, Location, Work Order No., Sample Date, Sample Tested Date, Status, Action
   const columns = [
-    { key: 'create_date', label: 'Date' },
     { key: 'uid_no', label: 'UID No' },
     { key: 'ulr_no', label: 'ULR No' },
+    { key: 'create_date', label: 'Date' },
     { key: 'customer_details', label: 'Name & Address' },
     { key: 'agency_name', label: 'Agency Name' },
     { key: 'reference_no', label: 'Reference No.', align: 'center' as const },
@@ -194,12 +195,12 @@ export function FinalReportsPage() {
       ),
       customer_details: (
         <div style={{ maxWidth: 180, whiteSpace: 'normal', fontSize: '0.8rem', lineHeight: 1.3, color: '#475569' }}>
-          {r.customer_details || '-'}
+          <ReadMore text={r.customer_details} title="Name & Address" />
         </div>
       ),
       agency_name: (
         <div style={{ maxWidth: 180, whiteSpace: 'normal', fontSize: '0.82rem', fontWeight: 500, color: '#1e293b' }}>
-          {r.agency_name || '-'}
+          <ReadMore text={r.agency_name} title="Agency Name" />
         </div>
       ),
       reference_no: (
@@ -208,13 +209,13 @@ export function FinalReportsPage() {
         </span>
       ),
       material_details: (
-        <div style={{ maxWidth: 180, margin: '0 auto', whiteSpace: 'normal', fontSize: '0.8rem', color: '#334155' }}>
-          {r.material_details || '-'}
+        <div style={{ maxWidth: 180, whiteSpace: 'normal', fontSize: '0.8rem', color: '#334155' }}>
+          <ReadMore text={r.material_details} title="Material Details" />
         </div>
       ),
       source_location: (
         <span style={{ fontSize: '0.82rem', color: '#64748b' }}>
-          {r.source_location || '-'}
+          <ReadMore text={r.source_location} title="Location" />
         </span>
       ),
       work_order_no: (

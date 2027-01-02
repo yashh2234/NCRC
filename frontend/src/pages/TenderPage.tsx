@@ -916,7 +916,7 @@ export function TenderPage() {
         .tender-row--yellow > td { background: ${URGENCY_STYLES.yellow.background} !important; }
       `}</style>
 
-      <div className="tender-filter-row" style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="tender-filter-row list-toolbar" style={{ justifyContent: 'flex-start' }}>
         <div style={{ position: 'relative', flex: '1 1 280px' }}><Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} /><input className="input" style={{ paddingLeft: 32 }} placeholder="Search Sr. No., tender ID, title, client..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
         <Select searchable={false} className="input" style={{ width: 250 }} value={status} onChange={(e) => { setStatus(e.target.value); setCard('') }}>
           <option value="">All Statuses</option>

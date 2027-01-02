@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useFormDraft } from '../components/FormDraft'
 import { CalendarClock, Plus, Search, Trash2, Pencil, NotebookPen, History, FileText, ChevronRight, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown, Paperclip, X } from 'lucide-react'
@@ -387,17 +388,17 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
                         <NoLink title="Open enquiry" onClick={() => openEdit(inq)}>{inq.inquiry_no}</NoLink>
                       </td>
                       <td style={{ whiteSpace: 'nowrap', color: '#475569' }}>{formatDate(inq.received_date)}</td>
-                      <td className="inq-name"><span title={inq.client_name}>{inq.client_name}</span></td>
+                      <td className="inq-name"><ReadMore text={inq.client_name} title="Client" /></td>
                       <td style={{ whiteSpace: 'nowrap' }}>{inq.mobile_no ? <a href={`tel:${inq.mobile_no.replace(/\s+/g, '')}`}>{inq.mobile_no}</a> : '-'}{inq.email ? <a href={`mailto:${inq.email}`} style={{ display: 'block', fontSize: '0.76rem' }}>{inq.email}</a> : null}</td>
                       <td className="inq-c" style={{ maxWidth: 150, whiteSpace: 'normal' }}>{inq.source || <span style={{ color: '#94a3b8' }}>Not recorded</span>}{inq.source_detail ? <div className="inq-clamp" title={inq.source_detail} style={{ fontSize: '0.76rem', color: '#64748b' }}>{inq.source_detail}</div> : null}</td>
-                      <td style={{ maxWidth: 180, whiteSpace: 'normal' }}><span className="inq-clamp" title={inq.location ?? undefined}>{inq.location || '-'}</span></td>
+                      <td style={{ maxWidth: 180, whiteSpace: 'normal' }}><ReadMore text={inq.location} title="Location" /></td>
                       <td className="inq-c" style={{ color: '#15803d', fontWeight: 700, whiteSpace: 'nowrap' }}>{inq.budget || '-'}</td>
                       <td className="inq-c" style={{ whiteSpace: 'nowrap' }}>
                         <span style={{ fontWeight: 600 }}>{companyShort(inq.company)}</span>
                         <div style={{ fontSize: '0.76rem', color: inq.gst === 'included' ? '#15803d' : '#64748b' }}>{gstShort(inq.gst)}</div>
                       </td>
                       <td className="inq-c" style={{ maxWidth: 220, whiteSpace: 'normal' }}><CategoryChips categories={inq.work_categories} /></td>
-                      <td style={{ maxWidth: 240, whiteSpace: 'normal' }}><span style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={inq.notes}>{inq.notes || '-'}</span></td>
+                      <td style={{ maxWidth: 240, whiteSpace: 'normal' }}><ReadMore text={inq.notes} title="Notes" /></td>
                       <td style={{ fontWeight: myId !== null && (inq.assigned_ids ?? []).includes(myId) ? 700 : undefined }}>{inq.assigned_to_name || '-'}</td>
                       <td className="inq-c"><StatusBadge status={inq.status} /></td>
                       <td className="inq-c" style={{ whiteSpace: 'nowrap', fontWeight: due ? 700 : undefined, color: due ? FOLLOW_UP_STYLES[due].color : undefined }}>
@@ -487,7 +488,7 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
         .inq-table > tbody > tr > td { padding-top: 8px; padding-bottom: 8px; vertical-align: middle; }
         .inq-table .inq-name { width: 260px; min-width: 260px; max-width: 260px; font-weight: 600; white-space: normal; }
         .inq-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        .inq-name > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+        .inq-name > span:not(.read-more) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
         .inq-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; white-space: nowrap; }
         .inq-sort:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
         .inq-expand { border: none; background: none; padding: 2px; margin-right: 2px; cursor: pointer; color: #64748b; vertical-align: middle; border-radius: 4px; }
@@ -503,7 +504,8 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
         .inq-status-pill { border: 1px solid rgba(0,0,0,0.12); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
       `}</style>
 
-      <div className="dd-filters">
+      <div className="list-toolbar">
+        <div className="list-toolbar__start dd-filters" style={{ marginBottom: 0 }}>
         <div className="dd-filters__search">
           <Search size={16} />
           <input className="input" placeholder="Search client, number, location, notes…" aria-label="Search enquiries" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -520,11 +522,8 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
         <button type="button" className={`input dd-box dd-toggle${dueOnly ? ' dd-box--set' : ''}`} aria-pressed={dueOnly} onClick={() => setDueOnly((d) => !d)}><CalendarClock size={16} /> Follow-ups due</button>
         {filtersActive ? <button type="button" className="ghost-button" onClick={() => { setSearch(''); setStatusFilter(''); setCategoryFilter(''); setSourceFilter(''); setHandoverFilter(''); setDueOnly(false); setFromDate(''); setToDate('') }}>Clear</button> : null}
       </div>
-
-      <section className="surface">
-        <div className="surface-heading">
-          <div><p className="section-label">Enquiry</p><h2>Open enquiries ({openList.length})</h2></div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
             <ExportMenu className="btn btn-outline" title="Enquiries" filename="enquiries" rows={filtered} rowKey={(i) => String(i.id)} selection={ticks}
               columns={[
                 { label: 'Enquiry No.', value: (i) => i.inquiry_no }, { label: 'Received', value: (i) => formatDate(i.received_date) },
@@ -537,6 +536,12 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
               ]} />
             <button type="button" className="btn btn-primary" onClick={openAdd}><Plus size={16} /> Add enquiry</button>
           </div>
+      </div>
+
+      <section className="surface">
+        <div className="surface-heading">
+          <div><p className="section-label">Enquiry</p><h2>Open enquiries ({openList.length})</h2></div>
+          
         </div>
 
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); void reload() }}>Retry</button></p> : null}

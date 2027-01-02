@@ -986,6 +986,41 @@ tr.row-ticked > td { background: var(--color-primary-tint, #eff4ff); }
 /* Not styled as a field label (".form-field > span", ".tb-settings-grid label > span" are for the label text) */
 span.pw-field.pw-field { display: block; margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
 
+/* One table format for every list (lib/tableFormat.ts; not inside .fmt-keep = Client Registrations):
+   names / text / unique numbers (UID, Quotation No...) left, amounts right, dates / counts / pills / actions centred;
+   each heading over its values */
+table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th { text-align: center !important; }
+/* …then each heading sits over its values (lib/tableFormat gives it the column's class) */
+table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th.ta-l { text-align: left !important; }
+table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th.ta-r { text-align: right !important; }
+table.data-table:not(.m-cardtable) td.ta-l:not(.td-nil) { text-align: left !important; }
+table.data-table:not(.m-cardtable) td.ta-c:not(.td-nil) { text-align: center !important; }
+table.data-table:not(.m-cardtable) td.ta-r:not(.td-nil) { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.data-table:not(.m-cardtable) td.ta-c > .row-actions,
+table.data-table:not(.m-cardtable) td.ta-c > .row-actions-inline { justify-content: center; }
+table.data-table:not(.m-cardtable) td.ta-c > .hd-actions { justify-content: center; }
+
+/* Search, filters, count, Export and New: one white box above the table (same as DataTable's) */
+.list-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 16px; padding: 12px 16px;
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(15, 23, 42, 0.05));
+}
+.list-toolbar__start { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.list-toolbar__end { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.list-toolbar .dt-search { flex: 1 1 360px; width: auto; max-width: 520px; }
+@media (max-width: 720px) { .list-toolbar__end { width: 100%; justify-content: space-between; } }
+
+/* Long text in a cell: 2 lines, then "Read more" (components/ReadMore) */
+.read-more { display: block; min-width: 150px; max-width: 300px; white-space: normal; text-align: left; }
+.read-more__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
+.read-more__btn { margin-top: 2px; padding: 0; border: 0; background: none; color: #2563eb; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+.read-more__btn:hover { text-decoration: underline; }
+.read-more__full { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.92rem; line-height: 1.55; color: #0f172a; }
+
 /* A cell with only "-" (nothing recorded) is centred in every table (lib/nilCells.ts) */
 td.td-nil { text-align: center !important; color: var(--gray-400, #94a3b8); }
 .m-module table.m-cardtable td.td-nil { text-align: right !important; }

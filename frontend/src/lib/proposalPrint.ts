@@ -6,7 +6,7 @@
  */
 import { feeLine, feeTotal, formatFee, longDate, rupeesInWords, type ProposalInput } from './proposals'
 import { addPrintBackBar } from './printBack'
-import { INTER_FAMILY, INTER_LINK } from './fonts'
+import { PRINT_FAMILY, INTER_LINK } from './fonts'
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] as string))
 
@@ -149,7 +149,7 @@ const CSS = `
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #e5e7eb; }
-  body { font-family: ${INTER_FAMILY}; font-size: 14px; line-height: 1.42; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: ${PRINT_FAMILY}; font-size: 14px; line-height: 1.42; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .toolbar { position: sticky; top: 0; z-index: 5; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 10px; background: #1e293b; color: #fff; font: 14px system-ui, sans-serif; }
   .toolbar button { font: 600 14px system-ui, sans-serif; padding: 8px 18px; border-radius: 6px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
   .toolbar span { opacity: .8; }
@@ -159,7 +159,7 @@ const CSS = `
   .wm { position: absolute; left: 27%; top: 34%; width: 49%; opacity: 1; z-index: 0; }
   .ftr { position: absolute; bottom: 0; left: 0; width: 100%; }
   .stamp { position: absolute; left: 50%; transform: translateX(-62%); bottom: 84px; width: 143px; z-index: 2; }
-  .pno { position: absolute; left: 96px; bottom: 112px; font: 11px ${INTER_FAMILY}; color: #555; z-index: 2; }
+  .pno { position: absolute; left: 96px; bottom: 112px; font: 11px ${PRINT_FAMILY}; color: #555; z-index: 2; }
   .content { position: absolute; top: 180px; left: 96px; right: 96px; height: 760px; z-index: 1; }
   #measure { position: absolute; left: -10000px; top: 0; width: calc(210mm - 192px); visibility: hidden; }
   p { margin: 0 0 13px; }

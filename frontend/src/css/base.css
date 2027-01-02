@@ -242,6 +242,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .top-scrolled--joined { border-top: 0 !important; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; margin-top: 0 !important; }
 .top-scrolled::-webkit-scrollbar { display: none; }
 @media print { .top-scroll { display: none !important; } }
+/* Everything printed from a page (registers, lists) is in Arial, like every print and export (lib/fonts PRINT_FAMILY) */
+@media print {
+  :root { --font-display: Arial, Helvetica, sans-serif; --font-ui: Arial, Helvetica, sans-serif; --font-data: Arial, Helvetica, sans-serif; }
+  body, table, th, td { font-family: Arial, Helvetica, sans-serif !important; }
+  table.data-table th { font-weight: 700; text-align: center; }
+}
 
 @keyframes fadeIn {
   from { opacity: 0; }

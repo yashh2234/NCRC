@@ -34,7 +34,7 @@ html, body { margin: 0; padding: 0; }
 .theme-ncrc { --brand: #0042FF; --brand-2: #0033C4; --accent: #CF0707; --steel: #8FA2C8;
               --tint: #EEF3FF; --tint-2: #F7F9FF; --line: #D3DDF5; --line-2: #E6ECFA;
               --bar: linear-gradient(90deg, #0042FF 0%, #6A2BA8 55%, #CF0707 100%); }
-body { font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif; font-size: 10pt; line-height: 1.45; color: #14213D;
+body { font-family: Arial, Helvetica, "Nirmala UI", sans-serif; font-size: 10pt; line-height: 1.45; color: #14213D;
        -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #e5e7eb; }
 .page { width: 210mm; height: 297mm; padding: 11mm 12mm 8mm; margin: 12px auto; background: #fff;
         position: relative; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.15); }

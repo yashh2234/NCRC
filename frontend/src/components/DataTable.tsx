@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 
 import { Search } from 'lucide-react'
 import { Pagination } from './Pagination'
+import { ReadMore } from './ReadMore'
 import { ExportMenu, RowBox, SelectAllBox } from './ExportMenu'
 import { cellText } from '../lib/nodeText'
 import { useRowSelection, type RowSelection } from '../lib/useRowSelection'
@@ -46,7 +47,12 @@ interface DataTableProps {
   emptyText?: string
   /** Ticks kept by the page (its own Export button); rows are matched by their `id` */
   selection?: RowSelection
+  /** Keep this table's own look (Client Registrations): no centred headings, no boxed toolbar, no Read more */
+  keepFormat?: boolean
 }
+
+/** Plain text this long is cut to 2 lines with "Read more" */
+const LONG_TEXT = 70
 
 export function DataTable({
   columns,
@@ -67,6 +73,7 @@ export function DataTable({
   showCount = true,
   emptyText = 'No records found.',
   selection: outerSelection,
+  keepFormat = false,
 }: DataTableProps) {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -102,9 +109,10 @@ export function DataTable({
   const tickCol = exportable || Boolean(outerSelection)
 
   return (
-    <div className="dt">
+    <div className={keepFormat ? 'dt fmt-keep' : 'dt'}>
       {showHeader && (() => {
-        const boxed = Boolean(toolbarStart || toolbarEnd || toolbarAfterExport || toolbarTop)
+        // Search, filters, count and buttons sit in one white box above the table
+        const boxed = !keepFormat || Boolean(toolbarStart || toolbarEnd || toolbarAfterExport || toolbarTop)
         const row = (
         <div className={`dt-toolbar${boxed && !toolbarTop ? ' dt-toolbar--box' : ''}`}>
           <div className="dt-toolbar__start">
@@ -152,7 +160,7 @@ export function DataTable({
       <div className="table-card">
         {tableHeader ? <div className="dt-table-header">{tableHeader}</div> : null}
         <div className="table-wrap">
-          <table>
+          <table className={keepFormat ? undefined : 'data-table'}>
             <thead>
               <tr>
                 {tickCol ? <th className="tick-col"><SelectAllBox selection={selection} label="Tick all rows (every page)" /></th> : null}
@@ -177,7 +185,10 @@ export function DataTable({
                   >
                     {tickCol ? <td className="tick-col"><RowBox selection={selection} rowKey={key} /></td> : null}
                     {columns.map((col) => (
-                      <td key={col.key} style={col.align || col.width ? { textAlign: col.align, width: col.width, minWidth: col.width, maxWidth: col.width } : undefined}>{row[col.key]}</td>
+                      <td key={col.key} style={col.align || col.width ? { textAlign: col.align, width: col.width, minWidth: col.width, maxWidth: col.width } : undefined}>
+                        {!keepFormat && typeof row[col.key] === 'string' && (row[col.key] as string).length > LONG_TEXT
+                          ? <ReadMore text={row[col.key] as string} title={col.label} /> : row[col.key]}
+                      </td>
                     ))}
                   </tr>
                 ))

@@ -1,3 +1,4 @@
+import { ReadMore } from '../components/ReadMore'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAddressedRecord } from '../lib/useRecordAddress'
 import { ClipboardCheck, Eye, Mail, Pencil, Plus, Printer, Search, Stamp, Trash2, CheckCircle2 } from 'lucide-react'
@@ -168,7 +169,8 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="list-toolbar">
+        <div className="list-toolbar__start">
         <div style={{ position: 'relative', flex: '1 1 260px' }}>
           <Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: '#82909a' }} />
           <input className="input" style={{ paddingLeft: 32 }} aria-label="Search quotations" placeholder="Search quotation no., client, subject, location, mobile..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -183,15 +185,12 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
         </Select>
         <DateRangeFilter start={start} end={end} onApply={(s, e) => { setStart(s); setEnd(e) }} onClear={() => { setStart(''); setEnd('') }} />
       </div>
-
-      <section className="surface">
-        <div className="surface-heading">
-          <div><p className="section-label">Clients</p><h2>Quotations ({filtered.length})</h2></div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="list-toolbar__end">
+          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
             {waiting || onlyWaiting ? <button type="button" className={`btn ${onlyWaiting ? 'btn-primary' : 'btn-outline'}`} onClick={() => setOnlyWaiting((v) => !v)}><ClipboardCheck size={16} /> Not approved ({waiting})</button> : null}
             <ExportMenu className="btn btn-outline" title="Quotations" filename="quotations" rows={filtered} rowKey={(r) => String(r.id)} selection={ticks}
               columns={[
-                { label: 'Date', value: (r) => dotDate(r.date) }, { label: 'Quotation No', value: (r) => r.quotation_no },
+                { label: 'Quotation No', value: (r) => r.quotation_no }, { label: 'Date', value: (r) => dotDate(r.date) },
                 { label: 'Company', value: (r) => COMPANIES[r.company]?.short }, { label: 'Client', value: (r) => r.client_name },
                 { label: 'Subject', value: (r) => r.subject }, { label: 'Site / Location', value: (r) => r.location },
                 { label: 'Sub Total', value: (r) => r.total_amount }, { label: 'Discount', value: (r) => r.discount }, { label: 'GST', value: (r) => r.tax_amount },
@@ -199,12 +198,18 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
               ]} />
             <button type="button" className="btn btn-primary" onClick={() => setChoosing(true)}><Plus size={16} /> Create Quotation</button>
           </div>
+      </div>
+
+      <section className="surface">
+        <div className="surface-heading">
+          <div><p className="section-label">Clients</p><h2>Quotations ({filtered.length})</h2></div>
+          
         </div>
         {error ? <p style={{ color: '#b91c1c', margin: '0 0 12px' }}>{error} <button type="button" className="ghost-button" onClick={() => { setLoading(true); reload() }}>Retry</button></p> : null}
         <div style={{ overflowX: 'auto' }}>
           <table className="data-table data-table--tight" style={{ minWidth: 1000 }}>
             <thead>
-              <tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Date</th><th>Quotation No</th><th>Company</th><th>Client</th><th>Subject</th><th style={{ textAlign: 'right' }}>Total</th><th>Status</th><th>Actions</th></tr>
+              <tr><th className="tick-col"><SelectAllBox selection={ticks} /></th><th>Quotation No</th><th>Date</th><th>Company</th><th>Client</th><th>Subject</th><th style={{ textAlign: 'right' }}>Total</th><th>Status</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
@@ -212,7 +217,6 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
               ) : filtered.map((r) => (
                 <tr key={r.id} className={ticks.isTicked(String(r.id)) ? 'row-ticked' : undefined}>
                   <td className="tick-col"><RowBox selection={ticks} rowKey={String(r.id)} /></td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{dotDate(r.date)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <NoLink title="Open quotation" onClick={() => openEditor(r)}>{r.quotation_no}</NoLink>
                     {r.approval !== 'approved' ? (
@@ -221,9 +225,10 @@ export default function QuotationsPage({ fromInquiry, onFromInquiryHandled }: { 
                       </div>
                     ) : null}
                   </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{dotDate(r.date)}</td>
                   <td>{companyBadge(r.company)}</td>
-                  <td style={{ minWidth: 120, maxWidth: 260, whiteSpace: 'normal' }}>{r.client_name}</td>
-                  <td style={{ minWidth: 120, maxWidth: 320, whiteSpace: 'normal' }}>{r.subject || '-'}{r.location ? <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{r.location}</div> : null}</td>
+                  <td style={{ minWidth: 120, maxWidth: 260, whiteSpace: 'normal' }}><ReadMore text={r.client_name} title="Client" /></td>
+                  <td style={{ minWidth: 120, maxWidth: 320, whiteSpace: 'normal' }}><ReadMore text={r.subject} title="Subject" />{r.location ? <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{r.location}</div> : null}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>₹{money2(r.net_amount)}{r.gst_mode === 'extra' ? <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}>+ GST</div> : null}</td>
                   <td>
                     <Select className="input" aria-label={`Status of ${r.quotation_no}`} value={r.status} onChange={(e) => void changeStatus(r, e.target.value as QuotationStatus)}

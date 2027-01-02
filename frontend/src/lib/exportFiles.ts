@@ -1,4 +1,5 @@
 import { dateTimeOf } from './time'
+import { columnAlign } from './tableFormat'
 /**
  * Excel (.xlsx) and Word (.docx) files made in the browser, without a library:
  * both are zip files of XML parts. The zip is "stored" (not compressed), which every
@@ -134,10 +135,18 @@ function colName(i: number): string {
 
 export function downloadXlsx(t: ExportTable) {
   const widths = t.headers.map((h, i) => Math.min(60, Math.max(8, h.length + 2, ...t.rows.map((r) => (r[i] ?? '').length + 2))))
+  // Same alignment as on screen (lib/tableFormat): text left, amounts right, dates / numbers / codes centred
+  const aligns = t.headers.map((h, i) => columnAlign(h, t.rows.map((r) => r[i] ?? '')))
+  const TEXT = { l: 0, c: 3, r: 4 } as const
+  const NUM = { l: 2, c: 5, r: 2 } as const
+  // Each heading over its values: left / centred / right
+  const HEAD = { l: 6, c: 1, r: 7 } as const
   const cell = (v: string, ref: string, style: number, col = -1) => {
+    const align = aligns[col] ?? 'l'
+    if (style === 1) return `<c r="${ref}" t="inlineStr" s="${HEAD[align]}"><is><t xml:space="preserve">${xml(v)}</t></is></c>`
     const n = t.textCols?.includes(col) ? null : asNumber(v)
-    if (n !== null) return `<c r="${ref}" s="${style === 1 ? 1 : 2}"><v>${n}</v></c>`
-    return `<c r="${ref}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xml(v)}</t></is></c>`
+    if (n !== null) return `<c r="${ref}" s="${NUM[align]}"><v>${n}</v></c>`
+    return `<c r="${ref}" t="inlineStr" s="${TEXT[align]}"><is><t xml:space="preserve">${xml(v)}</t></is></c>`
   }
   const rowXml = (values: string[], r: number, style: number) =>
     `<row r="${r}">${values.map((v, i) => cell(v ?? '', `${colName(i)}${r}`, style, i)).join('')}</row>`
@@ -175,18 +184,24 @@ ${t.headers.length ? `<definedNames><definedName name="_xlnm._FilterDatabase" lo
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`,
     'xl/worksheets/sheet1.xml': sheet,
-    // Styles: 0 normal (wrapped text), 1 header (bold, grey fill, border), 2 number with thousands separator
+    // Styles (Arial 9): 0 text left (wrapped), 1 header (bold, centred, grey fill), 2 number right with thousands separator,
+    // 3 text centred, 4 text right, 5 number centred (counts, years), 6 header left, 7 header right
     'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.##"/></numFmts>
-<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fonts count="2"><font><sz val="9"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font></fonts>
 <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF5"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="3">
+<cellXfs count="8">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
-<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
-<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`,
@@ -206,23 +221,28 @@ export function downloadDocx(t: ExportTable) {
   const weights = t.headers.map((h, i) => Math.min(40, Math.max(4, h.length, ...t.rows.slice(0, 200).map((r) => Math.min(40, (r[i] ?? '').length)))))
   const total = weights.reduce((s, w) => s + w, 0) || 1
   const widths = weights.map((w) => Math.floor((w / total) * usable))
-  const fontSize = t.headers.length > 9 ? 14 : t.headers.length > 6 ? 16 : 18 // half-points
+  const fontSize = 18 // half-points: Arial 9 pt, the same in every print and export
+  const FONT = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/>'
+  // Same alignment as on screen (lib/tableFormat): text and unique numbers left, amounts right, dates / counts centred;
+  // each heading over its values
+  const JC = { l: 'left', c: 'center', r: 'right' } as const
+  const aligns = t.headers.map((h, i) => columnAlign(h, t.rows.map((r) => r[i] ?? '')))
 
-  const para = (text: string, bold = false) => {
+  const para = (text: string, bold: boolean, jc: string) => {
     const runs = (text || '').split('\n').map((line, i) =>
       `${i ? '<w:br/>' : ''}<w:t xml:space="preserve">${xml(line)}</w:t>`).join('')
-    return `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr>${bold ? '<w:b/>' : ''}<w:sz w:val="${fontSize}"/><w:szCs w:val="${fontSize}"/></w:rPr>${runs}</w:r></w:p>`
+    return `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${jc}"/></w:pPr><w:r><w:rPr>${FONT}${bold ? '<w:b/>' : ''}<w:sz w:val="${fontSize}"/><w:szCs w:val="${fontSize}"/></w:rPr>${runs}</w:r></w:p>`
   }
   const row = (values: string[], header: boolean) =>
     `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : '<w:trPr><w:cantSplit/></w:trPr>'}${values.map((v, i) =>
-      `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/>${header ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EEF5"/>' : ''}</w:tcPr>${para(v ?? '', header)}</w:tc>`).join('')}</w:tr>`
+      `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/>${header ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EEF5"/>' : ''}<w:vAlign w:val="${header ? 'center' : 'top'}"/></w:tcPr>${para(v ?? '', header, JC[aligns[i] ?? 'l'])}</w:tc>`).join('')}</w:tr>`
 
   const border = (side: string) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`
   const body = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:body>
-<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:t xml:space="preserve">${xml(t.title)}</w:t></w:r></w:p>
-<w:p><w:pPr><w:spacing w:after="160"/></w:pPr><w:r><w:rPr><w:color w:val="666666"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${xml(`${t.rows.length} ${t.rows.length === 1 ? 'record' : 'records'} · exported ${dateTimeOf(new Date())}`)}</w:t></w:r></w:p>
+<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr>${FONT}<w:b/><w:sz w:val="30"/></w:rPr><w:t xml:space="preserve">${xml(t.title)}</w:t></w:r></w:p>
+<w:p><w:pPr><w:spacing w:after="160"/></w:pPr><w:r><w:rPr>${FONT}<w:color w:val="666666"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${xml(`${t.rows.length} ${t.rows.length === 1 ? 'record' : 'records'} · exported ${dateTimeOf(new Date())}`)}</w:t></w:r></w:p>
 <w:tbl>
 <w:tblPr><w:tblW w:w="${usable}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(border).join('')}</w:tblBorders><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="70" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr>
 <w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>
