@@ -88,12 +88,14 @@ class UlrLinkController extends Controller
             ->whereDate('date', $date)
             ->get()
             ->map(function ($ulr) {
+                // A used ULR is listed greyed as "101986 (Assigned)", whoever linked it
+                $uid = trim((string) $ulr->uid_no);
                 return [
                     'id' => $ulr->id,
                     'ulr_no' => $ulr->ulr_no,
                     'uid_no' => $ulr->uid_no,
-                    'is_assigned' => trim((string) $ulr->uid_no) !== '',
-                    'label' => $ulr->ulr_no . (trim((string) $ulr->uid_no) !== '' ? ' (Assigned)' : ''),
+                    'is_assigned' => $uid !== '',
+                    'label' => $ulr->ulr_no . ($uid !== '' ? ' (Assigned)' : ''),
                 ];
             });
 
@@ -255,11 +257,12 @@ class UlrLinkController extends Controller
             }
 
             // Free number from the date-wise pool (Excel list) → fill it in; otherwise create it.
+            // linked_at: linked here, so it shows in Manage ULR Register
             $pool = $rows->first();
             if ($pool) {
-                $pool->update(array_merge($validated, ['date' => $pool->date ?: $validated['date']]));
+                $pool->update(array_merge($validated, ['date' => $pool->date ?: $validated['date'], 'linked_at' => now()]));
             } else {
-                UlrLink::create($validated);
+                UlrLink::create(array_merge($validated, ['linked_at' => now()]));
             }
 
             // One UID may hold several ULRs: only fill reports of this UID that don't have one yet.
@@ -309,11 +312,12 @@ class UlrLinkController extends Controller
 
     /**
      * Same as the old software's Ulrlink/remove: the row is not deleted, the ULR number is
-     * unassigned (UID and details cleared) so it can be linked again.
+     * unassigned (UID and details cleared) so it can be linked again; it leaves the register.
      */
     public function destroy(int $id): JsonResponse
     {
         UlrLink::findOrFail($id)->update([
+            'linked_at' => null,
             'uid_no' => '',
             'name_of_department' => '',
             'name_of_agency' => '',
@@ -362,16 +366,17 @@ class UlrLinkController extends Controller
     }
 
     /**
-     * Manage ULR Register, paged on the server (the old DataTable loaded every row of ulr_link).
-     * Mirrors the old fetchAllOrdersData / fetchOrdersFilterData: all rows, optional date range,
-     * plus the DataTable's search box, column sorting and "Show N entries".
+     * Manage ULR Register, paged on the server: only the ULRs linked through Add ULR in this software
+     * (linked_at set). ULR numbers copied from the old software only feed the Add ULR dropdown.
+     * Optional date range, the search box, column sorting and "Show N entries".
      */
     public function register(Request $request): JsonResponse
     {
         $columns = ['date', 'ulr_no', 'uid_no', 'name_of_department', 'name_of_agency', 'name_of_project', 'sample_details'];
 
-        $total = UlrLink::count();
-        $query = UlrLink::query();
+        $linked = fn () => UlrLink::query()->whereNotNull('linked_at')->where('uid_no', '<>', '');
+        $total = $linked()->count();
+        $query = $linked();
 
         $startDate = $request->query('start_date');
         $endDate = $request->query('end_date');

@@ -27,7 +27,11 @@ class UlrLink extends Model
         'report_dispatch_date',
         'bill_details',
         'signature_remark',
+        // When it was linked through Add ULR here (Manage ULR Register lists only these)
+        'linked_at',
     ];
+
+    protected $casts = ['linked_at' => 'datetime'];
 
     /** Old-software text columns are NOT NULL without defaults */
     public const TEXT_COLUMNS = [
