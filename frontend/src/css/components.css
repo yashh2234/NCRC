@@ -993,6 +993,8 @@ table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th { text-align: cen
 /* …then each heading sits over its values (lib/tableFormat gives it the column's class) */
 table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th.ta-l { text-align: left !important; }
 table.data-table:not(.m-cardtable):not(.fmt-keep *) > thead th.ta-r { text-align: right !important; }
+/* A page may keep one heading centred over left / right values (th-c, e.g. Client and Total in Quotations) */
+table.data-table:not(.m-cardtable) > thead th.th-c.th-c.th-c { text-align: center !important; }
 table.data-table:not(.m-cardtable) td.ta-l:not(.td-nil) { text-align: left !important; }
 table.data-table:not(.m-cardtable) td.ta-c:not(.td-nil) { text-align: center !important; }
 table.data-table:not(.m-cardtable) td.ta-r:not(.td-nil) { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1010,8 +1012,10 @@ table.data-table:not(.m-cardtable) td.ta-c > .hd-actions { justify-content: cent
   box-shadow: var(--shadow-xs, 0 1px 2px rgba(15, 23, 42, 0.05));
 }
 .list-toolbar__start { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; flex: 1 1 auto; min-width: 0; }
-.list-toolbar__end { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.list-toolbar__end { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; } /* the buttons keep to the right, also on a line of their own */
 .list-toolbar .dt-search { flex: 1 1 360px; width: auto; max-width: 520px; }
+/* The filters and the buttons share the rows: the buttons sit at the right end of the last row (no row of their own) */
+.list-toolbar > .list-toolbar__start { display: contents; }
 @media (max-width: 720px) { .list-toolbar__end { width: 100%; justify-content: space-between; } }
 
 /* Long text in a cell: 2 lines, then "Read more" (components/ReadMore) */

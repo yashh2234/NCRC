@@ -81,7 +81,6 @@ export function DueReportsPage() {
           </div>
         </div>
         <div className="list-toolbar__end">
-          <span className="sync-pill">{data.length} {data.length === 1 ? 'record' : 'records'}</span>
           <ExportMenu className="btn btn-outline btn-sm" title="Due Reports" filename="due-reports" rows={data} rowKey={(r) => String(r.iClientId)} selection={ticks}
             columns={[
               { label: 'UID No', value: (r) => r.uid_no }, { label: 'Date', value: (r) => r.received_date }, { label: 'Agency', value: (r) => r.agency_name },

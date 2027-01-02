@@ -523,7 +523,6 @@ export function InquiriesPage({ onMoveToQuotation }: { onMoveToQuotation?: (inqu
         {filtersActive ? <button type="button" className="ghost-button" onClick={() => { setSearch(''); setStatusFilter(''); setCategoryFilter(''); setSourceFilter(''); setHandoverFilter(''); setDueOnly(false); setFromDate(''); setToDate('') }}>Clear</button> : null}
       </div>
         <div className="list-toolbar__end">
-          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
             <ExportMenu className="btn btn-outline" title="Enquiries" filename="enquiries" rows={filtered} rowKey={(i) => String(i.id)} selection={ticks}
               columns={[
                 { label: 'Enquiry No.', value: (i) => i.inquiry_no }, { label: 'Received', value: (i) => formatDate(i.received_date) },

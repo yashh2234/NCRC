@@ -269,7 +269,6 @@ export function ReportsPage({ defaultType }: { defaultType?: string }) {
           )}
           </div>
         <div className="list-toolbar__end">
-          <span className="sync-pill">{totalRecords} {totalRecords === 1 ? 'record' : 'records'}</span>
               <ExportMenu className="btn btn-outline" title={`${activeTypeInfo?.label ?? 'Lab'} Reports`} filename="lab-reports" rows={reports} rowKey={(r) => String(r.iReportId)} selection={ticks} fetchAll={fetchAllReports}
                 columns={[
                   { label: 'UID No', value: (r) => r.uid_no }, { label: 'ULR No', value: (r) => fullUlr(r.ulr_no, r.create_date) },

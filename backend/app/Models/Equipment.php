@@ -13,7 +13,7 @@ class Equipment extends Model
     public const STATUSES = ['working', 'under_repair', 'out_of_service'];
 
     protected $fillable = [
-        'code', 'name', 'make', 'model', 'serial_no', 'range_capacity', 'least_count', 'location', 'purchase_date',
+        'code', 'name', 'qty', 'agency_name', 'mobile_no', 'out_date', 'in_date', 'make', 'model', 'serial_no', 'range_capacity', 'least_count', 'location', 'purchase_date',
         'calibration_agency', 'certificate_no', 'last_calibration_date', 'calibration_due_date', 'calibration_frequency_months',
         'status', 'remarks', 'due_reminded_on', 'created_by',
     ];
@@ -24,6 +24,9 @@ class Equipment extends Model
         'calibration_due_date' => 'date:Y-m-d',
         'due_reminded_on' => 'date:Y-m-d',
         'calibration_frequency_months' => 'integer',
+        'qty' => 'integer',
+        'out_date' => 'date:Y-m-d',
+        'in_date' => 'date:Y-m-d',
     ];
 
     public function logs(): HasMany

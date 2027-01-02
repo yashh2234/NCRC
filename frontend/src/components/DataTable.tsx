@@ -41,7 +41,7 @@ interface DataTableProps {
   toolbarTop?: ReactNode
   /** Heading row shown inside the table box, above the column headers. */
   tableHeader?: ReactNode
-  /** Show the "N records" pill (default true). */
+  /** Show the "N records" pill (default: only with keepFormat, i.e. Client Registrations; the other lists have none). */
   showCount?: boolean
   /** Text when there are no rows (e.g. "Loading..."). */
   emptyText?: string
@@ -70,7 +70,7 @@ export function DataTable({
   toolbarAfterExport,
   toolbarTop,
   tableHeader,
-  showCount = true,
+  showCount,
   emptyText = 'No records found.',
   selection: outerSelection,
   keepFormat = false,
@@ -135,7 +135,7 @@ export function DataTable({
             {tickCol && selection.selected.size ? (
               <span className="tick-count">{selection.selected.size} ticked <button type="button" className="link-button" onClick={selection.clear}>Clear</button></span>
             ) : null}
-            {showCount ? (
+            {(showCount ?? keepFormat) ? (
               <span className="sync-pill">
                 {filtered.length} {filtered.length === 1 ? 'record' : 'records'}
               </span>

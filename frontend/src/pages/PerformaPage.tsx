@@ -129,7 +129,6 @@ export function PerformaPage() {
         <DateRangeFilter start={start} end={end} onApply={(s, e) => { setStart(s); setEnd(e) }} onClear={() => { setStart(''); setEnd('') }} />
       </div>
         <div className="list-toolbar__end">
-          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
             {waiting || onlyWaiting ? <button type="button" className={`btn ${onlyWaiting ? 'btn-primary' : 'btn-outline'}`} onClick={() => setOnlyWaiting((v) => !v)}><ClipboardCheck size={16} /> Not approved ({waiting})</button> : null}
             <ExportMenu className="btn btn-outline" title="Performa Invoices" filename="performa-invoices" rows={filtered} rowKey={(p) => String(p.id)} selection={ticks}
               columns={[

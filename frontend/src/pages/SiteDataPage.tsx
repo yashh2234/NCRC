@@ -136,11 +136,10 @@ export function SiteDataPage() {
         {view === 'table' ? (
           <div style={{ overflowX: 'auto' }}>
             <table className="data-table sd-table">
-              <thead><tr><th style={{ width: 64 }}>S. No.</th><th>Lab Job No.</th><th>Test</th><th>Location</th><th>Site visit</th><th>Office report</th><th>Readings</th><th>Tested by</th><th>Verified by</th><th style={{ textAlign: 'center' }}>Actions</th></tr></thead>
+              <thead><tr><th>Lab Job No.</th><th>Test</th><th>Location</th><th>Site visit</th><th>Office report</th><th>Readings</th><th>Tested by</th><th>Verified by</th><th style={{ textAlign: 'center' }}>Actions</th></tr></thead>
               <tbody>
-                {shown.length === 0 ? <tr><td colSpan={10} className="empty-state">{empty}</td></tr> : shown.map((s, i) => (
+                {shown.length === 0 ? <tr><td colSpan={9} className="empty-state">{empty}</td></tr> : shown.map((s) => (
                   <tr key={s.id} className="sd-row" onClick={() => open(s)}>
-                    <td>{i + 1}</td>
                     <td><strong>{s.job_no || '-'}</strong></td>
                     <td>{kindChip(s.kind)}</td>
                     <td>{s.location || '-'}</td>

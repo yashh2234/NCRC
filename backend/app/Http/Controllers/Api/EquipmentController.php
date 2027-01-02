@@ -16,7 +16,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * Equipment register (instruments with their calibration), the log sheet of each instrument
- * (who used it, when, for which test) and its calibration / maintenance history.
+ * (who used it, when, for which test) and its calibration / maintenance history (those two are no longer on
+ * the page), with the day it went out of the office and the day it came back in.
  */
 class EquipmentController extends Controller
 {
@@ -31,7 +32,7 @@ class EquipmentController extends Controller
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->query('status')))
             ->when($request->query('due') === 'overdue', fn ($q) => $q->whereNotNull('calibration_due_date')->where('calibration_due_date', '<', $today))
             ->when($request->query('due') === 'soon', fn ($q) => $q->whereBetween('calibration_due_date', [$today, $soon]))
-            ->orderByRaw('code IS NULL, code')->orderBy('name')
+            ->orderByDesc('id')
             ->get();
 
         return response()->json([
@@ -45,6 +46,8 @@ class EquipmentController extends Controller
     {
         $data = $this->validated($request);
         $data['created_by'] = $request->user()?->id;
+        $data['status'] = $data['status'] ?? 'working';
+        $data['code'] = trim((string) ($data['code'] ?? '')) ?: self::nextCode();
         $equipment = Equipment::query()->create($data);
 
         return response()->json(['data' => $this->present($equipment->loadCount('logs'), WorkCalendar::today())], 201);
@@ -53,9 +56,9 @@ class EquipmentController extends Controller
     public function update(Request $request, Equipment $equipment): JsonResponse
     {
         $data = $this->validated($request, $equipment);
-        // A new due date: remind again
-        if (($data['calibration_due_date'] ?? null) !== optional($equipment->calibration_due_date)->format('Y-m-d')) {
-            $data['due_reminded_on'] = null;
+        // Status is no longer asked on the page: keep what it has
+        if (($data['status'] ?? null) === null) {
+            unset($data['status']);
         }
         $equipment->update($data);
 
@@ -167,6 +170,11 @@ class EquipmentController extends Controller
         return $request->validate([
             'code' => ['nullable', 'string', 'max:60', Rule::unique('equipment', 'code')->ignore($equipment?->id)],
             'name' => ['required', 'string', 'max:200'],
+            'qty' => ['required', 'integer', 'min:1', 'max:100000'],
+            'agency_name' => ['nullable', 'string', 'max:200'],
+            'mobile_no' => ['nullable', 'string', 'max:20'],
+            'out_date' => ['nullable', 'date'],
+            'in_date' => ['nullable', 'date'],
             'make' => ['nullable', 'string', 'max:120'],
             'model' => ['nullable', 'string', 'max:120'],
             'serial_no' => ['nullable', 'string', 'max:120'],
@@ -179,9 +187,28 @@ class EquipmentController extends Controller
             'last_calibration_date' => ['nullable', 'date'],
             'calibration_due_date' => ['nullable', 'date'],
             'calibration_frequency_months' => ['nullable', 'integer', 'min:1', 'max:120'],
-            'status' => ['required', Rule::in(Equipment::STATUSES)],
+            'status' => ['nullable', Rule::in(Equipment::STATUSES)],
             'remarks' => ['nullable', 'string', 'max:2000'],
         ], ['code.unique' => 'Another instrument already has this ID No.']);
+    }
+
+    /** The next ID No. after the highest of the latest series: NCS/EQ/002 -> NCS/EQ/003 (at least 3 digits) */
+    private static function nextCode(): string
+    {
+        $codes = Equipment::query()->whereNotNull('code')->orderByDesc('id')->pluck('code')
+            ->map(fn ($c) => preg_match('/^(.*?)(\d+)\s*$/', trim((string) $c), $m) ? $m : null)->filter()->values();
+        if ($codes->isEmpty()) {
+            return 'NCS/EQ/001';
+        }
+        $prefix = $codes[0][1];
+        $same = $codes->filter(fn ($m) => $m[1] === $prefix);
+        $digits = max(3, $same->map(fn ($m) => strlen($m[2]))->max());
+        do {
+            $code = $prefix . str_pad((string) ($same->map(fn ($m) => (int) $m[2])->max() + 1), $digits, '0', STR_PAD_LEFT);
+            $same->push([null, $prefix, (string) ($same->map(fn ($m) => (int) $m[2])->max() + 1)]);
+        } while (Equipment::query()->where('code', $code)->exists());
+
+        return $code;
     }
 
     private function validatedLog(Request $request): array

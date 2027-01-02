@@ -127,7 +127,6 @@ export function VettingLettersPage() {
         </div>
       </div>
         <div className="list-toolbar__end">
-          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
           <button type="button" className="btn btn-primary" disabled={opening} aria-expanded={choosing} onClick={() => setChoosing((c) => !c)}><Plus size={16} /> New letter</button>
         </div>
       </div>

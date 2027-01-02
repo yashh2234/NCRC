@@ -118,21 +118,26 @@ class Quotation extends Model
         return $this->hasMany(WorkOrder::class);
     }
 
-    /** NCS/2026/1058, NCRC/2026/0001: the year follows the quotation date, each company's serial runs on and never resets */
+    /**
+     * NCS/QUO/2027/0001, NCRC/QUO/2027/0001: the year follows the quotation date and each company's serial
+     * starts again at 0001 every year (2026 ran on from the old software's NCS/2026/1057).
+     */
     public static function nextNumber(string $company = 'ncs', ?string $date = null): string
     {
         $prefix = self::COMPANIES[$company];
-        $next = self::FIRST_SERIAL[$company];
-        // Older numbers were NCS/2026/1057, new ones NCS/QUO/2026/1058: one series
-        static::query()->where('quotation_no', 'like', $prefix . '/%')->pluck('quotation_no')
-            ->each(function ($no) use (&$next, $prefix): void {
-                if (preg_match('#^' . $prefix . '/(?:QUO/)?\d{4}/(\d+)#', (string) $no, $m)) {
+        $ts = $date ? strtotime($date) : false;
+        $year = date('Y', $ts ?: time());
+        $next = (int) $year <= 2026 ? self::FIRST_SERIAL[$company] : 1;
+        // Older numbers were NCS/2026/1057, new ones NCS/QUO/2026/1058: one series per year
+        static::query()->where(fn ($q) => $q->where('quotation_no', 'like', "{$prefix}/QUO/{$year}/%")->orWhere('quotation_no', 'like', "{$prefix}/{$year}/%"))
+            ->pluck('quotation_no')
+            ->each(function ($no) use (&$next, $prefix, $year): void {
+                if (preg_match('#^' . $prefix . '/(?:QUO/)?' . $year . '/(\d+)#', (string) $no, $m)) {
                     $next = max($next, (int) $m[1] + 1);
                 }
             });
-        $ts = $date ? strtotime($date) : false;
 
-        return $prefix . '/QUO/' . date('Y', $ts ?: time()) . '/' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        return $prefix . '/QUO/' . $year . '/' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 
     public function toApi(): array

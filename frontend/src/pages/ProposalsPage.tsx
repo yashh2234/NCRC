@@ -131,7 +131,6 @@ export function ProposalsPage() {
         </div>
       </div>
         <div className="list-toolbar__end">
-          <span className="sync-pill">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span>
             <ExportMenu className="btn btn-outline" title="Proposals" filename="proposals" rows={filtered} rowKey={(p) => String(p.id)} selection={ticks}
               columns={[
                 { label: 'Ref. No.', value: (p) => p.ref_no }, { label: 'Date', value: (p) => (p.proposal_date ? longDate(p.proposal_date) : '') },
